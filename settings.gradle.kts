@@ -1,6 +1,8 @@
 rootProject.name = "Kray"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
+includeBuild("build-logic")
+
 pluginManagement {
     repositories {
         google {
@@ -29,7 +31,7 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
+include(":shared")
 include(":sharedUI")
 include(":androidApp")
 include(":desktopApp")
-include(":krayLib")

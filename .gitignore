@@ -19,6 +19,10 @@ Pods/
 # libXray / xray-core build sources and artifacts
 .libxray-src/
 .xray-core-src/
-krayLib/libs/android/
-krayLib/libs/ios/
-krayLib/libs/desktop/
+
+# Platform-specific native binaries (built from source, not committed)
+androidApp/libs/*.aar
+desktopApp/resources/xray
+desktopApp/resources/xray.exe
+desktopApp/resources/*.dat
+iosApp/PacketTunnel/LibXray.xcframework/
