@@ -1,5 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.konan.target.Family
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -11,6 +12,17 @@ val deployVersion = findProperty("XRayDeployVersion") as String?
 version = deployVersion?.removePrefix("v") ?: "0.0.1-SNAPSHOT"
 group = "com.github.ayastrebov.kray"
 description = "KRay VPN engine library — KMP wrapper for libXray"
+
+// Map Kotlin/Native target to the correct XCFramework slice directory
+fun xcframeworkSlice(target: KotlinNativeTarget): String {
+    val xcf = project.file("libs/ios/LibXray.xcframework").absolutePath
+    return when (target.konanTarget.name) {
+        "ios_arm64" -> "$xcf/ios-arm64"
+        "ios_simulator_arm64", "ios_x64" -> "$xcf/ios-arm64_x86_64-simulator"
+        "macos_arm64", "macos_x64" -> "$xcf/macos-arm64_x86_64"
+        else -> "$xcf/ios-arm64"
+    }
+}
 
 kotlin {
     explicitApi()
@@ -28,15 +40,20 @@ kotlin {
 
     // Configure cinterop for iOS targets to bind libXray XCFramework
     targets.withType<KotlinNativeTarget>()
-        .matching { it.konanTarget.family.isAppleFamily }
+        .matching { it.konanTarget.family == Family.IOS }
         .configureEach {
+            val frameworkDir = xcframeworkSlice(this)
             compilations.getByName("main") {
                 cinterops {
                     val libXray by creating {
                         defFile(project.file("src/nativeInterop/cinterop/libXray.def"))
-                        compilerOpts("-F${project.file("libs/ios/LibXray.xcframework").absolutePath}")
+                        compilerOpts("-F$frameworkDir", "-fmodules")
                     }
                 }
+            }
+            // Linker needs the framework path too for final binary linking
+            binaries.all {
+                linkerOpts("-F$frameworkDir", "-framework", "LibXray")
             }
         }
 
@@ -57,12 +74,6 @@ kotlin {
 
         androidMain.dependencies {
             implementation(libs.kotlinx.coroutines.android)
-        }
-
-        val desktopMain by getting {
-            dependencies {
-                implementation(libs.kotlinx.coroutines.core)
-            }
         }
     }
 }
