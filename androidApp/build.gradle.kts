@@ -32,4 +32,6 @@ kotlin {
 dependencies {
     implementation(project(":sharedUI"))
     implementation(libs.androidx.activityCompose)
+    // libXray AAR — direct dependency for Android VPN engine
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 }

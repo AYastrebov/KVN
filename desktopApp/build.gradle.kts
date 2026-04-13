@@ -29,6 +29,9 @@ compose.desktop {
                 iconFile.set(project.file("appIcons/MacosIcon.icns"))
                 bundleID = "com.github.kray.desktopApp"
             }
+
+            // Bundle xray-core binary + geo data alongside the app
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
         }
     }
 }

@@ -44,7 +44,7 @@ kotlin {
             implementation(libs.multiplatformSettings)
             implementation(libs.kotlinx.datetime)
             implementation(libs.materialKolor)
-            implementation(projects.krayLib)
+            implementation(projects.shared)
         }
 
         commonTest.dependencies {
