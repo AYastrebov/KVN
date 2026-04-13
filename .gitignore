@@ -1,0 +1,24 @@
+
+*.iml
+.gradle
+.idea
+.kotlin
+.DS_Store
+build
+*/build
+captures
+.externalNativeBuild
+.cxx
+local.properties
+xcuserdata/
+Pods/
+*.jks
+*.gpg
+*yarn.lock
+
+# libXray / xray-core build sources and artifacts
+.libxray-src/
+.xray-core-src/
+krayLib/libs/android/
+krayLib/libs/ios/
+krayLib/libs/desktop/
