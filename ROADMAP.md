@@ -1,0 +1,278 @@
+# KRay Roadmap
+
+## Current State
+
+Project foundation is in place: KMP structure, Compose Multiplatform UI scaffolding, Gradle convention plugin for building Xray native binaries, and all platform binaries built (AAR, XCFramework, desktop binary). No functional VPN logic exists yet.
+
+---
+
+## MVP — VLESS on Android + iOS
+
+**Goal:** Connect to a VLESS server from both Android and iOS. Showcase KMP multiplatform architecture.
+
+### shared module
+- [ ] Xray JSON config generator from typed Kotlin models
+- [ ] VLESS server profile model (`ServerConfig`: address, port, uuid, flow, transport, security)
+- [ ] Share link parser (`vless://` URI → `ServerConfig`)
+- [ ] VPN state machine with `StateFlow<VpnState>` (Disconnected → Connecting → Connected → Error)
+
+### Android VPN integration
+- [ ] `KrayVpnService` — `VpnService` subclass with TUN device setup
+- [ ] `DialerController` registration (socket protection to prevent routing loops)
+- [ ] libXray AAR interop: `setTunFd()` → `runXray()` → `stopXray()`
+- [ ] AndroidManifest: `BIND_VPN_SERVICE` permission + service declaration
+- [ ] VPN prepare intent flow (system permission dialog)
+
+### iOS Network Extension
+- [ ] `PacketTunnelProvider` — `NEPacketTunnelProvider` subclass in pure Swift
+- [ ] Link `LibXray.xcframework` in extension target
+- [ ] Read Xray JSON config from App Group shared container
+- [ ] Call `LibXraySetTunFd()` → `LibXrayRunXray()` → `LibXrayStopXray()`
+- [ ] Xcode project: new PacketTunnel target with entitlements + Info.plist
+- [ ] App Group entitlements on both main app and extension
+
+### iOS main app ↔ extension IPC
+- [ ] Write config JSON to App Group container from KMP (iosMain)
+- [ ] Start/stop VPN via `NEVPNManager`
+- [ ] Observe tunnel status via `NETunnelProviderSession.status`
+
+### UI (shared Compose, Android + iOS)
+- [ ] Connect/disconnect button with status indicator
+- [ ] Manual server config input (address, port, UUID, flow)
+- [ ] Import server via `vless://` share link (paste)
+- [ ] Connection log viewer (basic text output)
+
+### Networking
+- [ ] Route all traffic through TUN (default route)
+- [ ] DNS: use Xray's built-in DNS resolver
+- [ ] Block `geoip:private` → blackhole (SSRF prevention)
+
+### Deliverable
+Android APK + iOS app that connects to a VLESS + TCP + TLS server and proxies all device traffic. Same Compose UI on both platforms.
+
+---
+
+## Alpha — Multi-Protocol, Desktop, Server Management
+
+**Goal:** Support the four major protocols on all three platforms. Basic server management.
+
+### Protocols
+- [ ] VMess outbound support + `vmess://` share link parsing
+- [ ] Trojan outbound support + `trojan://` share link parsing
+- [ ] Shadowsocks outbound support + `ss://` share link parsing (SS2022 preferred)
+- [ ] Config generator handles all four protocols with correct JSON output
+
+### Transports
+- [ ] TCP (RAW) — already in MVP
+- [ ] WebSocket (`ws`) — path, host, headers
+- [ ] gRPC — serviceName, multiMode
+- [ ] TLS settings: fingerprint (uTLS), ALPN, SNI, allowInsecure=false enforcement
+
+### Security layers
+- [ ] TLS configuration with uTLS fingerprinting (`chrome`, `firefox`, `safari`)
+- [ ] REALITY support for VLESS (serverNames, publicKey, shortId, fingerprint)
+
+### Desktop app
+- [ ] xray-core subprocess lifecycle (start/stop/monitor via `ProcessBuilder`)
+- [ ] Config file generation → write to temp dir → pass to xray binary
+- [ ] Process stdout/stderr logging
+- [ ] System proxy configuration (macOS: `networksetup`, Linux: env vars/GNOME proxy)
+- [ ] Graceful shutdown on app close
+
+### Server management
+- [ ] Server list screen (saved profiles)
+- [ ] Add/edit/delete server profiles
+- [ ] Persist server list via Multiplatform Settings or JSON file
+- [ ] Latency test (ping) per server — HTTP request to `generate_204` via proxy
+- [ ] Sort servers by latency
+
+### UI improvements
+- [ ] Navigation: server list → connect screen → settings → logs
+- [ ] Server list with connection status indicator
+- [ ] Pull-to-refresh latency test
+- [ ] Dark/light theme toggle (already scaffolded)
+- [ ] Material You dynamic colors via Material Kolor
+
+### Deliverable
+Android + iOS + Desktop apps. Four protocols, server list, latency testing.
+
+---
+
+## Beta — Split Tunneling, Subscriptions, Hysteria
+
+**Goal:** Subscription URL import. Per-app routing on Android. Fifth protocol.
+
+### iOS improvements
+- [ ] `sendProviderMessage()` for ping/version queries to extension
+- [ ] iOS-specific VPN status in Control Center / Settings
+
+### Subscription support
+- [ ] Fetch subscription URL → decode base64 → parse share links
+- [ ] Auto-update server list from subscription on app launch
+- [ ] Manual refresh button
+- [ ] Subscription URL management (add/edit/delete)
+
+### Routing rules
+- [ ] Split tunneling UI (Android): per-app bypass/proxy selection
+- [ ] Bypass LAN traffic (private IP ranges)
+- [ ] Geo-based routing: domestic IPs direct, everything else through proxy
+- [ ] Custom routing rules editor (domain/IP patterns)
+
+### Hysteria v2 protocol
+- [ ] Hysteria outbound support
+- [ ] `hysteria2://` share link parsing
+- [ ] QUIC transport configuration (bandwidth up/down)
+
+### UI polish
+- [ ] Onboarding flow for first launch
+- [ ] Connection statistics: upload/download speed, session duration, data used
+- [ ] Animated connection state transitions
+- [ ] Haptic feedback on connect/disconnect (mobile)
+- [ ] App icon and branding
+
+### Deliverable
+Android + iOS + Desktop apps. Five protocols, subscriptions, split tunneling, geo-routing.
+
+---
+
+## RC (Release Candidate) — Stability, Security, Edge Cases
+
+**Goal:** Production-ready reliability. Security audit. Edge case handling.
+
+### Stability
+- [ ] Reconnect on network change (WiFi ↔ cellular)
+- [ ] VPN keepalive / heartbeat monitoring
+- [ ] Graceful handling of extension memory pressure (iOS)
+- [ ] Background service persistence (Android foreground notification)
+- [ ] Handle system kill/restart of VPN service
+- [ ] Config migration on Xray version updates
+
+### Security hardening
+- [ ] Certificate pinning for subscription URLs
+- [ ] Verify no localhost listeners are opened (automated test)
+- [ ] Sanitize server configs: reject `allowInsecure: true` imports
+- [ ] Secure storage for server credentials (Android Keystore, iOS Keychain)
+- [ ] Obfuscate xray binary in release builds
+
+### Error handling
+- [ ] User-friendly error messages for common failures (auth error, timeout, DNS failure, server unreachable)
+- [ ] Retry with exponential backoff
+- [ ] Fallback server selection on connection failure
+- [ ] Network diagnostics screen (test DNS, test connectivity, show route)
+
+### Performance
+- [ ] Measure and optimize tunnel throughput
+- [ ] Profile memory usage in iOS Network Extension (must stay under 50MB)
+- [ ] Minimize battery drain: measure wake locks, CPU usage
+- [ ] Lazy-load geo data files
+
+### Testing
+- [ ] Unit tests for config generation (all protocol × transport × security combinations)
+- [ ] Unit tests for share link parsing (edge cases, malformed input)
+- [ ] Integration test: start VPN → verify traffic flows → stop
+- [ ] UI tests for critical flows (add server, connect, disconnect)
+- [ ] Test on Android API 23 (min) through 36 (target)
+- [ ] Test on iOS 15 (min) through 18
+
+### Platform packaging
+- [ ] Android: signed release APK + AAB for Play Store
+- [ ] iOS: Archive for TestFlight distribution
+- [ ] Desktop: notarized macOS DMG, Windows MSI, Linux DEB/AppImage
+- [ ] CI/CD pipeline: build all platforms on push/tag
+
+### Deliverable
+Feature-complete, tested on real devices, ready for limited public testing.
+
+---
+
+## 1.0 — Public Release
+
+**Goal:** Polished product ready for public distribution.
+
+### Distribution
+- [ ] Google Play Store listing
+- [ ] Apple App Store submission (requires VPN entitlement review)
+- [ ] GitHub Releases with desktop binaries
+- [ ] Homebrew cask for macOS
+- [ ] F-Droid submission (requires reproducible builds)
+
+### Localization
+- [ ] English (default)
+- [ ] Russian
+- [ ] Chinese (Simplified)
+- [ ] String extraction to Compose Resources
+
+### Documentation
+- [ ] User guide: how to add servers, import subscriptions, configure routing
+- [ ] FAQ: common issues and solutions
+- [ ] Privacy policy (required for app stores)
+
+### WireGuard protocol
+- [ ] WireGuard outbound support
+- [ ] WARP+ / Cloudflare WARP configuration helper
+- [ ] `wireguard://` config import
+
+### Accessibility
+- [ ] Screen reader support (contentDescription on all interactive elements)
+- [ ] Dynamic font sizing
+- [ ] High contrast mode
+
+### Deliverable
+Published on app stores and GitHub. Documented. Localized.
+
+---
+
+## Post-1.0 — Future Ideas
+
+- Mux.Cool multiplexing for reduced connection overhead
+- XHTTP transport support
+- Custom DNS-over-HTTPS server configuration
+- Widget for quick connect/disconnect (Android, iOS, Desktop menubar)
+- Apple Watch complication (connected status)
+- Traffic statistics history with charts
+- Server speed test (download bandwidth, not just latency)
+- Config export/backup/restore
+- Multi-hop / chain proxy support
+- Xray API integration for real-time traffic stats (authenticated, local only)
+
+---
+
+## Protocol Support Matrix
+
+| Protocol | MVP | Alpha | Beta | 1.0 |
+|----------|-----|-------|------|-----|
+| VLESS | x | x | x | x |
+| VMess | | x | x | x |
+| Trojan | | x | x | x |
+| Shadowsocks | | x | x | x |
+| Hysteria v2 | | | x | x |
+| WireGuard | | | | x |
+
+## Transport Support Matrix
+
+| Transport | MVP | Alpha | Beta | 1.0 |
+|-----------|-----|-------|------|-----|
+| TCP (RAW) | x | x | x | x |
+| WebSocket | | x | x | x |
+| gRPC | | x | x | x |
+| HTTPUpgrade | | | x | x |
+| XHTTP | | | | post-1.0 |
+| mKCP | | | | post-1.0 |
+
+## Security Layer Matrix
+
+| Layer | MVP | Alpha | Beta | 1.0 |
+|-------|-----|-------|------|-----|
+| TLS | x | x | x | x |
+| REALITY | | x | x | x |
+| None | | x | x | x |
+
+## Platform Support Matrix
+
+| Platform | MVP | Alpha | Beta | 1.0 |
+|----------|-----|-------|------|-----|
+| Android | x | x | x | x |
+| iOS | x | x | x | x |
+| Desktop (macOS) | | x | x | x |
+| Desktop (Linux) | | x | x | x |
+| Desktop (Windows) | | | x | x |
