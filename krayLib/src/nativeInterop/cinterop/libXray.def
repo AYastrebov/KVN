@@ -1,0 +1,5 @@
+language = Objective-C
+package = libxray
+modules = LibXray
+linkerOpts.ios = -framework LibXray
+linkerOpts.osx = -framework LibXray
