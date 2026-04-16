@@ -19,7 +19,6 @@ Pods/
 # Build sources (cloned by Gradle tasks)
 .shoes-src/
 .xray-core-src/
-.libxray-src/
 
 # Platform-specific native binaries (built from source, not committed)
 androidApp/libs/*.aar
@@ -27,4 +26,3 @@ desktopApp/resources/xray
 desktopApp/resources/xray.exe
 desktopApp/resources/*.dat
 iosApp/PacketTunnel/Shoes.xcframework/
-iosApp/PacketTunnel/LibXray.xcframework/

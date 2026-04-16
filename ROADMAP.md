@@ -2,7 +2,7 @@
 
 ## Current State
 
-Project foundation is in place: KMP structure, Compose Multiplatform UI scaffolding, Gradle convention plugin for building Xray native binaries, and all platform binaries built (AAR, XCFramework, desktop binary). No functional VPN logic exists yet.
+Project foundation is in place: KMP structure, Compose Multiplatform UI scaffolding, Gradle convention plugin for building shoes (mobile) and xray-core (desktop) binaries, and all platform binaries built (AAR, XCFramework, desktop binary). No functional VPN logic exists yet.
 
 ---
 
@@ -11,28 +11,29 @@ Project foundation is in place: KMP structure, Compose Multiplatform UI scaffold
 **Goal:** Connect to a VLESS server from both Android and iOS. Showcase KMP multiplatform architecture.
 
 ### shared module
-- [ ] Xray JSON config generator from typed Kotlin models
+- [ ] shoes YAML config generator from typed Kotlin models
 - [ ] VLESS server profile model (`ServerConfig`: address, port, uuid, flow, transport, security)
 - [ ] Share link parser (`vless://` URI → `ServerConfig`)
 - [ ] VPN state machine with `StateFlow<VpnState>` (Disconnected → Connecting → Connected → Error)
 
 ### Android VPN integration
 - [ ] `KrayVpnService` — `VpnService` subclass with TUN device setup
-- [ ] `DialerController` registration (socket protection to prevent routing loops)
-- [ ] libXray AAR interop: `setTunFd()` → `runXray()` → `stopXray()`
+- [ ] `ShoesNative.start(yaml) { fd -> protect(fd) }` — socket protection callback prevents routing loops
+- [ ] Use `pfd.detachFd()` — transfers TUN fd ownership to Rust
 - [ ] AndroidManifest: `BIND_VPN_SERVICE` permission + service declaration
 - [ ] VPN prepare intent flow (system permission dialog)
 
 ### iOS Network Extension
 - [ ] `PacketTunnelProvider` — `NEPacketTunnelProvider` subclass in pure Swift
-- [ ] Link `LibXray.xcframework` in extension target
-- [ ] Read Xray JSON config from App Group shared container
-- [ ] Call `LibXraySetTunFd()` → `LibXrayRunXray()` → `LibXrayStopXray()`
+- [ ] Link `Shoes.xcframework` in extension target
+- [ ] Read shoes YAML config from App Group shared container
+- [ ] Get TUN fd via `packetFlow.value(forKeyPath: "socket.fileDescriptor")`
+- [ ] Call `shoes_start(configWithFd) { _ in true }` (iOS protect callback is a no-op)
 - [ ] Xcode project: new PacketTunnel target with entitlements + Info.plist
 - [ ] App Group entitlements on both main app and extension
 
 ### iOS main app ↔ extension IPC
-- [ ] Write config JSON to App Group container from KMP (iosMain)
+- [ ] Write YAML config (with `$TUN_FD` placeholder) to App Group container from KMP (iosMain)
 - [ ] Start/stop VPN via `NEVPNManager`
 - [ ] Observe tunnel status via `NETunnelProviderSession.status`
 
@@ -44,8 +45,8 @@ Project foundation is in place: KMP structure, Compose Multiplatform UI scaffold
 
 ### Networking
 - [ ] Route all traffic through TUN (default route)
-- [ ] DNS: use Xray's built-in DNS resolver
-- [ ] Block `geoip:private` → blackhole (SSRF prevention)
+- [ ] DNS: use shoes' DNS resolver
+- [ ] Block private IPs via CIDR deny rules (SSRF prevention)
 
 ### Deliverable
 Android APK + iOS app that connects to a VLESS + TCP + TLS server and proxies all device traffic. Same Compose UI on both platforms.

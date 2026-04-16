@@ -4,8 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Configuration passed to the Xray engine.
- * Used by Android (libXray AAR), Desktop (subprocess), and iOS (written to App Group for extension).
+ * Metadata passed alongside the engine config.
+ * Used by Android (shoes AAR), Desktop (xray-core subprocess), and iOS (written to App Group for extension).
  */
 @Serializable
 data class XrayConfig(

@@ -10,30 +10,28 @@ KRay is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built
 
 ```
 KRay/
-├── shared/               # KMP module — config models, VPN state, engine logic (no UI, no libXray)
+├── shared/               # KMP module — config models, VPN state, engine logic (no UI, no engine code)
 │   └── src/commonMain/   # Shared across all platforms
 ├── sharedUI/             # Compose Multiplatform UI (depends on shared)
 │   ├── src/commonMain/   # Shared composables, theme, navigation
 │   ├── src/androidMain/  # Android-specific (Ktor OkHttp, coroutines-android)
 │   ├── src/desktopMain/  # Desktop-specific (compose.desktop.currentOs, Swing)
 │   └── src/iosMain/      # iOS entry point (MainViewController)
-├── androidApp/           # Android app (Activity + VpnService + libXray.aar)
-│   └── libs/             # libXray.aar (gitignored, built from source)
+├── androidApp/           # Android app (Activity + VpnService + shoes-release.aar)
+│   └── libs/             # shoes-release.aar (gitignored, built from source)
 ├── desktopApp/           # Desktop app (Compose for Desktop, JVM window)
 │   └── resources/        # xray binary + geoip.dat/geosite.dat (gitignored)
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI framework)
-│   └── PacketTunnel/     # Network Extension (pure Swift + LibXray.xcframework)
-├── build-logic/          # Gradle convention plugin for building Xray native binaries
+│   └── PacketTunnel/     # Network Extension (pure Swift + Shoes.xcframework)
+├── build-logic/          # Gradle convention plugin for building native binaries
 │   └── src/main/kotlin/com/github/kray/gradle/
-│       ├── XrayBinaryPlugin.kt         # Registers all build tasks
-│       ├── XrayBinaryExtension.kt      # Configurable versions
+│       ├── ShoesBinaryPlugin.kt        # Registers all build tasks
+│       ├── ShoesBinaryExtension.kt     # Configurable versions and source dir
 │       ├── GitCloneTask.kt             # Clone/update git repos
-│       ├── BuildXrayAndroidTask.kt     # gomobile → AAR
-│       ├── BuildXrayIosTask.kt         # gomobile → XCFramework
+│       ├── BuildShoesAndroidTask.kt    # cargo-ndk → AAR
+│       ├── BuildShoesIosTask.kt        # cargo → XCFramework
 │       └── BuildXrayDesktopTask.kt     # go build → binary + geo data
-└── scripts/
-    └── build-libxray.sh  # Legacy shell script (prefer Gradle tasks)
 ```
 
 ## Platform Architecture
@@ -50,15 +48,15 @@ KRay/
    ┌──────▼──────┐    ┌──────▼──────┐    ┌──────▼──────┐
    │ androidApp  │    │  iosApp     │    │ desktopApp  │
    │             │    │             │    │             │
-   │ libXray AAR │    │NEVPNManager │    │ xray-core   │
-   │ (in-process)│    │+ App Group  │    │ (subprocess) │
-   │ VpnService  │    │   IPC       │    │ ProcessBuilder│
+   │ shoes AAR   │    │NEVPNManager │    │ xray-core   │
+   │ (JNI,       │    │+ App Group  │    │ (subprocess) │
+   │ in-process) │    │   IPC       │    │ ProcessBuilder│
    └─────────────┘    └──────┬──────┘    └─────────────┘
                              │
                     ┌────────▼────────┐
                     │ PacketTunnel    │
                     │ (Pure Swift)    │
-                    │ LibXray.xcfw    │
+                    │ Shoes.xcfw      │
                     └─────────────────┘
 ```
 
@@ -73,11 +71,11 @@ KRay/
 ## Build Commands
 
 ```bash
-# Build native binaries
-./gradlew buildXrayAll                            # All platforms
-./gradlew buildXrayAndroid                        # → androidApp/libs/shoes-release.aar
-./gradlew buildXrayIos                            # → iosApp/PacketTunnel/Shoes.xcframework
-./gradlew buildXrayDesktop                        # → desktopApp/resources/xray + geo data
+# Build native binaries (Gradle convention plugin)
+./gradlew buildShoesAll                           # All platforms
+./gradlew buildShoesAndroid                       # → androidApp/libs/shoes-release.aar
+./gradlew buildShoesIos                           # → iosApp/PacketTunnel/Shoes.xcframework
+./gradlew buildShoesDesktop                       # → desktopApp/resources/xray + geo data
 
 # App builds
 ./gradlew :androidApp:assembleDebug              # Android APK
@@ -89,10 +87,10 @@ KRay/
 ./gradlew :sharedUI:build                         # UI module
 ```
 
-Configure Xray versions in root `build.gradle.kts`:
+Configure in root `build.gradle.kts`:
 ```kotlin
-xrayBinary {
-    libXrayVersion.set("main")        // or pin: "v26.1.23"
+shoesBinary {
+    shoesDir.set(file("../shoes"))    // local checkout, or omit to clone
     xrayCoreVersion.set("main")       // or pin: "v1.260327.0"
 }
 ```
