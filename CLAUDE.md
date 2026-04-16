@@ -143,4 +143,4 @@ Official docs: https://xtls.github.io/llms-full.txt
 
 ## License
 
-MIT
+GPL-3.0
