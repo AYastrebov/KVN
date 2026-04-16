@@ -21,11 +21,7 @@ abstract class ShoesBinaryExtension {
     /** Git ref to use when cloning shoes (only used if [shoesDir] is not set). */
     abstract val shoesVersion: Property<String>
 
-    /** Git ref for Xray-core (Desktop subprocess binary). */
-    abstract val xrayCoreVersion: Property<String>
-
     init {
         shoesVersion.convention("main")
-        xrayCoreVersion.convention("main")
     }
 }

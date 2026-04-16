@@ -14,7 +14,4 @@ plugins {
 shoesBinary {
     // Point to your local shoes checkout — skips cloning
     shoesDir.set(file("../shoes"))
-
-    // Xray-core version for the desktop subprocess binary
-    xrayCoreVersion.set("main")
 }

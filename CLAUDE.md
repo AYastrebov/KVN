@@ -64,7 +64,7 @@ KRay/
 |----------|--------|--------|-------------------|
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
 | iOS | Separate process (Network Extension) | iosApp/PacketTunnel/Shoes.xcframework | Network Extension only (17-19 MB linked) |
-| Desktop | Subprocess | desktopApp/resources/xray | desktopApp (xray-core binary) |
+| Desktop | Subprocess | desktopApp/resources/shoes[.exe] | desktopApp |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension at ~17-19 MB, leaving ~30 MB headroom. Main app communicates via NEVPNManager + App Group IPC.
 
@@ -90,8 +90,7 @@ KRay/
 Configure in root `build.gradle.kts`:
 ```kotlin
 shoesBinary {
-    shoesDir.set(file("../shoes"))    // local checkout, or omit to clone
-    xrayCoreVersion.set("main")       // or pin: "v1.260327.0"
+    shoesDir.set(file("../shoes"))    // local checkout, or omit to clone from GitHub
 }
 ```
 
@@ -102,8 +101,9 @@ shoesBinary {
 - **iOS: pure Swift Network Extension** — shoes statically links into the extension. SharedUI.framework is too heavy (Compose + Kotlin runtime) for the NE memory limit.
 - **Config format: YAML** — shoes consumes plain YAML. No base64 encoding, no separate `setTunFd()` call — TUN fd is embedded in the config string.
 - **Routing is server-side** — the client blocks private IPs via hardcoded CIDR masks and routes all other traffic to the proxy. No GeoIP/GeoSite needed on the client.
+- **One engine, one config format** — shoes runs on all three platforms (Android JNI, iOS static lib, Desktop subprocess). Single YAML format everywhere.
 - **shared module has no UI dependencies** — lightweight, just serialization + coroutines + models + YAML config generation
-- **Gradle convention plugin** (`build-logic/`) for building binaries — replaces shell scripts, provides caching and IDE integration
+- **Gradle convention plugin** (`build-logic/`) for building binaries — provides caching and IDE integration
 - **Kermit** for multiplatform logging
 - **kotlinx.serialization** for all JSON/YAML serialization — no Gson/Moshi
 

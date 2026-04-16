@@ -4,12 +4,12 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 
 /**
- * Registers tasks for building native binaries used by KRay.
+ * Registers tasks for building shoes native binaries for all platforms.
  *
  * Apply this plugin to the **root** project. It registers:
  * - `buildShoesAndroid`  → androidApp/libs/shoes-release.aar
  * - `buildShoesIos`      → iosApp/PacketTunnel/Shoes.xcframework
- * - `buildShoesDesktop`  → desktopApp/resources/xray + geo data  (xray-core subprocess)
+ * - `buildShoesDesktop`  → desktopApp/resources/shoes[.exe]
  * - `buildShoesAll`      → all of the above
  *
  * Configure via the `shoesBinary` extension:
@@ -20,9 +20,6 @@ import org.gradle.api.Project
  *
  *     // Or let the plugin clone from GitHub:
  *     shoesVersion.set("main")
- *
- *     // Xray-core version for the desktop subprocess binary:
- *     xrayCoreVersion.set("main")
  * }
  * ```
  */
@@ -69,31 +66,21 @@ class ShoesBinaryPlugin : Plugin<Project> {
             if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
 
-        // --- Desktop (still xray-core subprocess) ---
+        // --- Desktop ---
 
-        val xrayCoreSrcDir = rootDir.resolve(".xray-core-src")
-
-        val cloneXrayCore = project.tasks.register("cloneXrayCore", GitCloneTask::class.java) {
+        val buildDesktop = project.tasks.register("buildShoesDesktop", BuildShoesDesktopTask::class.java) {
             group = "shoes"
-            description = "Clone or update Xray-core source (desktop subprocess)"
-            repoUrl.set("https://github.com/XTLS/Xray-core.git")
-            gitRef.set(ext.xrayCoreVersion)
-            outputDir.set(xrayCoreSrcDir)
-        }
-
-        val buildDesktop = project.tasks.register("buildShoesDesktop", BuildXrayDesktopTask::class.java) {
-            group = "shoes"
-            description = "Build xray-core binary for Desktop → desktopApp/resources/"
-            xrayCoreDir.set(xrayCoreSrcDir)
+            description = "Build shoes binary for Desktop → desktopApp/resources/"
+            shoesDir.fileValue(resolvedShoesDir())
             outputDir.set(rootDir.resolve("desktopApp/resources"))
-            dependsOn(cloneXrayCore)
+            if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
 
         // --- Aggregate ---
 
         project.tasks.register("buildShoesAll") {
             group = "shoes"
-            description = "Build all native binaries (Android + iOS + Desktop)"
+            description = "Build all shoes native binaries (Android + iOS + Desktop)"
             dependsOn(buildAndroid, buildIos, buildDesktop)
         }
     }

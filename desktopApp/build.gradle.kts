@@ -30,7 +30,7 @@ compose.desktop {
                 bundleID = "com.github.kray.desktopApp"
             }
 
-            // Bundle xray-core binary + geo data alongside the app
+            // Bundle shoes binary alongside the app
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
         }
     }
