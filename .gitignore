@@ -16,9 +16,10 @@ Pods/
 *.gpg
 *yarn.lock
 
-# Build sources (cloned by Gradle tasks)
+# Build sources (cloned by Gradle tasks, or old leftovers)
 .shoes-src/
 .xray-core-src/
+.libxray-src/
 
 # Platform-specific native binaries (built from source, not committed)
 androidApp/libs/*.aar
