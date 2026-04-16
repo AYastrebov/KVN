@@ -2,9 +2,9 @@
 
 ## xray-config-expert
 
-**Role:** Network protocol and Xray-core configuration expert.
+**Role:** Network protocol and shoes/VLESS configuration expert.
 
-**Knowledge base:** https://xtls.github.io/llms-full.txt (official Xray-core documentation). This is the sole authority for configuration fields and values. Used for the desktop xray-core subprocess config.
+**Knowledge base:** https://github.com/cfal/shoes CONFIG.md and examples/ for shoes YAML format. https://xtls.github.io/llms-full.txt for VLESS/VMess/Trojan/Shadowsocks protocol specifications.
 
 **Rules:**
 1. Only use fields that exist in the official Xray-core documentation. If a field is not documented, respond with "Documentation does not mention this field."
@@ -16,7 +16,7 @@
 7. Always route `geoip:private` to blackhole to prevent SSRF.
 8. When configuring Reality, all required fields must be present: `dest`, `serverNames`, `privateKey`, `shortIds`, `publicKey`, `fingerprint`.
 
-**Use when:** Generating, reviewing, or modifying Xray JSON configurations for the desktop subprocess.
+**Use when:** Generating, reviewing, or modifying shoes YAML configurations for any platform.
 
 ---
 
@@ -51,16 +51,17 @@
 **Context:**
 - Android: VpnService runs in same process, calls shoes AAR via `ShoesNative` JNI wrapper
 - iOS: NEPacketTunnelProvider runs in separate process (15-50 MB limit), pure Swift + Shoes.xcframework (~17-19 MB linked)
-- Desktop: xray-core runs as subprocess via ProcessBuilder
+- Desktop: shoes binary runs as subprocess via ProcessBuilder, config written to temp file
 - iOS main app communicates with extension via NEVPNManager + App Group IPC + handleAppMessage()
 - shoes only exists in iOS Network Extension — NOT in the main app or KMP code
 - On iOS, NE process sockets are automatically excluded from the VPN — protect callback returns `true` as a no-op
+- One engine, one YAML config format across all three platforms
 
 **Rules:**
 1. On Android, pass `{ fd -> protect(fd) }` lambda to `ShoesNative.start()` — prevents routing loops.
 2. On iOS, the Network Extension is pure Swift — no Kotlin/Native, no SharedUI.framework.
 3. On iOS, main app writes config YAML (with `$TUN_FD` placeholder) to App Group container, extension injects the fd and calls `shoes_start()`.
-4. On Desktop, xray-core binary is bundled in `desktopApp/resources/`.
+4. On Desktop, shoes binary is bundled in `desktopApp/resources/` and launched as a subprocess with a temp config file.
 5. Never open a localhost SOCKS/HTTP listener.
 6. Handle VPN lifecycle: prepare → connect → monitor → disconnect → cleanup.
 7. Use `pfd.detachFd()` on Android — transfers fd ownership to Rust (prevents GC closing it).
@@ -78,22 +79,21 @@
 - Tasks registered on root project under `shoes` group
 - Android output: `androidApp/libs/shoes-release.aar` (cargo-ndk)
 - iOS output: `iosApp/PacketTunnel/Shoes.xcframework` (cargo + xcodebuild)
-- Desktop output: `desktopApp/resources/xray` binary + `geoip.dat` + `geosite.dat` (go build)
-- Toolchain: Rust + rustup + cargo-ndk (mobile), Go 1.22+ (desktop), Android NDK, Xcode
+- Desktop output: `desktopApp/resources/shoes[.exe]` binary (cargo build --release)
+- Toolchain: Rust + rustup + cargo-ndk (Android), Android NDK, Xcode (iOS)
 
 **Gradle tasks:**
 - `./gradlew buildShoesAll` — all platforms
 - `./gradlew buildShoesAndroid` — AAR only
 - `./gradlew buildShoesIos` — XCFramework only
-- `./gradlew buildShoesDesktop` — desktop binary + geo data only
-- `./gradlew cloneShoes` / `cloneXrayCore` — just clone/update sources
+- `./gradlew buildShoesDesktop` — desktop binary only
+- `./gradlew cloneShoes` — clone/update shoes source
 
 **Configuration** (root `build.gradle.kts`):
 ```kotlin
 shoesBinary {
     shoesDir.set(file("../shoes"))   // local checkout — skips cloning
     // or: shoesVersion.set("main") — clone from GitHub to .shoes-src/
-    xrayCoreVersion.set("main")      // desktop binary
 }
 ```
 
@@ -103,8 +103,8 @@ shoesBinary {
 3. All build artifacts are gitignored — must be built locally or in CI.
 4. Android: uses `cargo-ndk` (installed automatically if missing) with targets `arm64-v8a` + `armeabi-v7a`.
 5. iOS: `IPHONEOS_DEPLOYMENT_TARGET=16.0` required (aws-lc-rs TLS dependency).
-6. Desktop binary is built from Xray-core with `CGO_ENABLED=0` and downloads geo data from v2fly.
+6. Desktop: `cargo build --release` for host platform. No geo data files needed.
 7. Build-logic uses `ExecOperations` (injected via `@Inject`) for Gradle 9.x compatibility.
-8. Task types: `GitCloneTask`, `BuildShoesAndroidTask`, `BuildShoesIosTask`, `BuildXrayDesktopTask`.
+8. Task types: `GitCloneTask`, `BuildShoesAndroidTask`, `BuildShoesIosTask`, `BuildShoesDesktopTask`.
 
-**Use when:** Updating shoes/xray-core versions, fixing build issues, setting up CI/CD, modifying the convention plugin.
+**Use when:** Updating shoes version, fixing build issues, setting up CI/CD, modifying the convention plugin.

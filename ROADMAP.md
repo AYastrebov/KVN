@@ -61,7 +61,7 @@ Android APK + iOS app that connects to a VLESS + TCP + TLS server and proxies al
 - [ ] VMess outbound support + `vmess://` share link parsing
 - [ ] Trojan outbound support + `trojan://` share link parsing
 - [ ] Shadowsocks outbound support + `ss://` share link parsing (SS2022 preferred)
-- [ ] Config generator handles all four protocols with correct JSON output
+- [ ] Config generator handles all four protocols with correct YAML output
 
 ### Transports
 - [ ] TCP (RAW) — already in MVP
@@ -74,8 +74,8 @@ Android APK + iOS app that connects to a VLESS + TCP + TLS server and proxies al
 - [ ] REALITY support for VLESS (serverNames, publicKey, shortId, fingerprint)
 
 ### Desktop app
-- [ ] xray-core subprocess lifecycle (start/stop/monitor via `ProcessBuilder`)
-- [ ] Config file generation → write to temp dir → pass to xray binary
+- [ ] shoes subprocess lifecycle (start/stop/monitor via `ProcessBuilder`)
+- [ ] YAML config generation → write to temp file → pass to shoes binary
 - [ ] Process stdout/stderr logging
 - [ ] System proxy configuration (macOS: `networksetup`, Linux: env vars/GNOME proxy)
 - [ ] Graceful shutdown on app close

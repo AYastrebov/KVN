@@ -22,7 +22,6 @@ Pods/
 
 # Platform-specific native binaries (built from source, not committed)
 androidApp/libs/*.aar
-desktopApp/resources/xray
-desktopApp/resources/xray.exe
-desktopApp/resources/*.dat
+desktopApp/resources/shoes
+desktopApp/resources/shoes.exe
 iosApp/PacketTunnel/Shoes.xcframework/

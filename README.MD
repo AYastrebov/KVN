@@ -2,7 +2,7 @@
 
 A minimal, secure VLESS/proxy client for Android, iOS, and Desktop.
 
-Built with Kotlin Multiplatform + Compose Multiplatform. Powered by [shoes](https://github.com/cfal/shoes) (Rust) on mobile and [Xray-core](https://github.com/XTLS/Xray-core) on desktop.
+Built with Kotlin Multiplatform + Compose Multiplatform. Powered by [shoes](https://github.com/cfal/shoes) (Rust) on all platforms.
 
 ## Why
 
@@ -18,26 +18,25 @@ sharedUI (Compose)    Shared UI across all platforms
  +--+--------+-----------+
  |           |            |
 Android     iOS        Desktop
-shoes AAR   Network    xray-core
+shoes AAR   Network    shoes
 (JNI,       Extension  subprocess
 in-process) (Swift)    (JVM)
 ```
 
-Each platform integrates the engine differently:
+shoes runs on all three platforms — one engine, one YAML config format:
 
-| Platform | Engine | Binary location |
-|----------|--------|----------------|
+| Platform | Integration | Binary location |
+|----------|-------------|----------------|
 | Android | shoes AAR (Rust, JNI, in-process) | `androidApp/libs/` |
 | iOS | Shoes.xcframework (pure Swift Network Extension) | `iosApp/PacketTunnel/` |
-| Desktop | xray-core binary (subprocess) | `desktopApp/resources/` |
+| Desktop | shoes binary (subprocess) | `desktopApp/resources/` |
 
 ## Prerequisites
 
 - JDK 17+
 - Android SDK (API 36) + NDK
 - Xcode 16+ (for iOS, min deployment iOS 16.0)
-- Rust + rustup (for building shoes)
-- Go 1.22+ (for building xray-core desktop binary)
+- Rust + rustup (for building shoes on all platforms)
 
 ## Quick Start
 
@@ -101,8 +100,7 @@ KRay/
 |---|---|
 | Language | Kotlin 2.3.20 |
 | UI | Compose Multiplatform 1.10.3 + Material 3 |
-| VPN Engine (mobile) | shoes 0.2.x (Rust, ~17-19 MB linked on iOS) |
-| VPN Engine (desktop) | xray-core (subprocess) |
+| VPN Engine | shoes 0.2.x (Rust, all platforms) |
 | Networking | Ktor 3.4.2 |
 | Serialization | kotlinx.serialization 1.11.0 |
 | Build | Gradle 9.4, convention plugin for native binaries |
