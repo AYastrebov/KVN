@@ -10,19 +10,6 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import javax.inject.Inject
 
-/**
- * Builds the shoes Android AAR.
- *
- * Steps:
- * 1. Resolve Android NDK path
- * 2. Install cargo-ndk if missing
- * 3. Add Rust targets for arm64-v8a and armeabi-v7a
- * 4. `cargo ndk` → .so files into shoes/android/src/main/jniLibs/
- * 5. `./gradlew assembleRelease` in shoes/android/
- * 6. Copy shoes-release.aar → androidApp/libs/
- *
- * Requires: Rust + rustup, Android NDK, Java 17+
- */
 abstract class BuildShoesAndroidTask : DefaultTask() {
 
     @get:Inject
@@ -41,16 +28,22 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
         val outDir = outputDir.get().asFile
         outDir.mkdirs()
 
+        val cargo  = RustToolchain.cargo
+        val rustup = RustToolchain.rustup
+        val path   = RustToolchain.augmentedPath
+        logger.lifecycle("cargo: $cargo")
+
         val ndkPath = resolveNdkPath()
         logger.lifecycle("Using NDK: $ndkPath")
 
-        ensureCargoNdk()
+        ensureCargoNdk(cargo, path)
 
         logger.lifecycle("Adding Android Rust targets...")
         execOps.exec {
-            commandLine("rustup", "target", "add",
+            commandLine(rustup, "target", "add",
                 "aarch64-linux-android",
                 "armv7-linux-androideabi")
+            environment("PATH", path)
         }
 
         val jniLibsDir = srcDir.resolve("android/src/main/jniLibs")
@@ -60,13 +53,14 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
         execOps.exec {
             workingDir(srcDir)
             commandLine(
-                "cargo", "ndk",
+                cargo, "ndk",
                 "-t", "arm64-v8a",
                 "-t", "armeabi-v7a",
                 "-P", "21",
                 "-o", jniLibsDir.absolutePath,
                 "--", "build", "--release", "--lib"
             )
+            environment("PATH", path)
             environment("ANDROID_NDK_HOME", ndkPath)
         }
 
@@ -99,9 +93,7 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
     private fun resolveNdkPath(): String {
         System.getenv("ANDROID_NDK_HOME")?.let { return it }
         System.getenv("NDK_HOME")?.let { return it }
-
-        val androidHome = resolveAndroidHome()
-        val ndkDir = java.io.File(androidHome, "ndk")
+        val ndkDir = java.io.File(resolveAndroidHome(), "ndk")
         if (ndkDir.exists()) {
             return ndkDir.listFiles()
                 ?.filter { it.isDirectory }
@@ -110,10 +102,7 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
                 ?.absolutePath
                 ?: error("No NDK version found in $ndkDir")
         }
-        error(
-            "Android NDK not found. Set ANDROID_NDK_HOME, e.g.:\n" +
-            "  export ANDROID_NDK_HOME=\$HOME/Library/Android/sdk/ndk/28.1.13356709"
-        )
+        error("Android NDK not found. Set ANDROID_NDK_HOME.")
     }
 
     private fun resolveAndroidHome(): String {
@@ -125,14 +114,18 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
         error("ANDROID_HOME is not set and could not be auto-detected.")
     }
 
-    private fun ensureCargoNdk() {
+    private fun ensureCargoNdk(cargo: String, path: String) {
         val result = execOps.exec {
-            commandLine("cargo", "ndk", "--version")
+            commandLine(cargo, "ndk", "--version")
+            environment("PATH", path)
             isIgnoreExitValue = true
         }
         if (result.exitValue != 0) {
             logger.lifecycle("Installing cargo-ndk...")
-            execOps.exec { commandLine("cargo", "install", "cargo-ndk") }
+            execOps.exec {
+                commandLine(cargo, "install", "cargo-ndk")
+                environment("PATH", path)
+            }
         }
     }
 }

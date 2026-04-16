@@ -10,18 +10,6 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import javax.inject.Inject
 
-/**
- * Builds the shoes desktop binary for the host platform.
- *
- * Steps:
- * 1. `cargo build --release` in the shoes source directory
- * 2. Copy `target/release/shoes[.exe]` → `desktopApp/resources/`
- *
- * No geo data files needed — shoes uses YAML config with explicit CIDR rules,
- * not GeoIP/GeoSite dat files.
- *
- * Requires: Rust + rustup
- */
 abstract class BuildShoesDesktopTask : DefaultTask() {
 
     @get:Inject
@@ -40,12 +28,17 @@ abstract class BuildShoesDesktopTask : DefaultTask() {
         val outDir = outputDir.get().asFile
         outDir.mkdirs()
 
+        val cargo = RustToolchain.cargo
+        val path  = RustToolchain.augmentedPath
+        logger.lifecycle("cargo: $cargo")
+
         val binaryName = if ("win" in System.getProperty("os.name").lowercase()) "shoes.exe" else "shoes"
 
         logger.lifecycle("Building shoes desktop binary...")
         execOps.exec {
             workingDir(srcDir)
-            commandLine("cargo", "build", "--release")
+            commandLine(cargo, "build", "--release")
+            environment("PATH", path)
         }
 
         val binary = srcDir.resolve("target/release/$binaryName")

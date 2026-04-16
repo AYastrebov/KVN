@@ -10,17 +10,6 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import javax.inject.Inject
 
-/**
- * Builds the shoes iOS XCFramework.
- *
- * Steps:
- * 1. Add Rust targets for arm64 device + arm64 simulator
- * 2. `cargo build --release` for each target (IPHONEOS_DEPLOYMENT_TARGET=16.0)
- * 3. `xcodebuild -create-xcframework` → Shoes.xcframework
- * 4. Copy → iosApp/PacketTunnel/
- *
- * Requires: Rust + rustup, Xcode + command line tools (macOS only)
- */
 abstract class BuildShoesIosTask : DefaultTask() {
 
     @get:Inject
@@ -37,21 +26,24 @@ abstract class BuildShoesIosTask : DefaultTask() {
     fun build() {
         val srcDir = shoesDir.get().asFile
         val outDir = outputDir.get().asFile
+        val cargo  = RustToolchain.cargo
+        val rustup = RustToolchain.rustup
+        val path   = RustToolchain.augmentedPath
 
         val osName = System.getProperty("os.name").lowercase()
         check("mac" in osName || "darwin" in osName) {
             "iOS build requires macOS with Xcode installed."
         }
 
-        val deviceLib = srcDir.resolve("target/aarch64-apple-ios/release/libshoes.a")
-        val simLib    = srcDir.resolve("target/aarch64-apple-ios-sim/release/libshoes.a")
-        val headersDir = srcDir.resolve("include")
+        logger.lifecycle("cargo: $cargo")
+        logger.lifecycle("rustup: $rustup")
 
         logger.lifecycle("Adding iOS Rust targets...")
         execOps.exec {
-            commandLine("rustup", "target", "add",
+            commandLine(rustup, "target", "add",
                 "aarch64-apple-ios",
                 "aarch64-apple-ios-sim")
+            environment("PATH", path)
         }
 
         val deployTarget = "16.0"
@@ -59,18 +51,23 @@ abstract class BuildShoesIosTask : DefaultTask() {
         logger.lifecycle("Building for aarch64-apple-ios (device)...")
         execOps.exec {
             workingDir(srcDir)
-            commandLine("cargo", "build", "--release", "--target", "aarch64-apple-ios")
+            commandLine(cargo, "build", "--release", "--target", "aarch64-apple-ios")
+            environment("PATH", path)
             environment("IPHONEOS_DEPLOYMENT_TARGET", deployTarget)
         }
 
         logger.lifecycle("Building for aarch64-apple-ios-sim (simulator)...")
         execOps.exec {
             workingDir(srcDir)
-            commandLine("cargo", "build", "--release", "--target", "aarch64-apple-ios-sim")
+            commandLine(cargo, "build", "--release", "--target", "aarch64-apple-ios-sim")
+            environment("PATH", path)
             environment("IPHONEOS_DEPLOYMENT_TARGET", deployTarget)
         }
 
-        // Stage the .a files into a clean output area
+        val deviceLib  = srcDir.resolve("target/aarch64-apple-ios/release/libshoes.a")
+        val simLib     = srcDir.resolve("target/aarch64-apple-ios-sim/release/libshoes.a")
+        val headersDir = srcDir.resolve("include")
+
         val stageDevice = srcDir.resolve("target/_xcfw_staging/device").also { it.mkdirs() }
         val stageSim    = srcDir.resolve("target/_xcfw_staging/sim").also { it.mkdirs() }
         deviceLib.copyTo(stageDevice.resolve("libshoes.a"), overwrite = true)
