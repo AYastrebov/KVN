@@ -9,9 +9,9 @@ java {
 
 gradlePlugin {
     plugins {
-        register("xrayBinary") {
-            id = "com.github.kray.xray-binary"
-            implementationClass = "com.github.kray.gradle.XrayBinaryPlugin"
+        register("shoesBinary") {
+            id = "com.github.kray.shoes-binary"
+            implementationClass = "com.github.kray.gradle.ShoesBinaryPlugin"
         }
     }
 }
