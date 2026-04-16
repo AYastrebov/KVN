@@ -8,10 +8,13 @@ plugins {
     alias(libs.plugins.android.kmp.library).apply(false)
     alias(libs.plugins.kotlinx.serialization).apply(false)
     alias(libs.plugins.buildConfig).apply(false)
-    id("com.github.kray.xray-binary")
+    id("com.github.kray.shoes-binary")
 }
 
-xrayBinary {
-    libXrayVersion.set("main")
+shoesBinary {
+    // Point to your local shoes checkout — skips cloning
+    shoesDir.set(file("../shoes"))
+
+    // Xray-core version for the desktop subprocess binary
     xrayCoreVersion.set("main")
 }
