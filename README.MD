@@ -2,7 +2,7 @@
 
 A minimal, secure VLESS/proxy client for Android, iOS, and Desktop.
 
-Built with Kotlin Multiplatform + Compose Multiplatform. Powered by [Xray-core](https://github.com/XTLS/Xray-core).
+Built with Kotlin Multiplatform + Compose Multiplatform. Powered by [shoes](https://github.com/cfal/shoes) (Rust) on mobile and [Xray-core](https://github.com/XTLS/Xray-core) on desktop.
 
 ## Why
 
@@ -11,53 +11,53 @@ Existing VLESS mobile clients run an unauthenticated local SOCKS5 proxy, allowin
 ## Architecture
 
 ```
-shared (KMP)          Config models, VPN state, config generation
+shared (KMP)          Config models, VPN state, YAML config generation
     |
 sharedUI (Compose)    Shared UI across all platforms
     |
  +--+--------+-----------+
  |           |            |
 Android     iOS        Desktop
-libXray     Network    xray-core
-AAR         Extension  subprocess
-(in-process)(Swift)    (JVM)
+shoes AAR   Network    xray-core
+(JNI,       Extension  subprocess
+in-process) (Swift)    (JVM)
 ```
 
-Each platform integrates Xray-core differently:
+Each platform integrates the engine differently:
 
 | Platform | Engine | Binary location |
 |----------|--------|----------------|
-| Android | libXray AAR (gomobile, in-process) | `androidApp/libs/` |
-| iOS | LibXray.xcframework (pure Swift Network Extension) | `iosApp/PacketTunnel/` |
+| Android | shoes AAR (Rust, JNI, in-process) | `androidApp/libs/` |
+| iOS | Shoes.xcframework (pure Swift Network Extension) | `iosApp/PacketTunnel/` |
 | Desktop | xray-core binary (subprocess) | `desktopApp/resources/` |
 
 ## Prerequisites
 
 - JDK 17+
 - Android SDK (API 36) + NDK
-- Xcode 15+ (for iOS)
-- Go 1.22+ and Python 3 (for building Xray binaries)
+- Xcode 16+ (for iOS, min deployment iOS 16.0)
+- Rust + rustup (for building shoes)
+- Go 1.22+ (for building xray-core desktop binary)
 
 ## Quick Start
 
-### 1. Build Xray native binaries
+### 1. Build native binaries
 
 ```bash
 # All platforms
-./gradlew buildXrayAll
+./gradlew buildShoesAll
 
 # Or individually
-./gradlew buildXrayAndroid    # -> androidApp/libs/libXray.aar
-./gradlew buildXrayIos        # -> iosApp/PacketTunnel/LibXray.xcframework
-./gradlew buildXrayDesktop    # -> desktopApp/resources/xray + geo data
+./gradlew buildShoesAndroid    # -> androidApp/libs/shoes-release.aar
+./gradlew buildShoesIos        # -> iosApp/PacketTunnel/Shoes.xcframework
+./gradlew buildShoesDesktop    # -> desktopApp/resources/xray + geo data
 ```
 
-Pin specific versions:
+Configure in root `build.gradle.kts`:
 ```kotlin
-// build.gradle.kts
-xrayBinary {
-    libXrayVersion.set("v26.1.23")
-    xrayCoreVersion.set("v1.260327.0")
+shoesBinary {
+    shoesDir.set(file("../shoes"))   // local checkout, or omit to clone from GitHub
+    xrayCoreVersion.set("main")      // desktop binary version
 }
 ```
 
@@ -87,12 +87,12 @@ xrayBinary {
 
 ```
 KRay/
-├── shared/           Lightweight KMP module (models, state, logic)
+├── shared/           Lightweight KMP module (models, state, YAML config generation)
 ├── sharedUI/         Compose Multiplatform UI
-├── androidApp/       Android app + VpnService
+├── androidApp/       Android app + VpnService + shoes AAR
 ├── desktopApp/       Desktop app (Compose for Desktop)
-├── iosApp/           iOS app + Network Extension (Swift)
-└── build-logic/      Gradle convention plugin for building Xray binaries
+├── iosApp/           iOS app + Network Extension (Swift + Shoes.xcframework)
+└── build-logic/      Gradle convention plugin for building native binaries
 ```
 
 ## Tech Stack
@@ -101,9 +101,10 @@ KRay/
 |---|---|
 | Language | Kotlin 2.3.20 |
 | UI | Compose Multiplatform 1.10.3 + Material 3 |
+| VPN Engine (mobile) | shoes 0.2.x (Rust, ~17-19 MB linked on iOS) |
+| VPN Engine (desktop) | xray-core (subprocess) |
 | Networking | Ktor 3.4.2 |
 | Serialization | kotlinx.serialization 1.11.0 |
-| VPN Engine | Xray-core (VLESS, VMess, Trojan, Shadowsocks) |
 | Build | Gradle 9.4, convention plugin for native binaries |
 
 ## License

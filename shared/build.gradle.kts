@@ -8,7 +8,7 @@ plugins {
 
 version = "0.0.1-SNAPSHOT"
 group = "com.github.ayastrebov.kray"
-description = "KRay shared models and engine logic — no UI, no libXray"
+description = "KRay shared models and engine logic — no UI, no engine integration code"
 
 kotlin {
     jvmToolchain(17)
