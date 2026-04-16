@@ -143,4 +143,4 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 
 ## License
 
-GPL-3.0
+MIT
