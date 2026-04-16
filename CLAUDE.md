@@ -2,7 +2,7 @@
 
 ## What Is This
 
-KRay is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is Xray-core (Go), integrated differently per platform: AAR on Android, subprocess on Desktop, pure Swift Network Extension on iOS.
+KRay is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS, subprocess on Desktop.
 
 **Key motivation:** Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP. KRay eliminates this vulnerability by design.
 
@@ -62,21 +62,21 @@ KRay/
                     └─────────────────┘
 ```
 
-| Platform | Engine | Binary | Where libXray lives |
+| Platform | Engine | Binary | Where shoes lives |
 |----------|--------|--------|-------------------|
-| Android | In-process (gomobile AAR) | androidApp/libs/libXray.aar | androidApp |
-| iOS | Separate process (Network Extension) | iosApp/PacketTunnel/LibXray.xcframework | Network Extension only |
-| Desktop | Subprocess | desktopApp/resources/xray | desktopApp |
+| Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
+| iOS | Separate process (Network Extension) | iosApp/PacketTunnel/Shoes.xcframework | Network Extension only (17-19 MB linked) |
+| Desktop | Subprocess | desktopApp/resources/xray | desktopApp (xray-core binary) |
 
-**iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50MB memory limit. LibXray lives solely in the Swift extension. Main app communicates via NEVPNManager + App Group IPC.
+**iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension at ~17-19 MB, leaving ~30 MB headroom. Main app communicates via NEVPNManager + App Group IPC.
 
 ## Build Commands
 
 ```bash
-# Build Xray native binaries (Gradle convention plugin)
+# Build native binaries
 ./gradlew buildXrayAll                            # All platforms
-./gradlew buildXrayAndroid                        # → androidApp/libs/libXray.aar
-./gradlew buildXrayIos                            # → iosApp/PacketTunnel/LibXray.xcframework
+./gradlew buildXrayAndroid                        # → androidApp/libs/shoes-release.aar
+./gradlew buildXrayIos                            # → iosApp/PacketTunnel/Shoes.xcframework
 ./gradlew buildXrayDesktop                        # → desktopApp/resources/xray + geo data
 
 # App builds
@@ -99,12 +99,15 @@ xrayBinary {
 
 ## Key Technical Decisions
 
-- **No libXray in shared KMP code** — each platform integrates libXray/xray-core at the app level
-- **iOS: pure Swift Network Extension** — avoids duplicating LibXray binary in main app + extension
-- **shared module has no UI dependencies** — lightweight, just serialization + coroutines + models
-- **Gradle convention plugin** (`build-logic/`) for building Xray binaries — replaces shell scripts, provides caching and IDE integration
+- **shoes (Rust) as VPN engine** — 17-19 MB linked on iOS (vs 77 MB for libXray dynamic framework), 10 MB AAR on Android. Fits comfortably in the Network Extension memory budget.
+- **No engine code in shared KMP** — shoes integrates at the app level (Android JNI, iOS Swift extension). The `shared` module generates YAML config strings only.
+- **iOS: pure Swift Network Extension** — shoes statically links into the extension. SharedUI.framework is too heavy (Compose + Kotlin runtime) for the NE memory limit.
+- **Config format: YAML** — shoes consumes plain YAML. No base64 encoding, no separate `setTunFd()` call — TUN fd is embedded in the config string.
+- **Routing is server-side** — the client blocks private IPs via hardcoded CIDR masks and routes all other traffic to the proxy. No GeoIP/GeoSite needed on the client.
+- **shared module has no UI dependencies** — lightweight, just serialization + coroutines + models + YAML config generation
+- **Gradle convention plugin** (`build-logic/`) for building binaries — replaces shell scripts, provides caching and IDE integration
 - **Kermit** for multiplatform logging
-- **kotlinx.serialization** for all JSON — no Gson/Moshi
+- **kotlinx.serialization** for all JSON/YAML serialization — no Gson/Moshi
 
 ## Coding Conventions
 
@@ -113,17 +116,16 @@ xrayBinary {
 - Min Android SDK: 23, Compile SDK: 36, Min iOS: 15.0
 - Compose Material 3 theming with Material Kolor
 
-## Xray-core Configuration Reference
+## shoes Configuration Reference
 
-Official docs: https://xtls.github.io/llms-full.txt
+Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 
 ### Security Rules (Never Violate)
-- Never set `allowInsecure: true` in generated configs
-- Never expose xray API (HandlerService/StatsService) without authentication
 - Never open a local SOCKS/HTTP proxy listener — this is the vulnerability KRay exists to fix
-- Route `geoip:private` to blackhole to prevent SSRF
-- Do not fabricate config fields not in the Xray documentation
-- Prefer VLESS + TCP + TLS with `fingerprint: "chrome"` and `flow: "xtls-rprx-vision"`
+- Always include private IP CIDR deny rules to prevent SSRF (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`)
+- TUN-only mode — no inbound listeners in generated configs
+- Prefer VLESS + TLS/REALITY with `vision: true` (xtls-rprx-vision equivalent)
+- Do not fabricate config fields not in shoes documentation
 
 ## Dependencies (libs.versions.toml)
 
