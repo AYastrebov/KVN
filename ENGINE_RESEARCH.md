@@ -4,20 +4,16 @@ Research into proxy engines and open-source client architectures conducted durin
 
 ---
 
-## Engine Choice: Xray-core for MVP, sing-box Viable Later
+## Engine Decision: Xray-core (libXray) — Final
 
-**Current choice: Xray-core (libXray)**
-- Simpler build (Python script + standard gomobile)
-- Smaller binary (~15-20 MB AAR vs ~30-50 MB for libbox)
-- MPL-2.0 license — compatible with KRay's GPL-3.0
-- Sufficient protocol coverage for MVP (VLESS, VMess, Trojan, Shadowsocks)
+**Rationale:**
+- **Minimal memory footprint** — ~15-20 MB AAR vs ~30-50 MB for sing-box (libbox). In an iOS Network Extension capped at 15-50 MB, this is the margin between stable and killed by the OS.
+- **Protocol coverage is sufficient** — VLESS, VMess, Trojan, Shadowsocks covers the vast majority of real-world servers. Hysteria2/TUIC/ShadowTLS are not required.
+- **Robust iOS integration** — manual App Group IPC is straightforward, battle-tested, and keeps the extension lean. sing-box's built-in `CommandServer` IPC looks simpler on paper but adds binary weight that hurts the memory budget.
+- **Simpler build** — Python script + standard gomobile, no custom fork or build tag matrix.
+- **MPL-2.0** — compatible with KRay's GPL-3.0.
 
-**sing-box (libbox) is a viable Alpha/Beta upgrade** — now that KRay is GPL-3.0, the license is no longer a blocker. The main reasons to consider it later:
-- 15+ protocols out of the box (Hysteria2, TUIC, ShadowTLS, WireGuard, SSH, Tor…)
-- Built-in hot-reload (`startOrReloadService()` with no restart)
-- Built-in iOS app↔extension IPC via `CommandServer` command socket — eliminates custom IPC code
-- Built-in sleep/wake API for battery management
-- But: requires NDK 28 specifically, 15+ build tags, custom gomobile fork — more complex build
+sing-box was evaluated and rejected for KRay due to binary size and build complexity. This decision is final.
 
 ---
 
@@ -203,16 +199,3 @@ Security layers:
 - **REALITY** — VLESS only, no real cert needed, mimics real server TLS
 - `allowInsecure` must always be `false`
 
----
-
-## sing-box Migration Path (Future)
-
-If KRay migrates to sing-box (libbox) at Alpha/Beta:
-
-1. Replace `buildXrayAndroid` Gradle task — use `go run ./cmd/internal/build_libbox -target android` with NDK 28 and 15+ build tags
-2. Replace `buildXrayIos` Gradle task — `go run ./cmd/internal/build_libbox -target apple`
-3. Implement `PlatformInterface` (17 methods) in Kotlin (Android) and Swift (iOS) — replaces single `DialerController.protectFd()`
-4. Replace `LibXray.runXray()` call chain with `CommandServer.startOrReloadService(configJson)`
-5. iOS IPC becomes simpler: `LibboxCommandClient` connects to `CommandServer`'s built-in socket — no custom App Group IPC needed
-
-The `ray2sing` library (used by Hiddify) can convert existing Xray-format configs to sing-box format at runtime, enabling a migration without requiring users to reconfigure servers.
