@@ -1,4 +1,4 @@
-# KVN
+# KVN — Kotlin VPN Network
 
 A minimal, secure VLESS/proxy client for Android, iOS, and Desktop.
 
@@ -49,14 +49,13 @@ shoes runs on all three platforms — one engine, one YAML config format:
 # Or individually
 ./gradlew buildShoesAndroid    # -> androidApp/libs/shoes-release.aar
 ./gradlew buildShoesIos        # -> iosApp/PacketTunnel/Shoes.xcframework
-./gradlew buildShoesDesktop    # -> desktopApp/resources/xray + geo data
+./gradlew buildShoesDesktop    # -> desktopApp/resources/shoes
 ```
 
 Configure in root `build.gradle.kts`:
 ```kotlin
 shoesBinary {
     shoesDir.set(file("../shoes"))   // local checkout, or omit to clone from GitHub
-    xrayCoreVersion.set("main")      // desktop binary version
 }
 ```
 
