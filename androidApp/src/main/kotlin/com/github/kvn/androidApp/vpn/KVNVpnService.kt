@@ -223,6 +223,11 @@ class KVNVpnService : VpnService() {
 
         foreground.exit(keepNotification = isError)
 
+        // The URL contains the user's UUID and any REALITY keys — drop the
+        // reference once the session is over so it doesn't survive in memory
+        // until the process dies.
+        connectUrl = null
+
         if (!isError && VpnStateHolder.state.value !is VpnState.Disconnected) {
             VpnStateHolder.update(VpnState.Disconnected)
         }
