@@ -1,12 +1,16 @@
 package com.github.kvn.androidApp.vpn
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.VpnService
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +48,33 @@ import kotlinx.coroutines.launch
  * The before/after IP comparison is the visual proof that the tunnel works.
  *
  * Replaced by real product UI in a later milestone.
+ *
+ * ## Permission flows owned here
+ *
+ * **DO NOT DROP THESE WHEN REPLACING THIS COMPOSABLE.** Every permission
+ * interaction below must be reimplemented somewhere in the production UI;
+ * losing any of them silently breaks the user-visible flow.
+ *
+ *  1. **`VpnService.prepare(ctx)` consent flow.** Returns either `null`
+ *     (already granted) or an `Intent` that must be launched via
+ *     [ActivityResultContracts.StartActivityForResult]. We launch it via
+ *     [prepareLauncher] from the **Start VPN** button. On `RESULT_OK` we
+ *     proceed to `startService(ACTION_START)`; on any other result we publish
+ *     [VpnState.Error] with reason `"VPN permission denied"`. This flow is
+ *     **required by Android** before any `VpnService` can `establish()` a TUN.
+ *
+ *  2. **Runtime `POST_NOTIFICATIONS` (API 33+).** Without this grant, the
+ *     foreground service still runs but its notification is invisible —
+ *     the user can no longer see state, can no longer tap Disconnect from
+ *     the shade, and won't see `Error(reason)` after backgrounding. We ask
+ *     once on the first Connect tap via [notificationPermissionLauncher].
+ *     Denial is non-fatal: a Toast tells the user the notification is hidden,
+ *     and Connect proceeds. Manifest already declares the permission and
+ *     `FOREGROUND_SERVICE_SPECIAL_USE` alongside it.
+ *
+ * No other runtime permissions are touched here. `INTERNET`,
+ * `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, and
+ * `BIND_VPN_SERVICE` are install-time / signature-style and need no UI.
  */
 @Composable
 fun DebugPanel() {
@@ -79,6 +110,26 @@ fun DebugPanel() {
         }
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(
+                ctx,
+                "VPN will run, but its notification is hidden (permission denied).",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            ctx, Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     val urlBlank = BuildConfig.DEBUG_VLESS_URL.isBlank()
 
     val stateLabel = when (val s = state) {
@@ -108,6 +159,7 @@ fun DebugPanel() {
 
             Button(
                 onClick = {
+                    ensureNotificationPermission()
                     if (urlBlank) {
                         Toast.makeText(
                             ctx,

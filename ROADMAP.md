@@ -54,6 +54,9 @@ Verified end-to-end on device: TUN installs, shoes loads our YAML, shoes opens a
 - [ ] Manual server config input (address, port, UUID, flow)
 - [ ] Import server via `vless://` share link (paste)
 - [ ] Connection log viewer (basic text output)
+- [ ] **Re-implement Android permission flows currently owned by `DebugPanel`** (see its KDoc):
+  - `VpnService.prepare(ctx)` consent intent — required before any `VpnService.Builder.establish()` call.
+  - Runtime `POST_NOTIFICATIONS` request on API 33+ — without it, the foreground-service notification is invisible (state, Disconnect action, Error reason all hidden). Denial is non-fatal.
 
 ### Networking
 - [ ] Route all traffic through TUN (default route)
