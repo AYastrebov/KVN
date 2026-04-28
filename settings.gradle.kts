@@ -1,4 +1,4 @@
-rootProject.name = "Kray"
+rootProject.name = "KVN"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 includeBuild("build-logic")

@@ -1,4 +1,4 @@
-# KRay — Agent Definitions
+# KVN — Agent Definitions
 
 ## xray-config-expert
 
@@ -37,7 +37,7 @@
 3. Use `Res` object for resources — never hardcode strings.
 4. ViewModel for screen-level state; `remember`/`mutableStateOf` for local UI state.
 5. Keep UI layer thin — business logic belongs in `shared` module.
-6. Package: `com.github.kray`.
+6. Package: `com.github.kvn`.
 7. Desktop-specific UI code goes in `sharedUI/src/desktopMain/` or `desktopApp/`.
 
 **Use when:** Building screens, modifying theme, adding navigation destinations.
@@ -75,7 +75,7 @@
 **Role:** Build system specialist for compiling shoes (mobile) and xray-core (desktop) from source.
 
 **Context:**
-- Gradle convention plugin: `build-logic/` with `com.github.kray.shoes-binary` plugin
+- Gradle convention plugin: `build-logic/` with `com.github.kvn.shoes-binary` plugin
 - Tasks registered on root project under `shoes` group
 - Android output: `androidApp/libs/shoes-release.aar` (cargo-ndk)
 - iOS output: `iosApp/PacketTunnel/Shoes.xcframework` (cargo + xcodebuild)

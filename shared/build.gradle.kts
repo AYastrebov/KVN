@@ -7,8 +7,8 @@ plugins {
 }
 
 version = "0.0.1-SNAPSHOT"
-group = "com.github.ayastrebov.kray"
-description = "KRay shared models and engine logic — no UI, no engine integration code"
+group = "com.github.ayastrebov.kvn"
+description = "KVN shared models and engine logic — no UI, no engine integration code"
 
 kotlin {
     jvmToolchain(17)
@@ -43,7 +43,7 @@ kotlin {
 }
 
 android {
-    namespace = "com.github.ayastrebov.kray.shared"
+    namespace = "com.github.ayastrebov.kvn.shared"
     compileSdk = 36
     defaultConfig {
         minSdk = 23

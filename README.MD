@@ -1,4 +1,4 @@
-# KRay
+# KVN
 
 A minimal, secure VLESS/proxy client for Android, iOS, and Desktop.
 
@@ -6,7 +6,7 @@ Built with Kotlin Multiplatform + Compose Multiplatform. Powered by [shoes](http
 
 ## Why
 
-Existing VLESS mobile clients run an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP ([details](https://habr.com/ru/articles/1020080/)). KRay eliminates this by routing traffic directly through the TUN/engine pipeline with no localhost listener.
+Existing VLESS mobile clients run an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP ([details](https://habr.com/ru/articles/1020080/)). KVN eliminates this by routing traffic directly through the TUN/engine pipeline with no localhost listener.
 
 ## Architecture
 
@@ -85,7 +85,7 @@ shoesBinary {
 ## Project Structure
 
 ```
-KRay/
+KVN/
 ├── shared/           Lightweight KMP module (models, state, YAML config generation)
 ├── sharedUI/         Compose Multiplatform UI
 ├── androidApp/       Android app + VpnService + shoes AAR

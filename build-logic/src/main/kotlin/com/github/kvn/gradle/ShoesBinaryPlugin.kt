@@ -1,4 +1,4 @@
-package com.github.kray.gradle
+package com.github.kvn.gradle
 
 import org.gradle.api.Plugin
 import org.gradle.api.Project

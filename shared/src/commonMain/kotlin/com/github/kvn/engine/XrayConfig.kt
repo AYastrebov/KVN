@@ -1,11 +1,11 @@
-package com.github.kray.engine
+package com.github.kvn.engine
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
  * Metadata passed alongside the engine config.
- * Used by Android (shoes AAR), Desktop (xray-core subprocess), and iOS (written to App Group for extension).
+ * Used by Android (shoes AAR), Desktop (shoes subprocess), and iOS (written to App Group for extension).
  */
 @Serializable
 data class XrayConfig(

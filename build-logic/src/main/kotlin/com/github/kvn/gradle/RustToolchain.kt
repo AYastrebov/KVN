@@ -1,4 +1,4 @@
-package com.github.kray.gradle
+package com.github.kvn.gradle
 
 import java.io.File
 

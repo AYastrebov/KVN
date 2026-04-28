@@ -1,6 +1,6 @@
-# KRay — VPN Engine Research
+# KVN — VPN Engine Research
 
-Research into proxy engines and open-source client architectures conducted during initial project design. Focused on what is directly actionable for KRay's implementation.
+Research into proxy engines and open-source client architectures conducted during initial project design. Focused on what is directly actionable for KVN's implementation.
 
 ---
 
@@ -14,7 +14,7 @@ Research into proxy engines and open-source client architectures conducted durin
 - **Idiomatic Kotlin wrapper** — `ShoesNative.kt` is hand-written with `fun interface`, KDoc, and clean types. No gomobile boilerplate.
 - **Simpler build** — `cargo-ndk` for Android, `cargo` + `xcodebuild` for iOS. No gomobile, no Python, no custom fork.
 - **No GeoIP/GeoSite needed** — routing is server-side. The client only needs to block private IPs (hardcoded CIDR list) and route all other traffic to the proxy. shoes YAML mask rules handle this perfectly.
-- **MIT license** — compatible with KRay's GPL-3.0.
+- **MIT license** — compatible with KVN's GPL-3.0.
 
 sing-box and libXray were evaluated and rejected. This decision is final.
 
@@ -49,7 +49,7 @@ All sizes measured from actual build artifacts.
 |---|---|---|---|
 | **Language** | Rust | Go | Go |
 | **License** | MIT | MPL-2.0 | GPL-3.0 |
-| **KRay license compat** | Yes | Yes | Yes |
+| **KVN license compat** | Yes | Yes | Yes |
 | **Android build** | `cargo-ndk` + Gradle | `python3 build/main.py android` | Custom gomobile fork + 15 build tags |
 | **iOS build** | `cargo` + `xcodebuild` | `python3 build/main.py apple gomobile` | Custom gomobile fork + 15 build tags |
 | **Build complexity** | Low | Moderate | High |
@@ -66,7 +66,7 @@ All sizes measured from actual build artifacts.
 | **GeoIP/GeoSite** | Not needed (server-side routing) | Yes (.dat files) | Yes (rule-sets) |
 | **Private IP blocking** | CIDR masks in YAML | `geoip:private → blackhole` | routing rules |
 | **Protocols** | VLESS+XTLS/Reality, VMess, Trojan, SS, Hysteria2, TUIC, ShadowTLS, Snell, AnyTLS | VLESS+XTLS, VMess, Trojan, SS, WG, Hysteria | Same + SSH, Tor, Naive, WG… |
-| **KRay verdict** | **Selected** | Rejected (77 MB iOS) | Rejected (binary size + complexity) |
+| **KVN verdict** | **Selected** | Rejected (77 MB iOS) | Rejected (binary size + complexity) |
 
 ---
 
@@ -160,7 +160,7 @@ Split tunneling by app (Alpha milestone) uses `VpnService.Builder.addDisallowedA
 ## Android VPN Integration
 
 ```kotlin
-// In KrayVpnService : VpnService()
+// In KVNVpnService : VpnService()
 
 ShoesNative.init("info")
 
@@ -276,10 +276,10 @@ object ShoesConfigGenerator {
 
 ## What NOT to Do (Happ Anti-Patterns)
 
-1. **Never open a local SOCKS/HTTP listener** — any app on the device can use it to discover the VPN exit IP. KRay uses TUN-only mode.
+1. **Never open a local SOCKS/HTTP listener** — any app on the device can use it to discover the VPN exit IP. KVN uses TUN-only mode.
 2. **Never expose a management API without authentication** — Happ exposed Xray's `HandlerService`, allowing any local app to dump encryption keys.
 3. **Never fork the engine and fall behind upstream** — pin versions explicitly, update deliberately.
-4. **Never send HWID or telemetry** — KRay has none.
+4. **Never send HWID or telemetry** — KVN has none.
 
 ---
 

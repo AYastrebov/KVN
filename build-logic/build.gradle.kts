@@ -10,8 +10,8 @@ java {
 gradlePlugin {
     plugins {
         register("shoesBinary") {
-            id = "com.github.kray.shoes-binary"
-            implementationClass = "com.github.kray.gradle.ShoesBinaryPlugin"
+            id = "com.github.kvn.shoes-binary"
+            implementationClass = "com.github.kvn.gradle.ShoesBinaryPlugin"
         }
     }
 }
