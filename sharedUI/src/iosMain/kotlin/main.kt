@@ -3,6 +3,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import com.github.kvn.App
 import com.github.kvn.storage.ConfigStore
+import com.github.kvn.vpn.IosVpnBridge
 import com.github.kvn.vpn.IosVpnController
 import eu.anifantakis.lib.ksafe.KSafe
 import platform.UIKit.UIApplication
@@ -11,9 +12,21 @@ import platform.UIKit.UIStatusBarStyleLightContent
 import platform.UIKit.UIViewController
 import platform.UIKit.setStatusBarStyle
 
-fun MainViewController(): UIViewController {
+/**
+ * Creates the main view controller for the iOS app.
+ *
+ * @param vpnBridge Swift-side implementation of [IosVpnBridge] that controls
+ *   the VPN tunnel via NEVPNManager. Passed from the Swift app entry point.
+ *   If null, a stub controller is used (for previews/testing).
+ */
+fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
     val configStore = ConfigStore(KSafe())
-    val vpnController = IosVpnController()
+    val vpnController = if (vpnBridge != null) {
+        IosVpnController(vpnBridge)
+    } else {
+        // Stub for SwiftUI previews or when VPN entitlements are unavailable
+        IosVpnController(StubVpnBridge())
+    }
     return ComposeUIViewController {
         App(
             configStore = configStore,
@@ -21,6 +34,15 @@ fun MainViewController(): UIViewController {
             onThemeChanged = { ThemeChanged(it) },
         )
     }
+}
+
+/** No-op bridge for previews and simulators where NEVPNManager is unavailable. */
+private class StubVpnBridge : IosVpnBridge {
+    override fun writeConfig(yaml: String) {}
+    override fun startTunnel() {}
+    override fun stopTunnel() {}
+    override fun currentStatus(): Int = 1 // disconnected
+    override fun onStatusChanged(callback: (Int) -> Unit) {}
 }
 
 @Composable
