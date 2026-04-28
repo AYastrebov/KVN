@@ -30,8 +30,12 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(project(":sharedUI"))
     implementation(libs.androidx.activityCompose)
     // shoes AAR — Rust VPN engine, JNI bindings via ShoesNative
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+
+    testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinx.coroutines.test)
 }
