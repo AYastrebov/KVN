@@ -14,6 +14,8 @@
 		BD088FCE2FA0C92C002579E9 /* KVNTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BD088FD52FA0C94C002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
 		BD088FD62FA0C94C002579E9 /* Shoes.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		BD088FEA2FA0D7DD002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
+		BD088FEB2FA0D7DD002579E9 /* Shoes.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -49,6 +51,17 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BD088FEC2FA0D7DD002579E9 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				BD088FEB2FA0D7DD002579E9 /* Shoes.xcframework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -59,6 +72,8 @@
 		BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KVNTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD088FC52FA0C92C002579E9 /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
 		BD088FD42FA0C94C002579E9 /* Shoes.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Shoes.xcframework; path = PacketTunnel/Shoes.xcframework; sourceTree = "<group>"; };
+		BD088FD92FA0D4F2002579E9 /* iosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosApp.entitlements; sourceTree = "<group>"; };
+		BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KVNTunnelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -73,6 +88,7 @@
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		BD088FC72FA0C92C002579E9 /* KVNTunnel */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (BD088FD22FA0C92C002579E9 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = KVNTunnel; sourceTree = "<group>"; };
+		BD088FDF2FA0D7C6002579E9 /* KVNTunnelTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = KVNTunnelTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -92,6 +108,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BD088FDB2FA0D7C6002579E9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BD088FEA2FA0D7DD002579E9 /* Shoes.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -100,6 +124,7 @@
 			children = (
 				A93A953929CC810C00F8E227 /* iosApp */,
 				BD088FC72FA0C92C002579E9 /* KVNTunnel */,
+				BD088FDF2FA0D7C6002579E9 /* KVNTunnelTests */,
 				A93A953829CC810C00F8E227 /* Products */,
 				C4127409AE3703430489E7BC /* Frameworks */,
 			);
@@ -110,6 +135,7 @@
 			children = (
 				A93A953729CC810C00F8E227 /* KVN.app */,
 				BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */,
+				BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -117,6 +143,7 @@
 		A93A953929CC810C00F8E227 /* iosApp */ = {
 			isa = PBXGroup;
 			children = (
+				BD088FD92FA0D4F2002579E9 /* iosApp.entitlements */,
 				A93A953A29CC810C00F8E227 /* iosApp.swift */,
 				A93A953E29CC810D00F8E227 /* Assets.xcassets */,
 				A93A954029CC810D00F8E227 /* Preview Content */,
@@ -187,6 +214,29 @@
 			productReference = BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		BD088FDD2FA0D7C6002579E9 /* KVNTunnelTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BD088FE22FA0D7C6002579E9 /* Build configuration list for PBXNativeTarget "KVNTunnelTests" */;
+			buildPhases = (
+				BD088FDA2FA0D7C6002579E9 /* Sources */,
+				BD088FDB2FA0D7C6002579E9 /* Frameworks */,
+				BD088FDC2FA0D7C6002579E9 /* Resources */,
+				BD088FEC2FA0D7DD002579E9 /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				BD088FDF2FA0D7C6002579E9 /* KVNTunnelTests */,
+			);
+			name = KVNTunnelTests;
+			packageProductDependencies = (
+			);
+			productName = KVNTunnelTests;
+			productReference = BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -200,6 +250,9 @@
 						CreatedOnToolsVersion = 14.2;
 					};
 					BD088FC32FA0C92C002579E9 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+					BD088FDD2FA0D7C6002579E9 = {
 						CreatedOnToolsVersion = 26.3;
 					};
 				};
@@ -219,6 +272,7 @@
 			targets = (
 				A93A953629CC810C00F8E227 /* iosApp */,
 				BD088FC32FA0C92C002579E9 /* KVNTunnel */,
+				BD088FDD2FA0D7C6002579E9 /* KVNTunnelTests */,
 			);
 		};
 /* End PBXProject section */
@@ -234,6 +288,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		BD088FC22FA0C92C002579E9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BD088FDC2FA0D7C6002579E9 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -272,6 +333,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		BD088FC02FA0C92C002579E9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BD088FDA2FA0D7C6002579E9 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -408,13 +476,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
+				DEVELOPMENT_TEAM = ABCDE12345;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iosApp/Info.plist;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -433,13 +504,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
+				DEVELOPMENT_TEAM = ABCDE12345;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = iosApp/Info.plist;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -460,13 +534,14 @@
 				CODE_SIGN_ENTITLEMENTS = KVNTunnel/KVNTunnel.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ABCDE12345;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = KVNTunnel/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = KVNTunnel;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -495,13 +570,14 @@
 				CODE_SIGN_ENTITLEMENTS = KVNTunnel/KVNTunnel.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ABCDE12345;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = KVNTunnel/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = KVNTunnel;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -516,6 +592,57 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "KVNTunnel/KVNTunnel-Bridging-Header.h";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		BD088FE32FA0D7C6002579E9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ABCDE12345;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.github.kvn.iosApp.KVNTunnelTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "KVNTunnelTests/KVNTunnelTests-Bridging-Header.h";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BD088FE42FA0D7C6002579E9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ABCDE12345;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.github.kvn.iosApp.KVNTunnelTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "KVNTunnelTests/KVNTunnelTests-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -548,6 +675,15 @@
 			buildConfigurations = (
 				BD088FD02FA0C92C002579E9 /* Debug */,
 				BD088FD12FA0C92C002579E9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BD088FE22FA0D7C6002579E9 /* Build configuration list for PBXNativeTarget "KVNTunnelTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BD088FE32FA0D7C6002579E9 /* Debug */,
+				BD088FE42FA0D7C6002579E9 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
