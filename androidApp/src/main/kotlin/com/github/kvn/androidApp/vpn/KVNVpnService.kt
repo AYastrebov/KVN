@@ -7,6 +7,8 @@ import android.net.ConnectivityManager
 import android.net.IpPrefix
 import android.net.LinkProperties
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -22,7 +24,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
@@ -55,6 +59,7 @@ class KVNVpnService : VpnService() {
     private var connectUrl: String? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var currentNetwork: Network? = null
+    private var initialNetworkSeeded = false
     private var restartJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -133,6 +138,7 @@ class KVNVpnService : VpnService() {
         val parsed = try {
             parseVlessUrl(url)
         } catch (t: Throwable) {
+            currentCoroutineContext().ensureActive()
             return failWith("Invalid VLESS URL: ${t.message}", t)
         }
         serverTag = parsed.tag
@@ -145,6 +151,7 @@ class KVNVpnService : VpnService() {
         val cfg = try {
             withContext(Dispatchers.IO) { resolveHost(parsed) }
         } catch (t: Throwable) {
+            currentCoroutineContext().ensureActive()
             return failWith("Failed to resolve proxy host '${parsed.host}': ${t.message}", t)
         }
 
@@ -173,6 +180,7 @@ class KVNVpnService : VpnService() {
 
             builder.establish()
         } catch (t: Throwable) {
+            currentCoroutineContext().ensureActive()
             return failWith("Failed to build TUN: ${t.message}", t)
         } ?: return failWith("Builder.establish() returned null", null)
 
@@ -184,13 +192,16 @@ class KVNVpnService : VpnService() {
         val handle = try {
             ShoesNative.start(yaml) { fd -> protect(fd) }
         } catch (t: Throwable) {
-            tunPfd?.close(); tunPfd = null
+            tunPfd?.close()
+            tunPfd = null
+            currentCoroutineContext().ensureActive()
             return failWith("shoes start threw: ${t.message}", t)
         }
 
         if (handle <= 0L) {
             // shoes returns -1 on failure (per ShoesNative.kt KDoc).
-            tunPfd?.close(); tunPfd = null
+            tunPfd?.close()
+            tunPfd = null
             return failWith("shoes failed to start (handle = $handle)", null)
         }
 
@@ -327,6 +338,7 @@ class KVNVpnService : VpnService() {
         if (networkCallback != null) return
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: run { log.w { "No ConnectivityManager; skipping network callback" }; return }
+
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { onNetworkChanged(network) }
             override fun onLost(network: Network) { onNetworkChanged(null) }
@@ -334,14 +346,17 @@ class KVNVpnService : VpnService() {
                 onNetworkChanged(network)
             }
         }
+        // We're a VPN service. registerDefaultNetworkCallback would return our
+        // own VPN as the default and miss underlying-transport changes. Instead
+        // request a non-VPN, internet-capable network so we observe the
+        // physical transport (Wi-Fi or cellular) under us.
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        initialNetworkSeeded = false
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                cm.registerDefaultNetworkCallback(cb)
-            } else {
-                // API 23 fallback: registerNetworkCallback with a default request.
-                @Suppress("DEPRECATION")
-                cm.registerNetworkCallback(android.net.NetworkRequest.Builder().build(), cb)
-            }
+            cm.registerNetworkCallback(request, cb)
             networkCallback = cb
             log.i { "Network callback registered" }
         }.onFailure { log.w(it) { "Failed to register network callback" } }
@@ -371,6 +386,16 @@ class KVNVpnService : VpnService() {
             return
         }
         if (network == currentNetwork) return // not a real change
+
+        // First event after registration: just record the baseline. The system
+        // synchronously fires onAvailable for matching existing networks at
+        // registration time; we don't want to restart on that.
+        if (!initialNetworkSeeded) {
+            log.i { "Initial underlying network: $network" }
+            currentNetwork = network
+            initialNetworkSeeded = true
+            return
+        }
 
         log.i { "Network changed: $currentNetwork → $network; scheduling restart" }
         currentNetwork = network
