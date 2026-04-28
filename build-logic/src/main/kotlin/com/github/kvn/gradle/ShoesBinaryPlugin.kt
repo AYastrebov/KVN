@@ -9,8 +9,10 @@ import org.gradle.api.Project
  * Apply this plugin to the **root** project. It registers:
  * - `buildShoesAndroid`  → androidApp/libs/shoes-release.aar
  * - `buildShoesIos`      → iosApp/PacketTunnel/Shoes.xcframework
- * - `buildShoesDesktop`  → desktopApp/resources/shoes[.exe]
  * - `buildShoesAll`      → all of the above
+ *
+ * Desktop is currently disabled (not a priority). Re-enable by uncommenting
+ * the Desktop section below and adding buildDesktop to buildShoesAll.
  *
  * Configure via the `shoesBinary` extension:
  * ```
@@ -66,22 +68,22 @@ if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
             if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
 
-        // --- Desktop ---
-
-        val buildDesktop = project.tasks.register("buildShoesDesktop", BuildShoesDesktopTask::class.java) {
-            group = "shoes"
-            description = "Build shoes binary for Desktop → desktopApp/resources/"
-            shoesDir.fileValue(resolvedShoesDir())
-            outputDir.set(rootDir.resolve("desktopApp/resources"))
-            if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
-        }
+        // --- Desktop (disabled — not a priority right now) ---
+        //
+        // val buildDesktop = project.tasks.register("buildShoesDesktop", BuildShoesDesktopTask::class.java) {
+        //     group = "shoes"
+        //     description = "Build shoes binary for Desktop → desktopApp/resources/"
+        //     shoesDir.fileValue(resolvedShoesDir())
+        //     outputDir.set(rootDir.resolve("desktopApp/resources"))
+        //     if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
+        // }
 
         // --- Aggregate ---
 
         project.tasks.register("buildShoesAll") {
             group = "shoes"
-            description = "Build all shoes native binaries (Android + iOS + Desktop)"
-            dependsOn(buildAndroid, buildIos, buildDesktop)
+            description = "Build all shoes native binaries (Android + iOS)"
+            dependsOn(buildAndroid, buildIos)
         }
     }
 }
