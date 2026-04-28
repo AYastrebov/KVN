@@ -1,0 +1,209 @@
+package com.github.kvn.androidApp.vpn
+
+import android.content.Intent
+import android.net.IpPrefix
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import co.touchlab.kermit.Logger
+import com.github.kvn.engine.ShoesConfigGenerator
+import com.github.kvn.engine.VlessConfig
+import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.parseVlessUrl
+import com.shoesproxy.ShoesNative
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.InetAddress
+
+/**
+ * Started VPN service that hosts the shoes engine.
+ *
+ * Lifecycle:
+ *   onStartCommand(ACTION_START, EXTRA_VLESS_URL=…)
+ *     → connect(url): parse → establish TUN → detachFd → shoes.start
+ *   onStartCommand(ACTION_STOP) → stopSelf()
+ *   onDestroy / onRevoke → shoes.stop, cancel scope, release pfd
+ *
+ * State is published through [VpnStateHolder]. [VpnState.Error] is sticky:
+ * once published, [onDestroy] does not overwrite it, so the user sees the
+ * reason instead of a clean Disconnected.
+ */
+class KVNVpnService : VpnService() {
+
+    private val log = Logger.withTag("KVN")
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var shoesHandle: Long = 0L
+    private var tunPfd: ParcelFileDescriptor? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                val url = intent.getStringExtra(EXTRA_VLESS_URL)
+                if (url.isNullOrBlank()) return stopWithError("Missing VLESS URL")
+                scope.launch { connect(url) }
+            }
+            ACTION_STOP -> {
+                log.i { "ACTION_STOP received" }
+                stopSelf()
+            }
+            else -> log.w { "Unknown action: ${intent?.action}" }
+        }
+        return START_NOT_STICKY
+    }
+
+    private suspend fun connect(url: String) {
+        log.i { "Connecting…" }
+
+        val parsed = try {
+            parseVlessUrl(url)
+        } catch (t: Throwable) {
+            return failWith("Invalid VLESS URL: ${t.message}", t)
+        }
+
+        // Pre-resolve the proxy hostname while normal networking is still
+        // available. After we install the TUN, all DNS queries from this
+        // process loop through the TUN itself — shoes can't resolve its
+        // own upstream host. Keep the original hostname as TLS SNI so the
+        // server-cert validation still works.
+        val cfg = try {
+            withContext(Dispatchers.IO) { resolveHost(parsed) }
+        } catch (t: Throwable) {
+            return failWith("Failed to resolve proxy host '${parsed.host}': ${t.message}", t)
+        }
+
+        val pfd = try {
+            val builder = Builder()
+                .addAddress("10.0.0.2", 24)
+                .addRoute("0.0.0.0", 0)
+                .addDnsServer("1.1.1.1")
+                .setMtu(9000)
+                .setBlocking(false)
+
+            // Exclude the proxy server's IP from the TUN routes so shoes' own
+            // upstream socket bypasses the tunnel and reaches the underlying
+            // network directly. Otherwise shoes' proxy connection would loop
+            // back into the TUN it just installed (shoes does not currently
+            // call protect() on its outbound sockets — see shoes/src/tun/
+            // platform.rs TODO comment).
+            //
+            // Requires API 33 (Android 13). On older devices the loop returns;
+            // we'd need a patched shoes build to make protect() work there.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching {
+                    val proxyAddr = InetAddress.getByName(cfg.host)
+                    builder.excludeRoute(IpPrefix(proxyAddr, 32))
+                    log.i { "Excluded proxy IP ${cfg.host} from TUN routes" }
+                }.onFailure { log.w(it) { "excludeRoute failed; tunnel may loop" } }
+            } else {
+                log.w { "API < 33; cannot excludeRoute — tunnel will likely loop" }
+            }
+
+            builder.establish()
+        } catch (t: Throwable) {
+            return failWith("Failed to build TUN: ${t.message}", t)
+        } ?: return failWith("Builder.establish() returned null", null)
+
+        tunPfd = pfd
+        val tunFd = pfd.detachFd() // ownership → Rust per shoes' API contract
+
+        val yaml = ShoesConfigGenerator.generate(cfg, tunFd)
+
+        val handle = try {
+            ShoesNative.start(yaml) { fd -> protect(fd) }
+        } catch (t: Throwable) {
+            tunPfd?.close(); tunPfd = null
+            return failWith("shoes start threw: ${t.message}", t)
+        }
+
+        if (handle <= 0L) {
+            // shoes returns -1 on failure (per ShoesNative.kt KDoc).
+            tunPfd?.close(); tunPfd = null
+            return failWith("shoes failed to start (handle = $handle)", null)
+        }
+
+        shoesHandle = handle
+
+        // shoes parses the YAML and starts the engine on a background task,
+        // *after* start() returns. A bad config makes shoes log to logcat with
+        // tag "shoes" and never enter the running state. Probe isRunning() once
+        // after a short delay to surface that failure as an Error.
+        delay(500)
+        if (!ShoesNative.isRunning()) {
+            return failWith("shoes engine failed to initialize (check logcat tag=shoes)", null)
+        }
+
+        VpnStateHolder.update(VpnState.Connected)
+        log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
+    }
+
+    /**
+     * Publishes [VpnState.Error] and tears the service down. Caller does not
+     * need to do extra cleanup — [onDestroy] handles it.
+     */
+    private fun failWith(reason: String, cause: Throwable?) {
+        log.e(cause) { "VPN error: $reason" }
+        VpnStateHolder.update(VpnState.Error(reason, cause))
+        stopSelf()
+    }
+
+    private fun stopWithError(reason: String): Int {
+        failWith(reason, null)
+        return START_NOT_STICKY
+    }
+
+    override fun onRevoke() {
+        log.w { "VPN revoked by system" }
+        stopSelf() // teardown happens in onDestroy
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        log.i { "onDestroy — tearing down" }
+        val isError = VpnStateHolder.state.value is VpnState.Error
+        if (!isError) VpnStateHolder.update(VpnState.Disconnecting)
+
+        if (shoesHandle != 0L) {
+            runCatching { ShoesNative.stop(shoesHandle) }
+                .onFailure { log.e(it) { "ShoesNative.stop threw" } }
+            shoesHandle = 0L
+        }
+        runCatching { tunPfd?.close() }
+            .onFailure { log.e(it) { "tunPfd.close threw" } }
+        tunPfd = null
+        scope.cancel()
+
+        if (!isError) VpnStateHolder.update(VpnState.Disconnected)
+        super.onDestroy()
+    }
+
+    /**
+     * Pre-resolves [VlessConfig.host] to an IP literal. Must be called before
+     * the TUN is installed — once the TUN is up, all DNS queries from this
+     * process loop through it.
+     *
+     * If the host is already an IP literal, [InetAddress.getByName] returns it
+     * unchanged (no DNS query). For a TLS-secured profile without an explicit
+     * SNI, the original hostname becomes the SNI so cert validation works.
+     */
+    private fun resolveHost(parsed: VlessConfig): VlessConfig {
+        val originalHost = parsed.host
+        val resolved = InetAddress.getByName(originalHost).hostAddress ?: originalHost
+        log.i { "Resolved $originalHost → $resolved" }
+        val sni = parsed.sni ?: when (parsed.security) {
+            is VlessConfig.Security.Tls -> originalHost
+            else -> null
+        }
+        return parsed.copy(host = resolved, sni = sni)
+    }
+
+    companion object {
+        const val ACTION_START    = "com.github.kvn.action.START"
+        const val ACTION_STOP     = "com.github.kvn.action.STOP"
+        const val EXTRA_VLESS_URL = "com.github.kvn.extra.VLESS_URL"
+    }
+}
