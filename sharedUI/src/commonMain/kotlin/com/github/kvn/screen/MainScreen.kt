@@ -146,7 +146,7 @@ fun MainScreen(
                         VpnState.Disconnected -> stringResource(Res.string.disconnected)
                         VpnState.Connecting -> stringResource(Res.string.connecting)
                         VpnState.Disconnecting -> stringResource(Res.string.disconnecting)
-                        VpnState.Error -> stringResource(Res.string.error)
+                        is VpnState.Error -> stringResource(Res.string.error)
                     },
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,

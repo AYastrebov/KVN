@@ -25,7 +25,7 @@ data class ServerConfig(
 
 class VpnViewModel : ViewModel() {
 
-    private val _vpnState = MutableStateFlow(VpnState.Disconnected)
+    private val _vpnState = MutableStateFlow<VpnState>(VpnState.Disconnected)
     val vpnState: StateFlow<VpnState> = _vpnState.asStateFlow()
 
     private val _connectionSeconds = MutableStateFlow(0L)
@@ -43,7 +43,7 @@ class VpnViewModel : ViewModel() {
     fun toggleConnection() {
         transitionJob?.cancel()
         when (_vpnState.value) {
-            VpnState.Disconnected, VpnState.Error -> connect()
+            VpnState.Disconnected, is VpnState.Error -> connect()
             VpnState.Connected -> disconnect()
             VpnState.Connecting, VpnState.Disconnecting -> { /* ignore during transition */ }
         }
