@@ -4,8 +4,11 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseVlessUrl
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private val log = Logger.withTag("KVN/iOS")
@@ -22,6 +25,11 @@ class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
 
     private val _state = MutableStateFlow<VpnState>(VpnState.Disconnected)
     override val state: StateFlow<VpnState> = _state.asStateFlow()
+
+    // iOS has no runtime permissions equivalent to Android's POST_NOTIFICATIONS
+    // — never emits.
+    override val warnings: SharedFlow<VpnWarning> =
+        MutableSharedFlow<VpnWarning>().asSharedFlow()
 
     init {
         // Map NEVPNStatus (Int) to VpnState whenever the system reports a change
