@@ -1,8 +1,12 @@
 package com.github.kvn.androidApp.vpn
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.LinkProperties
+import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -48,6 +52,10 @@ class KVNVpnService : VpnService() {
     private var tunPfd: ParcelFileDescriptor? = null
     private var notificationRefreshJob: Job? = null
     private var serverTag: String? = null
+    private var connectUrl: String? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var currentNetwork: Network? = null
+    private var restartJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -104,7 +112,13 @@ class KVNVpnService : VpnService() {
     }
 
     private suspend fun connect(url: String) {
+        connectUrl = url
         runConnect(url)
+        // Register only after the first successful Connected publish.
+        // Skipped on Error paths because runConnect already called failWith → stopSelf.
+        if (VpnStateHolder.state.value is VpnState.Connected) {
+            registerNetworkCallback()
+        }
     }
 
     /**
@@ -182,6 +196,11 @@ class KVNVpnService : VpnService() {
 
         shoesHandle = handle
 
+        // Tell Android which physical network we're routing over. Without this,
+        // downstream apps' NetworkCapabilities still report the VPN itself as
+        // the underlying network, breaking metered/cost-aware behavior.
+        currentNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
+
         // shoes parses the YAML and starts the engine on a background task,
         // *after* start() returns. A bad config makes shoes log to logcat with
         // tag "shoes" and never enter the running state. Probe isRunning() once
@@ -258,6 +277,10 @@ class KVNVpnService : VpnService() {
 
         stopShoesAndCloseTun()
 
+        unregisterNetworkCallback()
+        restartJob?.cancel()
+        restartJob = null
+
         notificationRefreshJob?.cancel()
         notificationRefreshJob = null
         if (scope.coroutineContext[Job]?.isActive == true) scope.cancel()
@@ -292,6 +315,91 @@ class KVNVpnService : VpnService() {
             else -> null
         }
         return parsed.copy(host = resolved, sni = sni)
+    }
+
+    /**
+     * Registers a default-network callback. Idempotent: subsequent calls
+     * after the first are no-ops while the existing callback is still
+     * registered. Call [unregisterNetworkCallback] before re-registering
+     * if you ever need to recreate it.
+     */
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: run { log.w { "No ConnectivityManager; skipping network callback" }; return }
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { onNetworkChanged(network) }
+            override fun onLost(network: Network) { onNetworkChanged(null) }
+            override fun onLinkPropertiesChanged(network: Network, props: LinkProperties) {
+                onNetworkChanged(network)
+            }
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                cm.registerDefaultNetworkCallback(cb)
+            } else {
+                // API 23 fallback: registerNetworkCallback with a default request.
+                @Suppress("DEPRECATION")
+                cm.registerNetworkCallback(android.net.NetworkRequest.Builder().build(), cb)
+            }
+            networkCallback = cb
+            log.i { "Network callback registered" }
+        }.onFailure { log.w(it) { "Failed to register network callback" } }
+    }
+
+    private fun unregisterNetworkCallback() {
+        val cb = networkCallback ?: return
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        runCatching { cm?.unregisterNetworkCallback(cb) }
+            .onFailure { log.w(it) { "Failed to unregister network callback" } }
+        networkCallback = null
+        log.i { "Network callback unregistered" }
+    }
+
+    /**
+     * Routes onAvailable / onLost / onLinkPropertiesChanged into a single
+     * debounced restart. Dedupes identical-network events. A null [network]
+     * means the default network just disappeared — we cancel any pending
+     * restart and wait for the next onAvailable before doing anything.
+     */
+    private fun onNetworkChanged(network: Network?) {
+        if (network == null) {
+            log.i { "Network lost; pending restart cancelled" }
+            currentNetwork = null
+            restartJob?.cancel()
+            restartJob = null
+            return
+        }
+        if (network == currentNetwork) return // not a real change
+
+        log.i { "Network changed: $currentNetwork → $network; scheduling restart" }
+        currentNetwork = network
+        restartJob?.cancel()
+        restartJob = scope.launch {
+            delay(500) // debounce flap
+            restart()
+        }
+    }
+
+    /**
+     * Tears down shoes (releasing the TUN fd) and re-runs [runConnect] with
+     * the cached [connectUrl]. State briefly transitions through Connecting
+     * and back to Connected. Sticky Error is honored: if state is already
+     * Error, we don't auto-recover (user must Connect again).
+     */
+    private suspend fun restart() {
+        if (VpnStateHolder.state.value is VpnState.Error) {
+            log.i { "Skipping restart; state is sticky Error" }
+            return
+        }
+        val url = connectUrl ?: run {
+            log.w { "Restart requested but no connectUrl stored; skipping" }
+            return
+        }
+        log.i { "Restarting after network change" }
+        VpnStateHolder.update(VpnState.Connecting)
+        stopShoesAndCloseTun()
+        runConnect(url)
     }
 
     companion object {
