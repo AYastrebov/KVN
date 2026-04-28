@@ -24,4 +24,9 @@
     <string name="delete">Delete</string>
     <string name="select_server">Select Server</string>
     <string name="tap_to_connect">Tap to connect</string>
+    <string name="edit_server">Edit Server</string>
+    <string name="invalid_vless_url">Couldn\'t read a VLESS URL from that</string>
+    <string name="clipboard_empty">Clipboard is empty</string>
+    <string name="qr_scan_cancelled">QR scan cancelled</string>
+    <string name="edit">Edit</string>
 </resources>

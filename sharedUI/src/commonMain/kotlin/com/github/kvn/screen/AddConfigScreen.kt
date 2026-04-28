@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,19 +23,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -45,43 +42,46 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.github.kvn.component.ConfigForm
+import com.github.kvn.engine.parseVlessUrl
+import com.github.kvn.qr.rememberQrScanner
 import com.github.kvn.theme.VpnOrange
-import com.github.kvn.viewmodel.ServerConfig
+import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.add_server
+import kvn.sharedui.generated.resources.clipboard_empty
 import kvn.sharedui.generated.resources.ic_arrow_back
 import kvn.sharedui.generated.resources.ic_content_paste
 import kvn.sharedui.generated.resources.ic_edit
 import kvn.sharedui.generated.resources.ic_qr_code_scanner
-import kvn.sharedui.generated.resources.address_hint
-import kvn.sharedui.generated.resources.coming_soon
+import kvn.sharedui.generated.resources.invalid_vless_url
 import kvn.sharedui.generated.resources.manual_entry
 import kvn.sharedui.generated.resources.manual_entry_subtitle
-import kvn.sharedui.generated.resources.name_hint
 import kvn.sharedui.generated.resources.paste_clipboard
 import kvn.sharedui.generated.resources.paste_clipboard_subtitle
-import kvn.sharedui.generated.resources.port_hint
+import kvn.sharedui.generated.resources.qr_scan_cancelled
 import kvn.sharedui.generated.resources.save
 import kvn.sharedui.generated.resources.scan_qr_code
 import kvn.sharedui.generated.resources.scan_qr_subtitle
-import kvn.sharedui.generated.resources.uuid_hint
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class)
 @Composable
 fun AddConfigScreen(
     viewModel: VpnViewModel,
@@ -89,7 +89,30 @@ fun AddConfigScreen(
 ) {
     var showManualForm by remember { mutableStateOf(false) }
 
-    // Staggered entry animation
+    val clipboardManager = LocalClipboardManager.current
+    val qrScanner = rememberQrScanner()
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val invalidVlessMessage = stringResource(Res.string.invalid_vless_url)
+    val emptyClipboardMessage = stringResource(Res.string.clipboard_empty)
+    val qrCancelledMessage = stringResource(Res.string.qr_scan_cancelled)
+
+    fun importFromUrl(url: String) {
+        val parsed = runCatching { parseVlessUrl(url.trim()) }.getOrNull()
+        if (parsed == null) {
+            coroutineScope.launch { snackbarHostState.showSnackbar(invalidVlessMessage) }
+            return
+        }
+        val saved = SavedConfig(
+            id = Uuid.random().toString(),
+            displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
+            vlessUrl = url.trim(),
+        )
+        viewModel.addConfig(saved)
+        onBack()
+    }
+
     var card1Visible by remember { mutableStateOf(false) }
     var card2Visible by remember { mutableStateOf(false) }
     var card3Visible by remember { mutableStateOf(false) }
@@ -124,6 +147,7 @@ fun AddConfigScreen(
                 ),
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
     ) { padding ->
         Column(
@@ -148,25 +172,40 @@ fun AddConfigScreen(
                     title = stringResource(Res.string.paste_clipboard),
                     subtitle = stringResource(Res.string.paste_clipboard_subtitle),
                     onClick = {
-                        // Stub: clipboard paste will be implemented by networking team
+                        val text = clipboardManager.getText()?.text?.trim().orEmpty()
+                        if (text.isEmpty()) {
+                            coroutineScope.launch { snackbarHostState.showSnackbar(emptyClipboardMessage) }
+                        } else {
+                            importFromUrl(text)
+                        }
                     },
                 )
             }
 
-            // Scan QR code
-            AnimatedVisibility(
-                visible = card2Visible,
-                enter = slideInVertically(
-                    spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                ) { it / 3 } + fadeIn(),
-            ) {
-                ActionCard(
-                    icon = vectorResource(Res.drawable.ic_qr_code_scanner),
-                    title = stringResource(Res.string.scan_qr_code),
-                    subtitle = stringResource(Res.string.scan_qr_subtitle),
-                    badge = stringResource(Res.string.coming_soon),
-                    onClick = { /* QR scanning requires platform-specific camera APIs */ },
-                )
+            // Scan QR code — only rendered on platforms with a native scanner
+            if (qrScanner != null) {
+                AnimatedVisibility(
+                    visible = card2Visible,
+                    enter = slideInVertically(
+                        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+                    ) { it / 3 } + fadeIn(),
+                ) {
+                    ActionCard(
+                        icon = vectorResource(Res.drawable.ic_qr_code_scanner),
+                        title = stringResource(Res.string.scan_qr_code),
+                        subtitle = stringResource(Res.string.scan_qr_subtitle),
+                        onClick = {
+                            coroutineScope.launch {
+                                val scanned = qrScanner.scan()
+                                if (scanned == null) {
+                                    snackbarHostState.showSnackbar(qrCancelledMessage)
+                                } else {
+                                    importFromUrl(scanned)
+                                }
+                            }
+                        },
+                    )
+                }
             }
 
             // Manual entry
@@ -184,13 +223,13 @@ fun AddConfigScreen(
                 )
             }
 
-            // Manual entry form
             AnimatedVisibility(
                 visible = showManualForm,
                 enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
                 exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
             ) {
-                ManualEntryForm(
+                ConfigForm(
+                    saveLabel = stringResource(Res.string.save),
                     onSave = { config ->
                         viewModel.addConfig(config)
                         onBack()
@@ -208,7 +247,6 @@ private fun ActionCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    badge: String? = null,
     onClick: () -> Unit,
 ) {
     ElevatedCard(
@@ -233,126 +271,15 @@ private fun ActionCard(
             Spacer(Modifier.width(16.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    if (badge != null) {
-                        Badge(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ) {
-                            Text(
-                                text = badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalUuidApi::class)
-@Composable
-private fun ManualEntryForm(
-    onSave: (ServerConfig) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("") }
-    var uuid by remember { mutableStateOf("") }
-
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(Res.string.name_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-            )
-
-            OutlinedTextField(
-                value = address,
-                onValueChange = { address = it },
-                label = { Text(stringResource(Res.string.address_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedTextField(
-                    value = port,
-                    onValueChange = { port = it.filter { c -> c.isDigit() } },
-                    label = { Text(stringResource(Res.string.port_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-
-                OutlinedTextField(
-                    value = uuid,
-                    onValueChange = { uuid = it },
-                    label = { Text(stringResource(Res.string.uuid_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(2f),
-                    shape = RoundedCornerShape(12.dp),
-                )
-            }
-
-            Spacer(Modifier.height(4.dp))
-
-            Button(
-                onClick = {
-                    if (name.isNotBlank() && address.isNotBlank()) {
-                        onSave(
-                            ServerConfig(
-                                id = Uuid.random().toString(),
-                                name = name.trim(),
-                                address = address.trim(),
-                                port = port.toIntOrNull() ?: 443,
-                                uuid = uuid.trim(),
-                            ),
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = VpnOrange),
-                enabled = name.isNotBlank() && address.isNotBlank(),
-            ) {
-                Text(
-                    text = stringResource(Res.string.save),
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
         }

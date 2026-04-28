@@ -46,7 +46,7 @@ android {
     namespace = "com.github.ayastrebov.kvn.shared"
     compileSdk = 36
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

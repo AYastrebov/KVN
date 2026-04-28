@@ -58,8 +58,9 @@ import com.github.kvn.component.PowerButton
 import com.github.kvn.engine.VpnState
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
-import com.github.kvn.viewmodel.ServerConfig
+import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
+import com.github.kvn.viewmodel.vlessOrNull
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
@@ -67,6 +68,7 @@ import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.connected
 import kvn.sharedui.generated.resources.ic_check
 import kvn.sharedui.generated.resources.ic_delete
+import kvn.sharedui.generated.resources.ic_edit
 import kvn.sharedui.generated.resources.connecting
 import kvn.sharedui.generated.resources.disconnected
 import kvn.sharedui.generated.resources.disconnecting
@@ -81,6 +83,7 @@ import org.jetbrains.compose.resources.vectorResource
 fun MainScreen(
     viewModel: VpnViewModel,
     onAddConfig: () -> Unit,
+    onEditConfig: (String) -> Unit,
 ) {
     val vpnState by viewModel.vpnState.collectAsState()
     val connectionSeconds by viewModel.connectionSeconds.collectAsState()
@@ -272,6 +275,10 @@ fun MainScreen(
                                         viewModel.selectConfig(config.id)
                                         sheetState.targetDetent = SheetDetent.Hidden
                                     },
+                                    onEdit = {
+                                        sheetState.targetDetent = SheetDetent.Hidden
+                                        onEditConfig(config.id)
+                                    },
                                     onDelete = { viewModel.deleteConfig(config.id) },
                                 )
                             }
@@ -287,11 +294,14 @@ fun MainScreen(
 
 @Composable
 private fun ConfigListItem(
-    config: ServerConfig,
+    config: SavedConfig,
     isSelected: Boolean,
     onSelect: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val parsed = config.vlessOrNull()
+    val subtitle = parsed?.let { "${it.host}:${it.port}" } ?: config.vlessUrl
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -337,14 +347,23 @@ private fun ConfigListItem(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = config.name,
+                text = config.displayName,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
             )
             Text(
-                text = "${config.address}:${config.port}",
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_edit),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp),
             )
         }
 

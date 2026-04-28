@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kvn.engine.VpnState
 import com.github.kvn.theme.VpnOrange
-import com.github.kvn.viewmodel.ServerConfig
+import com.github.kvn.viewmodel.SavedConfig
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.active_node
 import kvn.sharedui.generated.resources.add_server
@@ -50,7 +50,7 @@ import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 fun NodeSelector(
-    selectedConfig: ServerConfig?,
+    selectedConfig: SavedConfig?,
     vpnState: VpnState,
     onNodeClick: () -> Unit,
     onAddClick: () -> Unit,
@@ -102,7 +102,7 @@ fun NodeSelector(
                     )
 
                     AnimatedContent(
-                        targetState = selectedConfig?.name,
+                        targetState = selectedConfig?.displayName,
                         transitionSpec = {
                             (slideInVertically { it } + fadeIn()) togetherWith
                                     (slideOutVertically { -it } + fadeOut())
