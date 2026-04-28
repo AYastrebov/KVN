@@ -22,6 +22,6 @@ abstract class ShoesBinaryExtension {
     abstract val shoesVersion: Property<String>
 
     init {
-        shoesVersion.convention("main")
+        shoesVersion.convention("kvn")
     }
 }
