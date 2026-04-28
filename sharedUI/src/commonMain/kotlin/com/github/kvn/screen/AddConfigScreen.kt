@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,9 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.github.kvn.clipboard.readPlainText
 import com.github.kvn.component.ConfigForm
 import com.github.kvn.engine.parseVlessUrl
 import com.github.kvn.qr.rememberQrScanner
@@ -89,7 +89,7 @@ fun AddConfigScreen(
 ) {
     var showManualForm by remember { mutableStateOf(false) }
 
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val qrScanner = rememberQrScanner()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -172,11 +172,13 @@ fun AddConfigScreen(
                     title = stringResource(Res.string.paste_clipboard),
                     subtitle = stringResource(Res.string.paste_clipboard_subtitle),
                     onClick = {
-                        val text = clipboardManager.getText()?.text?.trim().orEmpty()
-                        if (text.isEmpty()) {
-                            coroutineScope.launch { snackbarHostState.showSnackbar(emptyClipboardMessage) }
-                        } else {
-                            importFromUrl(text)
+                        coroutineScope.launch {
+                            val text = clipboard.readPlainText()?.trim().orEmpty()
+                            if (text.isEmpty()) {
+                                snackbarHostState.showSnackbar(emptyClipboardMessage)
+                            } else {
+                                importFromUrl(text)
+                            }
                         }
                     },
                 )
