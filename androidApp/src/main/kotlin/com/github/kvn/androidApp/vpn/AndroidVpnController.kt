@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
-private val log = Logger.withTag("KVN/Controller")
+private val log = Logger.withTag("KVN")
 
 /**
  * Real Android [VpnController] — drives [KVNVpnService] over `startService`
