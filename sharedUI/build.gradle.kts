@@ -16,7 +16,7 @@ kotlin {
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
 
-    jvm()
+//    jvm()
 
     iosArm64()
     iosSimulatorArm64()
@@ -45,6 +45,7 @@ kotlin {
             implementation(libs.materialKolor)
             implementation(libs.compose.unstyled)
             implementation(libs.haze)
+            implementation(libs.ksafe)
             implementation(projects.shared)
         }
 
@@ -57,6 +58,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.mlkit.code.scanner)
         }
 
         iosMain.dependencies {
@@ -90,7 +92,7 @@ android {
     namespace = "com.github.ayastrebov.kvn"
     compileSdk = 36
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

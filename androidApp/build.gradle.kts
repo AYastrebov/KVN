@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
 
         applicationId = "com.github.kvn.androidApp"
@@ -53,6 +53,7 @@ dependencies {
     implementation(project(":sharedUI"))
     implementation(libs.androidx.activityCompose)
     implementation(libs.kermit)
+    implementation(libs.ksafe)
     // shoes AAR — Rust VPN engine, JNI bindings via ShoesNative
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 

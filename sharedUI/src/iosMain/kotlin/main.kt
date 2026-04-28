@@ -2,14 +2,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import com.github.kvn.App
+import com.github.kvn.storage.ConfigStore
+import eu.anifantakis.lib.ksafe.KSafe
 import platform.UIKit.UIApplication
 import platform.UIKit.UIStatusBarStyleDarkContent
 import platform.UIKit.UIStatusBarStyleLightContent
 import platform.UIKit.UIViewController
 import platform.UIKit.setStatusBarStyle
 
-fun MainViewController(): UIViewController = ComposeUIViewController { 
-    App(onThemeChanged = { ThemeChanged(it) })
+fun MainViewController(): UIViewController {
+    val configStore = ConfigStore(KSafe())
+    return ComposeUIViewController {
+        App(configStore = configStore, onThemeChanged = { ThemeChanged(it) })
+    }
 }
 
 @Composable

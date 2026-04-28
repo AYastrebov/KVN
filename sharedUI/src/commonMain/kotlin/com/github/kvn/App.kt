@@ -10,36 +10,62 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kvn.screen.AddConfigScreen
+import com.github.kvn.screen.EditConfigScreen
 import com.github.kvn.screen.MainScreen
+import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.VpnViewModel
 
-private enum class Screen { Main, AddConfig }
+private sealed class Screen {
+    data object Main : Screen()
+    data object AddConfig : Screen()
+    data class EditConfig(val id: String) : Screen()
+}
 
-@Preview
+private val ScreenSaver: Saver<Screen, String> = Saver(
+    save = { screen ->
+        when (screen) {
+            Screen.Main -> "main"
+            Screen.AddConfig -> "add"
+            is Screen.EditConfig -> "edit:${screen.id}"
+        }
+    },
+    restore = { token ->
+        when {
+            token == "main" -> Screen.Main
+            token == "add" -> Screen.AddConfig
+            token.startsWith("edit:") -> Screen.EditConfig(token.removePrefix("edit:"))
+            else -> Screen.Main
+        }
+    },
+)
+
 @Composable
 fun App(
+    configStore: ConfigStore,
     onThemeChanged: @Composable (isDark: Boolean) -> Unit = {},
 ) = AppTheme(onThemeChanged) {
-    val viewModel = viewModel { VpnViewModel() }
-    var currentScreen by rememberSaveable { mutableStateOf(Screen.Main) }
+    val viewModel = viewModel { VpnViewModel(configStore) }
+    var currentScreen by rememberSaveable(stateSaver = ScreenSaver) {
+        mutableStateOf<Screen>(Screen.Main)
+    }
 
     AnimatedContent(
         targetState = currentScreen,
         transitionSpec = {
-            when {
-                targetState == Screen.AddConfig -> {
-                    (slideInHorizontally { it / 2 } + fadeIn())
-                        .togetherWith(slideOutHorizontally { -it / 3 } + fadeOut())
-                }
-                else -> {
+            when (targetState) {
+                is Screen.Main -> {
                     (slideInHorizontally { -it / 2 } + fadeIn())
                         .togetherWith(slideOutHorizontally { it / 3 } + fadeOut())
+                }
+                else -> {
+                    (slideInHorizontally { it / 2 } + fadeIn())
+                        .togetherWith(slideOutHorizontally { -it / 3 } + fadeOut())
                 }
             }.using(SizeTransform(clip = false))
         },
@@ -48,9 +74,15 @@ fun App(
             Screen.Main -> MainScreen(
                 viewModel = viewModel,
                 onAddConfig = { currentScreen = Screen.AddConfig },
+                onEditConfig = { id -> currentScreen = Screen.EditConfig(id) },
             )
             Screen.AddConfig -> AddConfigScreen(
                 viewModel = viewModel,
+                onBack = { currentScreen = Screen.Main },
+            )
+            is Screen.EditConfig -> EditConfigScreen(
+                viewModel = viewModel,
+                configId = screen.id,
                 onBack = { currentScreen = Screen.Main },
             )
         }

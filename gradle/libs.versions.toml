@@ -19,6 +19,8 @@ materialKolor = "4.1.1"
 composeUnstyled = "1.49.6"
 haze = "1.7.2"
 composeHotReload = "1.2.0-alpha.mcp+201"
+ksafe = "2.0.0-RC1"
+mlkitCodeScanner = "16.1.0"
 
 [libraries]
 
@@ -58,6 +60,8 @@ kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.
 materialKolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 compose-unstyled = { module = "com.composables:composeunstyled", version.ref = "composeUnstyled" }
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+ksafe = { module = "eu.anifantakis:ksafe", version.ref = "ksafe" }
+mlkit-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "mlkitCodeScanner" }
 
 [plugins]
 
