@@ -1,10 +1,13 @@
 package com.github.kvn.androidApp.vpn
 
 import android.content.Intent
+import android.net.IpPrefix
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.ShoesConfigGenerator
+import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseVlessUrl
 import com.shoesproxy.ShoesNative
@@ -14,6 +17,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.InetAddress
 
 /**
  * Started VPN service that hosts the shoes engine.
@@ -54,20 +59,51 @@ class KVNVpnService : VpnService() {
     private suspend fun connect(url: String) {
         log.i { "Connecting…" }
 
-        val cfg = try {
+        val parsed = try {
             parseVlessUrl(url)
         } catch (t: Throwable) {
             return failWith("Invalid VLESS URL: ${t.message}", t)
         }
 
+        // Pre-resolve the proxy hostname while normal networking is still
+        // available. After we install the TUN, all DNS queries from this
+        // process loop through the TUN itself — shoes can't resolve its
+        // own upstream host. Keep the original hostname as TLS SNI so the
+        // server-cert validation still works.
+        val cfg = try {
+            withContext(Dispatchers.IO) { resolveHost(parsed) }
+        } catch (t: Throwable) {
+            return failWith("Failed to resolve proxy host '${parsed.host}': ${t.message}", t)
+        }
+
         val pfd = try {
-            Builder()
+            val builder = Builder()
                 .addAddress("10.0.0.2", 24)
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer("1.1.1.1")
                 .setMtu(9000)
                 .setBlocking(false)
-                .establish()
+
+            // Exclude the proxy server's IP from the TUN routes so shoes' own
+            // upstream socket bypasses the tunnel and reaches the underlying
+            // network directly. Otherwise shoes' proxy connection would loop
+            // back into the TUN it just installed (shoes does not currently
+            // call protect() on its outbound sockets — see shoes/src/tun/
+            // platform.rs TODO comment).
+            //
+            // Requires API 33 (Android 13). On older devices the loop returns;
+            // we'd need a patched shoes build to make protect() work there.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching {
+                    val proxyAddr = InetAddress.getByName(cfg.host)
+                    builder.excludeRoute(IpPrefix(proxyAddr, 32))
+                    log.i { "Excluded proxy IP ${cfg.host} from TUN routes" }
+                }.onFailure { log.w(it) { "excludeRoute failed; tunnel may loop" } }
+            } else {
+                log.w { "API < 33; cannot excludeRoute — tunnel will likely loop" }
+            }
+
+            builder.establish()
         } catch (t: Throwable) {
             return failWith("Failed to build TUN: ${t.message}", t)
         } ?: return failWith("Builder.establish() returned null", null)
@@ -143,6 +179,26 @@ class KVNVpnService : VpnService() {
 
         if (!isError) VpnStateHolder.update(VpnState.Disconnected)
         super.onDestroy()
+    }
+
+    /**
+     * Pre-resolves [VlessConfig.host] to an IP literal. Must be called before
+     * the TUN is installed — once the TUN is up, all DNS queries from this
+     * process loop through it.
+     *
+     * If the host is already an IP literal, [InetAddress.getByName] returns it
+     * unchanged (no DNS query). For a TLS-secured profile without an explicit
+     * SNI, the original hostname becomes the SNI so cert validation works.
+     */
+    private fun resolveHost(parsed: VlessConfig): VlessConfig {
+        val originalHost = parsed.host
+        val resolved = InetAddress.getByName(originalHost).hostAddress ?: originalHost
+        log.i { "Resolved $originalHost → $resolved" }
+        val sni = parsed.sni ?: when (parsed.security) {
+            is VlessConfig.Security.Tls -> originalHost
+            else -> null
+        }
+        return parsed.copy(host = resolved, sni = sni)
     }
 
     companion object {
