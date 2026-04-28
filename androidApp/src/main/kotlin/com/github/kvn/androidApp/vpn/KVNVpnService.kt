@@ -2,7 +2,6 @@ package com.github.kvn.androidApp.vpn
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.IpPrefix
 import android.net.LinkProperties
@@ -12,7 +11,6 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import androidx.core.app.NotificationManagerCompat
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VlessConfig
@@ -52,7 +50,12 @@ class KVNVpnService : VpnService() {
     private val log = Logger.withTag("KVN")
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val shoesSession = ShoesSession()
-    private var notificationRefreshJob: Job? = null
+    private val foreground = ForegroundController(
+        service = this,
+        state = VpnStateHolder.state,
+        serverTagProvider = { serverTag },
+        scope = scope,
+    )
     private var serverTag: String? = null
     private var connectUrl: String? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -67,8 +70,7 @@ class KVNVpnService : VpnService() {
             ACTION_START -> {
                 val url = intent.getStringExtra(EXTRA_VLESS_URL)
                 if (url.isNullOrBlank()) return stopWithError("Missing VLESS URL")
-                enterForegroundOnce()
-                startNotificationRefresh()
+                foreground.enter()
                 scope.launch { connect(url) }
                 return START_STICKY
             }
@@ -86,34 +88,6 @@ class KVNVpnService : VpnService() {
             else -> log.w { "Unknown action: ${intent?.action}" }
         }
         return START_NOT_STICKY
-    }
-
-    private fun enterForegroundOnce() {
-        val notification = VpnNotification.build(this, VpnStateHolder.state.value, serverTag)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                VpnNotification.NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            startForeground(VpnNotification.NOTIFICATION_ID, notification)
-        }
-    }
-
-    private fun startNotificationRefresh() {
-        if (notificationRefreshJob != null) return
-        notificationRefreshJob = scope.launch {
-            VpnStateHolder.state.collect { state ->
-                runCatching {
-                    NotificationManagerCompat.from(this@KVNVpnService).notify(
-                        VpnNotification.NOTIFICATION_ID,
-                        VpnNotification.build(this@KVNVpnService, state, serverTag),
-                    )
-                }.onFailure { log.w(it) { "Notification update failed" } }
-            }
-        }
     }
 
     private suspend fun connect(url: String) {
@@ -256,16 +230,9 @@ class KVNVpnService : VpnService() {
         restartJob?.cancel()
         restartJob = null
 
-        notificationRefreshJob?.cancel()
-        notificationRefreshJob = null
         if (scope.coroutineContext[Job]?.isActive == true) scope.cancel()
 
-        @Suppress("DEPRECATION")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(if (isError) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
-        } else {
-            stopForeground(!isError)
-        }
+        foreground.exit(keepNotification = isError)
 
         if (!isError && VpnStateHolder.state.value !is VpnState.Disconnected) {
             VpnStateHolder.update(VpnState.Disconnected)
