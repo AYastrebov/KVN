@@ -2,16 +2,15 @@ package com.github.kvn.gradle
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.provider.Property
-import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.file.FileCollection
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import java.io.File
-import java.nio.file.Files
 import javax.inject.Inject
 
 /**
@@ -24,9 +23,25 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
     @get:Inject
     abstract val execOps: ExecOperations
 
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
+    /**
+     * Root of the shoes repository. Marked @Internal so Gradle does NOT hash
+     * the entire tree (which includes target/ with hundreds of MB of Rust
+     * build artifacts). Actual up-to-date tracking uses [sourceFiles].
+     */
+    @get:Internal
     abstract val shoesDir: DirectoryProperty
+
+    /**
+     * Narrow file set for up-to-date checks — only Rust sources, Cargo
+     * manifests, and build scripts. Avoids hashing the massive target/ dir.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val sourceFiles: FileCollection
+        get() = shoesDir.asFileTree.matching {
+            include("**/*.rs", "**/Cargo.toml", "**/Cargo.lock", "scripts/**")
+            exclude("target/**", "output/**")
+        }
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -44,8 +59,9 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
         // Create a temporary shim named `gradle` that delegates to a compatible Gradle 8.x binary.
         // (AGP 8.3.2 used by shoes/android requires Gradle 8.4-8.7; Gradle 9.x is incompatible.)
         val gradleBin = resolveGradle8Bin()
-        val shimDir = Files.createTempDirectory("kvn-gradle-shim").toFile()
-        shimDir.deleteOnExit()
+        // Use task's temporaryDir — Gradle manages its lifecycle, no leak.
+        val shimDir = temporaryDir
+        shimDir.mkdirs()
         val shimFile = shimDir.resolve("gradle")
         shimFile.writeText("#!/bin/sh\nexec \"${gradleBin.absolutePath}\" \"\$@\"\n")
         shimFile.setExecutable(true)
@@ -64,8 +80,13 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
         // Script outputs to shoes/output/android/shoes-release.aar
         val aar = srcDir.resolve("output/android/shoes-release.aar")
         check(aar.exists()) { "AAR not found at ${aar.absolutePath}" }
-        aar.copyTo(outDir.resolve("shoes-release.aar"), overwrite = true)
-        logger.lifecycle("Android AAR → ${outDir.resolve("shoes-release.aar")}")
+        val dest = outDir.resolve("shoes-release.aar")
+        if (!dest.exists() || aar.lastModified() > dest.lastModified()) {
+            aar.copyTo(dest, overwrite = true)
+            logger.lifecycle("Android AAR → ${dest.absolutePath}")
+        } else {
+            logger.lifecycle("Android AAR unchanged, skipping copy.")
+        }
     }
 
     /**

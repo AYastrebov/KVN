@@ -2,12 +2,15 @@ package com.github.kvn.gradle
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.file.FileCollection
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -21,9 +24,25 @@ abstract class BuildShoesIosTask : DefaultTask() {
     @get:Inject
     abstract val execOps: ExecOperations
 
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
+    /**
+     * Root of the shoes repository. Marked @Internal so Gradle does NOT hash
+     * the entire tree (which includes target/ with hundreds of MB of Rust
+     * build artifacts). Actual up-to-date tracking uses [sourceFiles].
+     */
+    @get:Internal
     abstract val shoesDir: DirectoryProperty
+
+    /**
+     * Narrow file set for up-to-date checks — only Rust sources, Cargo
+     * manifests, and build scripts. Avoids hashing the massive target/ dir.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val sourceFiles: FileCollection
+        get() = shoesDir.asFileTree.matching {
+            include("**/*.rs", "**/Cargo.toml", "**/Cargo.lock", "scripts/**")
+            exclude("target/**", "output/**")
+        }
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -54,9 +73,21 @@ abstract class BuildShoesIosTask : DefaultTask() {
         check(xcframework.exists()) { "XCFramework not found at ${xcframework.absolutePath}" }
 
         val dest = outDir.resolve("Shoes.xcframework")
-        dest.deleteRecursively()
         outDir.mkdirs()
-        xcframework.copyRecursively(dest, overwrite = true)
-        logger.lifecycle("iOS XCFramework → ${dest.absolutePath}")
+
+        // Only re-copy the ~244 MB xcframework if the source is actually newer.
+        // Compare the newest file timestamp in the source tree against the dest.
+        val srcNewest = xcframework.walk().filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: 0L
+        val destNewest = if (dest.exists()) {
+            dest.walk().filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: 0L
+        } else 0L
+
+        if (srcNewest > destNewest) {
+            dest.deleteRecursively()
+            xcframework.copyRecursively(dest, overwrite = true)
+            logger.lifecycle("iOS XCFramework → ${dest.absolutePath}")
+        } else {
+            logger.lifecycle("iOS XCFramework unchanged, skipping copy.")
+        }
     }
 }

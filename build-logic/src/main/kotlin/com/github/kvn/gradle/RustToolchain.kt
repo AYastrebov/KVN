@@ -27,17 +27,15 @@ object RustToolchain {
     /** Full path to the `rustup` binary. */
     val rustup: String by lazy { resolve("rustup") }
 
-    /** Full path to `cargo-ndk`, or falls back to running `cargo ndk` via [cargo]. */
-    val cargoNdk: String by lazy { resolve("cargo-ndk", fallback = null) ?: cargo }
-
     /**
      * Returns an augmented PATH string that prepends the resolved bin directory
      * so that child processes (e.g. build scripts called by cargo) can also find tools.
      */
     val augmentedPath: String by lazy {
-        val binDir = searchDirs.firstOrNull { it.resolve("cargo").exists() }?.absolutePath ?: ""
+        val cargoFile = File(cargo)
+        val binDir = if (cargoFile.isAbsolute) cargoFile.parent else ""
         val existing = System.getenv("PATH") ?: ""
-        if (binDir.isEmpty()) existing else "$binDir:$existing"
+        if (binDir.isNullOrEmpty()) existing else "$binDir:$existing"
     }
 
     private fun resolve(binary: String, fallback: String? = binary): String {
