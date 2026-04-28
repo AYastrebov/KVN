@@ -18,7 +18,6 @@ import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseVlessUrl
-import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,8 +51,7 @@ class KVNVpnService : VpnService() {
 
     private val log = Logger.withTag("KVN")
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var shoesHandle: Long = 0L
-    private var tunPfd: ParcelFileDescriptor? = null
+    private val shoesSession = ShoesSession()
     private var notificationRefreshJob: Job? = null
     private var serverTag: String? = null
     private var connectUrl: String? = null
@@ -132,7 +130,7 @@ class KVNVpnService : VpnService() {
      * Runs the full connect path: parse → resolve → install TUN → start shoes.
      * Used by both first-time connect and the (future) restart-on-network-change
      * path. Idempotent in the sense that it can run on top of a previously-torn-
-     * down session as long as `stopShoesAndCloseTun()` was called first.
+     * down session as long as `shoesSession.stop()` was called first.
      */
     private suspend fun runConnect(url: String) {
         log.i { "Connecting…" }
@@ -186,70 +184,34 @@ class KVNVpnService : VpnService() {
             return failWith("Failed to build TUN: ${t.message}", t)
         } ?: return failWith("Builder.establish() returned null", null)
 
-        tunPfd = pfd
-        val tunFd = pfd.detachFd() // ownership → Rust per shoes' API contract
-
-        val yaml = ShoesConfigGenerator.generate(cfg, tunFd)
-
-        val handle = try {
-            ShoesNative.start(yaml) { fd -> protect(fd) }
-        } catch (t: Throwable) {
-            tunPfd?.close()
-            tunPfd = null
-            currentCoroutineContext().ensureActive()
-            return failWith("shoes start threw: ${t.message}", t)
-        }
-
-        if (handle <= 0L) {
-            // shoes returns -1 on failure (per ShoesNative.kt KDoc).
-            tunPfd?.close()
-            tunPfd = null
-            return failWith("shoes failed to start (handle = $handle)", null)
-        }
-
-        shoesHandle = handle
-
-        // Tell Android which physical network we're routing over. Without this,
-        // downstream apps' NetworkCapabilities still report the VPN itself as
-        // the underlying network, breaking metered/cost-aware behavior.
-        currentNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
-
-        // shoes parses the YAML and starts the engine on a background task,
-        // *after* start() returns. A bad config makes shoes log to logcat with
-        // tag "shoes" and never enter the running state. Probe isRunning() once
-        // after a short delay to surface that failure as an Error.
-        delay(500)
-        if (!ShoesNative.isRunning()) {
-            return failWith("shoes engine failed to initialize (check logcat tag=shoes)", null)
-        }
-
-        VpnStateHolder.update(VpnState.Connected)
-        log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
-    }
-
-    /**
-     * Idempotent: stops shoes (releasing the TUN fd) and closes the pfd.
-     * Safe to call multiple times. After this returns, [shoesHandle] is 0
-     * and [tunPfd] is null.
-     */
-    private fun stopShoesAndCloseTun() {
-        if (shoesHandle != 0L) {
-            runCatching { ShoesNative.stop(shoesHandle) }
-                .onFailure { log.e(it) { "ShoesNative.stop threw" } }
-            shoesHandle = 0L
-        }
-        runCatching { tunPfd?.close() }
-            .onFailure { log.e(it) { "tunPfd.close threw" } }
-        tunPfd = null
+        shoesSession.start(
+            pfd = pfd,
+            yamlFor = { tunFd -> ShoesConfigGenerator.generate(cfg, tunFd) },
+            protect = { fd -> protect(fd) },
+        ).fold(
+            onSuccess = { handle ->
+                // Tell Android which physical network we're routing over. Without
+                // this, downstream apps' NetworkCapabilities still report the VPN
+                // itself as the underlying network, breaking metered behavior.
+                currentNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
+                VpnStateHolder.update(VpnState.Connected)
+                log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
+            },
+            onFailure = { e ->
+                currentCoroutineContext().ensureActive()
+                return failWith(e.message ?: "shoes start failed", e)
+            },
+        )
     }
 
     /**
      * Publishes [VpnState.Error] and tears the service down. Caller does not
-     * need to do extra cleanup — [onDestroy] handles it.
+     * need to do extra cleanup — [teardown] handles it.
      */
     private fun failWith(reason: String, cause: Throwable?) {
         log.e(cause) { "VPN error: $reason" }
         VpnStateHolder.update(VpnState.Error(reason, cause))
+        teardown()      // VpnService.onDestroy isn't reliable; release TUN here
         stopSelf()
     }
 
@@ -288,7 +250,7 @@ class KVNVpnService : VpnService() {
             VpnStateHolder.update(VpnState.Disconnecting)
         }
 
-        stopShoesAndCloseTun()
+        shoesSession.stop()
 
         unregisterNetworkCallback()
         restartJob?.cancel()
@@ -478,7 +440,7 @@ class KVNVpnService : VpnService() {
         }
         log.i { "Restarting after network change" }
         VpnStateHolder.update(VpnState.Connecting)
-        stopShoesAndCloseTun()
+        shoesSession.stop()
         runConnect(url)
     }
 
