@@ -35,8 +35,8 @@ class ShoesBinaryPlugin : Plugin<Project> {
 
         val cloneShoes = project.tasks.register("cloneShoes", GitCloneTask::class.java) {
             group = "shoes"
-            description = "Clone or update shoes source"
-            repoUrl.set("https://github.com/cfal/shoes.git")
+            description = "Clone or update shoes source (KVN fork with Reality fixes)"
+            repoUrl.set("https://github.com/AYastrebov/shoes.git")
             gitRef.set(ext.shoesVersion)
             outputDir.set(defaultShoesSrcDir)
         }
