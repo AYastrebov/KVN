@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -90,6 +91,16 @@ class KVNVpnService : VpnService() {
         }
 
         shoesHandle = handle
+
+        // shoes parses the YAML and starts the engine on a background task,
+        // *after* start() returns. A bad config makes shoes log to logcat with
+        // tag "shoes" and never enter the running state. Probe isRunning() once
+        // after a short delay to surface that failure as an Error.
+        delay(500)
+        if (!ShoesNative.isRunning()) {
+            return failWith("shoes engine failed to initialize (check logcat tag=shoes)", null)
+        }
+
         VpnStateHolder.update(VpnState.Connected)
         log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
     }

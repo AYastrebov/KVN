@@ -53,7 +53,7 @@ object ShoesConfigGenerator {
 
         appendLine("    - masks:")
         PRIVATE_CIDRS.forEach { appendLine("        - \"$it\"") }
-        appendLine("      action: deny")
+        appendLine("      action: block")
 
         appendLine("    - masks: \"0.0.0.0/0\"")
         appendLine("      action: allow")

@@ -58,7 +58,7 @@ class ShoesConfigGeneratorTest {
         ).forEach { cidr ->
             assertTrue("\"$cidr\"" in yaml, "Private CIDR $cidr missing from YAML")
         }
-        assertTrue("action: deny" in yaml)
+        assertTrue("action: block" in yaml)
     }
 
     @Test
@@ -80,7 +80,7 @@ class ShoesConfigGeneratorTest {
                     - "169.254.0.0/16"
                     - "::1/128"
                     - "fc00::/7"
-                  action: deny
+                  action: block
                 - masks: "0.0.0.0/0"
                   action: allow
                   client_chain:
