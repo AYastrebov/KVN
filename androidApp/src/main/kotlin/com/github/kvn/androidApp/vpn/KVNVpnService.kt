@@ -1,16 +1,9 @@
 package com.github.kvn.androidApp.vpn
 
-import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
 import android.net.IpPrefix
-import android.net.LinkProperties
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VlessConfig
@@ -58,16 +51,11 @@ class KVNVpnService : VpnService() {
     )
     private var serverTag: String? = null
     private var connectUrl: String? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private val networkSelector = NetworkSelector<Network>(
-        onAdoptInitial = { net -> log.i { "Initial underlying network: $net" } },
-        onSwitch = { oldId, newId ->
-            log.i { "Switching $oldId → $newId; scheduling restart" }
-            scheduleRestart()
-        },
-        onLost = { log.i { "No fallback available; waiting for next onAvailable" } },
+    private val networkObserver = NetworkObserver(
+        context = this,
+        scope = scope,
+        onRestartNeeded = { scope.launch { restart() } },
     )
-    private var restartJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -100,7 +88,7 @@ class KVNVpnService : VpnService() {
         // Register only after the first successful Connected publish.
         // Skipped on Error paths because runConnect already called failWith → stopSelf.
         if (VpnStateHolder.state.value is VpnState.Connected) {
-            registerNetworkCallback()
+            networkObserver.start()
         }
     }
 
@@ -171,7 +159,7 @@ class KVNVpnService : VpnService() {
                 // Tell Android which physical network we're routing over. Without
                 // this, downstream apps' NetworkCapabilities still report the VPN
                 // itself as the underlying network, breaking metered behavior.
-                networkSelector.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
+                networkObserver.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
                 VpnStateHolder.update(VpnState.Connected)
                 log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
             },
@@ -229,10 +217,7 @@ class KVNVpnService : VpnService() {
         }
 
         shoesSession.stop()
-
-        unregisterNetworkCallback()
-        restartJob?.cancel()
-        restartJob = null
+        networkObserver.stop()
 
         if (scope.coroutineContext[Job]?.isActive == true) scope.cancel()
 
@@ -261,72 +246,6 @@ class KVNVpnService : VpnService() {
             else -> null
         }
         return parsed.copy(host = resolved, sni = sni)
-    }
-
-    /**
-     * Registers a default-network callback. Idempotent: subsequent calls
-     * after the first are no-ops while the existing callback is still
-     * registered. Call [unregisterNetworkCallback] before re-registering
-     * if you ever need to recreate it.
-     */
-    private fun registerNetworkCallback() {
-        if (networkCallback != null) return
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: run { log.w { "No ConnectivityManager; skipping network callback" }; return }
-
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = onNetworkAvailable(network)
-            override fun onLost(network: Network) = onNetworkLost(network)
-            override fun onLinkPropertiesChanged(network: Network, props: LinkProperties) {
-                onNetworkLinkChanged(network)
-            }
-        }
-        // We're a VPN service. registerDefaultNetworkCallback would return our
-        // own VPN as the default and miss underlying-transport changes. Instead
-        // request a non-VPN, internet-capable network so we observe the
-        // physical transport (Wi-Fi or cellular) under us.
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            .build()
-        networkSelector.reset()
-        runCatching {
-            cm.registerNetworkCallback(request, cb)
-            networkCallback = cb
-            log.i { "Network callback registered" }
-        }.onFailure { log.w(it) { "Failed to register network callback" } }
-    }
-
-    private fun unregisterNetworkCallback() {
-        val cb = networkCallback ?: return
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        runCatching { cm?.unregisterNetworkCallback(cb) }
-            .onFailure { log.w(it) { "Failed to unregister network callback" } }
-        networkCallback = null
-        networkSelector.reset()
-        log.i { "Network callback unregistered" }
-    }
-
-    private fun onNetworkAvailable(network: Network) {
-        log.i { "Network available: $network" }
-        networkSelector.onAvailable(network)
-    }
-
-    private fun onNetworkLost(network: Network) {
-        log.i { "Network lost: $network" }
-        networkSelector.onLost(network)
-    }
-
-    private fun onNetworkLinkChanged(network: Network) {
-        networkSelector.onLinkChanged(network)
-    }
-
-    private fun scheduleRestart() {
-        restartJob?.cancel()
-        restartJob = scope.launch {
-            delay(500) // debounce flap
-            restart()
-        }
     }
 
     /**
