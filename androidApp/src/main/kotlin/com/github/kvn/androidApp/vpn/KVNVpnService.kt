@@ -59,6 +59,8 @@ class KVNVpnService : VpnService() {
     private var connectUrl: String? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var currentNetwork: Network? = null
+    private val availableNetworks = mutableSetOf<Network>()
+    private val linkPropsSeen = mutableSetOf<Network>()
     private var initialNetworkSeeded = false
     private var restartJob: Job? = null
 
@@ -340,10 +342,10 @@ class KVNVpnService : VpnService() {
             ?: run { log.w { "No ConnectivityManager; skipping network callback" }; return }
 
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { onNetworkChanged(network) }
-            override fun onLost(network: Network) { onNetworkChanged(null) }
+            override fun onAvailable(network: Network) = onNetworkAvailable(network)
+            override fun onLost(network: Network) = onNetworkLost(network)
             override fun onLinkPropertiesChanged(network: Network, props: LinkProperties) {
-                onNetworkChanged(network)
+                onNetworkLinkChanged(network)
             }
         }
         // We're a VPN service. registerDefaultNetworkCallback would return our
@@ -368,37 +370,90 @@ class KVNVpnService : VpnService() {
         runCatching { cm?.unregisterNetworkCallback(cb) }
             .onFailure { log.w(it) { "Failed to unregister network callback" } }
         networkCallback = null
+        availableNetworks.clear()
+        linkPropsSeen.clear()
+        currentNetwork = null
+        initialNetworkSeeded = false
         log.i { "Network callback unregistered" }
     }
 
     /**
-     * Routes onAvailable / onLost / onLinkPropertiesChanged into a single
-     * debounced restart. Dedupes identical-network events. A null [network]
-     * means the default network just disappeared — we cancel any pending
-     * restart and wait for the next onAvailable before doing anything.
+     * `registerNetworkCallback(request, cb)` reports ALL networks matching
+     * the request, not just the active one. So at registration time on a
+     * device with both Wi-Fi and cellular up, we get two near-simultaneous
+     * `onAvailable` callbacks. We must distinguish "the network we're using
+     * was lost" from "an additional network is available too" — only the
+     * first warrants a restart.
+     *
+     * Tracking model:
+     *  - [availableNetworks] is the set of all networks currently up.
+     *  - [currentNetwork] is the one we're actually routing over (set on the
+     *    first onAvailable; carried until lost).
+     *  - We restart only when [currentNetwork] is lost AND a fallback exists
+     *    (or when it's lost and a fallback later appears).
      */
-    private fun onNetworkChanged(network: Network?) {
-        if (network == null) {
-            log.i { "Network lost; pending restart cancelled" }
-            currentNetwork = null
-            restartJob?.cancel()
-            restartJob = null
-            return
-        }
-        if (network == currentNetwork) return // not a real change
+    private fun onNetworkAvailable(network: Network) {
+        availableNetworks += network
+        log.i { "Network available: $network (set=$availableNetworks)" }
 
-        // First event after registration: just record the baseline. The system
-        // synchronously fires onAvailable for matching existing networks at
-        // registration time; we don't want to restart on that.
-        if (!initialNetworkSeeded) {
-            log.i { "Initial underlying network: $network" }
-            currentNetwork = network
-            initialNetworkSeeded = true
-            return
-        }
+        if (currentNetwork != null) return // already routing over something; new arrival is just a backup
 
-        log.i { "Network changed: $currentNetwork → $network; scheduling restart" }
         currentNetwork = network
+        if (!initialNetworkSeeded) {
+            initialNetworkSeeded = true
+            log.i { "Initial underlying network: $network" }
+            return // no restart on the very first network we ever observe
+        }
+
+        // We had no current network and one just appeared — restart so shoes
+        // binds to the new transport.
+        log.i { "Recovering with $network; scheduling restart" }
+        scheduleRestart()
+    }
+
+    private fun onNetworkLost(network: Network) {
+        availableNetworks -= network
+        linkPropsSeen -= network
+        log.i { "Network lost: $network (set=$availableNetworks)" }
+
+        if (network != currentNetwork) return // we weren't using it; no action needed
+
+        // Our active transport is gone. Cancel any pending restart, then pick
+        // a fallback if one is already available; otherwise wait for the next
+        // onAvailable.
+        restartJob?.cancel()
+        restartJob = null
+
+        val fallback = availableNetworks.firstOrNull()
+        currentNetwork = fallback
+        if (fallback != null) {
+            log.i { "Failover to $fallback; scheduling restart" }
+            scheduleRestart()
+        } else {
+            log.i { "No fallback available; waiting for next onAvailable" }
+        }
+    }
+
+    private fun onNetworkLinkChanged(network: Network) {
+        if (network != currentNetwork) return // we don't care about other networks' link changes
+
+        // The system fires onLinkPropertiesChanged once right after onAvailable
+        // to deliver the initial link properties. Ignore that first event per
+        // network — only react to genuine subsequent changes (e.g., DHCP
+        // renewal). [linkPropsSeen.add] returns true the first time only.
+        if (linkPropsSeen.add(network)) {
+            log.i { "Initial link properties for $network; ignoring" }
+            return
+        }
+
+        // Same network, but its IP/DNS may have changed (e.g., DHCP renewal).
+        // Treat as a restart trigger — shoes' upstream socket is bound to the
+        // old IP and won't survive.
+        log.i { "Link properties changed for $network; scheduling restart" }
+        scheduleRestart()
+    }
+
+    private fun scheduleRestart() {
         restartJob?.cancel()
         restartJob = scope.launch {
             delay(500) // debounce flap
