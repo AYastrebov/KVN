@@ -59,10 +59,14 @@ class KVNVpnService : VpnService() {
     private var serverTag: String? = null
     private var connectUrl: String? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private var currentNetwork: Network? = null
-    private val availableNetworks = mutableSetOf<Network>()
-    private val linkPropsSeen = mutableSetOf<Network>()
-    private var initialNetworkSeeded = false
+    private val networkSelector = NetworkSelector<Network>(
+        onAdoptInitial = { net -> log.i { "Initial underlying network: $net" } },
+        onSwitch = { oldId, newId ->
+            log.i { "Switching $oldId → $newId; scheduling restart" }
+            scheduleRestart()
+        },
+        onLost = { log.i { "No fallback available; waiting for next onAvailable" } },
+    )
     private var restartJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -167,7 +171,7 @@ class KVNVpnService : VpnService() {
                 // Tell Android which physical network we're routing over. Without
                 // this, downstream apps' NetworkCapabilities still report the VPN
                 // itself as the underlying network, breaking metered behavior.
-                currentNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
+                networkSelector.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
                 VpnStateHolder.update(VpnState.Connected)
                 log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
             },
@@ -285,7 +289,7 @@ class KVNVpnService : VpnService() {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
-        initialNetworkSeeded = false
+        networkSelector.reset()
         runCatching {
             cm.registerNetworkCallback(request, cb)
             networkCallback = cb
@@ -299,87 +303,22 @@ class KVNVpnService : VpnService() {
         runCatching { cm?.unregisterNetworkCallback(cb) }
             .onFailure { log.w(it) { "Failed to unregister network callback" } }
         networkCallback = null
-        availableNetworks.clear()
-        linkPropsSeen.clear()
-        currentNetwork = null
-        initialNetworkSeeded = false
+        networkSelector.reset()
         log.i { "Network callback unregistered" }
     }
 
-    /**
-     * `registerNetworkCallback(request, cb)` reports ALL networks matching
-     * the request, not just the active one. So at registration time on a
-     * device with both Wi-Fi and cellular up, we get two near-simultaneous
-     * `onAvailable` callbacks. We must distinguish "the network we're using
-     * was lost" from "an additional network is available too" — only the
-     * first warrants a restart.
-     *
-     * Tracking model:
-     *  - [availableNetworks] is the set of all networks currently up.
-     *  - [currentNetwork] is the one we're actually routing over (set on the
-     *    first onAvailable; carried until lost).
-     *  - We restart only when [currentNetwork] is lost AND a fallback exists
-     *    (or when it's lost and a fallback later appears).
-     */
     private fun onNetworkAvailable(network: Network) {
-        availableNetworks += network
-        log.i { "Network available: $network (set=$availableNetworks)" }
-
-        if (currentNetwork != null) return // already routing over something; new arrival is just a backup
-
-        currentNetwork = network
-        if (!initialNetworkSeeded) {
-            initialNetworkSeeded = true
-            log.i { "Initial underlying network: $network" }
-            return // no restart on the very first network we ever observe
-        }
-
-        // We had no current network and one just appeared — restart so shoes
-        // binds to the new transport.
-        log.i { "Recovering with $network; scheduling restart" }
-        scheduleRestart()
+        log.i { "Network available: $network" }
+        networkSelector.onAvailable(network)
     }
 
     private fun onNetworkLost(network: Network) {
-        availableNetworks -= network
-        linkPropsSeen -= network
-        log.i { "Network lost: $network (set=$availableNetworks)" }
-
-        if (network != currentNetwork) return // we weren't using it; no action needed
-
-        // Our active transport is gone. Cancel any pending restart, then pick
-        // a fallback if one is already available; otherwise wait for the next
-        // onAvailable.
-        restartJob?.cancel()
-        restartJob = null
-
-        val fallback = availableNetworks.firstOrNull()
-        currentNetwork = fallback
-        if (fallback != null) {
-            log.i { "Failover to $fallback; scheduling restart" }
-            scheduleRestart()
-        } else {
-            log.i { "No fallback available; waiting for next onAvailable" }
-        }
+        log.i { "Network lost: $network" }
+        networkSelector.onLost(network)
     }
 
     private fun onNetworkLinkChanged(network: Network) {
-        if (network != currentNetwork) return // we don't care about other networks' link changes
-
-        // The system fires onLinkPropertiesChanged once right after onAvailable
-        // to deliver the initial link properties. Ignore that first event per
-        // network — only react to genuine subsequent changes (e.g., DHCP
-        // renewal). [linkPropsSeen.add] returns true the first time only.
-        if (linkPropsSeen.add(network)) {
-            log.i { "Initial link properties for $network; ignoring" }
-            return
-        }
-
-        // Same network, but its IP/DNS may have changed (e.g., DHCP renewal).
-        // Treat as a restart trigger — shoes' upstream socket is bound to the
-        // old IP and won't survive.
-        log.i { "Link properties changed for $network; scheduling restart" }
-        scheduleRestart()
+        networkSelector.onLinkChanged(network)
     }
 
     private fun scheduleRestart() {
