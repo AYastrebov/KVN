@@ -10,6 +10,12 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import javax.inject.Inject
 
+/**
+ * Builds the shoes iOS XCFramework by delegating to `scripts/build-ios.sh`
+ * from the shoes repository. Requires Rust + rustup, Xcode (macOS only).
+ * If cbindgen is installed it regenerates `include/shoes.h`; otherwise uses
+ * the checked-in header.
+ */
 abstract class BuildShoesIosTask : DefaultTask() {
 
     @get:Inject
@@ -26,69 +32,31 @@ abstract class BuildShoesIosTask : DefaultTask() {
     fun build() {
         val srcDir = shoesDir.get().asFile
         val outDir = outputDir.get().asFile
-        val cargo  = RustToolchain.cargo
-        val rustup = RustToolchain.rustup
-        val path   = RustToolchain.augmentedPath
 
-        val osName = System.getProperty("os.name").lowercase()
-        check("mac" in osName || "darwin" in osName) {
+        check("mac" in System.getProperty("os.name").lowercase()) {
             "iOS build requires macOS with Xcode installed."
         }
 
-        logger.lifecycle("cargo: $cargo")
-        logger.lifecycle("rustup: $rustup")
+        val script = srcDir.resolve("scripts/build-ios.sh")
+        check(script.exists()) { "build-ios.sh not found at ${script.absolutePath}" }
 
-        logger.lifecycle("Adding iOS Rust targets...")
+        val augmentedPath = RustToolchain.augmentedPath
+        logger.lifecycle("cargo:  ${RustToolchain.cargo}")
+
         execOps.exec {
-            commandLine(rustup, "target", "add",
-                "aarch64-apple-ios",
-                "aarch64-apple-ios-sim")
-            environment("PATH", path)
-        }
-
-        val deployTarget = "16.0"
-
-        logger.lifecycle("Building for aarch64-apple-ios (device)...")
-        execOps.exec {
+            commandLine("bash", script.absolutePath)
             workingDir(srcDir)
-            commandLine(cargo, "build", "--release", "--target", "aarch64-apple-ios")
-            environment("PATH", path)
-            environment("IPHONEOS_DEPLOYMENT_TARGET", deployTarget)
+            environment("PATH", augmentedPath)
         }
 
-        logger.lifecycle("Building for aarch64-apple-ios-sim (simulator)...")
-        execOps.exec {
-            workingDir(srcDir)
-            commandLine(cargo, "build", "--release", "--target", "aarch64-apple-ios-sim")
-            environment("PATH", path)
-            environment("IPHONEOS_DEPLOYMENT_TARGET", deployTarget)
-        }
+        // Script outputs to shoes/output/ios/Shoes.xcframework
+        val xcframework = srcDir.resolve("output/ios/Shoes.xcframework")
+        check(xcframework.exists()) { "XCFramework not found at ${xcframework.absolutePath}" }
 
-        val deviceLib  = srcDir.resolve("target/aarch64-apple-ios/release/libshoes.a")
-        val simLib     = srcDir.resolve("target/aarch64-apple-ios-sim/release/libshoes.a")
-        val headersDir = srcDir.resolve("include")
-
-        val stageDevice = srcDir.resolve("target/_xcfw_staging/device").also { it.mkdirs() }
-        val stageSim    = srcDir.resolve("target/_xcfw_staging/sim").also { it.mkdirs() }
-        deviceLib.copyTo(stageDevice.resolve("libshoes.a"), overwrite = true)
-        simLib.copyTo(stageSim.resolve("libshoes.a"), overwrite = true)
-
-        val xcframeworkOut = outDir.resolve("Shoes.xcframework")
-        xcframeworkOut.deleteRecursively()
+        val dest = outDir.resolve("Shoes.xcframework")
+        dest.deleteRecursively()
         outDir.mkdirs()
-
-        logger.lifecycle("Packaging Shoes.xcframework...")
-        execOps.exec {
-            commandLine(
-                "xcodebuild", "-create-xcframework",
-                "-library", stageDevice.resolve("libshoes.a").absolutePath,
-                "-headers", headersDir.absolutePath,
-                "-library", stageSim.resolve("libshoes.a").absolutePath,
-                "-headers", headersDir.absolutePath,
-                "-output", xcframeworkOut.absolutePath
-            )
-        }
-
-        logger.lifecycle("iOS XCFramework → ${xcframeworkOut.absolutePath}")
+        xcframework.copyRecursively(dest, overwrite = true)
+        logger.lifecycle("iOS XCFramework → ${dest.absolutePath}")
     }
 }
