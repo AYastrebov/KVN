@@ -1,10 +1,12 @@
 package com.github.kvn.androidApp.vpn
 
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationManagerCompat
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VlessConfig
@@ -13,6 +15,7 @@ import com.github.kvn.engine.parseVlessUrl
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -21,17 +24,21 @@ import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
 /**
- * Started VPN service that hosts the shoes engine.
+ * Foreground VPN service that hosts the shoes engine.
  *
  * Lifecycle:
  *   onStartCommand(ACTION_START, EXTRA_VLESS_URL=…)
- *     → connect(url): parse → establish TUN → detachFd → shoes.start
+ *     → startForeground(NOTIFICATION_ID, Connecting-notification, SPECIAL_USE)
+ *     → notificationRefreshJob = collect VpnStateHolder.state, repost on change
+ *     → connect(url): parse → resolve host → install TUN → detachFd → shoes.start
  *   onStartCommand(ACTION_STOP) → stopSelf()
- *   onDestroy / onRevoke → shoes.stop, cancel scope, release pfd
+ *   onDestroy / onRevoke → shoes.stop, cancel scope, release pfd,
+ *                          cancel refresh job, stopForeground (REMOVE or DETACH).
  *
  * State is published through [VpnStateHolder]. [VpnState.Error] is sticky:
- * once published, [onDestroy] does not overwrite it, so the user sees the
- * reason instead of a clean Disconnected.
+ * once published, [onDestroy] does not overwrite it, and [stopForeground]
+ * uses STOP_FOREGROUND_DETACH so the user sees the failure reason in the
+ * notification shade after the service stops.
  */
 class KVNVpnService : VpnService() {
 
@@ -39,13 +46,18 @@ class KVNVpnService : VpnService() {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var shoesHandle: Long = 0L
     private var tunPfd: ParcelFileDescriptor? = null
+    private var notificationRefreshJob: Job? = null
+    private var serverTag: String? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
                 val url = intent.getStringExtra(EXTRA_VLESS_URL)
                 if (url.isNullOrBlank()) return stopWithError("Missing VLESS URL")
+                enterForegroundOnce()
+                startNotificationRefresh()
                 scope.launch { connect(url) }
+                return START_STICKY
             }
             ACTION_STOP -> {
                 log.i { "ACTION_STOP received" }
@@ -56,6 +68,34 @@ class KVNVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
+    private fun enterForegroundOnce() {
+        val notification = VpnNotification.build(this, VpnStateHolder.state.value, serverTag)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                VpnNotification.NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            startForeground(VpnNotification.NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun startNotificationRefresh() {
+        if (notificationRefreshJob != null) return
+        notificationRefreshJob = scope.launch {
+            VpnStateHolder.state.collect { state ->
+                runCatching {
+                    NotificationManagerCompat.from(this@KVNVpnService).notify(
+                        VpnNotification.NOTIFICATION_ID,
+                        VpnNotification.build(this@KVNVpnService, state, serverTag),
+                    )
+                }.onFailure { log.w(it) { "Notification update failed" } }
+            }
+        }
+    }
+
     private suspend fun connect(url: String) {
         log.i { "Connecting…" }
 
@@ -64,6 +104,7 @@ class KVNVpnService : VpnService() {
         } catch (t: Throwable) {
             return failWith("Invalid VLESS URL: ${t.message}", t)
         }
+        serverTag = parsed.tag
 
         // Pre-resolve the proxy hostname while normal networking is still
         // available. After we install the TUN, all DNS queries from this
@@ -85,14 +126,10 @@ class KVNVpnService : VpnService() {
                 .setBlocking(false)
 
             // Exclude the proxy server's IP from the TUN routes so shoes' own
-            // upstream socket bypasses the tunnel and reaches the underlying
-            // network directly. Otherwise shoes' proxy connection would loop
-            // back into the TUN it just installed (shoes does not currently
-            // call protect() on its outbound sockets — see shoes/src/tun/
-            // platform.rs TODO comment).
-            //
-            // Requires API 33 (Android 13). On older devices the loop returns;
-            // we'd need a patched shoes build to make protect() work there.
+            // upstream socket bypasses the tunnel. Otherwise shoes' proxy
+            // connection loops back into the TUN it just installed (shoes
+            // does not currently call protect() on outbound sockets — see
+            // shoes/src/tun/platform.rs TODO comment). Requires API 33+.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runCatching {
                     val proxyAddr = InetAddress.getByName(cfg.host)
@@ -175,7 +212,19 @@ class KVNVpnService : VpnService() {
         runCatching { tunPfd?.close() }
             .onFailure { log.e(it) { "tunPfd.close threw" } }
         tunPfd = null
+
+        notificationRefreshJob?.cancel()
+        notificationRefreshJob = null
         scope.cancel()
+
+        // Detach the notification on Error so the user can still see the
+        // reason from the notification shade. Otherwise remove it.
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(if (isError) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
+        } else {
+            stopForeground(!isError)
+        }
 
         if (!isError) VpnStateHolder.update(VpnState.Disconnected)
         super.onDestroy()
@@ -187,8 +236,8 @@ class KVNVpnService : VpnService() {
      * process loop through it.
      *
      * If the host is already an IP literal, [InetAddress.getByName] returns it
-     * unchanged (no DNS query). For a TLS-secured profile without an explicit
-     * SNI, the original hostname becomes the SNI so cert validation works.
+     * unchanged. For TLS-secured profiles without an explicit SNI, the
+     * original hostname becomes the SNI so cert validation still works.
      */
     private fun resolveHost(parsed: VlessConfig): VlessConfig {
         val originalHost = parsed.host
