@@ -1,4 +1,4 @@
-# KRay Roadmap
+# KVN Roadmap
 
 ## Current State
 
@@ -17,7 +17,7 @@ Project foundation is in place: KMP structure, Compose Multiplatform UI scaffold
 - [ ] VPN state machine with `StateFlow<VpnState>` (Disconnected → Connecting → Connected → Error)
 
 ### Android VPN integration
-- [ ] `KrayVpnService` — `VpnService` subclass with TUN device setup
+- [ ] `KVNVpnService` — `VpnService` subclass with TUN device setup
 - [ ] `ShoesNative.start(yaml) { fd -> protect(fd) }` — socket protection callback prevents routing loops
 - [ ] Use `pfd.detachFd()` — transfers TUN fd ownership to Rust
 - [ ] AndroidManifest: `BIND_VPN_SERVICE` permission + service declaration

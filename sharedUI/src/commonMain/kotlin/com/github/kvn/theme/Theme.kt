@@ -1,4 +1,4 @@
-package com.github.kray.theme
+package com.github.kvn.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme

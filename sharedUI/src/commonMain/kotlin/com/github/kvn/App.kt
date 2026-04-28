@@ -1,4 +1,4 @@
-package com.github.kray
+package com.github.kvn
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
@@ -13,9 +13,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import kray.sharedui.generated.resources.*
-import com.github.kray.theme.AppTheme
-import com.github.kray.theme.LocalThemeIsDark
+import kvn.sharedui.generated.resources.*
+import com.github.kvn.theme.AppTheme
+import com.github.kvn.theme.LocalThemeIsDark
 import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.stringResource

@@ -7,14 +7,14 @@ plugins {
 }
 
 android {
-    namespace = "com.github.ayastrebov.kray.androidApp"
+    namespace = "com.github.ayastrebov.kvn.androidApp"
     compileSdk = 36
 
     defaultConfig {
         minSdk = 23
         targetSdk = 36
 
-        applicationId = "com.github.ayastrebov.kray.androidApp"
+        applicationId = "com.github.ayastrebov.kvn.androidApp"
         versionCode = 1
         versionName = "1.0.0"
     }

@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.android.kmp.library).apply(false)
     alias(libs.plugins.kotlinx.serialization).apply(false)
     alias(libs.plugins.buildConfig).apply(false)
-    id("com.github.kray.shoes-binary")
+    id("com.github.kvn.shoes-binary")
 }
 
 shoesBinary {

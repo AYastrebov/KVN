@@ -1,15 +1,15 @@
-# KRay — Project Guide for Claude
+# KVN — Project Guide for Claude
 
 ## What Is This
 
-KRay is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS, subprocess on Desktop.
+KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS, subprocess on Desktop.
 
-**Key motivation:** Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP. KRay eliminates this vulnerability by design.
+**Key motivation:** Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP. KVN eliminates this vulnerability by design.
 
 ## Project Structure
 
 ```
-KRay/
+KVN/
 ├── shared/               # KMP module — config models, VPN state, engine logic (no UI, no engine code)
 │   └── src/commonMain/   # Shared across all platforms
 ├── sharedUI/             # Compose Multiplatform UI (depends on shared)
@@ -109,7 +109,7 @@ shoesBinary {
 
 ## Coding Conventions
 
-- Package: `com.github.kray.engine` (shared), `com.github.kray` (sharedUI)
+- Package: `com.github.kvn.engine` (shared), `com.github.kvn` (sharedUI)
 - JVM target: Java 17
 - Min Android SDK: 23, Compile SDK: 36, Min iOS: 15.0
 - Compose Material 3 theming with Material Kolor
@@ -119,7 +119,7 @@ shoesBinary {
 Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 
 ### Security Rules (Never Violate)
-- Never open a local SOCKS/HTTP proxy listener — this is the vulnerability KRay exists to fix
+- Never open a local SOCKS/HTTP proxy listener — this is the vulnerability KVN exists to fix
 - Always include private IP CIDR deny rules to prevent SSRF (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`)
 - TUN-only mode — no inbound listeners in generated configs
 - Prefer VLESS + TLS/REALITY with `vision: true` (xtls-rprx-vision equivalent)

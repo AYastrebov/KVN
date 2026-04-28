@@ -1,4 +1,4 @@
-package com.github.kray.theme
+package com.github.kvn.theme
 
 import androidx.compose.ui.graphics.Color
 
