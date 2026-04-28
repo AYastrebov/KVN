@@ -171,7 +171,8 @@ fun DebugPanel() {
                     val prep = VpnService.prepare(ctx)
                     if (prep == null) startVpn(ctx) else prepareLauncher.launch(prep)
                 },
-                enabled = !urlBlank && state !is VpnState.Connecting,
+                enabled = !urlBlank &&
+                    (state is VpnState.Disconnected || state is VpnState.Error),
             ) { Text("Start VPN") }
 
             Button(
@@ -196,5 +197,13 @@ private fun startVpn(ctx: Context) {
 }
 
 private fun stopVpn(ctx: Context) {
-    ctx.stopService(Intent(ctx, KVNVpnService::class.java))
+    // startService with ACTION_STOP, not stopService(): the service runs the
+    // teardown inline in its ACTION_STOP handler. Plain stopService relies on
+    // onDestroy() being called, which doesn't happen on a VpnService until
+    // its TUN is released — and that release is what teardown() does. Same
+    // path the notification's Disconnect action uses.
+    ctx.startService(
+        Intent(ctx, KVNVpnService::class.java)
+            .setAction(KVNVpnService.ACTION_STOP)
+    )
 }

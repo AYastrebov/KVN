@@ -61,6 +61,13 @@ class KVNVpnService : VpnService() {
             }
             ACTION_STOP -> {
                 log.i { "ACTION_STOP received" }
+                // VpnService holds an implicit system binding while the TUN is
+                // established. stopSelf() alone won't reach onDestroy() until
+                // the TUN is released — which only happens when we stop shoes.
+                // Run the full teardown inline so the system can actually let
+                // the service die. teardown() is idempotent: onDestroy may
+                // still fire later and re-run it as a no-op.
+                teardown()
                 stopSelf()
             }
             else -> log.w { "Unknown action: ${intent?.action}" }
@@ -201,8 +208,27 @@ class KVNVpnService : VpnService() {
 
     override fun onDestroy() {
         log.i { "onDestroy — tearing down" }
+        teardown()
+        super.onDestroy()
+    }
+
+    /**
+     * Idempotent teardown. Stops shoes (which releases the TUN fd, letting the
+     * system release its VpnService binding), closes the pfd, cancels coroutine
+     * jobs, demotes from foreground (REMOVE on normal stop, DETACH on Error so
+     * the failure reason stays visible), and updates [VpnStateHolder].
+     *
+     * Called from both [onDestroy] and the ACTION_STOP path because Android
+     * doesn't reliably invoke onDestroy on a VpnService until its TUN is
+     * released — so we must do the release ourselves before stopSelf().
+     */
+    private fun teardown() {
         val isError = VpnStateHolder.state.value is VpnState.Error
-        if (!isError) VpnStateHolder.update(VpnState.Disconnecting)
+        if (!isError && VpnStateHolder.state.value !is VpnState.Disconnecting &&
+            VpnStateHolder.state.value !is VpnState.Disconnected
+        ) {
+            VpnStateHolder.update(VpnState.Disconnecting)
+        }
 
         if (shoesHandle != 0L) {
             runCatching { ShoesNative.stop(shoesHandle) }
@@ -215,10 +241,8 @@ class KVNVpnService : VpnService() {
 
         notificationRefreshJob?.cancel()
         notificationRefreshJob = null
-        scope.cancel()
+        if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) scope.cancel()
 
-        // Detach the notification on Error so the user can still see the
-        // reason from the notification shade. Otherwise remove it.
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(if (isError) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
@@ -226,8 +250,9 @@ class KVNVpnService : VpnService() {
             stopForeground(!isError)
         }
 
-        if (!isError) VpnStateHolder.update(VpnState.Disconnected)
-        super.onDestroy()
+        if (!isError && VpnStateHolder.state.value !is VpnState.Disconnected) {
+            VpnStateHolder.update(VpnState.Disconnected)
+        }
     }
 
     /**
