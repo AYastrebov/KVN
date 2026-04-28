@@ -3,6 +3,8 @@ package com.github.kvn.gradle
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
@@ -43,6 +45,10 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
             exclude("target/**", "output/**")
         }
 
+    /** Absolute path to the project's gradlew — set during configuration by the plugin. */
+    @get:Input
+    abstract val gradlewPath: Property<String>
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -55,17 +61,17 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
         val script = srcDir.resolve("scripts/build-android.sh")
         check(script.exists()) { "build-android.sh not found at ${script.absolutePath}" }
 
-        // The upstream build-android.sh requires `gradle` on PATH but ships no gradlew.
-        // Create a temporary shim named `gradle` that delegates to a compatible Gradle 8.x binary.
-        // (AGP 8.3.2 used by shoes/android requires Gradle 8.4-8.7; Gradle 9.x is incompatible.)
-        val gradleBin = resolveGradle8Bin()
-        // Use task's temporaryDir — Gradle manages its lifecycle, no leak.
+        // shoes/android hardcodes AGP 8.3.2 + Kotlin 1.9.22, which requires Gradle 8.x.
+        // Instead of hunting for a cached Gradle 8.x, inject a settings.gradle.kts that
+        // overrides plugin versions via resolutionStrategy so our Gradle 9.x works.
+        injectSettingsOverride(srcDir.resolve("android"))
+
+        // Create a `gradle` shim that delegates to the KVN project's gradlew.
         val shimDir = temporaryDir
         shimDir.mkdirs()
         val shimFile = shimDir.resolve("gradle")
-        shimFile.writeText("#!/bin/sh\nexec \"${gradleBin.absolutePath}\" \"\$@\"\n")
+        shimFile.writeText("#!/bin/sh\nexec \"${gradlewPath.get()}\" \"\$@\"\n")
         shimFile.setExecutable(true)
-        logger.lifecycle("gradle shim → ${gradleBin.absolutePath}")
 
         val augmentedPath = "${shimDir.absolutePath}:${RustToolchain.augmentedPath}"
         logger.lifecycle("cargo: ${RustToolchain.cargo}")
@@ -90,34 +96,48 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
     }
 
     /**
-     * Finds a Gradle 8.x binary from the local wrapper cache.
-     * AGP 8.3.2 (used in shoes/android) requires Gradle 8.4-8.7.
-     * Path pattern: ~/.gradle/wrapper/dists/gradle-8.x-{type}/{hash}/gradle-8.x/bin/gradle
+     * Injects a settings.gradle.kts into shoes/android/ that overrides AGP and
+     * Kotlin plugin versions via resolutionStrategy. This lets us use our Gradle 9.x
+     * with shoes' AGP 8.3.2 build file — no need to modify shoes source or find
+     * a cached Gradle 8.x.
      */
-    private fun resolveGradle8Bin(): File {
-        val gradleUserHome = System.getenv("GRADLE_USER_HOME")
-            ?: "${System.getProperty("user.home")}/.gradle"
-        val distsDir = File(gradleUserHome, "wrapper/dists")
-        if (distsDir.exists()) {
-            val gradle8Bin = distsDir.listFiles()
-                ?.filter { it.name.matches(Regex("gradle-8\\..*")) }
-                ?.sortedByDescending { it.name }  // prefer highest 8.x
-                ?.firstNotNullOfOrNull { distDir ->
-                    // distDir = gradle-8.6-bin/{hash}/gradle-8.6/bin/gradle
-                    distDir.listFiles()?.firstNotNullOfOrNull { hashDir ->
-                        hashDir.listFiles()?.firstNotNullOfOrNull { versionDir ->
-                            val bin = File(versionDir, "bin/gradle")
-                            bin.takeIf { it.canExecute() }
-                        }
-                    }
-                }
-            if (gradle8Bin != null) return gradle8Bin
-        }
-        error(
-            "No compatible Gradle 8.x installation found in $gradleUserHome/wrapper/dists.\n" +
-            "shoes/android requires Gradle 8.4-8.7 (AGP 8.3.2 constraint).\n" +
-            "Install via: sdk install gradle 8.6"
+    /**
+     * Injects a settings.gradle.kts into shoes/android/ that overrides the AGP
+     * version via resolutionStrategy. This lets our Gradle 9.x work with shoes'
+     * build file without modifying shoes source. Kotlin version is left as-is
+     * (shoes uses 1.9.22 which is compatible with Gradle 9.x).
+     */
+    private fun injectSettingsOverride(androidDir: File) {
+        val settingsFile = androidDir.resolve("settings.gradle.kts")
+        settingsFile.writeText(
+            """
+            |pluginManagement {
+            |    repositories {
+            |        google()
+            |        mavenCentral()
+            |        gradlePluginPortal()
+            |    }
+            |    resolutionStrategy {
+            |        eachPlugin {
+            |            if (requested.id.id.startsWith("com.android")) {
+            |                useVersion("$AGP_VERSION")
+            |            }
+            |        }
+            |    }
+            |}
+            |dependencyResolutionManagement {
+            |    repositories {
+            |        google()
+            |        mavenCentral()
+            |    }
+            |}
+            |""".trimMargin()
         )
+        logger.lifecycle("Injected settings.gradle.kts → AGP $AGP_VERSION")
+    }
+
+    companion object {
+        private const val AGP_VERSION = "8.13.2"
     }
 
     private fun resolveAndroidHome(): String {

@@ -54,6 +54,7 @@ class ShoesBinaryPlugin : Plugin<Project> {
             group = "shoes"
             description = "Build shoes AAR for Android → androidApp/libs/"
             shoesDir.set(resolvedShoesDir)
+            gradlewPath.set(project.rootProject.file("gradlew").absolutePath)
             outputDir.set(rootDir.resolve("androidApp/libs"))
             if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
