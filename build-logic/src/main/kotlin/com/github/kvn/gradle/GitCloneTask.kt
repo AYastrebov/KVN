@@ -42,10 +42,11 @@ abstract class GitCloneTask : DefaultTask() {
                 logger.warn("git pull failed (exit ${pullResult.exitValue}) — may be a tag or detached ref, continuing.")
             }
         } else {
-            logger.lifecycle("Cloning ${repoUrl.get()} → ${dir.absolutePath}")
+            logger.lifecycle("Cloning ${repoUrl.get()} (ref: $ref) → ${dir.absolutePath}")
             dir.parentFile?.mkdirs()
-            execOps.exec { commandLine("git", "clone", repoUrl.get(), dir.absolutePath) }
-            git(dir, "checkout", ref)
+            execOps.exec {
+                commandLine("git", "clone", "--depth", "1", "--branch", ref, repoUrl.get(), dir.absolutePath)
+            }
         }
     }
 

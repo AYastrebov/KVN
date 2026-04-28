@@ -4,7 +4,7 @@ import java.io.File
 
 /**
  * Resolves absolute paths to Rust toolchain binaries so Gradle tasks can find
- * `cargo`, `rustup`, and `cargo-ndk` regardless of how the daemon was started.
+ * `cargo` regardless of how the daemon was started.
  *
  * Search order:
  * 1. `~/.cargo/bin`   — standard `rustup` installation
@@ -24,9 +24,6 @@ object RustToolchain {
     /** Full path to the `cargo` binary. */
     val cargo: String by lazy { resolve("cargo") }
 
-    /** Full path to the `rustup` binary. */
-    val rustup: String by lazy { resolve("rustup") }
-
     /**
      * Returns an augmented PATH string that prepends the resolved bin directory
      * so that child processes (e.g. build scripts called by cargo) can also find tools.
@@ -35,7 +32,7 @@ object RustToolchain {
         val cargoFile = File(cargo)
         val binDir = if (cargoFile.isAbsolute) cargoFile.parent else ""
         val existing = System.getenv("PATH") ?: ""
-        if (binDir.isNullOrEmpty()) existing else "$binDir:$existing"
+        if (binDir.isEmpty()) existing else "$binDir:$existing"
     }
 
     private fun resolve(binary: String, fallback: String? = binary): String {
