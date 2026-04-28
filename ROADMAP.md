@@ -2,7 +2,19 @@
 
 ## Current State
 
-Project foundation is in place: KMP structure, Compose Multiplatform UI scaffolding, Gradle convention plugin for building shoes (mobile) and xray-core (desktop) binaries, and all platform binaries built (AAR, XCFramework, desktop binary). No functional VPN logic exists yet.
+**Android engine-integration layer is implemented** (commits `a7aed7e` … `d55d4af` on `android_integration`). Specifically:
+
+- `shared/commonMain` — `VpnState` sealed class, `VlessConfig` model, `vless://` URL parser, shoes YAML generator. 15 unit tests, all passing.
+- `androidApp` — `KvnApplication` (loads `libshoes.so` + sets log level), `KVNVpnService` (full lifecycle: parse → resolve proxy host → install TUN → `excludeRoute` proxy IP → `detachFd` → `ShoesNative.start` → sticky-`Error` teardown), `VpnStateHolder` (singleton `StateFlow<VpnState>`), `PublicIpFetcher` (before/after IP visibility), debug `Compose` panel that drives the system VPN-permission flow.
+- Native: `./gradlew buildShoesAndroid` produces `androidApp/libs/shoes-release.aar` (10 MB, arm64-v8a + armeabi-v7a).
+
+Verified end-to-end on device: TUN installs, shoes loads our YAML, shoes opens an outbound socket to the resolved proxy IP. The KVN side of the integration is done.
+
+**Known issues (shoes-side, not KVN):**
+
+1. **shoes' REALITY ↔ modern Xray-core interop fails.** A REALITY-secured VLESS server reachable from Happ (libXray client) returns `Read past end of buffer` during the TLS handshake when shoes connects to it. Likely causes: shoes hardcodes its REALITY client version as `[1, 8, 0]` and uses rustls without uTLS fingerprinting, while the server's `min_client_version` or fingerprint check rejects it. **To debug:** confirm Xray version on the server, optionally test against plain VLESS+TLS (without REALITY) to isolate. Should eventually be filed upstream at `github.com/cfal/shoes`.
+2. **shoes 0.2.8 doesn't actually call `protect_socket()`** for its outbound TCP. The plumbing exists (`set_global_socket_protector`) but the TODO in `src/tun/platform.rs:184` admits the socket-chain integration is incomplete. KVN works around this with `VpnService.Builder.excludeRoute(<proxyIp>/32)`, which requires Android 13+ (API 33). On older devices the upstream socket would loop through the TUN. Upstream fix needed for general support.
+3. **shoes silently swallows YAML errors after `start()` returns.** A bad config makes `shoes_start` return a positive handle while logging the parse failure asynchronously to logcat. KVN probes `ShoesNative.isRunning()` 500 ms after start to surface this as `Error("shoes engine failed to initialize")`, but a richer status API upstream would be cleaner.
 
 ---
 
@@ -11,17 +23,17 @@ Project foundation is in place: KMP structure, Compose Multiplatform UI scaffold
 **Goal:** Connect to a VLESS server from both Android and iOS. Showcase KMP multiplatform architecture.
 
 ### shared module
-- [ ] shoes YAML config generator from typed Kotlin models
-- [ ] VLESS server profile model (`ServerConfig`: address, port, uuid, flow, transport, security)
-- [ ] Share link parser (`vless://` URI → `ServerConfig`)
-- [ ] VPN state machine with `StateFlow<VpnState>` (Disconnected → Connecting → Connected → Error)
+- [x] shoes YAML config generator from typed Kotlin models
+- [x] VLESS server profile model (`VlessConfig`: address, port, uuid, flow, transport, security)
+- [x] Share link parser (`vless://` URI → `VlessConfig`)
+- [x] VPN state machine with `StateFlow<VpnState>` (sealed class, `Error(reason, cause)` payload)
 
 ### Android VPN integration
-- [ ] `KVNVpnService` — `VpnService` subclass with TUN device setup
-- [ ] `ShoesNative.start(yaml) { fd -> protect(fd) }` — socket protection callback prevents routing loops
-- [ ] Use `pfd.detachFd()` — transfers TUN fd ownership to Rust
-- [ ] AndroidManifest: `BIND_VPN_SERVICE` permission + service declaration
-- [ ] VPN prepare intent flow (system permission dialog)
+- [x] `KVNVpnService` — `VpnService` subclass with TUN device setup
+- [x] `ShoesNative.start(yaml) { fd -> protect(fd) }` — wired (but see known issue 2: shoes itself doesn't call protect_socket; we work around via `excludeRoute`)
+- [x] Use `pfd.detachFd()` — transfers TUN fd ownership to Rust
+- [x] AndroidManifest: `BIND_VPN_SERVICE` permission + service declaration
+- [x] VPN prepare intent flow (system permission dialog)
 
 ### iOS Network Extension
 - [ ] `PacketTunnelProvider` — `NEPacketTunnelProvider` subclass in pure Swift
