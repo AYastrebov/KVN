@@ -1,6 +1,7 @@
 package com.github.kvn.androidApp
 
 import android.app.Application
+import com.github.kvn.androidApp.vpn.VpnNotification
 import com.shoesproxy.ShoesNative
 
 /**
@@ -12,5 +13,6 @@ class KvnApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ShoesNative.init("info") // error / warn / info / debug / trace
+        VpnNotification.ensureChannel(this)
     }
 }
