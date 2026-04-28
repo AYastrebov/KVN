@@ -53,7 +53,7 @@ class ShoesBinaryPlugin : Plugin<Project> {
             description = "Build shoes AAR for Android → androidApp/libs/"
             shoesDir.fileValue(resolvedShoesDir())
             outputDir.set(rootDir.resolve("androidApp/libs"))
-            if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
+if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
 
         // --- iOS ---
