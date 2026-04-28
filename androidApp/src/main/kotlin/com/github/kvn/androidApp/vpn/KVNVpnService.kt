@@ -123,10 +123,10 @@ class KVNVpnService : VpnService() {
 
         val pfd = try {
             val builder = Builder()
-                .addAddress("10.0.0.2", 24)
-                .addRoute("0.0.0.0", 0)
-                .addDnsServer("1.1.1.1")
-                .setMtu(9000)
+                .addAddress(TUN_ADDRESS, TUN_PREFIX_LENGTH)
+                .addRoute(TUN_DEFAULT_ROUTE, TUN_DEFAULT_ROUTE_PREFIX)
+                .addDnsServer(TUN_DNS)
+                .setMtu(TUN_MTU)
                 .setBlocking(false)
 
             // Exclude the proxy server's IP from the TUN routes so shoes' own
@@ -273,5 +273,16 @@ class KVNVpnService : VpnService() {
         const val ACTION_START    = "com.github.kvn.action.START"
         const val ACTION_STOP     = "com.github.kvn.action.STOP"
         const val EXTRA_VLESS_URL = "com.github.kvn.extra.VLESS_URL"
+
+        // TUN device configuration. The address is on a private CIDR; routes
+        // capture all IPv4 traffic into the tunnel; the DNS server is what
+        // shoes sees as the resolver address (it does its own DNS over the
+        // upstream proxy). MTU 9000 is shoes' Android default.
+        private const val TUN_ADDRESS              = "10.0.0.2"
+        private const val TUN_PREFIX_LENGTH        = 24
+        private const val TUN_DEFAULT_ROUTE        = "0.0.0.0"
+        private const val TUN_DEFAULT_ROUTE_PREFIX = 0
+        private const val TUN_DNS                  = "1.1.1.1"
+        private const val TUN_MTU                  = 9000
     }
 }
