@@ -55,7 +55,7 @@ final class ConfigYamlTests: XCTestCase {
             tunFd: 1
         )
 
-        let denyRange = config.range(of: "action: deny")
+        let denyRange = config.range(of: "action: block")
         let allowRange = config.range(of: "action: allow")
         XCTAssertNotNil(denyRange, "Config must have a deny rule")
         XCTAssertNotNil(allowRange, "Config must have an allow rule")
@@ -102,7 +102,7 @@ final class ConfigYamlTests: XCTestCase {
                 - "169.254.0.0/16"
                 - "::1/128"
                 - "fc00::/7"
-              action: deny
+              action: block
             - masks: "0.0.0.0/0"
               action: allow
               client_chain:
