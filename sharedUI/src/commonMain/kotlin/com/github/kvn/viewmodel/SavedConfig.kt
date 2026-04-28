@@ -21,3 +21,13 @@ data class SavedConfig(
 
 fun SavedConfig.vlessOrNull(): VlessConfig? =
     runCatching { parseVlessUrl(vlessUrl) }.getOrNull()
+
+/**
+ * Single-blob persistable form of the saved server list plus current selection.
+ * Stored under one KSafe key as a JSON blob — see [com.github.kvn.storage.ConfigStore].
+ */
+@Serializable
+data class ConfigSnapshot(
+    val configs: List<SavedConfig> = emptyList(),
+    val selectedId: String? = null,
+)
