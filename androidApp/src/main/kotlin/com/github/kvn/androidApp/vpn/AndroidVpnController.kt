@@ -17,7 +17,11 @@ import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.VpnState
 import com.github.kvn.vpn.VpnController
+import com.github.kvn.vpn.VpnWarning
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 private val log = Logger.withTag("KVN/Controller")
 
@@ -25,7 +29,7 @@ private val log = Logger.withTag("KVN/Controller")
  * Real Android [VpnController] — drives [KVNVpnService] over `startService`
  * intents and reads back state from [VpnStateHolder].
  *
- * Mirrors the same permission flows DebugPanel owns:
+ * Mirrors the same permission flows DebugPanel used to own:
  *
  *  - [VpnService.prepare] returns `null` if the user already granted VPN
  *    consent for this app. Otherwise it returns an Intent we have to launch
@@ -33,18 +37,23 @@ private val log = Logger.withTag("KVN/Controller")
  *    else we publish [VpnState.Error]. The launcher itself is created in the
  *    Compose scope by [rememberAndroidVpnController].
  *  - `POST_NOTIFICATIONS` (API 33+) is asked once on the first start so the
- *    foreground-service notification is visible. Denial is non-fatal.
+ *    foreground-service notification is visible. Denial is non-fatal but
+ *    surfaces a [warnings] message so the UI can show a Snackbar.
  *
  * The controller does not own a coroutine scope — state is exposed directly
  * from [VpnStateHolder], which is a process-wide singleton.
  */
 class AndroidVpnController internal constructor(
     private val context: Context,
+    // Owned by the Compose factory so the notification-permission launcher
+    // (which is also Compose-scoped) and this controller share one emitter.
+    private val warningsEmitter: MutableSharedFlow<VpnWarning>,
     private val ensureNotificationPermission: () -> Unit,
     private val requestConsent: (vlessUrl: String, prepareIntent: Intent) -> Unit,
 ) : VpnController {
 
     override val state: StateFlow<VpnState> = VpnStateHolder.state
+    override val warnings: SharedFlow<VpnWarning> = warningsEmitter.asSharedFlow()
 
     override fun start(vlessUrl: String) {
         log.i { "start() — current state ${VpnStateHolder.state.value::class.simpleName}" }
@@ -91,12 +100,24 @@ class AndroidVpnController internal constructor(
  */
 @Composable
 fun rememberAndroidVpnController(): VpnController {
-    val context = LocalContext.current
-    val applicationContext = context.applicationContext
+    val applicationContext = LocalContext.current.applicationContext
+
+    // Lifted out of the controller so both the permission launcher and the
+    // controller share one emitter. extraBufferCapacity = 1 lets a tryEmit
+    // succeed even if the collector hasn't started yet (typical right after
+    // process start).
+    val warningsEmitter = remember {
+        MutableSharedFlow<VpnWarning>(extraBufferCapacity = 1)
+    }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { /* user choice — Toasting here is more noise than signal; service runs either way */ }
+    ) { granted ->
+        if (!granted) {
+            log.i { "POST_NOTIFICATIONS denied — emitting warning" }
+            warningsEmitter.tryEmit(VpnWarning.NotificationPermissionDenied)
+        }
+    }
 
     // Holds the URL the user pressed Start with, while we wait for the system
     // consent dialog. Cleared on result.
@@ -115,9 +136,10 @@ fun rememberAndroidVpnController(): VpnController {
         }
     }
 
-    return remember(applicationContext) {
+    return remember(applicationContext, notificationLauncher, prepareLauncher) {
         AndroidVpnController(
             context = applicationContext,
+            warningsEmitter = warningsEmitter,
             ensureNotificationPermission = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val granted = ContextCompat.checkSelfPermission(

@@ -65,6 +65,7 @@ import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.vlessOrNull
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.vpn.VpnController
+import com.github.kvn.vpn.VpnWarning
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +75,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kvn.sharedui.generated.resources.notification_permission_denied
 import kvn.sharedui.generated.resources.select_server_first
 import kvn.sharedui.generated.resources.vpn_error
 import dev.chrisbanes.haze.HazeState
@@ -124,11 +126,23 @@ fun MainScreen(
     val coroutineScope = rememberCoroutineScope()
     val noConfigMessage = stringResource(Res.string.select_server_first)
     val errorTemplate = stringResource(Res.string.vpn_error)
+    val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
     LaunchedEffect(vpnState) {
         val current = vpnState
         if (current is VpnState.Error) {
             snackbarHostState.showSnackbar(errorTemplate.replace("%1\$s", current.reason))
+        }
+    }
+
+    // Non-fatal warnings from the controller — currently just the
+    // POST_NOTIFICATIONS-denied message on Android (iOS never emits).
+    LaunchedEffect(vpnController) {
+        vpnController.warnings.collect { warning ->
+            val message = when (warning) {
+                VpnWarning.NotificationPermissionDenied -> notificationDeniedMessage
+            }
+            snackbarHostState.showSnackbar(message)
         }
     }
 

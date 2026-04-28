@@ -31,4 +31,5 @@
     <string name="edit">Edit</string>
     <string name="select_server_first">Add and select a server first</string>
     <string name="vpn_error">VPN error: %1$s</string>
+    <string name="notification_permission_denied">Notification permission denied — VPN status will be hidden until re-enabled in app settings.</string>
 </resources>
