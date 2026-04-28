@@ -76,43 +76,25 @@ final class ShoesRealityIntegrationTests: XCTestCase {
 
     // MARK: - Connectivity
 
-    /// Verifies VLESS + Reality connectivity.
-    ///
-    /// Known limitation: shoes' Reality implementation may have handshake
-    /// incompatibilities with some Xray-core server versions. If this test
-    /// fails with "connection to proxy closed", it's a shoes/Xray Reality
-    /// protocol mismatch — not a config issue.
     func testRealityProxyChangesExitIp() async throws {
-        do {
-            let directIp = try await fetchIp(proxy: nil)
-            let proxyIp = try await fetchIp(proxy: "socks5://127.0.0.1:11082")
+        let directIp = try await fetchIp(proxy: nil)
+        let proxyIp = try await fetchIp(proxy: "socks5://127.0.0.1:11082")
 
-            print("Direct IP:  \(directIp)")
-            print("Reality IP: \(proxyIp)")
+        print("Direct IP:  \(directIp)")
+        print("Reality IP: \(proxyIp)")
 
-            XCTAssertFalse(directIp.isEmpty, "Could not determine direct IP")
-            XCTAssertFalse(proxyIp.isEmpty, "Could not fetch IP through Reality proxy")
-            XCTAssertNotEqual(directIp, proxyIp,
-                "Exit IP should differ through Reality. Direct: \(directIp), Proxy: \(proxyIp)")
-        } catch {
-            // Reality handshake may fail due to shoes/Xray protocol mismatch.
-            // Log the error but don't fail the build — this is a known limitation.
-            print("Reality connection failed (may be shoes/Xray protocol mismatch): \(error)")
-            throw XCTSkip("Reality handshake failed — possible shoes/Xray protocol incompatibility")
-        }
+        XCTAssertFalse(directIp.isEmpty, "Could not determine direct IP")
+        XCTAssertFalse(proxyIp.isEmpty, "Could not fetch IP through Reality proxy")
+        XCTAssertNotEqual(directIp, proxyIp,
+            "Exit IP should differ through Reality. Direct: \(directIp), Proxy: \(proxyIp)")
     }
 
     func testRealityProxyCanFetchHttps() async throws {
-        do {
-            let body = try await fetchBody(
-                url: "https://httpbin.org/get",
-                proxy: "socks5://127.0.0.1:11082"
-            )
-            XCTAssertTrue(body.contains("\"origin\""), "httpbin should return origin IP")
-        } catch {
-            print("Reality HTTPS fetch failed: \(error)")
-            throw XCTSkip("Reality handshake failed — possible shoes/Xray protocol incompatibility")
-        }
+        let body = try await fetchBody(
+            url: "https://httpbin.org/get",
+            proxy: "socks5://127.0.0.1:11082"
+        )
+        XCTAssertTrue(body.contains("\"origin\""), "httpbin should return origin IP")
     }
 
     // MARK: - Helpers
