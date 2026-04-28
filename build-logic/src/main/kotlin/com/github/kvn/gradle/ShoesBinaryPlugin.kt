@@ -50,11 +50,21 @@ class ShoesBinaryPlugin : Plugin<Project> {
 
         // --- Android ---
 
+        // Read AGP version from the version catalog so the injected settings.gradle.kts
+        // always matches the KVN project — no hardcoded version constant needed.
+        val agpVersion = project.extensions
+            .getByType(org.gradle.api.artifacts.VersionCatalogsExtension::class.java)
+            .named("libs")
+            .findVersion("agp")
+            .map { it.requiredVersion }
+            .orElse("8.13.2") // fallback if catalog not available
+
         val buildAndroid = project.tasks.register("buildShoesAndroid", BuildShoesAndroidTask::class.java) {
             group = "shoes"
             description = "Build shoes AAR for Android → androidApp/libs/"
             shoesDir.set(resolvedShoesDir)
             gradlewPath.set(project.rootProject.file("gradlew").absolutePath)
+            this.agpVersion.set(agpVersion)
             outputDir.set(rootDir.resolve("androidApp/libs"))
             if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }

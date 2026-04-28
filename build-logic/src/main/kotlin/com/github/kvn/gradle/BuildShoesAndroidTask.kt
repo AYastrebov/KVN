@@ -49,6 +49,10 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
     @get:Input
     abstract val gradlewPath: Property<String>
 
+    /** AGP version to inject into shoes/android — read from the version catalog by the plugin. */
+    @get:Input
+    abstract val agpVersion: Property<String>
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -64,7 +68,7 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
         // shoes/android hardcodes AGP 8.3.2 + Kotlin 1.9.22, which requires Gradle 8.x.
         // Instead of hunting for a cached Gradle 8.x, inject a settings.gradle.kts that
         // overrides plugin versions via resolutionStrategy so our Gradle 9.x works.
-        injectSettingsOverride(srcDir.resolve("android"))
+        injectSettingsOverride(srcDir.resolve("android"), agpVersion.get())
 
         // Create a `gradle` shim that delegates to the KVN project's gradlew.
         val shimDir = temporaryDir
@@ -107,9 +111,8 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
      * build file without modifying shoes source. Kotlin version is left as-is
      * (shoes uses 1.9.22 which is compatible with Gradle 9.x).
      */
-    private fun injectSettingsOverride(androidDir: File) {
-        val settingsFile = androidDir.resolve("settings.gradle.kts")
-        settingsFile.writeText(
+    private fun injectSettingsOverride(androidDir: File, agp: String) {
+        androidDir.resolve("settings.gradle.kts").writeText(
             """
             |pluginManagement {
             |    repositories {
@@ -120,7 +123,7 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
             |    resolutionStrategy {
             |        eachPlugin {
             |            if (requested.id.id.startsWith("com.android")) {
-            |                useVersion("$AGP_VERSION")
+            |                useVersion("$agp")
             |            }
             |        }
             |    }
@@ -133,11 +136,7 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
             |}
             |""".trimMargin()
         )
-        logger.lifecycle("Injected settings.gradle.kts → AGP $AGP_VERSION")
-    }
-
-    companion object {
-        private const val AGP_VERSION = "8.13.2"
+        logger.lifecycle("Injected settings.gradle.kts → AGP $agp")
     }
 
     private fun resolveAndroidHome(): String {
