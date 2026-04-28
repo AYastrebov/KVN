@@ -52,6 +52,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":sharedUI"))
     implementation(libs.androidx.activityCompose)
+    implementation(libs.kermit)
     // shoes AAR — Rust VPN engine, JNI bindings via ShoesNative
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
