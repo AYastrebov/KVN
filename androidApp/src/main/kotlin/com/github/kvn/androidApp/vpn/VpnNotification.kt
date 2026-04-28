@@ -63,7 +63,10 @@ object VpnNotification {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            // Adaptive `ic_launcher` doesn't render reliably as a notification
+            // smallIcon (silently invisible on some Android 13/14 devices).
+            // Use the dedicated monochrome silhouette layer instead.
+            .setSmallIcon(R.mipmap.ic_launcher_monochrome)
             .setContentTitle("KVN")
             .setContentText(notificationText(state, serverTag))
             .setContentIntent(tapPi)
