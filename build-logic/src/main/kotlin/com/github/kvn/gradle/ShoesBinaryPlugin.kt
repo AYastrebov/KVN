@@ -9,8 +9,10 @@ import org.gradle.api.Project
  * Apply this plugin to the **root** project. It registers:
  * - `buildShoesAndroid`  → androidApp/libs/shoes-release.aar
  * - `buildShoesIos`      → iosApp/PacketTunnel/Shoes.xcframework
- * - `buildShoesDesktop`  → desktopApp/resources/shoes[.exe]
  * - `buildShoesAll`      → all of the above
+ *
+ * Desktop is currently disabled (not a priority). Re-enable by uncommenting
+ * the Desktop section below and adding buildDesktop to buildShoesAll.
  *
  * Configure via the `shoesBinary` extension:
  * ```
@@ -39,19 +41,30 @@ class ShoesBinaryPlugin : Plugin<Project> {
             outputDir.set(defaultShoesSrcDir)
         }
 
-        // Resolve the shoes source dir: explicit override takes priority over clone
-        fun resolvedShoesDir() = if (ext.shoesDir.isPresent) {
-            ext.shoesDir.get().asFile
-        } else {
-            defaultShoesSrcDir
-        }
+        // Lazy provider — evaluated only when a task actually runs, not during
+        // configuration. This avoids reading ext.shoesDir before build.gradle.kts
+        // has finished setting it.
+        val resolvedShoesDir = ext.shoesDir.orElse(
+            project.layout.projectDirectory.dir(defaultShoesSrcDir.relativeTo(rootDir).path)
+        )
 
         // --- Android ---
+
+        // Read AGP version from the version catalog so the injected settings.gradle.kts
+        // always matches the KVN project — no hardcoded version constant needed.
+        val agpVersion = project.extensions
+            .getByType(org.gradle.api.artifacts.VersionCatalogsExtension::class.java)
+            .named("libs")
+            .findVersion("agp")
+            .map { it.requiredVersion }
+            .orElse("8.13.2") // fallback if catalog not available
 
         val buildAndroid = project.tasks.register("buildShoesAndroid", BuildShoesAndroidTask::class.java) {
             group = "shoes"
             description = "Build shoes AAR for Android → androidApp/libs/"
-            shoesDir.fileValue(resolvedShoesDir())
+            shoesDir.set(resolvedShoesDir)
+            gradlewPath.set(project.rootProject.file("gradlew").absolutePath)
+            this.agpVersion.set(agpVersion)
             outputDir.set(rootDir.resolve("androidApp/libs"))
             if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
@@ -61,27 +74,27 @@ class ShoesBinaryPlugin : Plugin<Project> {
         val buildIos = project.tasks.register("buildShoesIos", BuildShoesIosTask::class.java) {
             group = "shoes"
             description = "Build Shoes.xcframework for iOS → iosApp/PacketTunnel/"
-            shoesDir.fileValue(resolvedShoesDir())
+            shoesDir.set(resolvedShoesDir)
             outputDir.set(rootDir.resolve("iosApp/PacketTunnel"))
             if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
 
-        // --- Desktop ---
-
-        val buildDesktop = project.tasks.register("buildShoesDesktop", BuildShoesDesktopTask::class.java) {
-            group = "shoes"
-            description = "Build shoes binary for Desktop → desktopApp/resources/"
-            shoesDir.fileValue(resolvedShoesDir())
-            outputDir.set(rootDir.resolve("desktopApp/resources"))
-            if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
-        }
+        // --- Desktop (disabled — not a priority right now) ---
+        //
+        // val buildDesktop = project.tasks.register("buildShoesDesktop", BuildShoesDesktopTask::class.java) {
+        //     group = "shoes"
+        //     description = "Build shoes binary for Desktop → desktopApp/resources/"
+        //     shoesDir.set(resolvedShoesDir)
+        //     outputDir.set(rootDir.resolve("desktopApp/resources"))
+        //     if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
+        // }
 
         // --- Aggregate ---
 
         project.tasks.register("buildShoesAll") {
             group = "shoes"
-            description = "Build all shoes native binaries (Android + iOS + Desktop)"
-            dependsOn(buildAndroid, buildIos, buildDesktop)
+            description = "Build all shoes native binaries (Android + iOS)"
+            dependsOn(buildAndroid, buildIos)
         }
     }
 }

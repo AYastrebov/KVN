@@ -2,22 +2,56 @@ package com.github.kvn.gradle
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.file.FileCollection
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import java.io.File
 import javax.inject.Inject
 
+/**
+ * Builds the shoes Android AAR by delegating to `scripts/build-android.sh`
+ * from the shoes repository. Requires Rust + rustup, Android NDK, Java 17+.
+ * cargo-ndk is installed automatically if missing.
+ */
 abstract class BuildShoesAndroidTask : DefaultTask() {
 
     @get:Inject
     abstract val execOps: ExecOperations
 
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
+    /**
+     * Root of the shoes repository. Marked @Internal so Gradle does NOT hash
+     * the entire tree (which includes target/ with hundreds of MB of Rust
+     * build artifacts). Actual up-to-date tracking uses [sourceFiles].
+     */
+    @get:Internal
     abstract val shoesDir: DirectoryProperty
+
+    /**
+     * Narrow file set for up-to-date checks — only Rust sources, Cargo
+     * manifests, and build scripts. Avoids hashing the massive target/ dir.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val sourceFiles: FileCollection
+        get() = shoesDir.asFileTree.matching {
+            include("**/*.rs", "**/Cargo.toml", "**/Cargo.lock", "scripts/**")
+            exclude("target/**", "output/**")
+        }
+
+    /** Absolute path to the project's gradlew — set during configuration by the plugin. */
+    @get:Input
+    abstract val gradlewPath: Property<String>
+
+    /** AGP version to inject into shoes/android — read from the version catalog by the plugin. */
+    @get:Input
+    abstract val agpVersion: Property<String>
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -28,104 +62,81 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
         val outDir = outputDir.get().asFile
         outDir.mkdirs()
 
-        val cargo  = RustToolchain.cargo
-        val rustup = RustToolchain.rustup
-        val path   = RustToolchain.augmentedPath
-        logger.lifecycle("cargo: $cargo")
+        val script = srcDir.resolve("scripts/build-android.sh")
+        check(script.exists()) { "build-android.sh not found at ${script.absolutePath}" }
 
-        val ndkPath = resolveNdkPath()
-        logger.lifecycle("Using NDK: $ndkPath")
+        // shoes/android hardcodes AGP 8.3.2 + Kotlin 1.9.22, which requires Gradle 8.x.
+        // Instead of hunting for a cached Gradle 8.x, inject a settings.gradle.kts that
+        // overrides plugin versions via resolutionStrategy so our Gradle 9.x works.
+        injectSettingsOverride(srcDir.resolve("android"), agpVersion.get())
 
-        ensureCargoNdk(cargo, path)
+        // Create a `gradle` shim that delegates to the KVN project's gradlew.
+        val shimDir = temporaryDir
+        shimDir.mkdirs()
+        val shimFile = shimDir.resolve("gradle")
+        shimFile.writeText("#!/bin/sh\nexec \"${gradlewPath.get()}\" \"\$@\"\n")
+        shimFile.setExecutable(true)
 
-        logger.lifecycle("Adding Android Rust targets...")
+        val augmentedPath = "${shimDir.absolutePath}:${RustToolchain.augmentedPath}"
+        logger.lifecycle("cargo: ${RustToolchain.cargo}")
+
         execOps.exec {
-            commandLine(rustup, "target", "add",
-                "aarch64-linux-android",
-                "armv7-linux-androideabi")
-            environment("PATH", path)
-        }
-
-        val jniLibsDir = srcDir.resolve("android/src/main/jniLibs")
-        jniLibsDir.deleteRecursively()
-
-        logger.lifecycle("Building .so files with cargo-ndk...")
-        execOps.exec {
+            commandLine("bash", script.absolutePath)
             workingDir(srcDir)
-            commandLine(
-                cargo, "ndk",
-                "-t", "arm64-v8a",
-                "-t", "armeabi-v7a",
-                "-P", "21",
-                "-o", jniLibsDir.absolutePath,
-                "--", "build", "--release", "--lib"
-            )
-            environment("PATH", path)
-            environment("ANDROID_NDK_HOME", ndkPath)
-        }
-
-        logger.lifecycle("Building AAR with Gradle...")
-        val androidDir = srcDir.resolve("android")
-        val gradlew = androidDir.resolve("gradlew")
-        val gradleCmd = if (gradlew.exists()) {
-            gradlew.setExecutable(true)
-            gradlew.absolutePath
-        } else {
-            "gradle"
-        }
-
-        execOps.exec {
-            workingDir(androidDir)
-            commandLine(gradleCmd, "assembleRelease", "--no-daemon")
+            environment("PATH", augmentedPath)
             environment("ANDROID_HOME", resolveAndroidHome())
-            environment("ANDROID_NDK_HOME", ndkPath)
         }
 
-        val aar = androidDir.resolve("build/outputs/aar")
-            .listFiles { f -> f.name.endsWith("-release.aar") }
-            ?.firstOrNull()
-            ?: error("AAR not found in ${androidDir.resolve("build/outputs/aar")}")
-
-        aar.copyTo(outDir.resolve("shoes-release.aar"), overwrite = true)
-        logger.lifecycle("Android AAR → ${outDir.resolve("shoes-release.aar")}")
+        // Script outputs to shoes/output/android/shoes-release.aar
+        val aar = srcDir.resolve("output/android/shoes-release.aar")
+        check(aar.exists()) { "AAR not found at ${aar.absolutePath}" }
+        val dest = outDir.resolve("shoes-release.aar")
+        if (!dest.exists() || aar.lastModified() > dest.lastModified()) {
+            aar.copyTo(dest, overwrite = true)
+            logger.lifecycle("Android AAR → ${dest.absolutePath}")
+        } else {
+            logger.lifecycle("Android AAR unchanged, skipping copy.")
+        }
     }
 
-    private fun resolveNdkPath(): String {
-        System.getenv("ANDROID_NDK_HOME")?.let { return it }
-        System.getenv("NDK_HOME")?.let { return it }
-        val ndkDir = java.io.File(resolveAndroidHome(), "ndk")
-        if (ndkDir.exists()) {
-            return ndkDir.listFiles()
-                ?.filter { it.isDirectory }
-                ?.sortedBy { it.name }
-                ?.lastOrNull()
-                ?.absolutePath
-                ?: error("No NDK version found in $ndkDir")
-        }
-        error("Android NDK not found. Set ANDROID_NDK_HOME.")
+    /**
+     * Injects a settings.gradle.kts into shoes/android/ that overrides the AGP
+     * version via resolutionStrategy. This lets our Gradle 9.x work with shoes'
+     * build file without modifying shoes source. Kotlin version is left as-is
+     * (shoes uses 1.9.22 which is compatible with Gradle 9.x).
+     */
+    private fun injectSettingsOverride(androidDir: File, agp: String) {
+        androidDir.resolve("settings.gradle.kts").writeText(
+            """
+            |pluginManagement {
+            |    repositories {
+            |        google()
+            |        mavenCentral()
+            |        gradlePluginPortal()
+            |    }
+            |    resolutionStrategy {
+            |        eachPlugin {
+            |            if (requested.id.id.startsWith("com.android")) {
+            |                useVersion("$agp")
+            |            }
+            |        }
+            |    }
+            |}
+            |dependencyResolutionManagement {
+            |    repositories {
+            |        google()
+            |        mavenCentral()
+            |    }
+            |}
+            |""".trimMargin()
+        )
+        logger.lifecycle("Injected settings.gradle.kts → AGP $agp")
     }
 
     private fun resolveAndroidHome(): String {
         System.getenv("ANDROID_HOME")?.let { return it }
-        val mac = java.io.File(System.getProperty("user.home"), "Library/Android/sdk")
-        if (mac.exists()) return mac.absolutePath
-        val linux = java.io.File(System.getProperty("user.home"), "Android/sdk")
-        if (linux.exists()) return linux.absolutePath
+        File(System.getProperty("user.home"), "Library/Android/sdk").takeIf { it.exists() }?.let { return it.absolutePath }
+        File(System.getProperty("user.home"), "Android/sdk").takeIf { it.exists() }?.let { return it.absolutePath }
         error("ANDROID_HOME is not set and could not be auto-detected.")
-    }
-
-    private fun ensureCargoNdk(cargo: String, path: String) {
-        val result = execOps.exec {
-            commandLine(cargo, "ndk", "--version")
-            environment("PATH", path)
-            isIgnoreExitValue = true
-        }
-        if (result.exitValue != 0) {
-            logger.lifecycle("Installing cargo-ndk...")
-            execOps.exec {
-                commandLine(cargo, "install", "cargo-ndk")
-                environment("PATH", path)
-            }
-        }
     }
 }

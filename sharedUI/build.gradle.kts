@@ -17,7 +17,7 @@ kotlin {
     }
 
     // Desktop target — pure JVM, Compose for Desktop
-    jvm("desktop")
+    // jvm("desktop") // desktop disabled — not a priority right now
 
     iosArm64()
     iosSimulatorArm64()
@@ -62,13 +62,13 @@ kotlin {
             implementation(libs.ktor.client.darwin)
         }
 
-        val desktopMain by getting {
-            dependencies {
-                implementation(compose.desktop.currentOs)
-                implementation(libs.kotlinx.coroutines.swing)
-                implementation(libs.ktor.client.okhttp)
-            }
-        }
+        // val desktopMain by getting { // desktop disabled
+        //     dependencies {
+        //         implementation(compose.desktop.currentOs)
+        //         implementation(libs.kotlinx.coroutines.swing)
+        //         implementation(libs.ktor.client.okhttp)
+        //     }
+        // }
     }
 
     targets
