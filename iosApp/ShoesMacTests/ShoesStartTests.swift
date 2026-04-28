@@ -1,8 +1,9 @@
 import XCTest
 
 /// Tests shoes_start / shoes_stop lifecycle on macOS.
-/// These use the stub FFI (shoes on non-iOS/Android platforms),
-/// so they test that start/stop don't crash — not actual VPN connectivity.
+/// shoes_start spawns an async runtime and returns a handle immediately (1 = success).
+/// Config errors happen asynchronously — the runtime shuts itself down.
+/// These tests verify that start/stop don't crash and the state machine is consistent.
 final class ShoesStartTests: XCTestCase {
 
     override func setUp() {
@@ -11,28 +12,31 @@ final class ShoesStartTests: XCTestCase {
     }
 
     override func tearDown() {
-        if shoes_is_running() {
-            shoes_stop(1)
-        }
+        shoes_stop(1)
+        // Give the runtime time to shut down
+        Thread.sleep(forTimeInterval: 0.1)
         super.tearDown()
     }
 
-    func testStartWithInvalidConfigReturnsError() {
-        // Empty config should fail gracefully, not crash
+    func testStartWithInvalidConfigDoesNotCrash() {
+        // shoes_start spawns a runtime and returns 1 even for bad configs.
+        // The config error happens asynchronously; the runtime stops itself.
         let handle = shoes_start("", { _ in true })
-        XCTAssertEqual(handle, -1, "Empty config should return -1")
+        XCTAssertGreaterThan(handle, 0, "shoes_start returns a handle even for bad configs (async error)")
+        shoes_stop(handle)
+        Thread.sleep(forTimeInterval: 0.2)
         XCTAssertFalse(shoes_is_running())
     }
 
-    func testStartWithMalformedYamlReturnsError() {
+    func testStartWithMalformedYamlDoesNotCrash() {
         let handle = shoes_start("not: [valid: yaml", { _ in true })
-        XCTAssertEqual(handle, -1, "Malformed YAML should return -1")
+        XCTAssertGreaterThan(handle, 0)
+        shoes_stop(handle)
+        Thread.sleep(forTimeInterval: 0.2)
         XCTAssertFalse(shoes_is_running())
     }
 
     func testStartWithValidConfigButNoTunFd() {
-        // Valid YAML structure but no device_fd — should fail because
-        // there's no TUN device to bind to on macOS without root.
         let config = """
         - address: "10.0.0.2"
           netmask: "255.255.255.0"
@@ -47,13 +51,9 @@ final class ShoesStartTests: XCTestCase {
                     type: direct
         """
         let handle = shoes_start(config, { _ in true })
-        // Without device_fd, the TUN server should fail to start
-        // (no fd to read packets from). Expect -1 or a short-lived start.
-        if handle > 0 {
-            // If it somehow started (stub FFI?), stop it cleanly
-            shoes_stop(handle)
-        }
-        // Main assertion: we didn't crash
+        // Without device_fd, the TUN server fails async — no crash.
+        if handle > 0 { shoes_stop(handle) }
+        Thread.sleep(forTimeInterval: 0.2)
         XCTAssertFalse(shoes_is_running())
     }
 }
