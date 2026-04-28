@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsControllerCompat
 import com.github.kvn.App
 import com.github.kvn.androidApp.vpn.DebugPanel
+import com.github.kvn.androidApp.vpn.rememberAndroidVpnController
 import com.github.kvn.storage.ConfigStore
 
 class AppActivity : ComponentActivity() {
@@ -20,7 +21,12 @@ class AppActivity : ComponentActivity() {
         val configStore = ConfigStore(KvnApplication.from(this).kSafe)
         setContent {
 //            DebugPanel()
-            App(configStore = configStore, onThemeChanged = { ThemeChanged(it) })
+            val vpnController = rememberAndroidVpnController()
+            App(
+                configStore = configStore,
+                vpnController = vpnController,
+                onThemeChanged = { ThemeChanged(it) },
+            )
         }
     }
 }

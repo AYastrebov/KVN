@@ -29,4 +29,6 @@
     <string name="clipboard_empty">Clipboard is empty</string>
     <string name="qr_scan_cancelled">QR scan cancelled</string>
     <string name="edit">Edit</string>
+    <string name="select_server_first">Add and select a server first</string>
+    <string name="vpn_error">VPN error: %1$s</string>
 </resources>

@@ -85,3 +85,10 @@ val VpnOrangeLight = Color(0xFFFF9B6B)
 val VpnOrangeGlow = Color(0x33FF6B35)
 val VpnGray = Color(0xFFBDBDBD)
 val VpnGrayLight = Color(0xFFE8E8E8)
+
+// Connected accent — used by the power button and background tint to flag
+// a successfully established tunnel. Orange stays the brand/affordance
+// colour everywhere else (FAB, accents, edit/delete icons, error snackbars).
+val VpnGreen = Color(0xFF34C759)
+val VpnGreenLight = Color(0xFF6ED98A)
+val VpnGreenGlow = Color(0x3334C759)

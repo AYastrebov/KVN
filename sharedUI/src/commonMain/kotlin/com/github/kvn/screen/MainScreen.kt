@@ -56,11 +56,26 @@ import com.composables.core.rememberModalBottomSheetState
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.PowerButton
 import com.github.kvn.engine.VpnState
+import com.github.kvn.net.PublicIpInfo
+import com.github.kvn.net.PublicIpInfoFetcher
+import com.github.kvn.theme.VpnGreenGlow
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.vlessOrNull
+import com.github.kvn.vpn.VpnController
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kvn.sharedui.generated.resources.select_server_first
+import kvn.sharedui.generated.resources.vpn_error
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
@@ -82,13 +97,50 @@ import org.jetbrains.compose.resources.vectorResource
 @Composable
 fun MainScreen(
     viewModel: VpnViewModel,
+    vpnController: VpnController,
     onAddConfig: () -> Unit,
     onEditConfig: (String) -> Unit,
 ) {
-    val vpnState by viewModel.vpnState.collectAsState()
-    val connectionSeconds by viewModel.connectionSeconds.collectAsState()
+    val vpnState by vpnController.state.collectAsState()
     val selectedConfig by viewModel.selectedConfig.collectAsState()
     val configs by viewModel.configs.collectAsState()
+
+    // Tick once a second while connected; reset when fully disconnected. Held in
+    // Compose state because the VpnController surface only exposes coarse VpnState
+    // — and the timer is presentation-only.
+    val connectionSeconds by produceState(0L, vpnState) {
+        when (vpnState) {
+            VpnState.Connected -> while (true) {
+                delay(1000)
+                value += 1
+            }
+            VpnState.Disconnected -> value = 0L
+            else -> { /* keep last value during Connecting / Disconnecting / Error */ }
+        }
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val noConfigMessage = stringResource(Res.string.select_server_first)
+    val errorTemplate = stringResource(Res.string.vpn_error)
+
+    LaunchedEffect(vpnState) {
+        val current = vpnState
+        if (current is VpnState.Error) {
+            snackbarHostState.showSnackbar(errorTemplate.replace("%1\$s", current.reason))
+        }
+    }
+
+    // Public IP / country, refreshed every time the tunnel comes up. Cleared on
+    // teardown so a stale exit IP doesn't linger after disconnect.
+    var ipInfo by remember { mutableStateOf<PublicIpInfo?>(null) }
+    LaunchedEffect(vpnState) {
+        when (vpnState) {
+            VpnState.Connected -> ipInfo = PublicIpInfoFetcher.fetch()
+            VpnState.Disconnected -> ipInfo = null
+            else -> { /* keep last value during Connecting / Disconnecting / Error */ }
+        }
+    }
 
     val hazeState = remember { HazeState() }
 
@@ -98,11 +150,10 @@ fun MainScreen(
     )
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        // Background with haze source — the main content area that gets blurred behind the bottom bar
+        // Background with haze source — fills the entire screen, including
+        // under the status and nav bars, so the gradient + blur look seamless.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -112,7 +163,7 @@ fun MainScreen(
                         colors = listOf(
                             MaterialTheme.colorScheme.surface,
                             when (vpnState) {
-                                VpnState.Connected -> VpnOrangeGlow.copy(alpha = 0.08f)
+                                VpnState.Connected, VpnState.Disconnecting -> VpnGreenGlow.copy(alpha = 0.08f)
                                 VpnState.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
                                 else -> MaterialTheme.colorScheme.surface
                             },
@@ -122,10 +173,14 @@ fun MainScreen(
                 ),
         )
 
-        // Main content
+        // Main content — pad away from status bar / nav bar so text and the
+        // power button never sit under system UI. The NodeSelector handles its
+        // own nav-bar inset internally so it can render its background flush
+        // to the screen bottom.
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -162,42 +217,109 @@ fun MainScreen(
             // Power button
             PowerButton(
                 state = vpnState,
-                onClick = { viewModel.toggleConnection() },
+                onClick = {
+                    when (vpnState) {
+                        VpnState.Disconnected, is VpnState.Error -> {
+                            val current = selectedConfig
+                            if (current == null) {
+                                coroutineScope.launch { snackbarHostState.showSnackbar(noConfigMessage) }
+                            } else {
+                                vpnController.start(current.vlessUrl)
+                            }
+                        }
+                        VpnState.Connected -> vpnController.stop()
+                        VpnState.Connecting, VpnState.Disconnecting -> Unit
+                    }
+                },
             )
 
             Spacer(Modifier.height(24.dp))
 
-            // Timer
-            AnimatedVisibility(
-                visible = vpnState == VpnState.Connected || vpnState == VpnState.Disconnecting,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
+            // Fixed-height slot for the status block below the power button.
+            // Reserving the space here — instead of letting the AnimatedVisibility
+            // children grow and shrink the column — keeps the power button
+            // from jumping every time the timer/IP/hint appears or disappears.
+            Box(
+                modifier = Modifier.height(140.dp).fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                Text(
-                    text = formatTime(connectionSeconds),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Timer
+                    AnimatedVisibility(
+                        visible = vpnState == VpnState.Connected || vpnState == VpnState.Disconnecting,
+                        enter = fadeIn() + slideInVertically { it / 2 },
+                        exit = fadeOut() + slideOutVertically { it / 2 },
+                    ) {
+                        Text(
+                            text = formatTime(connectionSeconds),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
 
-            // Hint text when disconnected
-            AnimatedVisibility(
-                visible = vpnState == VpnState.Disconnected,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                Text(
-                    text = stringResource(Res.string.tap_to_connect),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    textAlign = TextAlign.Center,
-                )
+                    // Public IP + country (proxy exit) — visible only while the
+                    // tunnel has actually been up and the lookup succeeded. IP on
+                    // one line, country on the next, so neither competes with the
+                    // timer for visual weight.
+                    AnimatedVisibility(
+                        visible = ipInfo != null &&
+                            (vpnState == VpnState.Connected || vpnState == VpnState.Disconnecting),
+                        enter = fadeIn() + slideInVertically { it / 2 },
+                        exit = fadeOut() + slideOutVertically { it / 2 },
+                    ) {
+                        ipInfo?.let { info ->
+                            Column(
+                                modifier = Modifier.padding(top = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = info.ip,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                info.country?.let {
+                                    Text(
+                                        text = it,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Hint text when disconnected
+                    AnimatedVisibility(
+                        visible = vpnState == VpnState.Disconnected,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.tap_to_connect),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.weight(1f))
         }
+
+        // Snackbar above the node selector
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 96.dp),
+        )
 
         // Node selector pinned to bottom — blurred background via haze
         NodeSelector(
