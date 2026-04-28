@@ -20,6 +20,7 @@ import com.github.kvn.screen.MainScreen
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.VpnViewModel
+import com.github.kvn.vpn.VpnController
 
 private sealed class Screen {
     data object Main : Screen()
@@ -48,6 +49,7 @@ private val ScreenSaver: Saver<Screen, String> = Saver(
 @Composable
 fun App(
     configStore: ConfigStore,
+    vpnController: VpnController,
     onThemeChanged: @Composable (isDark: Boolean) -> Unit = {},
 ) = AppTheme(onThemeChanged) {
     val viewModel = viewModel { VpnViewModel(configStore) }
@@ -73,6 +75,7 @@ fun App(
         when (screen) {
             Screen.Main -> MainScreen(
                 viewModel = viewModel,
+                vpnController = vpnController,
                 onAddConfig = { currentScreen = Screen.AddConfig },
                 onEditConfig = { id -> currentScreen = Screen.EditConfig(id) },
             )

@@ -1,24 +1,23 @@
 package com.github.kvn.component
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,16 +26,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.VpnState
 import com.github.kvn.theme.VpnGray
 import com.github.kvn.theme.VpnGrayLight
+import com.github.kvn.theme.VpnGreen
+import com.github.kvn.theme.VpnGreenGlow
+import com.github.kvn.theme.VpnGreenLight
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.theme.VpnOrangeLight
-import kotlinx.coroutines.launch
 
 @Composable
 fun PowerButton(
@@ -46,20 +46,28 @@ fun PowerButton(
 ) {
     val isActive = state == VpnState.Connected || state == VpnState.Disconnecting
     val isConnecting = state == VpnState.Connecting
+    val isLit = isActive || isConnecting
+
+    // Connected (and disconnecting from connected) → green; everything else
+    // that's "lit" (Connecting) → orange. Disconnected / Error → gray.
+    val isConnected = state == VpnState.Connected || state == VpnState.Disconnecting
+    val accentBase = if (isConnected) VpnGreen else VpnOrange
+    val accentLightBase = if (isConnected) VpnGreenLight else VpnOrangeLight
+    val accentGlowBase = if (isConnected) VpnGreenGlow else VpnOrangeGlow
 
     // Animated accent color
     val accentColor by animateColorAsState(
-        targetValue = if (isActive || isConnecting) VpnOrange else VpnGray,
+        targetValue = if (isLit) accentBase else VpnGray,
         animationSpec = spring(stiffness = Spring.StiffnessLow),
     )
 
     val glowColor by animateColorAsState(
-        targetValue = if (isActive || isConnecting) VpnOrangeGlow else Color.Transparent,
+        targetValue = if (isLit) accentGlowBase else Color.Transparent,
         animationSpec = spring(stiffness = Spring.StiffnessVeryLow),
     )
 
     val ringColor by animateColorAsState(
-        targetValue = if (isActive || isConnecting) VpnOrangeLight.copy(alpha = 0.15f) else VpnGrayLight,
+        targetValue = if (isLit) accentLightBase.copy(alpha = 0.15f) else VpnGrayLight,
         animationSpec = spring(stiffness = Spring.StiffnessLow),
     )
 
@@ -83,9 +91,15 @@ fun PowerButton(
         ),
     )
 
-    // Press animation
-    val scale = remember { Animatable(1f) }
-    val scope = rememberCoroutineScope()
+    // Press animation, driven by the same InteractionSource the click uses, so
+    // the gesture isn't split across two pointer-input modifiers (the previous
+    // detectTapGestures consumed the up event before clickable could see it).
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+    )
 
     val effectiveGlowAlpha = if (isConnecting) pulseAlpha else if (isActive) 0.6f else 0f
     val effectiveScale = if (isConnecting) pulseScale else 1f
@@ -95,28 +109,15 @@ fun PowerButton(
         modifier = modifier
             .size(220.dp)
             .graphicsLayer {
-                scaleX = scale.value * effectiveScale
-                scaleY = scale.value * effectiveScale
+                scaleX = pressScale * effectiveScale
+                scaleY = pressScale * effectiveScale
             }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .pointerInput(state) {
-                detectTapGestures(
-                    onPress = {
-                        scope.launch {
-                            scale.animateTo(0.92f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium))
-                        }
-                        tryAwaitRelease()
-                        scope.launch {
-                            scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium))
-                        }
-                    },
-                )
-            },
+            ),
     ) {
         // Glow layer
         Canvas(modifier = Modifier.size(220.dp)) {
