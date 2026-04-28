@@ -66,8 +66,10 @@ import com.github.kvn.viewmodel.vlessOrNull
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -77,6 +79,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.notification_permission_denied
 import kvn.sharedui.generated.resources.select_server_first
+import kvn.sharedui.generated.resources.switch_action
+import kvn.sharedui.generated.resources.switch_to_config
 import kvn.sharedui.generated.resources.vpn_error
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -128,10 +132,32 @@ fun MainScreen(
     val errorTemplate = stringResource(Res.string.vpn_error)
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
-    LaunchedEffect(vpnState) {
-        val current = vpnState
-        if (current is VpnState.Error) {
-            snackbarHostState.showSnackbar(errorTemplate.replace("%1\$s", current.reason))
+    val errorMessage = (vpnState as? VpnState.Error)?.let {
+        stringResource(Res.string.vpn_error, it.reason)
+    }
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) snackbarHostState.showSnackbar(errorMessage)
+    }
+
+    // "Switch to <config>?" snackbar — surfaced by VM when the user picks a
+    // different config in the bottom sheet while the tunnel is live. Action
+    // tap = stop A → switch → start B; dismiss = selection stays on A.
+    val pendingSwitch by viewModel.pendingSwitch.collectAsState()
+    val switchActionLabel = stringResource(Res.string.switch_action)
+    val pending = pendingSwitch
+    val pendingSwitchMessage = if (pending != null) {
+        stringResource(Res.string.switch_to_config, pending.displayName)
+    } else null
+    LaunchedEffect(pendingSwitchMessage) {
+        val message = pendingSwitchMessage ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = switchActionLabel,
+            duration = SnackbarDuration.Short,
+        )
+        when (result) {
+            SnackbarResult.ActionPerformed -> viewModel.confirmSwitch()
+            SnackbarResult.Dismissed -> viewModel.dismissPendingSwitch()
         }
     }
 

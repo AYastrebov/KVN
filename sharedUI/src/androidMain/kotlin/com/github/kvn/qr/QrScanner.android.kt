@@ -42,7 +42,7 @@ private class MlKitQrScanner(private val activity: Activity) : QrScanner {
         val request = ModuleInstallRequest.newBuilder()
             .addApi(GmsBarcodeScanning.getClient(activity))
             .build()
-        suspendCancellableCoroutine<Unit> { cont ->
+        suspendCancellableCoroutine { cont ->
             moduleInstallClient.installModules(request)
                 .addOnSuccessListener { cont.resume(Unit) }
                 .addOnFailureListener { cont.resume(Unit) }

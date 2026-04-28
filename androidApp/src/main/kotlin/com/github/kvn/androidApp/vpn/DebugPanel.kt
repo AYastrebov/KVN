@@ -76,6 +76,7 @@ import kotlinx.coroutines.launch
  * `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, and
  * `BIND_VPN_SERVICE` are install-time / signature-style and need no UI.
  */
+@Suppress("unused")
 @Composable
 fun DebugPanel() {
     val ctx = LocalContext.current

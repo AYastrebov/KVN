@@ -14,11 +14,13 @@ plugins {
 }
 
 kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xexplicit-backing-fields")
+    }
+
     androidTarget { //We need the deprecated target to have working previews
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
-
-//    jvm()
 
     iosArm64()
     iosSimulatorArm64()
@@ -66,12 +68,6 @@ kotlin {
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
         }
-
-//        jvmMain.dependencies {
-//            implementation(compose.desktop.currentOs)
-//            implementation(libs.kotlinx.coroutines.swing)
-//            implementation(libs.ktor.client.okhttp)
-//        }
     }
 
     targets

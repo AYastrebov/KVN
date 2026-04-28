@@ -52,7 +52,7 @@ fun App(
     vpnController: VpnController,
     onThemeChanged: @Composable (isDark: Boolean) -> Unit = {},
 ) = AppTheme(onThemeChanged) {
-    val viewModel = viewModel { VpnViewModel(configStore) }
+    val viewModel = viewModel { VpnViewModel(configStore, vpnController) }
     var currentScreen by rememberSaveable(stateSaver = ScreenSaver) {
         mutableStateOf<Screen>(Screen.Main)
     }

@@ -2,11 +2,15 @@ package com.github.kvn.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.kvn.engine.VpnState
 import com.github.kvn.storage.ConfigStore
+import com.github.kvn.vpn.VpnController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Owns the user's saved server configs and current selection.
@@ -17,58 +21,107 @@ import kotlinx.coroutines.launch
  */
 class VpnViewModel(
     private val store: ConfigStore,
+    private val vpnController: VpnController,
 ) : ViewModel() {
 
-    private val _configs = MutableStateFlow<List<SavedConfig>>(emptyList())
-    val configs: StateFlow<List<SavedConfig>> = _configs.asStateFlow()
+    val configs: StateFlow<List<SavedConfig>>
+        field = MutableStateFlow<List<SavedConfig>>(emptyList())
 
-    private val _selectedConfig = MutableStateFlow<SavedConfig?>(null)
-    val selectedConfig: StateFlow<SavedConfig?> = _selectedConfig.asStateFlow()
+    val selectedConfig: StateFlow<SavedConfig?>
+        field = MutableStateFlow<SavedConfig?>(null)
+
+    /** Non-null when the user picked a different config while the tunnel was live. */
+    val pendingSwitch: StateFlow<SavedConfig?>
+        field = MutableStateFlow<SavedConfig?>(null)
 
     init {
         viewModelScope.launch {
             val snapshot = store.load()
-            _configs.value = snapshot.configs
-            _selectedConfig.value = snapshot.configs.firstOrNull { it.id == snapshot.selectedId }
+            configs.value = snapshot.configs
+            selectedConfig.value = snapshot.configs.firstOrNull { it.id == snapshot.selectedId }
                 ?: snapshot.configs.firstOrNull()
         }
     }
 
     fun addConfig(config: SavedConfig) {
-        _configs.value += config
-        if (_selectedConfig.value == null) {
-            _selectedConfig.value = config
+        configs.value += config
+        if (selectedConfig.value == null) {
+            selectedConfig.value = config
         }
         persist()
     }
 
     fun updateConfig(config: SavedConfig) {
-        _configs.value = _configs.value.map { if (it.id == config.id) config else it }
-        if (_selectedConfig.value?.id == config.id) {
-            _selectedConfig.value = config
+        val isActive = selectedConfig.value?.id == config.id
+        if (isActive && isTunnelLive()) {
+            vpnController.stop()
+        }
+        configs.value = configs.value.map { if (it.id == config.id) config else it }
+        if (isActive) {
+            selectedConfig.value = config
         }
         persist()
     }
 
     fun deleteConfig(id: String) {
-        _configs.value = _configs.value.filter { it.id != id }
-        if (_selectedConfig.value?.id == id) {
-            _selectedConfig.value = _configs.value.firstOrNull()
+        val isActive = selectedConfig.value?.id == id
+        if (isActive && isTunnelLive()) {
+            vpnController.stop()
+        }
+        configs.value = configs.value.filter { it.id != id }
+        if (isActive) {
+            selectedConfig.value = configs.value.firstOrNull()
         }
         persist()
     }
 
     fun selectConfig(id: String) {
-        _selectedConfig.value = _configs.value.find { it.id == id }
-        persist()
+        val target = configs.value.find { it.id == id } ?: return
+        if (selectedConfig.value?.id == id) return
+        if (isTunnelLive() && selectedConfig.value != null) {
+            // Live tunnel — surface a confirmation instead of silently switching.
+            pendingSwitch.value = target
+        } else {
+            selectedConfig.value = target
+            persist()
+        }
+    }
+
+    /** User confirmed the pending switch — stop A → switch → start B. */
+    fun confirmSwitch() {
+        val target = pendingSwitch.value ?: return
+        pendingSwitch.value = null
+        viewModelScope.launch {
+            vpnController.stop()
+            // Wait for the tunnel to actually tear down before starting B; otherwise
+            // KVNVpnService races between ACTION_STOP and ACTION_START. Bounded
+            // timeout — if teardown stalls, proceed anyway and let `start()` surface
+            // whatever error it gets.
+            withTimeoutOrNull(5.seconds) {
+                vpnController.state.first { it == VpnState.Disconnected || it is VpnState.Error }
+            }
+            selectedConfig.value = target
+            persist()
+            vpnController.start(target.vlessUrl)
+        }
+    }
+
+    /** User dismissed the pending switch — selection stays where it was. */
+    fun dismissPendingSwitch() {
+        pendingSwitch.value = null
+    }
+
+    private fun isTunnelLive(): Boolean = when (vpnController.state.value) {
+        VpnState.Connected, VpnState.Connecting, VpnState.Disconnecting -> true
+        else -> false
     }
 
     private fun persist() {
         viewModelScope.launch {
             store.save(
                 ConfigSnapshot(
-                    configs = _configs.value,
-                    selectedId = _selectedConfig.value?.id,
+                    configs = configs.value,
+                    selectedId = selectedConfig.value?.id,
                 ),
             )
         }

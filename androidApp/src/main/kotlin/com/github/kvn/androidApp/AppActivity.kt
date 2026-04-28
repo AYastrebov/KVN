@@ -10,7 +10,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsControllerCompat
 import com.github.kvn.App
-import com.github.kvn.androidApp.vpn.DebugPanel
 import com.github.kvn.androidApp.vpn.rememberAndroidVpnController
 import com.github.kvn.storage.ConfigStore
 
@@ -20,7 +19,6 @@ class AppActivity : ComponentActivity() {
         enableEdgeToEdge()
         val configStore = ConfigStore(KvnApplication.from(this).kSafe)
         setContent {
-//            DebugPanel()
             val vpnController = rememberAndroidVpnController()
             App(
                 configStore = configStore,
