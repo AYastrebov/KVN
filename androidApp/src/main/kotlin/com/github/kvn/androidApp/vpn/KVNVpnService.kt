@@ -49,8 +49,8 @@ class KVNVpnService : VpnService() {
         serverTagProvider = { serverTag },
         scope = scope,
     )
-    private var serverTag: String? = null
-    private var connectUrl: String? = null
+    @Volatile private var serverTag: String? = null
+    @Volatile private var connectUrl: String? = null
     private val networkObserver = NetworkObserver(
         context = this,
         scope = scope,

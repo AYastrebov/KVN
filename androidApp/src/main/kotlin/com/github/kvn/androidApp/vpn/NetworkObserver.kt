@@ -27,8 +27,8 @@ class NetworkObserver(
     private val onRestartNeeded: () -> Unit,
     private val log: Logger = Logger.withTag("KVN"),
 ) {
-    private var callback: ConnectivityManager.NetworkCallback? = null
-    private var restartJob: Job? = null
+    @Volatile private var callback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var restartJob: Job? = null
     private val selector = NetworkSelector<Network>(
         onAdoptInitial = { net -> log.i { "Initial underlying network: $net" } },
         onSwitch = { oldId, newId ->

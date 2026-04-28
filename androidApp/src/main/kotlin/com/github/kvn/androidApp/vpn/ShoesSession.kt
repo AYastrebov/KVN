@@ -20,8 +20,8 @@ import kotlinx.coroutines.ensureActive
 class ShoesSession(
     private val log: Logger = Logger.withTag("KVN"),
 ) {
-    private var shoesHandle: Long = 0L
-    private var tunPfd: ParcelFileDescriptor? = null
+    @Volatile private var shoesHandle: Long = 0L
+    @Volatile private var tunPfd: ParcelFileDescriptor? = null
 
     /**
      * Hands [pfd] to shoes and starts the engine.

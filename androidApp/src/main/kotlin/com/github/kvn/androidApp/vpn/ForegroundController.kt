@@ -32,7 +32,7 @@ class ForegroundController(
     private val scope: CoroutineScope,
     private val log: Logger = Logger.withTag("KVN"),
 ) {
-    private var refreshJob: Job? = null
+    @Volatile private var refreshJob: Job? = null
 
     fun enter() {
         val notification = VpnNotification.build(service, state.value, serverTagProvider())
