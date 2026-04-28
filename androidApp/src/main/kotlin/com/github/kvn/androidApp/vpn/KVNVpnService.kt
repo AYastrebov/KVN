@@ -104,6 +104,16 @@ class KVNVpnService : VpnService() {
     }
 
     private suspend fun connect(url: String) {
+        runConnect(url)
+    }
+
+    /**
+     * Runs the full connect path: parse → resolve → install TUN → start shoes.
+     * Used by both first-time connect and the (future) restart-on-network-change
+     * path. Idempotent in the sense that it can run on top of a previously-torn-
+     * down session as long as `stopShoesAndCloseTun()` was called first.
+     */
+    private suspend fun runConnect(url: String) {
         log.i { "Connecting…" }
 
         val parsed = try {
@@ -186,6 +196,22 @@ class KVNVpnService : VpnService() {
     }
 
     /**
+     * Idempotent: stops shoes (releasing the TUN fd) and closes the pfd.
+     * Safe to call multiple times. After this returns, [shoesHandle] is 0
+     * and [tunPfd] is null.
+     */
+    private fun stopShoesAndCloseTun() {
+        if (shoesHandle != 0L) {
+            runCatching { ShoesNative.stop(shoesHandle) }
+                .onFailure { log.e(it) { "ShoesNative.stop threw" } }
+            shoesHandle = 0L
+        }
+        runCatching { tunPfd?.close() }
+            .onFailure { log.e(it) { "tunPfd.close threw" } }
+        tunPfd = null
+    }
+
+    /**
      * Publishes [VpnState.Error] and tears the service down. Caller does not
      * need to do extra cleanup — [onDestroy] handles it.
      */
@@ -230,18 +256,11 @@ class KVNVpnService : VpnService() {
             VpnStateHolder.update(VpnState.Disconnecting)
         }
 
-        if (shoesHandle != 0L) {
-            runCatching { ShoesNative.stop(shoesHandle) }
-                .onFailure { log.e(it) { "ShoesNative.stop threw" } }
-            shoesHandle = 0L
-        }
-        runCatching { tunPfd?.close() }
-            .onFailure { log.e(it) { "tunPfd.close threw" } }
-        tunPfd = null
+        stopShoesAndCloseTun()
 
         notificationRefreshJob?.cancel()
         notificationRefreshJob = null
-        if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) scope.cancel()
+        if (scope.coroutineContext[Job]?.isActive == true) scope.cancel()
 
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
