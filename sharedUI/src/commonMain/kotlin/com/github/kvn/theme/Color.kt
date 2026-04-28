@@ -78,3 +78,10 @@ internal val SurfaceContainerLowDark = Color(0xFF1A1C1C)
 internal val SurfaceContainerDark = Color(0xFF1E2020)
 internal val SurfaceContainerHighDark = Color(0xFF282A2B)
 internal val SurfaceContainerHighestDark = Color(0xFF333535)
+
+// VPN accent colors
+val VpnOrange = Color(0xFFFF6B35)
+val VpnOrangeLight = Color(0xFFFF9B6B)
+val VpnOrangeGlow = Color(0x33FF6B35)
+val VpnGray = Color(0xFFBDBDBD)
+val VpnGrayLight = Color(0xFFE8E8E8)
