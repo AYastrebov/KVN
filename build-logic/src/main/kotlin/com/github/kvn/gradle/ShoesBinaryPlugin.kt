@@ -41,21 +41,21 @@ class ShoesBinaryPlugin : Plugin<Project> {
             outputDir.set(defaultShoesSrcDir)
         }
 
-        // Resolve the shoes source dir: explicit override takes priority over clone
-        fun resolvedShoesDir() = if (ext.shoesDir.isPresent) {
-            ext.shoesDir.get().asFile
-        } else {
-            defaultShoesSrcDir
-        }
+        // Lazy provider — evaluated only when a task actually runs, not during
+        // configuration. This avoids reading ext.shoesDir before build.gradle.kts
+        // has finished setting it.
+        val resolvedShoesDir = ext.shoesDir.orElse(
+            project.layout.projectDirectory.dir(defaultShoesSrcDir.relativeTo(rootDir).path)
+        )
 
         // --- Android ---
 
         val buildAndroid = project.tasks.register("buildShoesAndroid", BuildShoesAndroidTask::class.java) {
             group = "shoes"
             description = "Build shoes AAR for Android → androidApp/libs/"
-            shoesDir.fileValue(resolvedShoesDir())
+            shoesDir.set(resolvedShoesDir)
             outputDir.set(rootDir.resolve("androidApp/libs"))
-if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
+            if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
 
         // --- iOS ---
@@ -63,7 +63,7 @@ if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         val buildIos = project.tasks.register("buildShoesIos", BuildShoesIosTask::class.java) {
             group = "shoes"
             description = "Build Shoes.xcframework for iOS → iosApp/PacketTunnel/"
-            shoesDir.fileValue(resolvedShoesDir())
+            shoesDir.set(resolvedShoesDir)
             outputDir.set(rootDir.resolve("iosApp/PacketTunnel"))
             if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         }
@@ -73,7 +73,7 @@ if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         // val buildDesktop = project.tasks.register("buildShoesDesktop", BuildShoesDesktopTask::class.java) {
         //     group = "shoes"
         //     description = "Build shoes binary for Desktop → desktopApp/resources/"
-        //     shoesDir.fileValue(resolvedShoesDir())
+        //     shoesDir.set(resolvedShoesDir)
         //     outputDir.set(rootDir.resolve("desktopApp/resources"))
         //     if (!ext.shoesDir.isPresent) dependsOn(cloneShoes)
         // }

@@ -33,7 +33,14 @@ abstract class GitCloneTask : DefaultTask() {
             logger.lifecycle("Updating ${dir.name} (ref: $ref)...")
             git(dir, "fetch", "origin")
             git(dir, "checkout", ref)
-            runCatching { git(dir, "pull", "origin", ref) }
+            // pull may fail for tags or detached commits — that's expected
+            val pullResult = execOps.exec {
+                commandLine("git", "-C", dir.absolutePath, "pull", "origin", ref)
+                isIgnoreExitValue = true
+            }
+            if (pullResult.exitValue != 0) {
+                logger.warn("git pull failed (exit ${pullResult.exitValue}) — may be a tag or detached ref, continuing.")
+            }
         } else {
             logger.lifecycle("Cloning ${repoUrl.get()} → ${dir.absolutePath}")
             dir.parentFile?.mkdirs()

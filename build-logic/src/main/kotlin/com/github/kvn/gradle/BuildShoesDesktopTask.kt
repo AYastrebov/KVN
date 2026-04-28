@@ -2,7 +2,9 @@ package com.github.kvn.gradle
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.file.FileCollection
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -15,9 +17,25 @@ abstract class BuildShoesDesktopTask : DefaultTask() {
     @get:Inject
     abstract val execOps: ExecOperations
 
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
+    /**
+     * Root of the shoes repository. Marked @Internal so Gradle does NOT hash
+     * the entire tree (which includes target/ with hundreds of MB of Rust
+     * build artifacts). Actual up-to-date tracking uses [sourceFiles].
+     */
+    @get:Internal
     abstract val shoesDir: DirectoryProperty
+
+    /**
+     * Narrow file set for up-to-date checks — only Rust sources and Cargo
+     * manifests. Avoids hashing the massive target/ dir.
+     */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val sourceFiles: FileCollection
+        get() = shoesDir.asFileTree.matching {
+            include("**/*.rs", "**/Cargo.toml", "**/Cargo.lock", "scripts/**")
+            exclude("target/**", "output/**")
+        }
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
