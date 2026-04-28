@@ -66,7 +66,7 @@ class VpnViewModel(
     private fun persist() {
         viewModelScope.launch {
             store.save(
-                ConfigStore.Snapshot(
+                ConfigSnapshot(
                     configs = _configs.value,
                     selectedId = _selectedConfig.value?.id,
                 ),

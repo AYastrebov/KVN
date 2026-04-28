@@ -4,10 +4,12 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    // kotlinx.serialization MUST be declared before compose.compiler
+    // https://youtrack.jetbrains.com/issue/KT-85963
+    alias(libs.plugins.kotlinx.serialization)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.android.kmp.library)
-    alias(libs.plugins.kotlinx.serialization)
     alias(libs.plugins.buildConfig)
 }
 

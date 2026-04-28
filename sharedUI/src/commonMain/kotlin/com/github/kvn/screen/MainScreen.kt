@@ -62,8 +62,8 @@ import com.github.kvn.theme.VpnGreenGlow
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.viewmodel.SavedConfig
-import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.vlessOrNull
+import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.vpn.VpnController
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -93,6 +93,7 @@ import kvn.sharedui.generated.resources.select_server
 import kvn.sharedui.generated.resources.tap_to_connect
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 fun MainScreen(
@@ -111,7 +112,7 @@ fun MainScreen(
     val connectionSeconds by produceState(0L, vpnState) {
         when (vpnState) {
             VpnState.Connected -> while (true) {
-                delay(1000)
+                delay(1.seconds)
                 value += 1
             }
             VpnState.Disconnected -> value = 0L
