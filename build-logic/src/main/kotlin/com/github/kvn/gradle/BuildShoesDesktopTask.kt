@@ -50,7 +50,7 @@ abstract class BuildShoesDesktopTask : DefaultTask() {
         val path  = RustToolchain.augmentedPath
         logger.lifecycle("cargo: $cargo")
 
-        val binaryName = if ("win" in System.getProperty("os.name").lowercase()) "shoes.exe" else "shoes"
+        val binaryName = if (System.getProperty("os.name").lowercase().startsWith("win")) "shoes.exe" else "shoes"
 
         logger.lifecycle("Building shoes desktop binary...")
         execOps.exec {

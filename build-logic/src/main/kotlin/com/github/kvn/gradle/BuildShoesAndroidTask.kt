@@ -100,12 +100,6 @@ abstract class BuildShoesAndroidTask : DefaultTask() {
     }
 
     /**
-     * Injects a settings.gradle.kts into shoes/android/ that overrides AGP and
-     * Kotlin plugin versions via resolutionStrategy. This lets us use our Gradle 9.x
-     * with shoes' AGP 8.3.2 build file — no need to modify shoes source or find
-     * a cached Gradle 8.x.
-     */
-    /**
      * Injects a settings.gradle.kts into shoes/android/ that overrides the AGP
      * version via resolutionStrategy. This lets our Gradle 9.x work with shoes'
      * build file without modifying shoes source. Kotlin version is left as-is
