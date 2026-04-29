@@ -116,9 +116,9 @@ fun ConfigForm(
 
             Button(
                 onClick = {
-                    if (name.isBlank() || address.isBlank()) return@Button
+                    if (name.isBlank() || address.isBlank() || uuid.isBlank()) return@Button
                     val finalName = name.trim()
-                    val finalUuid = uuid.trim().ifEmpty { Uuid.random().toString() }
+                    val finalUuid = uuid.trim()
                     val finalPort = port.toIntOrNull() ?: 443
                     val finalHost = address.trim()
                     val url = "vless://$finalUuid@$finalHost:$finalPort#$finalName"
@@ -133,7 +133,7 @@ fun ConfigForm(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = VpnOrange),
-                enabled = name.isNotBlank() && address.isNotBlank(),
+                enabled = name.isNotBlank() && address.isNotBlank() && uuid.isNotBlank(),
             ) {
                 Text(
                     text = saveLabel,

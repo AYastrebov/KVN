@@ -13,14 +13,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.github.kvn.App
 import com.github.kvn.androidApp.vpn.rememberAndroidVpnController
 import com.github.kvn.deeplink.DeepLinkHandler
-import com.github.kvn.storage.ConfigStore
+import com.github.kvn.storage.KSafeConfigStore
 
 class AppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleDeepLink(intent)
-        val configStore = ConfigStore(KvnApplication.from(this).kSafe)
+        val configStore = KSafeConfigStore(KvnApplication.from(this).kSafe)
         setContent {
             val vpnController = rememberAndroidVpnController()
             App(
