@@ -1,6 +1,8 @@
 package com.github.kvn.viewmodel
 
 import com.github.kvn.engine.ServerConfig
+import com.github.kvn.engine.VlessConfig
+import com.github.kvn.engine.VmessConfig
 import com.github.kvn.engine.parseShareLink
 import kotlinx.serialization.Serializable
 
@@ -23,17 +25,19 @@ data class SavedConfig(
 fun SavedConfig.configOrNull(): ServerConfig? = runCatching { parseShareLink(shareLink) }.getOrNull()
 
 /**
- * Two configs point at the same server when their parsed `(host, port)` pair
- * matches. Falls back to trimmed-URL equality if the URL doesn't parse.
+ * Two configs point at the same server when their credentials + host + port match.
+ * For UUID-based protocols (VLESS/VMess), includes the UUID in the comparison.
+ * Falls back to trimmed-URL equality if the URL doesn't parse.
  */
 fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
     val a = configOrNull()
     val b = other.configOrNull()
-    return if (a != null && b != null) {
-        a.host.equals(b.host, ignoreCase = true) && a.port == b.port
-    } else {
-        shareLink.trim() == other.shareLink.trim()
-    }
+    if (a == null || b == null) return shareLink.trim() == other.shareLink.trim()
+    if (!a.host.equals(b.host, ignoreCase = true) || a.port != b.port) return false
+    // For UUID-based protocols, different accounts on the same server are distinct
+    val uuidA = (a as? VlessConfig)?.uuid ?: (a as? VmessConfig)?.uuid
+    val uuidB = (b as? VlessConfig)?.uuid ?: (b as? VmessConfig)?.uuid
+    return if (uuidA != null && uuidB != null) uuidA == uuidB else true
 }
 
 /**
