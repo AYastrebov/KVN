@@ -246,7 +246,7 @@ class KVNVpnService : VpnService() {
         val resolved = InetAddress.getByName(originalHost).hostAddress ?: originalHost
         log.i { "Resolved $originalHost → $resolved" }
         val sni = parsed.sni ?: when (parsed.security) {
-            is VlessConfig.Security.Tls -> originalHost
+            is ServerConfig.Security.Tls -> originalHost
             else -> null
         }
         return parsed.copy(host = resolved, sni = sni)

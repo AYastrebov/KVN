@@ -12,17 +12,20 @@ package com.github.kvn.engine
  */
 data class VlessConfig(
     val uuid: String,
-    val host: String,
-    val port: Int,
-    val security: Security,
+    override val host: String,
+    override val port: Int,
+    override val security: ServerConfig.Security,
     val flow: String? = null,        // e.g. "xtls-rprx-vision"
     val sni: String? = null,
     val fingerprint: String? = null, // uTLS fp, e.g. "chrome" — parsed only
-    val tag: String? = null,         // URL fragment label
-) {
-    sealed class Security {
-        data object None : Security()
-        data object Tls  : Security()
-        data class  Reality(val publicKey: String, val shortId: String) : Security()
+    override val tag: String? = null,
+) : ServerConfig {
+    // Backward-compatible type aliases for existing code that uses VlessConfig.Security.*
+    @Suppress("unused")
+    object Security {
+        val None = ServerConfig.Security.None
+        val Tls = ServerConfig.Security.Tls
+        fun Reality(publicKey: String, shortId: String) =
+            ServerConfig.Security.Reality(publicKey, shortId)
     }
 }

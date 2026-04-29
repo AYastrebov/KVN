@@ -47,20 +47,8 @@ fun parseVlessUrl(url: String): VlessConfig {
         "Unsupported transport: type=$type (only tcp/raw supported)"
     }
 
-    val security = when (params["security"]?.lowercase()) {
-        null, "", "none" -> VlessConfig.Security.None
-        "tls"            -> VlessConfig.Security.Tls
-        "reality"        -> {
-            val pbk = params["pbk"]
-                ?: throw IllegalArgumentException("REALITY requires pbk")
-            val sid = params["sid"]
-                ?: throw IllegalArgumentException("REALITY requires sid")
-            VlessConfig.Security.Reality(publicKey = pbk, shortId = sid)
-        }
-        else -> throw IllegalArgumentException(
-            "Unsupported security: ${params["security"]}"
-        )
-    }
+    val security = parseSecurityParam(params)
+
 
     return VlessConfig(
         uuid = uuid,

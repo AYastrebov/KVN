@@ -1,32 +1,11 @@
 package com.github.kvn.engine
 
 /**
- * Generates a shoes YAML config string for a given [VlessConfig] and TUN fd.
+ * Generates a shoes YAML config for any [ServerConfig] variant (VLESS, VMess,
+ * Trojan, Shadowsocks) and a TUN file descriptor.
  *
- * Output structure (one TUN config entry as a YAML list item):
- *  - TUN settings (`device_fd`, `address`, `netmask`, `mtu`, `tcp_enabled`, `udp_enabled`).
- *  - A `rules:` block:
- *      1. A `deny` rule covering all RFC-1918 / loopback / link-local CIDRs (SSRF prevention).
- *      2. An `allow` rule for `0.0.0.0/0` whose `client_chain` carries the VLESS server.
- *
- * Client-chain layering follows shoes' actual client format (verified against
- * `examples/reality_vision_client.yaml`, `examples/reality_client.yaml`, and
- * `CONFIG.md`):
- *
- *  - **Plain VLESS** — no outer security layer:
- *    ```yaml
- *    protocol:
- *      type: vless
- *      user_id: "..."
- *      udp_enabled: true
- *    ```
- *  - **VLESS + TLS** — `type: tls` is the outer protocol; `vision: true` lives
- *    on the TLS layer (NOT on VLESS); inner protocol nested.
- *  - **VLESS + REALITY** — `type: reality` is its own protocol type (NOT nested
- *    under `tls`); `vision: true` lives on the REALITY layer.
- *
- * The `fingerprint` field on [VlessConfig] (uTLS fp) is intentionally not
- * emitted — shoes uses rustls and has no uTLS-equivalent.
+ * Output: one TUN config entry as a YAML list item with private-IP deny rules
+ * and a single allow rule whose client_chain routes through the proxy.
  *
  * No localhost listener is ever emitted — by design.
  */
@@ -42,7 +21,12 @@ object ShoesConfigGenerator {
         "fc00::/7",
     )
 
-    fun generate(config: VlessConfig, tunFd: Int): String = buildString {
+    /** Generate shoes YAML for a VLESS config. */
+    fun generate(config: VlessConfig, tunFd: Int): String =
+        generate(config as ServerConfig, tunFd)
+
+    /** Generate shoes YAML for any supported protocol. */
+    fun generate(config: ServerConfig, tunFd: Int): String = buildString {
         appendLine("- device_fd: $tunFd")
         appendLine("  address: \"10.0.0.2\"")
         appendLine("  netmask: \"255.255.255.0\"")
@@ -63,30 +47,28 @@ object ShoesConfigGenerator {
         appendClientChain(config, indent = "          ")
     }
 
-    private fun StringBuilder.appendClientChain(config: VlessConfig, indent: String) {
+    private fun StringBuilder.appendClientChain(config: ServerConfig, indent: String) {
+        when (config) {
+            is VlessConfig    -> appendVlessChain(config, indent)
+            is VmessConfig    -> appendVmessChain(config, indent)
+            is TrojanConfig   -> appendTrojanChain(config, indent)
+            is ShadowsocksConfig -> appendShadowsocksChain(config, indent)
+        }
+    }
+
+    // --- VLESS ---
+
+    private fun StringBuilder.appendVlessChain(config: VlessConfig, indent: String) {
         val visionRequested = config.flow == "xtls-rprx-vision"
         when (val sec = config.security) {
-            VlessConfig.Security.None -> {
-                // Plain VLESS — no outer security. Vision is silently dropped
-                // (it requires a TLS or REALITY outer layer).
-                appendVlessProtocol(config, indent)
+            ServerConfig.Security.None -> appendVlessProtocol(config, indent)
+            ServerConfig.Security.Tls -> {
+                appendTlsLayer(config.sni, indent, visionRequested)
+                appendVlessProtocol(config, "$indent  ")
             }
-            VlessConfig.Security.Tls -> {
-                appendLine("${indent}type: tls")
-                config.sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
-                appendLine("${indent}verify: true")
-                if (visionRequested) appendLine("${indent}vision: true")
-                appendLine("${indent}protocol:")
-                appendVlessProtocol(config, indent = "$indent  ")
-            }
-            is VlessConfig.Security.Reality -> {
-                appendLine("${indent}type: reality")
-                appendLine("${indent}public_key: \"${sec.publicKey}\"")
-                appendLine("${indent}short_id: \"${sec.shortId}\"")
-                config.sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
-                if (visionRequested) appendLine("${indent}vision: true")
-                appendLine("${indent}protocol:")
-                appendVlessProtocol(config, indent = "$indent  ")
+            is ServerConfig.Security.Reality -> {
+                appendRealityLayer(sec, config.sni, indent, visionRequested)
+                appendVlessProtocol(config, "$indent  ")
             }
         }
     }
@@ -95,5 +77,79 @@ object ShoesConfigGenerator {
         appendLine("${indent}type: vless")
         appendLine("${indent}user_id: \"${config.uuid}\"")
         appendLine("${indent}udp_enabled: true")
+    }
+
+    // --- VMess ---
+
+    private fun StringBuilder.appendVmessChain(config: VmessConfig, indent: String) {
+        when (val sec = config.security) {
+            ServerConfig.Security.None -> appendVmessProtocol(config, indent)
+            ServerConfig.Security.Tls -> {
+                appendTlsLayer(config.sni, indent)
+                appendVmessProtocol(config, "$indent  ")
+            }
+            is ServerConfig.Security.Reality ->
+                throw IllegalArgumentException("VMess does not support REALITY")
+        }
+    }
+
+    private fun StringBuilder.appendVmessProtocol(config: VmessConfig, indent: String) {
+        appendLine("${indent}type: vmess")
+        appendLine("${indent}user_id: \"${config.uuid}\"")
+        if (config.cipher != "auto") {
+            appendLine("${indent}cipher: \"${config.cipher}\"")
+        }
+    }
+
+    // --- Trojan ---
+
+    private fun StringBuilder.appendTrojanChain(config: TrojanConfig, indent: String) {
+        when (val sec = config.security) {
+            ServerConfig.Security.None -> appendTrojanProtocol(config, indent)
+            ServerConfig.Security.Tls -> {
+                appendTlsLayer(config.sni, indent)
+                appendTrojanProtocol(config, "$indent  ")
+            }
+            is ServerConfig.Security.Reality ->
+                throw IllegalArgumentException("Trojan does not support REALITY")
+        }
+    }
+
+    private fun StringBuilder.appendTrojanProtocol(config: TrojanConfig, indent: String) {
+        appendLine("${indent}type: trojan")
+        appendLine("${indent}password: \"${config.password}\"")
+    }
+
+    // --- Shadowsocks ---
+
+    private fun StringBuilder.appendShadowsocksChain(config: ShadowsocksConfig, indent: String) {
+        // Shadowsocks has its own encryption — no outer TLS/REALITY needed
+        appendLine("${indent}type: shadowsocks")
+        appendLine("${indent}cipher: \"${config.method}\"")
+        appendLine("${indent}password: \"${config.password}\"")
+    }
+
+    // --- Shared layers ---
+
+    private fun StringBuilder.appendTlsLayer(sni: String?, indent: String, vision: Boolean = false) {
+        appendLine("${indent}type: tls")
+        sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
+        appendLine("${indent}verify: true")
+        if (vision) appendLine("${indent}vision: true")
+        appendLine("${indent}protocol:")
+    }
+
+    private fun StringBuilder.appendRealityLayer(
+        reality: ServerConfig.Security.Reality,
+        sni: String?,
+        indent: String,
+        vision: Boolean = false,
+    ) {
+        appendLine("${indent}type: reality")
+        appendLine("${indent}public_key: \"${reality.publicKey}\"")
+        appendLine("${indent}short_id: \"${reality.shortId}\"")
+        sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
+        if (vision) appendLine("${indent}vision: true")
+        appendLine("${indent}protocol:")
     }
 }
