@@ -8,6 +8,7 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.ServerConfig
+import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseVlessUrl
@@ -44,15 +45,18 @@ class KVNVpnService : VpnService() {
     private val log = Logger.withTag("KVN")
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val shoesSession = ShoesSession()
+    private val trafficRateTracker = TrafficRateTracker()
     private val foreground = ForegroundController(
         service = this,
         state = VpnStateHolder.state,
         serverTagProvider = { serverTag },
+        ratesProvider = { currentRates },
         scope = scope,
     )
     @Volatile private var activeDns: DnsProvider = DnsProvider.System
     @Volatile private var serverTag: String? = null
     @Volatile private var connectUrl: String? = null
+    @Volatile private var currentRates: TrafficRates = TrafficRates(0L, 0L)
     private val networkObserver = NetworkObserver(
         context = this,
         scope = scope,
@@ -162,6 +166,8 @@ class KVNVpnService : VpnService() {
                 val current = VpnStateHolder.state.value
                 if (current is VpnState.Connected) {
                     VpnStateHolder.update(VpnState.Connected(upload, download))
+                    currentRates = trafficRateTracker.update(upload, download)
+                    foreground.refreshNotification()
                 }
             },
         ).fold(
@@ -237,6 +243,11 @@ class KVNVpnService : VpnService() {
         // reference once the session is over so it doesn't survive in memory
         // until the process dies.
         connectUrl = null
+
+        // Drop the previous-tick samples and zero the cached rates so a fresh
+        // connect doesn't carry stale numbers into the first notification frame.
+        trafficRateTracker.reset()
+        currentRates = TrafficRates(0L, 0L)
 
         if (!isError && VpnStateHolder.state.value !is VpnState.Disconnected) {
             VpnStateHolder.update(VpnState.Disconnected)
