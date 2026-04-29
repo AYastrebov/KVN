@@ -25,6 +25,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     private var healthCheckTimer: DispatchSourceTimer?
     private var pathObservation: NSKeyValueObservation?
     private var configYaml: String?
+    private var rebindWork: DispatchWorkItem?
+    private var isRebinding = false
 
     // MARK: - Start
 
@@ -102,6 +104,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         os_log("stopTunnel: reason=%d", log: log, type: .info, reason.rawValue)
 
         stopHealthCheck()
+        rebindWork?.cancel()
+        rebindWork = nil
         pathObservation?.invalidate()
         pathObservation = nil
 
@@ -126,7 +130,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     override func wake() {
         os_log("NE waking up", log: log, type: .info)
-        rebindTunnel()
+        scheduleRebind()
     }
 
     // MARK: - Network path changes
@@ -139,9 +143,20 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             os_log("defaultPath changed: status=%{public}@",
                    log: self.log, type: .info, String(describing: newStatus))
             if newStatus == .satisfied {
-                self.rebindTunnel()
+                self.scheduleRebind()
             }
         }
+    }
+
+    /// Debounce rapid path changes (e.g. entering/leaving a building) to avoid
+    /// concurrent rebind attempts. Coalesces calls within 0.5s.
+    private func scheduleRebind() {
+        rebindWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.rebindTunnel()
+        }
+        rebindWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     /// Re-establish the tunnel after a network change or wake.
@@ -151,6 +166,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             os_log("rebindTunnel: no config cached, skipping", log: log, type: .error)
             return
         }
+        guard !isRebinding else {
+            os_log("rebindTunnel: already in progress, skipping", log: log, type: .info)
+            return
+        }
+        isRebinding = true
 
         reasserting = true
         stopShoesIfRunning()
@@ -160,10 +180,15 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             guard let self else { return }
             let settings = self.makeTunnelSettings()
             self.setTunnelNetworkSettings(settings) { error in
+                defer {
+                    self.reasserting = false
+                    self.isRebinding = false
+                }
                 if let error {
                     os_log("rebind setTunnelNetworkSettings failed: %{public}@",
                            log: self.log, type: .error, error.localizedDescription)
-                    self.reasserting = false
+                    self.writeError("Reconnect failed: \(error.localizedDescription)")
+                    self.cancelTunnelWithError(error)
                     return
                 }
                 do {
@@ -173,8 +198,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                     os_log("rebind shoes_start failed: %{public}@",
                            log: self.log, type: .error, error.localizedDescription)
                     self.writeError("Reconnect failed: \(error.localizedDescription)")
+                    self.cancelTunnelWithError(Self.error(code: -6, error.localizedDescription))
                 }
-                self.reasserting = false
             }
         }
     }
