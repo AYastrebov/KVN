@@ -8,7 +8,11 @@ struct ComposeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(bridge: vpnManager.bridge).ignoresSafeArea(.all)
+            ContentView(bridge: vpnManager.bridge)
+                .ignoresSafeArea(.all)
+                .onOpenURL { url in
+                    DeepLinkHandler.shared.submit(url: url.absoluteString)
+                }
         }
     }
 }
