@@ -84,6 +84,7 @@
 		BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KVNTunnelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD088FF12FA0E152002579E9 /* ShoesMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShoesMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD089A002FB0000000000001 /* VPNManagerBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VPNManagerBridge.swift; sourceTree = "<group>"; };
+		BDFCA3CF2FA253470006468A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -164,6 +165,7 @@
 		A93A953929CC810C00F8E227 /* iosApp */ = {
 			isa = PBXGroup;
 			children = (
+				BDFCA3CF2FA253470006468A /* Info.plist */,
 				BD088FD92FA0D4F2002579E9 /* iosApp.entitlements */,
 				A93A953A29CC810C00F8E227 /* iosApp.swift */,
 				BD089A002FB0000000000001 /* VPNManagerBridge.swift */,
