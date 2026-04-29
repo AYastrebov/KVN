@@ -80,7 +80,7 @@ internal val SurfaceContainerHighDark = Color(0xFF282A2B)
 internal val SurfaceContainerHighestDark = Color(0xFF333535)
 
 // Subtle cream surface tint for the bottom bar and bottom sheet.
-val SurfaceCream = Color(0xFFF4EFE6)
+val SurfaceCream = Color(0xFFFAF7EF)
 
 // VPN accent colors
 val VpnOrange = Color(0xFFFF6B35)

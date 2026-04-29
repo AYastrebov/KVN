@@ -43,7 +43,6 @@ private data class IpWhoIsFlag(
  * just hides the field; we never block the UI on this.
  */
 object PublicIpInfoFetcher {
-
     private val client by lazy {
         HttpClient {
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
@@ -55,14 +54,15 @@ object PublicIpInfoFetcher {
         }
     }
 
-    suspend fun fetch(): PublicIpInfo? = runCatching {
-        val r: IpWhoIsResponse = client.get("https://ipwho.is/").body()
-        if (!r.success || r.ip.isBlank()) return@runCatching null
-        PublicIpInfo(
-            ip = r.ip,
-            country = r.country,
-            countryCode = r.countryCode,
-            flagEmoji = r.flag?.emoji,
-        )
-    }.getOrNull()
+    suspend fun fetch(): PublicIpInfo? =
+        runCatching {
+            val r: IpWhoIsResponse = client.get("https://ipwho.is/").body()
+            if (!r.success || r.ip.isBlank()) return@runCatching null
+            PublicIpInfo(
+                ip = r.ip,
+                country = r.country,
+                countryCode = r.countryCode,
+                flagEmoji = r.flag?.emoji,
+            )
+        }.getOrNull()
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -50,7 +51,6 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.*
@@ -91,9 +91,10 @@ fun MainScreen(
     val errorTemplate = stringResource(Res.string.vpn_error)
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
-    val errorMessage = (vpnState as? VpnState.Error)?.let {
-        stringResource(Res.string.vpn_error, it.reason)
-    }
+    val errorMessage =
+        (vpnState as? VpnState.Error)?.let {
+            stringResource(Res.string.vpn_error, it.reason)
+        }
     LaunchedEffect(errorMessage) {
         if (errorMessage != null) snackbarHostState.showSnackbar(errorMessage)
     }
@@ -104,16 +105,20 @@ fun MainScreen(
     val pendingSwitch by viewModel.pendingSwitch.collectAsState()
     val switchActionLabel = stringResource(Res.string.switch_action)
     val pending = pendingSwitch
-    val pendingSwitchMessage = if (pending != null) {
-        stringResource(Res.string.switch_to_config, pending.displayName)
-    } else null
+    val pendingSwitchMessage =
+        if (pending != null) {
+            stringResource(Res.string.switch_to_config, pending.displayName)
+        } else {
+            null
+        }
     LaunchedEffect(pendingSwitchMessage) {
         val message = pendingSwitchMessage ?: return@LaunchedEffect
-        val result = snackbarHostState.showSnackbar(
-            message = message,
-            actionLabel = switchActionLabel,
-            duration = SnackbarDuration.Short,
-        )
+        val result =
+            snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = switchActionLabel,
+                duration = SnackbarDuration.Short,
+            )
         when (result) {
             SnackbarResult.ActionPerformed -> viewModel.confirmSwitch()
             SnackbarResult.Dismissed -> viewModel.dismissPendingSwitch()
@@ -124,9 +129,10 @@ fun MainScreen(
     // POST_NOTIFICATIONS-denied message on Android (iOS never emits).
     LaunchedEffect(vpnController) {
         vpnController.warnings.collect { warning ->
-            val message = when (warning) {
-                VpnWarning.NotificationPermissionDenied -> notificationDeniedMessage
-            }
+            val message =
+                when (warning) {
+                    VpnWarning.NotificationPermissionDenied -> notificationDeniedMessage
+                }
             snackbarHostState.showSnackbar(message)
         }
     }
@@ -151,10 +157,11 @@ fun MainScreen(
             noiseFactor = 0f,
         )
 
-    val sheetState = rememberModalBottomSheetState(
-        initialDetent = SheetDetent.Hidden,
-        detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded),
-    )
+    val sheetState =
+        rememberModalBottomSheetState(
+            initialDetent = SheetDetent.Hidden,
+            detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded),
+        )
 
     Box(
         modifier = Modifier.fillMaxSize().hazeSource(hazeState),
@@ -162,21 +169,27 @@ fun MainScreen(
         // Background with haze source — fills the entire screen, including
         // under the status and nav bars, so the gradient + blur look seamless.
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surface,
-                            when (vpnState) {
-                                is VpnState.Connected, VpnState.Disconnecting -> VpnGreenGlow.copy(alpha = 0.08f)
-                                VpnState.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
-                                else -> MaterialTheme.colorScheme.surface
-                            },
-                            MaterialTheme.colorScheme.surface,
-                        ),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        brush =
+                            Brush.verticalGradient(
+                                colors =
+                                    listOf(
+                                        MaterialTheme.colorScheme.surface,
+                                        when (vpnState) {
+                                            is VpnState.Connected, VpnState.Disconnecting ->
+                                                VpnGreenGlow.copy(
+                                                    alpha = 0.08f,
+                                                )
+                                            VpnState.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
+                                            else -> MaterialTheme.colorScheme.surface
+                                        },
+                                        MaterialTheme.colorScheme.surface,
+                                    ),
+                            ),
                     ),
-                ),
         )
 
         // Main content — pad away from status bar / nav bar so text and the
@@ -184,10 +197,11 @@ fun MainScreen(
         // own nav-bar inset internally so it can render its background flush
         // to the screen bottom.
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(60.dp))
@@ -196,22 +210,27 @@ fun MainScreen(
             AnimatedContent(
                 targetState = vpnState,
                 transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessLow)) +
-                            scaleIn(initialScale = 0.92f, animationSpec = spring(stiffness = Spring.StiffnessLow)))
-                        .togetherWith(
-                            fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                                    scaleOut(targetScale = 1.08f, animationSpec = spring(stiffness = Spring.StiffnessMedium))
-                        )
+                    (
+                        fadeIn(spring(stiffness = Spring.StiffnessLow)) +
+                            scaleIn(initialScale = 0.92f, animationSpec = spring(stiffness = Spring.StiffnessLow))
+                    ).togetherWith(
+                        fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                            scaleOut(
+                                targetScale = 1.08f,
+                                animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                            ),
+                    )
                 },
             ) { state ->
                 Text(
-                    text = when (state) {
-                        is VpnState.Connected -> stringResource(Res.string.connected)
-                        VpnState.Disconnected -> stringResource(Res.string.disconnected)
-                        VpnState.Connecting -> stringResource(Res.string.connecting)
-                        VpnState.Disconnecting -> stringResource(Res.string.disconnecting)
-                        is VpnState.Error -> stringResource(Res.string.error)
-                    },
+                    text =
+                        when (state) {
+                            is VpnState.Connected -> stringResource(Res.string.connected)
+                            VpnState.Disconnected -> stringResource(Res.string.disconnected)
+                            VpnState.Connecting -> stringResource(Res.string.connecting)
+                            VpnState.Disconnecting -> stringResource(Res.string.disconnecting)
+                            is VpnState.Error -> stringResource(Res.string.error)
+                        },
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -341,9 +360,10 @@ fun MainScreen(
         // the gesture bar on Android without a hardcoded inset estimate.
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = nodeSelectorHeightDp + 8.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = nodeSelectorHeightDp + 8.dp),
         )
 
         // Node selector pinned to bottom — blurred background via haze
@@ -352,11 +372,12 @@ fun MainScreen(
             vpnState = vpnState,
             onNodeClick = { sheetState.targetDetent = SheetDetent.FullyExpanded },
             onAddClick = onAddConfig,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .onSizeChanged { size ->
-                    nodeSelectorHeightDp = with(density) { size.height.toDp() }
-                },
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { size ->
+                        nodeSelectorHeightDp = with(density) { size.height.toDp() }
+                    },
         )
 
         // Config list bottom sheet
@@ -371,22 +392,23 @@ fun MainScreen(
             Sheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            SurfaceCream,
-                            RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        )
-                        .padding(top = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .shadow(elevation = 24.dp, shape = sheetShape, clip = false)
+                            .background(SurfaceCream, sheetShape)
+                            .padding(top = 12.dp),
                 ) {
                     // Drag handle
                     DragIndication(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .size(width = 40.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)),
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .size(width = 40.dp, height = 4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)),
                     )
 
                     Spacer(Modifier.height(16.dp))
@@ -405,9 +427,10 @@ fun MainScreen(
                             text = stringResource(Res.string.no_servers),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = 24.dp, vertical = 32.dp)
-                                .fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 24.dp, vertical = 32.dp)
+                                    .fillMaxWidth(),
                             textAlign = TextAlign.Center,
                         )
                     } else {
@@ -453,11 +476,12 @@ private fun ConfigListItem(
     val parsed = config.vlessOrNull()
     val subtitle = parsed?.let { "${it.host}:${it.port}" } ?: config.vlessUrl
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onSelect)
-            .padding(horizontal = 12.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onSelect)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -468,9 +492,10 @@ private fun ConfigListItem(
             exit = scaleOut() + fadeOut(),
         ) {
             Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .background(VpnOrange, CircleShape),
+                modifier =
+                    Modifier
+                        .size(24.dp)
+                        .background(VpnOrange, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -488,10 +513,11 @@ private fun ConfigListItem(
             exit = scaleOut() + fadeOut(),
         ) {
             Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant),
+                modifier =
+                    Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outlineVariant),
             )
         }
 
@@ -566,6 +592,6 @@ private fun formatTime(totalSeconds: Long): String {
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
     return "${hours.toString().padStart(2, '0')}:" +
-            "${minutes.toString().padStart(2, '0')}:" +
-            seconds.toString().padStart(2, '0')
+        "${minutes.toString().padStart(2, '0')}:" +
+        seconds.toString().padStart(2, '0')
 }

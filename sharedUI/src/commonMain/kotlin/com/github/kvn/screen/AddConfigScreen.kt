@@ -106,11 +106,12 @@ fun AddConfigScreen(
             coroutineScope.launch { snackbarHostState.showSnackbar(invalidVlessMessage) }
             return
         }
-        val saved = SavedConfig(
-            id = Uuid.random().toString(),
-            displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
-            vlessUrl = url.trim(),
-        )
+        val saved =
+            SavedConfig(
+                id = Uuid.random().toString(),
+                displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
+                vlessUrl = url.trim(),
+            )
         if (!viewModel.addConfig(saved)) {
             coroutineScope.launch { snackbarHostState.showSnackbar(alreadyAddedMessage) }
             return
@@ -147,20 +148,22 @@ fun AddConfigScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                ),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                    ),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp)
+                    .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(8.dp))
@@ -168,9 +171,10 @@ fun AddConfigScreen(
             // Paste from clipboard
             AnimatedVisibility(
                 visible = card1Visible,
-                enter = slideInVertically(
-                    spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                ) { it / 3 } + fadeIn(),
+                enter =
+                    slideInVertically(
+                        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+                    ) { it / 3 } + fadeIn(),
             ) {
                 ActionCard(
                     icon = vectorResource(Res.drawable.ic_content_paste),
@@ -193,9 +197,10 @@ fun AddConfigScreen(
             if (qrScanner != null) {
                 AnimatedVisibility(
                     visible = card2Visible,
-                    enter = slideInVertically(
-                        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                    ) { it / 3 } + fadeIn(),
+                    enter =
+                        slideInVertically(
+                            spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+                        ) { it / 3 } + fadeIn(),
                 ) {
                     ActionCard(
                         icon = vectorResource(Res.drawable.ic_qr_code_scanner),
@@ -218,9 +223,10 @@ fun AddConfigScreen(
             // Manual entry
             AnimatedVisibility(
                 visible = card3Visible,
-                enter = slideInVertically(
-                    spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                ) { it / 3 } + fadeIn(),
+                enter =
+                    slideInVertically(
+                        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+                    ) { it / 3 } + fadeIn(),
             ) {
                 ActionCard(
                     icon = vectorResource(Res.drawable.ic_edit),
@@ -268,9 +274,10 @@ private fun ActionCard(
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(

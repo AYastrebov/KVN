@@ -76,19 +76,21 @@ fun PowerButton(
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.3f,
         targetValue = 0.9f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000),
-            repeatMode = RepeatMode.Reverse,
-        ),
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(1000),
+                repeatMode = RepeatMode.Reverse,
+            ),
     )
 
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 0.95f,
         targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000),
-            repeatMode = RepeatMode.Reverse,
-        ),
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(1000),
+                repeatMode = RepeatMode.Reverse,
+            ),
     )
 
     // Press animation, driven by the same InteractionSource the click uses, so
@@ -101,23 +103,30 @@ fun PowerButton(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
     )
 
-    val effectiveGlowAlpha = if (isConnecting) pulseAlpha else if (isActive) 0.6f else 0f
+    val effectiveGlowAlpha =
+        if (isConnecting) {
+            pulseAlpha
+        } else if (isActive) {
+            0.6f
+        } else {
+            0f
+        }
     val effectiveScale = if (isConnecting) pulseScale else 1f
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(220.dp)
-            .graphicsLayer {
-                scaleX = pressScale * effectiveScale
-                scaleY = pressScale * effectiveScale
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ),
+        modifier =
+            modifier
+                .size(220.dp)
+                .graphicsLayer {
+                    scaleX = pressScale * effectiveScale
+                    scaleY = pressScale * effectiveScale
+                }.clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
     ) {
         // Glow layer
         Canvas(modifier = Modifier.size(220.dp)) {
@@ -126,15 +135,17 @@ fun PowerButton(
 
             // Outer glow
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = effectiveGlowAlpha * 0.4f),
-                        accentColor.copy(alpha = effectiveGlowAlpha * 0.15f),
-                        Color.Transparent,
+                brush =
+                    Brush.radialGradient(
+                        colors =
+                            listOf(
+                                accentColor.copy(alpha = effectiveGlowAlpha * 0.4f),
+                                accentColor.copy(alpha = effectiveGlowAlpha * 0.15f),
+                                Color.Transparent,
+                            ),
+                        center = center,
+                        radius = outerRadius,
                     ),
-                    center = center,
-                    radius = outerRadius,
-                ),
                 radius = outerRadius,
                 center = center,
             )
@@ -163,15 +174,17 @@ fun PowerButton(
 
             // Inner filled circle
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White,
-                        Color.White.copy(alpha = 0.95f),
-                        glowColor.copy(alpha = 0.1f),
+                brush =
+                    Brush.radialGradient(
+                        colors =
+                            listOf(
+                                Color.White,
+                                Color.White.copy(alpha = 0.95f),
+                                glowColor.copy(alpha = 0.1f),
+                            ),
+                        center = center,
+                        radius = innerRadius,
                     ),
-                    center = center,
-                    radius = innerRadius,
-                ),
                 radius = innerRadius,
                 center = center,
             )
@@ -185,7 +198,9 @@ fun PowerButton(
                 sweepAngle = 300f, // sweep 300 degrees (leaving 60deg gap at top)
                 useCenter = false,
                 topLeft = Offset(center.x - iconRadius, center.y - iconRadius),
-                size = androidx.compose.ui.geometry.Size(iconRadius * 2, iconRadius * 2),
+                size =
+                    androidx.compose.ui.geometry
+                        .Size(iconRadius * 2, iconRadius * 2),
                 style = Stroke(width = iconStrokeWidth, cap = StrokeCap.Round),
             )
 

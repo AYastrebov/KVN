@@ -19,8 +19,7 @@ data class SavedConfig(
     val vlessUrl: String,
 )
 
-fun SavedConfig.vlessOrNull(): VlessConfig? =
-    runCatching { parseVlessUrl(vlessUrl) }.getOrNull()
+fun SavedConfig.vlessOrNull(): VlessConfig? = runCatching { parseVlessUrl(vlessUrl) }.getOrNull()
 
 /**
  * Two configs point at the same server when their parsed `(uuid, host, port)` triple

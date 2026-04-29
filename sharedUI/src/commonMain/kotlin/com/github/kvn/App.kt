@@ -23,27 +23,32 @@ import kotlin.uuid.ExperimentalUuidApi
 
 private sealed class Screen {
     data object Main : Screen()
+
     data object AddConfig : Screen()
-    data class EditConfig(val id: String) : Screen()
+
+    data class EditConfig(
+        val id: String,
+    ) : Screen()
 }
 
-private val ScreenSaver: Saver<Screen, String> = Saver(
-    save = { screen ->
-        when (screen) {
-            Screen.Main -> "main"
-            Screen.AddConfig -> "add"
-            is Screen.EditConfig -> "edit:${screen.id}"
-        }
-    },
-    restore = { token ->
-        when {
-            token == "main" -> Screen.Main
-            token == "add" -> Screen.AddConfig
-            token.startsWith("edit:") -> Screen.EditConfig(token.removePrefix("edit:"))
-            else -> Screen.Main
-        }
-    },
-)
+private val ScreenSaver: Saver<Screen, String> =
+    Saver(
+        save = { screen ->
+            when (screen) {
+                Screen.Main -> "main"
+                Screen.AddConfig -> "add"
+                is Screen.EditConfig -> "edit:${screen.id}"
+            }
+        },
+        restore = { token ->
+            when {
+                token == "main" -> Screen.Main
+                token == "add" -> Screen.AddConfig
+                token.startsWith("edit:") -> Screen.EditConfig(token.removePrefix("edit:"))
+                else -> Screen.Main
+            }
+        },
+    )
 
 /** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */
 private data class PendingImport(
@@ -88,21 +93,24 @@ fun App(
         },
     ) { screen ->
         when (screen) {
-            Screen.Main -> MainScreen(
-                viewModel = viewModel,
-                vpnController = vpnController,
-                onAddConfig = { currentScreen = Screen.AddConfig },
-                onEditConfig = { id -> currentScreen = Screen.EditConfig(id) },
-            )
-            Screen.AddConfig -> AddConfigScreen(
-                viewModel = viewModel,
-                onBack = { currentScreen = Screen.Main },
-            )
-            is Screen.EditConfig -> EditConfigScreen(
-                viewModel = viewModel,
-                configId = screen.id,
-                onBack = { currentScreen = Screen.Main },
-            )
+            Screen.Main ->
+                MainScreen(
+                    viewModel = viewModel,
+                    vpnController = vpnController,
+                    onAddConfig = { currentScreen = Screen.AddConfig },
+                    onEditConfig = { id -> currentScreen = Screen.EditConfig(id) },
+                )
+            Screen.AddConfig ->
+                AddConfigScreen(
+                    viewModel = viewModel,
+                    onBack = { currentScreen = Screen.Main },
+                )
+            is Screen.EditConfig ->
+                EditConfigScreen(
+                    viewModel = viewModel,
+                    configId = screen.id,
+                    onBack = { currentScreen = Screen.Main },
+                )
         }
     }
 
