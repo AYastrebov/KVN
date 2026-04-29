@@ -2,27 +2,31 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
+    <ID>CyclomaticComplexMethod:ConfigForm.kt$@OptIn(ExperimentalUuidApi::class, ExperimentalMaterial3Api::class) @Composable fun ConfigForm( saveLabel: String, onSave: (SavedConfig) -&gt; Unit, initial: SavedConfig? = null, modifier: Modifier = Modifier, )</ID>
     <ID>CyclomaticComplexMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
     <ID>FunctionNaming:AddConfigScreen.kt$@Composable private fun ActionCard( icon: ImageVector, title: String, subtitle: String, onClick: () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:AddConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class) @Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:AddConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:App.kt$@OptIn(ExperimentalUuidApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class) @Composable fun App( configStore: ConfigStore, vpnController: VpnController, onThemeChanged: @Composable (isDark: Boolean) -&gt; Unit = {}, )</ID>
-    <ID>FunctionNaming:ConfigForm.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun ConfigForm( saveLabel: String, onSave: (SavedConfig) -&gt; Unit, initial: SavedConfig? = null, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:ConfigForm.kt$@OptIn(ExperimentalUuidApi::class, ExperimentalMaterial3Api::class) @Composable fun ConfigForm( saveLabel: String, onSave: (SavedConfig) -&gt; Unit, initial: SavedConfig? = null, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:DeepLinkImportDialog.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun DeepLinkImportDialog( viewModel: VpnViewModel, onImported: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:EditConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun EditConfigScreen( viewModel: VpnViewModel, configId: String, onBack: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
     <ID>FunctionNaming:MainScreen.kt$@Composable private fun ConfigListItem( config: SavedConfig, isSelected: Boolean, onSelect: () -&gt; Unit, onEdit: () -&gt; Unit, onDelete: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:MainScreen.kt$@Composable private fun DisconnectedHint( visible: Boolean, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:MainScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun DnsProviderSelector( current: DnsProvider, onSelect: (DnsProvider) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:NodeSelector.kt$@Composable fun NodeSelector( selectedConfig: SavedConfig?, vpnState: VpnState, onNodeClick: () -&gt; Unit, onAddClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:PowerButton.kt$@Composable fun PowerButton( state: VpnState, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:Theme.kt$@Composable internal fun AppTheme( onThemeChanged: @Composable (isDark: Boolean) -&gt; Unit, content: @Composable () -&gt; Unit, )</ID>
     <ID>FunctionNaming:TrafficLine.kt$@Composable fun TrafficLine( direction: TrafficDirection, rateBytesPerSec: Long, cumulativeBytes: Long, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:AddConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class) @Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
-    <ID>LongMethod:ConfigForm.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun ConfigForm( saveLabel: String, onSave: (SavedConfig) -&gt; Unit, initial: SavedConfig? = null, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:AddConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
+    <ID>LongMethod:ConfigForm.kt$@OptIn(ExperimentalUuidApi::class, ExperimentalMaterial3Api::class) @Composable fun ConfigForm( saveLabel: String, onSave: (SavedConfig) -&gt; Unit, initial: SavedConfig? = null, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:DeepLinkImportDialog.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun DeepLinkImportDialog( viewModel: VpnViewModel, onImported: () -&gt; Unit, )</ID>
     <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
     <ID>LongMethod:MainScreen.kt$@Composable private fun ConfigListItem( config: SavedConfig, isSelected: Boolean, onSelect: () -&gt; Unit, onEdit: () -&gt; Unit, onDelete: () -&gt; Unit, )</ID>
+    <ID>LongMethod:MainScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun DnsProviderSelector( current: DnsProvider, onSelect: (DnsProvider) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:NodeSelector.kt$@Composable fun NodeSelector( selectedConfig: SavedConfig?, vpnState: VpnState, onNodeClick: () -&gt; Unit, onAddClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:PowerButton.kt$@Composable fun PowerButton( state: VpnState, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:ConfigForm.kt$( protocol: Protocol, host: String, port: Int, name: String, uuid: String, password: String, ssMethod: String, ssPassword: String, )</ID>
     <ID>MagicNumber:AddConfigScreen.kt$3</ID>
     <ID>MagicNumber:App.kt$3</ID>
     <ID>MagicNumber:Color.kt$0x3334C759</ID>
@@ -77,6 +81,10 @@
     <ID>MagicNumber:Color.kt$0xFFFFB3B1</ID>
     <ID>MagicNumber:Color.kt$0xFFFFDAD8</ID>
     <ID>MagicNumber:Color.kt$0xFFFFFFFF</ID>
+    <ID>MagicNumber:ConfigForm.kt$Protocol.SHADOWSOCKS$8388</ID>
+    <ID>MagicNumber:ConfigForm.kt$Protocol.TROJAN$443</ID>
+    <ID>MagicNumber:ConfigForm.kt$Protocol.VLESS$443</ID>
+    <ID>MagicNumber:ConfigForm.kt$Protocol.VMESS$443</ID>
     <ID>MagicNumber:MainScreen.kt$0xFFB8B5B0</ID>
     <ID>MagicNumber:MainScreen.kt$3600</ID>
     <ID>MagicNumber:MainScreen.kt$60</ID>
@@ -90,8 +98,10 @@
     <ID>MagicNumber:PublicIpInfoFetcher.kt$PublicIpInfoFetcher$5_000</ID>
     <ID>MaxLineLength:App.kt$PendingImport$/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */</ID>
     <ID>MaxLineLength:DeepLinkImportDialog.kt$PendingImport$/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */</ID>
+    <ID>ReturnCount:SavedConfig.kt$fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean</ID>
+    <ID>TooManyFunctions:VpnViewModel.kt$VpnViewModel : ViewModel</ID>
+    <ID>UnusedParameter:ConfigForm.kt$uuid: String</ID>
     <ID>UnusedPrivateClass:App.kt$PendingImport</ID>
-    <ID>UnusedPrivateProperty:MainScreen.kt$val errorTemplate = stringResource(Res.string.vpn_error)</ID>
     <ID>WildcardImport:App.kt$import androidx.compose.animation.*</ID>
     <ID>WildcardImport:MainScreen.kt$import androidx.compose.animation.*</ID>
     <ID>WildcardImport:MainScreen.kt$import androidx.compose.foundation.layout.*</ID>
