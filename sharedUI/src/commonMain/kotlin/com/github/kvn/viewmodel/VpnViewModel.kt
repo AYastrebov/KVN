@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.parseVlessUrl
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.vpn.VpnController
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 /**
  * Owns the user's saved server configs and current selection.
@@ -74,6 +77,25 @@ class VpnViewModel(
 
     /** Existing entry that points at the same server as [config], or `null`. */
     fun findSameServer(config: SavedConfig): SavedConfig? = configs.value.firstOrNull { it.isSameServerAs(config) }
+
+    /**
+     * Parses a `vless://...` share URL and adds it to the saved list. Single entry
+     * point used by paste / QR / deeplink import paths so duplicate detection and
+     * SavedConfig construction stay in one place — and so the UI can switch on
+     * three explicit outcomes instead of juggling Boolean + try/catch.
+     */
+    @OptIn(ExperimentalUuidApi::class)
+    fun importVlessUrl(url: String): ImportResult {
+        val trimmed = url.trim()
+        val parsed = runCatching { parseVlessUrl(trimmed) }.getOrNull()
+            ?: return ImportResult.InvalidUrl
+        val saved = SavedConfig(
+            id = Uuid.random().toString(),
+            displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
+            vlessUrl = trimmed,
+        )
+        return if (addConfig(saved)) ImportResult.Added else ImportResult.Duplicate
+    }
 
     fun updateConfig(config: SavedConfig) {
         val isActive = selectedConfig.value?.id == config.id
@@ -145,6 +167,8 @@ class VpnViewModel(
             is VpnState.Connected, VpnState.Connecting, VpnState.Disconnecting -> true
             else -> false
         }
+
+    enum class ImportResult { Added, Duplicate, InvalidUrl }
 
     private fun persist() {
         viewModelScope.launch {

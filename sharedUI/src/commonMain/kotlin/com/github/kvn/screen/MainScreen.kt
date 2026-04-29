@@ -91,7 +91,6 @@ fun MainScreen(
     val density = LocalDensity.current
     var nodeSelectorHeightDp by remember { mutableStateOf(0.dp) }
     val noConfigMessage = stringResource(Res.string.select_server_first)
-    val errorTemplate = stringResource(Res.string.vpn_error)
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
     val errorMessage =
@@ -155,8 +154,8 @@ fun MainScreen(
 
     val scrimHazeStyle =
         HazeStyle(
-            blurRadius = 8.dp,
-            tints = listOf(HazeTint(Color(0xFFB8B5B0).copy(alpha = 0.18f))),
+            blurRadius = 18.dp,
+            tints = listOf(HazeTint(Color(0xFFB8B5B0).copy(alpha = 0.32f))),
             noiseFactor = 0f,
         )
 
