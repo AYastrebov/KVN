@@ -8,19 +8,26 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.github.kvn.deeplink.DeepLinkHandler
+import com.github.kvn.engine.parseShareLink
 import com.github.kvn.screen.AddConfigScreen
 import com.github.kvn.screen.EditConfigScreen
 import com.github.kvn.screen.MainScreen
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.AppTheme
+import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.vpn.VpnController
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 private sealed class Screen {
     data object Main : Screen()
@@ -46,6 +53,7 @@ private val ScreenSaver: Saver<Screen, String> = Saver(
     },
 )
 
+@OptIn(ExperimentalUuidApi::class)
 @Composable
 fun App(
     configStore: ConfigStore,
@@ -55,6 +63,22 @@ fun App(
     val viewModel = viewModel { VpnViewModel(configStore, vpnController) }
     var currentScreen by rememberSaveable(stateSaver = ScreenSaver) {
         mutableStateOf<Screen>(Screen.Main)
+    }
+
+    val pendingLink by DeepLinkHandler.pending.collectAsState()
+    LaunchedEffect(pendingLink) {
+        val url = pendingLink ?: return@LaunchedEffect
+        DeepLinkHandler.consume()
+        val parsed = runCatching { parseShareLink(url) }.getOrNull() ?: return@LaunchedEffect
+        viewModel.addConfig(
+            SavedConfig(
+                id = Uuid.random().toString(),
+                displayName = parsed.tag?.takeIf { it.isNotBlank() }
+                    ?: "${parsed.host}:${parsed.port}",
+                vlessUrl = url.trim(),
+            ),
+        )
+        currentScreen = Screen.Main
     }
 
     AnimatedContent(

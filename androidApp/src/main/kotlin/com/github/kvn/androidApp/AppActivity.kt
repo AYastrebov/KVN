@@ -1,6 +1,7 @@
 package com.github.kvn.androidApp
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,12 +12,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsControllerCompat
 import com.github.kvn.App
 import com.github.kvn.androidApp.vpn.rememberAndroidVpnController
+import com.github.kvn.deeplink.DeepLinkHandler
 import com.github.kvn.storage.ConfigStore
 
 class AppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleDeepLink(intent)
         val configStore = ConfigStore(KvnApplication.from(this).kSafe)
         setContent {
             val vpnController = rememberAndroidVpnController()
@@ -26,6 +29,18 @@ class AppActivity : ComponentActivity() {
                 onThemeChanged = { ThemeChanged(it) },
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLink(intent)
+    }
+
+    private fun handleDeepLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val url = intent.dataString ?: return
+        DeepLinkHandler.submit(url)
     }
 }
 
@@ -40,4 +55,3 @@ private fun ThemeChanged(isDark: Boolean) {
         }
     }
 }
-
