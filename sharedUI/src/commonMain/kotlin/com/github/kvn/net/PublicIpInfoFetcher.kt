@@ -15,6 +15,7 @@ data class PublicIpInfo(
     val ip: String,
     val country: String? = null,
     val countryCode: String? = null,
+    val flagEmoji: String? = null,
 )
 
 @Serializable
@@ -23,6 +24,12 @@ private data class IpWhoIsResponse(
     val success: Boolean = false,
     val country: String? = null,
     @SerialName("country_code") val countryCode: String? = null,
+    val flag: IpWhoIsFlag? = null,
+)
+
+@Serializable
+private data class IpWhoIsFlag(
+    val emoji: String? = null,
 )
 
 /**
@@ -51,6 +58,11 @@ object PublicIpInfoFetcher {
     suspend fun fetch(): PublicIpInfo? = runCatching {
         val r: IpWhoIsResponse = client.get("https://ipwho.is/").body()
         if (!r.success || r.ip.isBlank()) return@runCatching null
-        PublicIpInfo(ip = r.ip, country = r.country, countryCode = r.countryCode)
+        PublicIpInfo(
+            ip = r.ip,
+            country = r.country,
+            countryCode = r.countryCode,
+            flagEmoji = r.flag?.emoji,
+        )
     }.getOrNull()
 }
