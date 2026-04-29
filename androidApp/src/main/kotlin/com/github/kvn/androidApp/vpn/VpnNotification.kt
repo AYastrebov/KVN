@@ -14,6 +14,19 @@ import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.formatBytesCompact
 import com.github.kvn.engine.formatRateCompact
+import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.app_name
+import kvn.sharedui.generated.resources.connected
+import kvn.sharedui.generated.resources.connecting
+import kvn.sharedui.generated.resources.disconnected
+import kvn.sharedui.generated.resources.disconnecting
+import kvn.sharedui.generated.resources.error
+import kvn.sharedui.generated.resources.notification_channel_description
+import kvn.sharedui.generated.resources.notification_channel_name
+import kvn.sharedui.generated.resources.notification_disconnect
+import kvn.sharedui.generated.resources.notification_establishing
+import kvn.sharedui.generated.resources.notification_tearing_down
+import org.jetbrains.compose.resources.getString
 
 /**
  * Localized string bundle for VPN notifications. Preloaded once via
@@ -38,21 +51,19 @@ data class NotificationStrings(
  * Preload all notification strings from Compose Multiplatform resources.
  * Call once at service startup inside a coroutine scope.
  */
-suspend fun loadNotificationStrings(): NotificationStrings {
-    return NotificationStrings(
-        connecting = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.connecting),
-        connected = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.connected),
-        disconnecting = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.disconnecting),
-        appName = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.app_name),
-        error = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.error),
-        establishing = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_establishing),
-        tearingDown = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_tearing_down),
-        disconnected = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.disconnected),
-        disconnect = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_disconnect),
-        channelName = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_channel_name),
-        channelDescription = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_channel_description),
-    )
-}
+suspend fun loadNotificationStrings(): NotificationStrings = NotificationStrings(
+    connecting = getString(Res.string.connecting),
+    connected = getString(Res.string.connected),
+    disconnecting = getString(Res.string.disconnecting),
+    appName = getString(Res.string.app_name),
+    error = getString(Res.string.error),
+    establishing = getString(Res.string.notification_establishing),
+    tearingDown = getString(Res.string.notification_tearing_down),
+    disconnected = getString(Res.string.disconnected),
+    disconnect = getString(Res.string.notification_disconnect),
+    channelName = getString(Res.string.notification_channel_name),
+    channelDescription = getString(Res.string.notification_channel_description),
+)
 
 /**
  * Pure-function state → notification title text. Server tag in the title slot
