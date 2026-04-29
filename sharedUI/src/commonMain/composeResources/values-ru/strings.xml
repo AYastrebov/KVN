@@ -19,6 +19,9 @@
     <string name="address_hint">Адрес сервера</string>
     <string name="port_hint">Порт</string>
     <string name="uuid_hint">UUID</string>
+    <string name="password_hint">Пароль</string>
+    <string name="protocol_hint">Протокол</string>
+    <string name="cipher_hint">Шифр</string>
     <string name="save">Сохранить</string>
     <string name="cancel">Отмена</string>
     <string name="delete">Удалить</string>

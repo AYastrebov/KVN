@@ -19,6 +19,9 @@
     <string name="address_hint">Server address</string>
     <string name="port_hint">Port</string>
     <string name="uuid_hint">UUID</string>
+    <string name="password_hint">Password</string>
+    <string name="protocol_hint">Protocol</string>
+    <string name="cipher_hint">Cipher</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
