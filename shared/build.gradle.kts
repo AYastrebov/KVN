@@ -29,6 +29,7 @@ kotlin {
             api(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.core)
             implementation(libs.kermit)
+            implementation(libs.ktor.network)
         }
 
         commonTest.dependencies {
