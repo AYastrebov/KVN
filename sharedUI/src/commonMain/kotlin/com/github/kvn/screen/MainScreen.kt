@@ -37,6 +37,7 @@ import com.github.kvn.component.PowerButton
 import com.github.kvn.component.TrafficDirection
 import com.github.kvn.component.TrafficLine
 import com.github.kvn.component.rememberTrafficRates
+import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
@@ -505,7 +506,84 @@ fun MainScreen(
                         }
                     }
 
+                    // DNS provider selector
+                    DnsProviderSelector(
+                        current = viewModel.dnsProvider.collectAsState().value,
+                        onSelect = { viewModel.setDnsProvider(it) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
                     Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DnsProviderSelector(
+    current: DnsProvider,
+    onSelect: (DnsProvider) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 12.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        )
+
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = it },
+        ) {
+            OutlinedTextField(
+                value = current.label,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("DNS") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                shape = RoundedCornerShape(12.dp),
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                DnsProvider.entries.forEach { provider ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(provider.label)
+                                if (provider.dohUrl.isNotEmpty()) {
+                                    Text(
+                                        text = "DoH",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            onSelect(provider)
+                            expanded = false
+                        },
+                        trailingIcon = if (provider == current) {
+                            {
+                                Icon(
+                                    imageVector = vectorResource(Res.drawable.ic_check),
+                                    contentDescription = null,
+                                    tint = VpnOrange,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
         }
