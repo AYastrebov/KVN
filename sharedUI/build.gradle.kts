@@ -23,7 +23,7 @@ kotlin {
     }
 
     swiftExport {
-        flattenPackage = "com.github.kvn.vpn"
+        flattenPackage = "com.github.kvn"
     }
 
     iosArm64()
