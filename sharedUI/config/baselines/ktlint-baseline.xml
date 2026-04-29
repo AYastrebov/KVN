@@ -58,6 +58,9 @@
         <error line="314" column="55" source="standard:function-signature" />
         <error line="329" column="52" source="standard:chain-method-continuation" />
     </file>
+    <file name="src/commonMain/kotlin/com/github/kvn/component/LatencyBadge.kt">
+        <error line="39" column="5" source="standard:function-naming" />
+    </file>
     <file name="src/commonMain/kotlin/com/github/kvn/component/NodeSelector.kt">
         <error line="55" column="5" source="standard:function-naming" />
     </file>
@@ -82,14 +85,14 @@
         <error line="3" column="1" source="standard:no-wildcard-imports" />
         <error line="8" column="1" source="standard:no-wildcard-imports" />
         <error line="13" column="1" source="standard:no-wildcard-imports" />
-        <error line="15" column="1" source="standard:no-wildcard-imports" />
-        <error line="60" column="1" source="standard:no-wildcard-imports" />
-        <error line="66" column="5" source="standard:function-naming" />
-        <error line="526" column="13" source="standard:function-naming" />
-        <error line="549" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="576" column="40" source="standard:multiline-expression-wrapping" />
-        <error line="595" column="13" source="standard:function-naming" />
-        <error line="697" column="13" source="standard:function-naming" />
+        <error line="16" column="1" source="standard:no-wildcard-imports" />
+        <error line="64" column="1" source="standard:no-wildcard-imports" />
+        <error line="70" column="5" source="standard:function-naming" />
+        <error line="565" column="13" source="standard:function-naming" />
+        <error line="588" column="28" source="standard:multiline-expression-wrapping" />
+        <error line="615" column="40" source="standard:multiline-expression-wrapping" />
+        <error line="634" column="13" source="standard:function-naming" />
+        <error line="739" column="13" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/theme/Color.kt">
         <error line="5" column="1" source="standard:comment-spacing" />
@@ -99,10 +102,6 @@
         <error line="8" column="1" source="standard:no-wildcard-imports" />
         <error line="9" column="1" source="standard:blank-line-before-declaration" />
         <error line="90" column="14" source="standard:function-naming" />
-    </file>
-    <file name="src/commonMain/kotlin/com/github/kvn/viewmodel/VpnViewModel.kt">
-        <error line="90" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="92" column="21" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/vpn/VpnController.kt">
         <error line="44" column="15" source="standard:function-signature" />
@@ -131,11 +130,6 @@
         <error line="63" column="59" source="standard:multiline-expression-wrapping" />
         <error line="63" column="59" source="standard:function-signature" />
         <error line="64" column="19" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="src/commonTest/kotlin/com/github/kvn/viewmodel/VpnViewModelTest.kt">
-        <error line="238" column="24" source="standard:function-signature" />
-        <error line="238" column="43" source="standard:function-signature" />
-        <error line="238" column="59" source="standard:function-signature" />
     </file>
     <file name="src/iosMain/kotlin/com/github/kvn/clipboard/ClipboardText.ios.kt">
         <error line="7" column="65" source="standard:function-signature" />

@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,13 +33,16 @@ import com.composables.core.Scrim
 import com.composables.core.Sheet
 import com.composables.core.SheetDetent
 import com.composables.core.rememberModalBottomSheetState
+import com.github.kvn.component.LatencyBadge
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.PowerButton
 import com.github.kvn.component.TrafficDirection
 import com.github.kvn.component.TrafficLine
 import com.github.kvn.component.rememberTrafficRates
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
+import com.github.kvn.latency.sortedByLatency
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
 import com.github.kvn.theme.VpnGreenGlow
@@ -72,6 +76,11 @@ fun MainScreen(
     val selectedConfig by viewModel.selectedConfig.collectAsState()
     val configs by viewModel.configs.collectAsState()
     val dnsProvider by viewModel.dnsProvider.collectAsState()
+    val latencyByConfigId by viewModel.latencyByConfigId.collectAsState()
+    val sortByLatency by viewModel.sortByLatency.collectAsState()
+    val displayedConfigs =
+        if (sortByLatency) configs.sortedByLatency(latencyByConfigId) else configs
+    val canRefreshLatency = vpnState is VpnState.Disconnected || vpnState is VpnState.Error
 
     // Tick once a second while connected; reset when fully disconnected. Held in
     // Compose state because the VpnController surface only exposes coarse VpnState
@@ -461,12 +470,41 @@ fun MainScreen(
 
                     Spacer(Modifier.height(16.dp))
 
-                    Text(
-                        text = stringResource(Res.string.select_server),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                    )
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.select_server),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        )
+                        IconButton(
+                            onClick = { viewModel.refreshLatency() },
+                            enabled = canRefreshLatency,
+                        ) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_refresh),
+                                contentDescription = "Refresh latency",
+                            )
+                        }
+                        IconButton(onClick = { viewModel.toggleSortByLatency() }) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_swap_vert),
+                                contentDescription = "Sort by latency",
+                                tint =
+                                    if (sortByLatency) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                            )
+                        }
+                    }
 
                     Spacer(Modifier.height(12.dp))
 
@@ -486,12 +524,13 @@ fun MainScreen(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         ) {
                             itemsIndexed(
-                                items = configs,
+                                items = displayedConfigs,
                                 key = { _, config -> config.id },
                             ) { _, config ->
                                 ConfigListItem(
                                     config = config,
                                     isSelected = config.id == selectedConfig?.id,
+                                    latency = latencyByConfigId[config.id] ?: LatencyResult.NotMeasured,
                                     onSelect = {
                                         viewModel.selectConfig(config.id)
                                         sheetState.targetDetent = SheetDetent.Hidden
@@ -594,6 +633,7 @@ private fun DnsProviderSelector(
 private fun ConfigListItem(
     config: SavedConfig,
     isSelected: Boolean,
+    latency: LatencyResult,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -667,6 +707,8 @@ private fun ConfigListItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        LatencyBadge(result = latency)
 
         IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
             Icon(
