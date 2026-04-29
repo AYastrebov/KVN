@@ -20,7 +20,7 @@ shoesBinary {
 
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
-    val buildDirPath = layout.buildDirectory.asFile.get().absolutePath
+    val buildDirPath = layout.buildDirectory.asFile.get().absolutePath + File.separator
     extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
         version.set("1.5.0")
         baseline.set(layout.projectDirectory.file("config/baselines/ktlint-baseline.xml"))
@@ -88,6 +88,14 @@ subprojects {
     }
 }
 
+// Run build-logic baselines as a subprocess so its ktlint tasks (which the
+// plugin can't serialize for the configuration cache) don't poison this
+// build's cache when reached via gradle.includedBuild().
+val regenerateBuildLogicBaselines by tasks.registering(Exec::class) {
+    workingDir = file("build-logic")
+    commandLine("../gradlew", "ktlintGenerateBaseline", "detektBaseline")
+}
+
 tasks.register("regenerateAnalysisBaselines") {
     group = "verification"
     description = "Regenerate ktlint and detekt baselines for all modules. " +
@@ -95,8 +103,7 @@ tasks.register("regenerateAnalysisBaselines") {
     dependsOn(
         subprojects.map { ":${it.name}:ktlintGenerateBaseline" },
         subprojects.map { ":${it.name}:detektBaseline" },
-        gradle.includedBuild("build-logic").task(":ktlintGenerateBaseline"),
-        gradle.includedBuild("build-logic").task(":detektBaseline"),
+        regenerateBuildLogicBaselines,
     )
 }
 
