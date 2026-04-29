@@ -26,13 +26,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,29 +65,33 @@ fun NodeSelector(
         animationSpec = spring(stiffness = Spring.StiffnessLow),
     )
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = SurfaceCream,
-        tonalElevation = 2.dp,
-        shadowElevation = 4.dp,
+    val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .shadow(elevation = 24.dp, shape = sheetShape, clip = false)
+                .clip(sheetShape)
+                .background(SurfaceCream),
     ) {
-        // Surface background extends to the screen edge (under the nav bar) for
+        // Background extends to the screen edge (under the nav bar) for
         // the seamless look; the interactive Row sits above the nav bar.
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Arrow-up button (FAB style, mirrors the add button)
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(VpnOrange)
-                    .clickable(onClick = onNodeClick),
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(VpnOrange)
+                        .clickable(onClick = onNodeClick),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -102,18 +106,20 @@ fun NodeSelector(
 
             // Node info (tappable area)
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onNodeClick)
-                    .padding(vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onNodeClick)
+                        .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Status dot
                 Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .background(dotColor, CircleShape),
+                    modifier =
+                        Modifier
+                            .size(10.dp)
+                            .background(dotColor, CircleShape),
                 )
 
                 Spacer(Modifier.width(12.dp))
@@ -131,7 +137,7 @@ fun NodeSelector(
                         targetState = selectedConfig?.displayName,
                         transitionSpec = {
                             (slideInVertically { it } + fadeIn()) togetherWith
-                                    (slideOutVertically { -it } + fadeOut())
+                                (slideOutVertically { -it } + fadeOut())
                         },
                     ) { name ->
                         Text(
@@ -149,11 +155,12 @@ fun NodeSelector(
 
             // Add button (FAB style)
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(VpnOrange)
-                    .clickable(onClick = onAddClick),
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(VpnOrange)
+                        .clickable(onClick = onAddClick),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

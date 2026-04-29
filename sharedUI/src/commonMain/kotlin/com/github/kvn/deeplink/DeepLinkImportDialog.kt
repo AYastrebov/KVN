@@ -52,13 +52,15 @@ fun DeepLinkImportDialog(
         val url = pendingLink ?: return@LaunchedEffect
         DeepLinkHandler.consume()
         val parsed = runCatching { parseShareLink(url) }.getOrNull() ?: return@LaunchedEffect
-        pendingImport = PendingImport(
-            displayName = parsed.tag?.takeIf { it.isNotBlank() }
-                ?: "${parsed.host}:${parsed.port}",
-            host = parsed.host,
-            port = parsed.port,
-            url = url.trim(),
-        )
+        pendingImport =
+            PendingImport(
+                displayName =
+                    parsed.tag?.takeIf { it.isNotBlank() }
+                        ?: "${parsed.host}:${parsed.port}",
+                host = parsed.host,
+                port = parsed.port,
+                url = url.trim(),
+            )
     }
 
     pendingImport?.let { import ->
@@ -78,18 +80,20 @@ fun DeepLinkImportDialog(
             confirmButton = {
                 TextButton(onClick = {
                     val id = Uuid.random().toString()
-                    val candidate = SavedConfig(
-                        id = id,
-                        displayName = import.displayName,
-                        vlessUrl = import.url,
-                    )
+                    val candidate =
+                        SavedConfig(
+                            id = id,
+                            displayName = import.displayName,
+                            vlessUrl = import.url,
+                        )
                     // If this server is already saved, jump to the existing entry
                     // instead of stacking a duplicate.
-                    val targetId = if (viewModel.addConfig(candidate)) {
-                        id
-                    } else {
-                        viewModel.findSameServer(candidate)?.id ?: id
-                    }
+                    val targetId =
+                        if (viewModel.addConfig(candidate)) {
+                            id
+                        } else {
+                            viewModel.findSameServer(candidate)?.id ?: id
+                        }
                     // selectConfig handles the live-tunnel case (surfaces the
                     // existing "Switch to X?" snackbar) — addConfig only auto-
                     // selects when no config was previously selected.

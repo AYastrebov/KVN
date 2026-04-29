@@ -24,7 +24,6 @@ class VpnViewModel(
     private val store: ConfigStore,
     private val vpnController: VpnController,
 ) : ViewModel() {
-
     val configs: StateFlow<List<SavedConfig>>
         field = MutableStateFlow<List<SavedConfig>>(emptyList())
 
@@ -141,10 +140,11 @@ class VpnViewModel(
         persist()
     }
 
-    private fun isTunnelLive(): Boolean = when (vpnController.state.value) {
-        is VpnState.Connected, VpnState.Connecting, VpnState.Disconnecting -> true
-        else -> false
-    }
+    private fun isTunnelLive(): Boolean =
+        when (vpnController.state.value) {
+            is VpnState.Connected, VpnState.Connecting, VpnState.Disconnecting -> true
+            else -> false
+        }
 
     private fun persist() {
         viewModelScope.launch {

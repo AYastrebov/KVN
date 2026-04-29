@@ -17,12 +17,14 @@ import eu.anifantakis.lib.ksafe.KSafe
  * `viewModelScope` is fine: the disk fence completes in ~tens of milliseconds,
  * which finishes well before Activity teardown actually cancels the scope.
  */
-class ConfigStore(private val ksafe: KSafe) {
-
+class ConfigStore(
+    private val ksafe: KSafe,
+) {
     suspend fun load(): ConfigSnapshot {
-        val snapshot = runCatching { ksafe.get(KEY, ConfigSnapshot()) }
-            .onFailure { log.e(it) { "load() failed — falling back to empty" } }
-            .getOrDefault(ConfigSnapshot())
+        val snapshot =
+            runCatching { ksafe.get(KEY, ConfigSnapshot()) }
+                .onFailure { log.e(it) { "load() failed — falling back to empty" } }
+                .getOrDefault(ConfigSnapshot())
         log.i { "load() → ${snapshot.configs.size} configs, selected=${snapshot.selectedId}" }
         return snapshot
     }
