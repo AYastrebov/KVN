@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		A93A953B29CC810C00F8E227 /* iosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A93A953A29CC810C00F8E227 /* iosApp.swift */; };
-		BD089A002FB0000000000002 /* VPNManagerBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD089A002FB0000000000001 /* VPNManagerBridge.swift */; };
 		A93A953F29CC810D00F8E227 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A93A953E29CC810D00F8E227 /* Assets.xcassets */; };
 		A93A954229CC810D00F8E227 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A93A954129CC810D00F8E227 /* Preview Assets.xcassets */; };
 		BD088FC62FA0C92C002579E9 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FC52FA0C92C002579E9 /* NetworkExtension.framework */; };
@@ -16,6 +15,7 @@
 		BD088FD52FA0C94C002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
 		BD088FEA2FA0D7DD002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
 		BD088FFD2FA0E17C002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
+		BD089A002FB0000000000002 /* VPNManagerBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD089A002FB0000000000001 /* VPNManagerBridge.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -75,7 +75,6 @@
 /* Begin PBXFileReference section */
 		A93A953729CC810C00F8E227 /* KVN.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KVN.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A93A953A29CC810C00F8E227 /* iosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iosApp.swift; sourceTree = "<group>"; };
-		BD089A002FB0000000000001 /* VPNManagerBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VPNManagerBridge.swift; sourceTree = "<group>"; };
 		A93A953E29CC810D00F8E227 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A93A954129CC810D00F8E227 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KVNTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -84,6 +83,7 @@
 		BD088FD92FA0D4F2002579E9 /* iosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosApp.entitlements; sourceTree = "<group>"; };
 		BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KVNTunnelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD088FF12FA0E152002579E9 /* ShoesMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShoesMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BD089A002FB0000000000001 /* VPNManagerBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VPNManagerBridge.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -375,7 +375,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :sharedUI:embedAndSignAppleFrameworkForXcode";
+			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :sharedUI:embedSwiftExportForXcode\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
