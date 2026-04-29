@@ -58,13 +58,23 @@ class VpnViewModel(
         }
     }
 
-    fun addConfig(config: SavedConfig) {
+    /**
+     * Adds [config] to the saved list, unless an entry pointing at the same server
+     * (same uuid+host+port) already exists. Returns `true` when the config was
+     * actually added so callers can surface a "duplicate" message.
+     */
+    fun addConfig(config: SavedConfig): Boolean {
+        if (configs.value.any { it.isSameServerAs(config) }) return false
         configs.value += config
         if (selectedConfig.value == null) {
             selectedConfig.value = config
         }
         persist()
+        return true
     }
+
+    /** Existing entry that points at the same server as [config], or `null`. */
+    fun findSameServer(config: SavedConfig): SavedConfig? = configs.value.firstOrNull { it.isSameServerAs(config) }
 
     fun updateConfig(config: SavedConfig) {
         val isActive = selectedConfig.value?.id == config.id
