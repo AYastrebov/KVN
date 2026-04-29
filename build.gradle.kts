@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.buildConfig).apply(false)
     alias(libs.plugins.composeHotReload) apply false
     alias(libs.plugins.ktlint.gradle).apply(false)
+    alias(libs.plugins.detekt).apply(false)
     id("com.github.kvn.shoes-binary")
 }
 
@@ -27,4 +28,74 @@ subprojects {
             exclude { entry -> entry.file.absolutePath.startsWith(buildDirPath) }
         }
     }
+
+    apply(plugin = "io.gitlab.arturbosch.detekt")
+    extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
+        config.setFrom(rootProject.layout.projectDirectory.file("config/detekt/detekt.yml"))
+        buildUponDefaultConfig = true
+        baseline = layout.projectDirectory.file("config/baselines/detekt-baseline.xml").asFile
+    }
+
+    // KMP quirk: detekt 1.23.x registers a per-source-set Detekt(Create)BaselineTask
+    // for every Kotlin target/source set, but they all default to the single
+    // `baseline` path from the extension. Multiple tasks writing to the same file
+    // race-clobber each other, so give each task its own suffixed baseline file.
+    // Also wire the per-source-set tasks into the aggregate `detekt` / `detektBaseline`
+    // tasks; otherwise `./gradlew detekt` is NO-SOURCE on KMP modules and checks nothing.
+    //
+    // The legacy `detektMetadataMain` / `detektBaselineMetadataMain` tasks are
+    // redundant with `detektMetadataCommonMain` (same sources, same findings) and
+    // are skipped to avoid duplicate baselines.
+    val baselinesDir = layout.projectDirectory.dir("config/baselines")
+    val isLegacyMetadataMain: (String) -> Boolean = { it == "detektMetadataMain" || it == "detektBaselineMetadataMain" }
+    tasks.withType(io.gitlab.arturbosch.detekt.Detekt::class.java).configureEach {
+        if (name != "detekt") {
+            val suffix = name.removePrefix("detekt").replaceFirstChar { it.lowercaseChar() }
+            val perTaskBaseline = baselinesDir.file("detekt-baseline-$suffix.xml")
+            // Only attach a baseline when one was actually generated for this source set.
+            // Source sets with zero findings produce no baseline file, and detekt would
+            // otherwise fail with "An input file was expected to be present".
+            if (perTaskBaseline.asFile.exists()) {
+                baseline.set(perTaskBaseline)
+            } else {
+                baseline.unset()
+            }
+        }
+        if (isLegacyMetadataMain(name)) {
+            enabled = false
+        }
+    }
+    tasks.withType(io.gitlab.arturbosch.detekt.DetektCreateBaselineTask::class.java).configureEach {
+        if (name != "detektBaseline") {
+            val suffix = name.removePrefix("detektBaseline").replaceFirstChar { it.lowercaseChar() }
+            baseline.set(baselinesDir.file("detekt-baseline-$suffix.xml"))
+        }
+        if (isLegacyMetadataMain(name)) {
+            enabled = false
+        }
+    }
+    tasks.named("detekt") {
+        dependsOn(
+            tasks.withType(io.gitlab.arturbosch.detekt.Detekt::class.java)
+                .matching { it.name != "detekt" && !isLegacyMetadataMain(it.name) },
+        )
+    }
+    tasks.named("detektBaseline") {
+        dependsOn(
+            tasks.withType(io.gitlab.arturbosch.detekt.DetektCreateBaselineTask::class.java)
+                .matching { it.name != "detektBaseline" && !isLegacyMetadataMain(it.name) },
+        )
+    }
+}
+
+tasks.register("regenerateAnalysisBaselines") {
+    group = "verification"
+    description = "Regenerate ktlint and detekt baselines for all modules. " +
+        "Run this only when deliberately paying down lint debt."
+    dependsOn(
+        subprojects.map { ":${it.name}:ktlintGenerateBaseline" },
+        subprojects.map { ":${it.name}:detektBaseline" },
+        gradle.includedBuild("build-logic").task(":ktlintGenerateBaseline"),
+        gradle.includedBuild("build-logic").task(":detektBaseline"),
+    )
 }

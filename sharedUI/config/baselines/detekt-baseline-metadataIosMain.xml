@@ -1,0 +1,19 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>EmptyFunctionBlock:main.kt$StubVpnBridge${}</ID>
+    <ID>FunctionNaming:main.kt$@Composable private fun ThemeChanged(isDark: Boolean)</ID>
+    <ID>FunctionNaming:main.kt$fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController</ID>
+    <ID>MagicNumber:IosVpnController.kt$IosVpnController$3</ID>
+    <ID>MagicNumber:IosVpnController.kt$IosVpnController$4</ID>
+    <ID>MagicNumber:IosVpnController.kt$IosVpnController$5</ID>
+    <ID>MagicNumber:QrScanner.ios.kt$QrScannerViewController$100.0</ID>
+    <ID>MagicNumber:QrScanner.ios.kt$QrScannerViewController$20.0</ID>
+    <ID>MagicNumber:QrScanner.ios.kt$QrScannerViewController$44.0</ID>
+    <ID>MagicNumber:QrScanner.ios.kt$QrScannerViewController$60.0</ID>
+    <ID>NewLineAtEndOfFile:main.kt$.main.kt</ID>
+    <ID>ReturnCount:QrScanner.ios.kt$QrScannerViewController$override fun viewDidLoad()</ID>
+    <ID>TooGenericExceptionCaught:IosVpnController.kt$IosVpnController$e: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

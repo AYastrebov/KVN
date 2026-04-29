@@ -22,6 +22,7 @@ composeHotReload = "1.2.0-alpha.mcp+201"
 ksafe = "2.0.0-RC2"
 ktlintGradle = "12.1.2"
 mlkitCodeScanner = "16.1.0"
+detekt = "1.23.8"
 
 [libraries]
 
@@ -77,3 +78,4 @@ kotlinx-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", vers
 buildConfig = { id = "com.github.gmazzo.buildconfig", version.ref = "buildConfig" }
 composeHotReload = { id = "org.jetbrains.compose.hot-reload", version.ref = "composeHotReload"}
 ktlint-gradle = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

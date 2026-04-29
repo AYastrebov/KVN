@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>FunctionNaming:VlessConfig.kt$VlessConfig.Security$fun Reality(publicKey: String, shortId: String)</ID>
+    <ID>LoopWithTooManyJumpStatements:ShareLinkParser.kt$while</ID>
+    <ID>MagicNumber:ShareLinkParser.kt$16</ID>
+    <ID>MagicNumber:ShareLinkParser.kt$3</ID>
+    <ID>MagicNumber:ShareLinkParser.kt$4</ID>
+    <ID>SwallowedException:ShareLinkParser.kt$e: Exception</ID>
+    <ID>ThrowsCount:ShareLinkParser.kt$@OptIn(ExperimentalEncodingApi::class) fun parseVmessUrl(url: String): VmessConfig</ID>
+    <ID>ThrowsCount:ShareLinkParser.kt$internal fun parseSecurityParam(params: Map&lt;String, String&gt;): ServerConfig.Security</ID>
+    <ID>TooGenericExceptionCaught:ShareLinkParser.kt$e: Exception</ID>
+    <ID>TooManyFunctions:ShareLinkParser.kt$com.github.kvn.engine.ShareLinkParser.kt</ID>
+    <ID>TooManyFunctions:ShoesConfigGenerator.kt$ShoesConfigGenerator</ID>
+  </CurrentIssues>
+</SmellBaseline>

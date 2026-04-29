@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:BuildShoesAndroidTask.kt$BuildShoesAndroidTask$File(System.getProperty("user.home"), "Library/Android/sdk").takeIf { it.exists() }?.let { return it.absolutePath }</ID>
+    <ID>MaxLineLength:GitCloneTask.kt$GitCloneTask$logger.warn("git pull failed (exit ${pullResult.exitValue}) — may be a tag or detached ref, continuing.")</ID>
+    <ID>ReturnCount:BuildShoesAndroidTask.kt$BuildShoesAndroidTask$private fun resolveAndroidHome(): String</ID>
+  </CurrentIssues>
+</SmellBaseline>
