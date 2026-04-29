@@ -34,6 +34,9 @@ import com.composables.core.SheetDetent
 import com.composables.core.rememberModalBottomSheetState
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.PowerButton
+import com.github.kvn.component.TrafficDirection
+import com.github.kvn.component.TrafficLine
+import com.github.kvn.component.rememberTrafficRates
 import com.github.kvn.engine.VpnState
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
@@ -272,7 +275,7 @@ fun MainScreen(
             val isConnectedOrDisconnecting =
                 vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting
             Box(
-                modifier = Modifier.height(140.dp).fillMaxWidth(),
+                modifier = Modifier.height(180.dp).fillMaxWidth(),
             ) {
                 // Connected info — timer above IP. Both depend on the same
                 // top-level connected/disconnecting condition, so they enter
@@ -338,6 +341,34 @@ fun MainScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Traffic — visible only while actually Connected. Rates
+                    // reset to zero on disconnect inside rememberTrafficRates,
+                    // so the brief fade-out shows zero rather than stale numbers.
+                    AnimatedVisibility(
+                        visible = vpnState is VpnState.Connected,
+                        enter = fadeIn() + slideInVertically { it / 2 },
+                        exit = fadeOut() + slideOutVertically { it / 2 },
+                    ) {
+                        val rates = rememberTrafficRates(vpnState)
+                        val connected = vpnState as? VpnState.Connected
+                        Column(
+                            modifier = Modifier.padding(top = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            TrafficLine(
+                                direction = TrafficDirection.Up,
+                                rateBytesPerSec = rates.uploadBytesPerSec,
+                                cumulativeBytes = connected?.uploadBytes ?: 0L,
+                            )
+                            TrafficLine(
+                                direction = TrafficDirection.Down,
+                                rateBytesPerSec = rates.downloadBytesPerSec,
+                                cumulativeBytes = connected?.downloadBytes ?: 0L,
+                            )
                         }
                     }
                 }

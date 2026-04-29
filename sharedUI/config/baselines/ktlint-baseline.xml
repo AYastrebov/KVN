@@ -62,6 +62,9 @@
         <error line="167" column="30" source="standard:multiline-expression-wrapping" />
         <error line="188" column="52" source="standard:chain-method-continuation" />
     </file>
+    <file name="src/commonMain/kotlin/com/github/kvn/component/TrafficLine.kt">
+        <error line="21" column="5" source="standard:function-naming" />
+    </file>
     <file name="src/commonMain/kotlin/com/github/kvn/deeplink/DeepLinkImportDialog.kt">
         <error line="40" column="5" source="standard:function-naming" />
         <error line="55" column="25" source="standard:multiline-expression-wrapping" />
@@ -90,46 +93,46 @@
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/screen/MainScreen.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="107" column="5" source="standard:function-naming" />
-        <error line="139" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="152" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="154" column="7" source="standard:if-else-wrapping" />
-        <error line="154" column="12" source="standard:if-else-bracing" />
-        <error line="154" column="12" source="standard:if-else-wrapping" />
-        <error line="154" column="12" source="standard:multiline-if-else" />
-        <error line="157" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="172" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="192" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="203" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="207" column="29" source="standard:multiline-expression-wrapping" />
-        <error line="208" column="34" source="standard:multiline-expression-wrapping" />
-        <error line="226" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="238" column="22" source="standard:wrapping" />
-        <error line="239" column="1" source="standard:indent" />
-        <error line="239" column="114" source="standard:wrapping" />
+        <error line="110" column="5" source="standard:function-naming" />
+        <error line="142" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="155" column="32" source="standard:multiline-expression-wrapping" />
+        <error line="157" column="7" source="standard:if-else-wrapping" />
+        <error line="157" column="12" source="standard:if-else-bracing" />
+        <error line="157" column="12" source="standard:if-else-wrapping" />
+        <error line="157" column="12" source="standard:multiline-if-else" />
+        <error line="160" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="175" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="195" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="206" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="210" column="29" source="standard:multiline-expression-wrapping" />
+        <error line="211" column="34" source="standard:multiline-expression-wrapping" />
+        <error line="229" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="241" column="22" source="standard:wrapping" />
         <error line="242" column="1" source="standard:indent" />
-        <error line="242" column="46" source="standard:argument-list-wrapping" />
-        <error line="242" column="67" source="standard:argument-list-wrapping" />
-        <error line="242" column="90" source="standard:argument-list-wrapping" />
-        <error line="242" column="121" source="standard:max-line-length" />
-        <error line="242" column="124" source="standard:argument-list-wrapping" />
-        <error line="242" column="125" source="standard:argument-list-wrapping" />
-        <error line="242" column="126" source="standard:trailing-comma-on-call-site" />
-        <error line="247" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="312" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="378" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="389" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="394" column="17" source="standard:chain-method-continuation" />
-        <error line="409" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="415" column="25" source="standard:chain-method-continuation" />
-        <error line="419" column="36" source="standard:multiline-expression-wrapping" />
-        <error line="442" column="40" source="standard:multiline-expression-wrapping" />
-        <error line="480" column="13" source="standard:function-naming" />
-        <error line="490" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="505" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="525" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="570" column="1" source="standard:indent" />
-        <error line="571" column="1" source="standard:indent" />
+        <error line="242" column="114" source="standard:wrapping" />
+        <error line="245" column="1" source="standard:indent" />
+        <error line="245" column="46" source="standard:argument-list-wrapping" />
+        <error line="245" column="67" source="standard:argument-list-wrapping" />
+        <error line="245" column="90" source="standard:argument-list-wrapping" />
+        <error line="245" column="121" source="standard:max-line-length" />
+        <error line="245" column="124" source="standard:argument-list-wrapping" />
+        <error line="245" column="125" source="standard:argument-list-wrapping" />
+        <error line="245" column="126" source="standard:trailing-comma-on-call-site" />
+        <error line="250" column="28" source="standard:multiline-expression-wrapping" />
+        <error line="315" column="35" source="standard:multiline-expression-wrapping" />
+        <error line="409" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="420" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="425" column="17" source="standard:chain-method-continuation" />
+        <error line="440" column="32" source="standard:multiline-expression-wrapping" />
+        <error line="446" column="25" source="standard:chain-method-continuation" />
+        <error line="450" column="36" source="standard:multiline-expression-wrapping" />
+        <error line="473" column="40" source="standard:multiline-expression-wrapping" />
+        <error line="511" column="13" source="standard:function-naming" />
+        <error line="521" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="536" column="28" source="standard:multiline-expression-wrapping" />
+        <error line="556" column="28" source="standard:multiline-expression-wrapping" />
+        <error line="601" column="1" source="standard:indent" />
+        <error line="602" column="1" source="standard:indent" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/storage/ConfigStore.kt">
         <error line="20" column="19" source="standard:class-signature" />
