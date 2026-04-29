@@ -4,20 +4,20 @@ import SharedUI
 @main
 struct ComposeApp: App {
     /// The VPN bridge lives at app scope — outlives any individual view controller.
-    private let vpnBridge = VPNManagerBridge()
+    private let vpnManager = VPNManagerBridge()
 
     var body: some Scene {
         WindowGroup {
-            ContentView(vpnBridge: vpnBridge).ignoresSafeArea(.all)
+            ContentView(bridge: vpnManager.bridge).ignoresSafeArea(.all)
         }
     }
 }
 
 struct ContentView: UIViewControllerRepresentable {
-    let vpnBridge: VPNManagerBridge
+    let bridge: ExportedKotlinPackages.com.github.kvn.vpn.IosVpnBridgeImpl
 
     func makeUIViewController(context: Context) -> UIViewController {
-        return MainKt.MainViewController(vpnBridge: vpnBridge)
+        return MainViewController(vpnBridge: bridge)
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {

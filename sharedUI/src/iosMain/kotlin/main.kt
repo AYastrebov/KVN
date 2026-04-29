@@ -3,7 +3,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import com.github.kvn.App
 import com.github.kvn.storage.ConfigStore
-import com.github.kvn.vpn.IosVpnBridge
+import com.github.kvn.vpn.IosVpnBridgeImpl
 import com.github.kvn.vpn.IosVpnController
 import eu.anifantakis.lib.ksafe.KSafe
 import platform.UIKit.UIApplication
@@ -15,11 +15,10 @@ import platform.UIKit.setStatusBarStyle
 /**
  * Creates the main view controller for the iOS app.
  *
- * @param vpnBridge Swift-side implementation of [IosVpnBridge] that controls
- *   the VPN tunnel via NEVPNManager. Passed from the Swift app entry point.
+ * @param vpnBridge Bridge created via [createIosVpnBridge] from Swift.
  *   If null, a stub controller is used (for previews/testing).
  */
-fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
+fun MainViewController(vpnBridge: IosVpnBridgeImpl? = null): UIViewController {
     val configStore = ConfigStore(KSafe())
     val vpnController = if (vpnBridge != null) {
         IosVpnController(vpnBridge)
@@ -37,7 +36,7 @@ fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
 }
 
 /** No-op bridge for previews and simulators where NEVPNManager is unavailable. */
-private class StubVpnBridge : IosVpnBridge {
+private class StubVpnBridge : com.github.kvn.vpn.IosVpnBridge {
     override fun writeConfig(yaml: String) {}
     override fun startTunnel() {}
     override fun stopTunnel() {}

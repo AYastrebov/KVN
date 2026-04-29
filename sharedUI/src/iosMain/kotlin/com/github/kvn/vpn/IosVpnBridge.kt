@@ -1,23 +1,17 @@
 package com.github.kvn.vpn
 
 /**
- * ObjC-compatible protocol that Swift's VPNManager implements.
+ * Bridge that the iOS main app implements to control the VPN tunnel.
  *
- * This is the Kotlin/Native ↔ Swift bridge. The Swift side conforms to
- * this protocol (exported as an ObjC protocol via SharedUI.framework),
- * and the Kotlin [IosVpnController] calls it.
+ * With Swift Export, Swift cannot directly implement Kotlin interfaces
+ * (no reverse inheritance). Instead, this interface is implemented by
+ * [IosVpnBridgeImpl] which wraps Swift-provided closures.
  *
- * The protocol is intentionally minimal — just the operations the
- * Compose layer needs. All NEVPNManager details stay in Swift.
+ * See [createIosVpnBridge] for the factory function called from Swift.
  */
 interface IosVpnBridge {
-    /** Write the shoes YAML config to the App Group shared container. */
     fun writeConfig(yaml: String)
-
-    /** Start the VPN tunnel (loads preferences, saves, starts). */
     fun startTunnel()
-
-    /** Stop the VPN tunnel. */
     fun stopTunnel()
 
     /**
@@ -26,16 +20,57 @@ interface IosVpnBridge {
      * 3 = connected, 4 = reasserting, 5 = disconnecting
      */
     fun currentStatus(): Int
-
-    /**
-     * Register a callback that fires when the VPN status changes.
-     * The callback receives the new status as an Int (same mapping as [currentStatus]).
-     */
     fun onStatusChanged(callback: (Int) -> Unit)
-
-    /**
-     * Read the last error message from the tunnel extension (via App Group).
-     * Returns null if no error occurred.
-     */
     fun lastError(): String?
 }
+
+/**
+ * Concrete bridge backed by Swift closures.
+ * Created via [createIosVpnBridge] from Swift.
+ */
+class IosVpnBridgeImpl(
+    private val doWriteConfig: (String) -> Unit,
+    private val doStartTunnel: () -> Unit,
+    private val doStopTunnel: () -> Unit,
+    private val doCurrentStatus: () -> Int,
+    private val doOnStatusChanged: ((Int) -> Unit) -> Unit,
+    private val doLastError: () -> String?,
+) : IosVpnBridge {
+    override fun writeConfig(yaml: String) = doWriteConfig(yaml)
+    override fun startTunnel() = doStartTunnel()
+    override fun stopTunnel() = doStopTunnel()
+    override fun currentStatus(): Int = doCurrentStatus()
+    override fun onStatusChanged(callback: (Int) -> Unit) = doOnStatusChanged(callback)
+    override fun lastError(): String? = doLastError()
+}
+
+/**
+ * Factory function callable from Swift to create an [IosVpnBridge].
+ *
+ * Usage from Swift:
+ * ```swift
+ * let bridge = createIosVpnBridge(
+ *     writeConfig: { yaml in ... },
+ *     startTunnel: { ... },
+ *     stopTunnel: { ... },
+ *     currentStatus: { return Int32(status.rawValue) },
+ *     onStatusChanged: { callback in ... },
+ *     lastError: { return errorString }
+ * )
+ * ```
+ */
+fun createIosVpnBridge(
+    writeConfig: (String) -> Unit,
+    startTunnel: () -> Unit,
+    stopTunnel: () -> Unit,
+    currentStatus: () -> Int,
+    onStatusChanged: ((Int) -> Unit) -> Unit,
+    lastError: () -> String?,
+): IosVpnBridgeImpl = IosVpnBridgeImpl(
+    doWriteConfig = writeConfig,
+    doStartTunnel = startTunnel,
+    doStopTunnel = stopTunnel,
+    doCurrentStatus = currentStatus,
+    doOnStatusChanged = onStatusChanged,
+    doLastError = lastError,
+)

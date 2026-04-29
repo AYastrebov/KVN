@@ -2,23 +2,32 @@ import Foundation
 import NetworkExtension
 import SharedUI
 
-/// Swift implementation of the Kotlin `IosVpnBridge` protocol.
-///
-/// Bridges NEVPNManager to the KMP SharedUI framework. The Kotlin
-/// `IosVpnController` calls this to write configs and control the tunnel.
+/// Manages the NEVPNManager and creates a Kotlin-compatible bridge
+/// via `createIosVpnBridge()` (Swift Export factory function).
 ///
 /// Handles the full Apple-recommended sequence:
 ///   loadAllFromPreferences → configure → saveToPreferences → loadFromPreferences → startVPNTunnel
-///
-/// This class is injected into `MainKt.MainViewController(vpnBridge:)`.
-class VPNManagerBridge: IosVpnBridge {
+class VPNManagerBridge {
 
     private let appGroupID = "group.com.github.kvn"
     private let bundleID   = "com.github.kvn.KVNTunnel"
-    private var statusCallback: ((KotlinInt) -> Void)?
+    private var statusCallback: ((Int32) -> Void)?
     private var manager: NETunnelProviderManager?
     private var statusObserver: NSObjectProtocol?
     private var isLoading = true
+
+    /// The Kotlin bridge object passed to `MainViewController`.
+    /// Uses Swift Export's generated constructor for `IosVpnBridgeImpl`.
+    private(set) lazy var bridge: ExportedKotlinPackages.com.github.kvn.vpn.IosVpnBridgeImpl = {
+        ExportedKotlinPackages.com.github.kvn.vpn.IosVpnBridgeImpl(
+            doWriteConfig: { [weak self] yaml in self?.writeConfig(yaml: yaml) },
+            doStartTunnel: { [weak self] in self?.startTunnel() },
+            doStopTunnel:  { [weak self] in self?.stopTunnel() },
+            doCurrentStatus: { [weak self] in self?.currentStatus() ?? 1 },
+            doOnStatusChanged: { [weak self] callback in self?.onStatusChanged(callback: callback) },
+            doLastError: { [weak self] in self?.lastError() }
+        )
+    }()
 
     init() {
         loadManager()
@@ -30,9 +39,9 @@ class VPNManagerBridge: IosVpnBridge {
         }
     }
 
-    // MARK: - IosVpnBridge
+    // MARK: - Bridge methods
 
-    func writeConfig(yaml: String) {
+    private func writeConfig(yaml: String) {
         guard let containerURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupID
         ) else {
@@ -47,8 +56,7 @@ class VPNManagerBridge: IosVpnBridge {
         }
     }
 
-    func startTunnel() {
-        // If manager hasn't loaded yet, queue the start for when it does
+    private func startTunnel() {
         if isLoading {
             NSLog("[VPNBridge] Manager still loading, deferring startTunnel")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -64,7 +72,6 @@ class VPNManagerBridge: IosVpnBridge {
             return
         }
 
-        // Apple TN3120: loadFromPreferences → configure → save → load → start
         mgr.loadFromPreferences { [weak self] error in
             guard let self else { return }
             if let error {
@@ -75,20 +82,19 @@ class VPNManagerBridge: IosVpnBridge {
         }
     }
 
-    func stopTunnel() {
+    private func stopTunnel() {
         manager?.connection.stopVPNTunnel()
     }
 
-    func currentStatus() -> Int32 {
+    private func currentStatus() -> Int32 {
         return Int32(manager?.connection.status.rawValue ?? 1)
     }
 
-    func onStatusChanged(callback: @escaping (KotlinInt) -> Void) {
+    private func onStatusChanged(callback: @escaping (Int32) -> Void) {
         self.statusCallback = callback
     }
 
-    /// Read the last tunnel error written by the NE to the App Group.
-    func lastError() -> String? {
+    private func lastError() -> String? {
         guard let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupID
         ) else { return nil }
@@ -105,7 +111,6 @@ class VPNManagerBridge: IosVpnBridge {
             if let error {
                 NSLog("[VPNBridge] loadAllFromPreferences error: \(error)")
             }
-            // Find existing KVN config or create new
             let existing = managers?.first { mgr in
                 (mgr.protocolConfiguration as? NETunnelProviderProtocol)?
                     .providerBundleIdentifier == self.bundleID
@@ -119,11 +124,9 @@ class VPNManagerBridge: IosVpnBridge {
     }
 
     private func observeStatus() {
-        // Remove old observer
         if let obs = statusObserver {
             NotificationCenter.default.removeObserver(obs)
         }
-        // Filter notifications to this specific connection
         statusObserver = NotificationCenter.default.addObserver(
             forName: .NEVPNStatusDidChange,
             object: manager?.connection,
@@ -131,7 +134,7 @@ class VPNManagerBridge: IosVpnBridge {
         ) { [weak self] _ in
             guard let self else { return }
             let rawValue = self.manager?.connection.status.rawValue ?? 1
-            self.statusCallback?(KotlinInt(integerLiteral: Int(rawValue)))
+            self.statusCallback?(Int32(rawValue))
         }
     }
 
@@ -144,12 +147,11 @@ class VPNManagerBridge: IosVpnBridge {
         mgr.localizedDescription = "KVN"
         mgr.isEnabled = true
 
-        mgr.saveToPreferences { [weak self] error in
+        mgr.saveToPreferences { error in
             if let error {
                 NSLog("[VPNBridge] saveToPreferences error: \(error)")
                 return
             }
-            // Apple TN3120: must load again after save before starting
             mgr.loadFromPreferences { error in
                 if let error {
                     NSLog("[VPNBridge] post-save loadFromPreferences error: \(error)")
