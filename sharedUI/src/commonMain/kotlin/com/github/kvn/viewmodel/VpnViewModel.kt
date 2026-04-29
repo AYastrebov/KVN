@@ -3,15 +3,23 @@ package com.github.kvn.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseShareLink
+import com.github.kvn.latency.ServerProbeRunner
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.vpn.VpnController
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -48,6 +56,13 @@ class VpnViewModel(
     val isLoaded: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
+    val sortByLatency: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    private val probeRunner: ServerProbeRunner = ServerProbeRunner(viewModelScope)
+
+    val latencyByConfigId: StateFlow<Map<String, LatencyResult>> = probeRunner.results
+
     init {
         viewModelScope.launch {
             val snapshot = store.load()
@@ -56,7 +71,39 @@ class VpnViewModel(
                 ?: snapshot.configs.firstOrNull()
             dnsProvider.value = DnsProvider.entries.firstOrNull { it.name == snapshot.dnsProvider }
                 ?: DnsProvider.System
+            sortByLatency.value = snapshot.sortByLatency
             isLoaded.value = true
+            // Trigger 1 — app launch: probe round if disconnected with configs.
+            if (vpnController.state.value is VpnState.Disconnected && configs.value.isNotEmpty()) {
+                probeRunner.runProbeRound(configs.value)
+            }
+        }
+        // Trigger 2 — disconnect transition: kick off a fresh probe round
+        // unless the last round is < 30 s old or the previous state was Error.
+        // `drop(1)` skips the initial value: only an actual transition
+        // *into* Disconnected counts.
+        viewModelScope.launch {
+            var debounceJob: Job? = null
+            vpnController.state
+                .map { it::class }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { stateClass ->
+                    debounceJob?.cancel()
+                    if (stateClass == VpnState.Disconnected::class) {
+                        debounceJob =
+                            launch {
+                                delay(DISCONNECT_DEBOUNCE_MS)
+                                val last = probeRunner.lastRoundCompletedAt.value
+                                val now = Clock.System.now().toEpochMilliseconds()
+                                val isFresh = last != null && (now - last) < FRESH_RESULT_WINDOW_MS
+                                val isError = vpnController.state.value is VpnState.Error
+                                if (!isFresh && !isError && configs.value.isNotEmpty()) {
+                                    probeRunner.runProbeRound(configs.value)
+                                }
+                            }
+                    }
+                }
         }
     }
 
@@ -87,13 +134,15 @@ class VpnViewModel(
     @OptIn(ExperimentalUuidApi::class)
     fun importShareLink(url: String): ImportResult {
         val trimmed = url.trim()
-        val parsed = runCatching { parseShareLink(trimmed) }.getOrNull()
-            ?: return ImportResult.InvalidUrl
-        val saved = SavedConfig(
-            id = Uuid.random().toString(),
-            displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
-            shareLink = trimmed,
-        )
+        val parsed =
+            runCatching { parseShareLink(trimmed) }.getOrNull()
+                ?: return ImportResult.InvalidUrl
+        val saved =
+            SavedConfig(
+                id = Uuid.random().toString(),
+                displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
+                shareLink = trimmed,
+            )
         return if (addConfig(saved)) ImportResult.Added else ImportResult.Duplicate
     }
 
@@ -168,6 +217,24 @@ class VpnViewModel(
             else -> false
         }
 
+    /** Trigger 3 — manual refresh button. No-op when the tunnel is non-Disconnected. */
+    fun refreshLatency() {
+        val s = vpnController.state.value
+        if (s is VpnState.Disconnected || s is VpnState.Error) {
+            probeRunner.runProbeRound(configs.value)
+        }
+    }
+
+    fun toggleSortByLatency() {
+        sortByLatency.value = !sortByLatency.value
+        persist()
+    }
+
+    private companion object {
+        const val DISCONNECT_DEBOUNCE_MS = 500L
+        const val FRESH_RESULT_WINDOW_MS = 30_000L
+    }
+
     enum class ImportResult { Added, Duplicate, InvalidUrl }
 
     private fun persist() {
@@ -177,6 +244,7 @@ class VpnViewModel(
                     configs = configs.value,
                     selectedId = selectedConfig.value?.id,
                     dnsProvider = dnsProvider.value.name,
+                    sortByLatency = sortByLatency.value,
                 ),
             )
         }

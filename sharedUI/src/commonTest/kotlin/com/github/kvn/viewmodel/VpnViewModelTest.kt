@@ -1,6 +1,7 @@
 package com.github.kvn.viewmodel
 
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.vpn.VpnController
@@ -212,6 +213,49 @@ class VpnViewModelTest {
             assertNotNull(vm.findSameServer(sameServer))
         }
 
+    @Test
+    fun `refreshLatency is no-op while connected`() =
+        runTest {
+            val controller = FakeVpnController()
+            val vm = VpnViewModel(FakeConfigStore(), controller)
+            vm.isLoaded.first { it }
+            vm.addConfig(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a"))
+
+            controller.setState(VpnState.Connected())
+            vm.refreshLatency()
+            // No real probe runs (no network in tests). Just assert that
+            // calling refreshLatency while Connected doesn't crash and the
+            // results map stays empty / unchanged.
+            val latencyValues = vm.latencyByConfigId.value.values
+            assertTrue(
+                vm.latencyByConfigId.value.isEmpty() ||
+                    latencyValues.all { it !is LatencyResult.Measuring },
+            )
+        }
+
+    @Test
+    fun `toggleSortByLatency flips and persists`() =
+        runTest {
+            val store = FakeConfigStore()
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertFalse(vm.sortByLatency.value)
+            vm.toggleSortByLatency()
+            assertTrue(vm.sortByLatency.value)
+            assertTrue(store.saveCount > 0)
+        }
+
+    @Test
+    fun `loadedSnapshot restores sortByLatency true`() =
+        runTest {
+            val store = FakeConfigStore(ConfigSnapshot(sortByLatency = true))
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertTrue(vm.sortByLatency.value)
+        }
+
     private fun saved(
         url: String,
         id: String = url,
@@ -232,10 +276,18 @@ private class FakeConfigStore(
 }
 
 private class FakeVpnController : VpnController {
-    override val state: StateFlow<VpnState> = MutableStateFlow(VpnState.Disconnected)
+    private val mutableState = MutableStateFlow<VpnState>(VpnState.Disconnected)
+    override val state: StateFlow<VpnState> = mutableState
     override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow()
 
-    override fun start(shareLink: String, dns: DnsProvider) {}
+    fun setState(value: VpnState) {
+        mutableState.value = value
+    }
+
+    override fun start(
+        shareLink: String,
+        dns: DnsProvider,
+    ) {}
 
     override fun stop() {}
 }
