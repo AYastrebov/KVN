@@ -49,4 +49,5 @@ data class ConfigSnapshot(
     val configs: List<SavedConfig> = emptyList(),
     val selectedId: String? = null,
     val dnsProvider: String = "System",
+    val sortByLatency: Boolean = false,
 )
