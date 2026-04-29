@@ -160,7 +160,7 @@ object ShoesConfigGenerator {
 
     private fun StringBuilder.appendDnsConfig(dns: DnsProvider) {
         appendLine("  dns:")
-        appendLine("    dns_servers:")
+        appendLine("    servers:")
         appendLine("      - url: \"${dns.dohUrl}\"")
         appendLine("        ip_strategy: ipv4_then_ipv6")
         appendLine("        timeout_secs: 5")
