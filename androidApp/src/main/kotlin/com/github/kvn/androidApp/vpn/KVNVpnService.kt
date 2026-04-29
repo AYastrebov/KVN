@@ -6,6 +6,7 @@ import android.net.VpnService
 import android.os.Build
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.ShoesConfigGenerator
+import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseVlessUrl
@@ -153,13 +154,19 @@ class KVNVpnService : VpnService() {
             pfd = pfd,
             yamlFor = { tunFd -> ShoesConfigGenerator.generate(cfg, tunFd) },
             protect = { fd -> protect(fd) },
+            onTrafficUpdate = { upload, download ->
+                val current = VpnStateHolder.state.value
+                if (current is VpnState.Connected) {
+                    VpnStateHolder.update(VpnState.Connected(upload, download))
+                }
+            },
         ).fold(
             onSuccess = { handle ->
                 // Tell Android which physical network we're routing over. Without
                 // this, downstream apps' NetworkCapabilities still report the VPN
                 // itself as the underlying network, breaking metered behavior.
                 networkObserver.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
-                VpnStateHolder.update(VpnState.Connected)
+                VpnStateHolder.update(VpnState.Connected())
                 log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
             },
             onFailure = { e ->

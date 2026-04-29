@@ -13,12 +13,12 @@ class VpnNotificationTextTest {
 
     @Test
     fun `Connected with tag renders 'Connected to TAG'`() {
-        assertEquals("Connected to my-server", notificationText(VpnState.Connected, tag = "my-server"))
+        assertEquals("Connected to my-server", notificationText(VpnState.Connected(), tag = "my-server"))
     }
 
     @Test
     fun `Connected without tag renders bare 'Connected'`() {
-        assertEquals("Connected", notificationText(VpnState.Connected, tag = null))
+        assertEquals("Connected", notificationText(VpnState.Connected(), tag = null))
     }
 
     @Test

@@ -21,7 +21,7 @@ final class ShoesStartTests: XCTestCase {
     func testStartWithInvalidConfigDoesNotCrash() {
         // shoes_start spawns a runtime and returns 1 even for bad configs.
         // The config error happens asynchronously; the runtime stops itself.
-        let handle = shoes_start("", { _ in true })
+        let handle = shoes_start("", { _ in true }, { _, _ in })
         XCTAssertGreaterThan(handle, 0, "shoes_start returns a handle even for bad configs (async error)")
         shoes_stop(handle)
         Thread.sleep(forTimeInterval: 0.2)
@@ -29,7 +29,7 @@ final class ShoesStartTests: XCTestCase {
     }
 
     func testStartWithMalformedYamlDoesNotCrash() {
-        let handle = shoes_start("not: [valid: yaml", { _ in true })
+        let handle = shoes_start("not: [valid: yaml", { _ in true }, { _, _ in })
         XCTAssertGreaterThan(handle, 0)
         shoes_stop(handle)
         Thread.sleep(forTimeInterval: 0.2)
@@ -50,7 +50,7 @@ final class ShoesStartTests: XCTestCase {
                 - protocol:
                     type: direct
         """
-        let handle = shoes_start(config, { _ in true })
+        let handle = shoes_start(config, { _ in true }, { _, _ in })
         // Without device_fd, the TUN server fails async — no crash.
         if handle > 0 { shoes_stop(handle) }
         Thread.sleep(forTimeInterval: 0.2)

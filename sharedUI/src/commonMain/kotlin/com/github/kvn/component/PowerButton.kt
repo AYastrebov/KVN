@@ -44,13 +44,13 @@ fun PowerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isActive = state == VpnState.Connected || state == VpnState.Disconnecting
+    val isActive = state is VpnState.Connected || state == VpnState.Disconnecting
     val isConnecting = state == VpnState.Connecting
     val isLit = isActive || isConnecting
 
     // Connected (and disconnecting from connected) → green; everything else
     // that's "lit" (Connecting) → orange. Disconnected / Error → gray.
-    val isConnected = state == VpnState.Connected || state == VpnState.Disconnecting
+    val isConnected = state is VpnState.Connected || state == VpnState.Disconnecting
     val accentBase = if (isConnected) VpnGreen else VpnOrange
     val accentLightBase = if (isConnected) VpnGreenLight else VpnOrangeLight
     val accentGlowBase = if (isConnected) VpnGreenGlow else VpnOrangeGlow

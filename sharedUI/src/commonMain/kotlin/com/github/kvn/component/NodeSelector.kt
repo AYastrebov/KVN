@@ -58,7 +58,7 @@ fun NodeSelector(
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isConnected = vpnState == VpnState.Connected
+    val isConnected = vpnState is VpnState.Connected
     val dotColor by animateColorAsState(
         targetValue = if (isConnected) Color(0xFF4CAF50) else VpnOrange.copy(alpha = 0.4f),
         animationSpec = spring(stiffness = Spring.StiffnessLow),

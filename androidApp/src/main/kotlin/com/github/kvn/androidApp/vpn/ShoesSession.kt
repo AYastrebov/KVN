@@ -40,16 +40,18 @@ class ShoesSession(
         pfd: ParcelFileDescriptor,
         yamlFor: (tunFd: Int) -> String,
         protect: (fd: Int) -> Boolean,
+        onTrafficUpdate: (uploadBytes: Long, downloadBytes: Long) -> Unit = { _, _ -> },
     ): Result<Long> = runCatching {
         val tunFd = pfd.detachFd()
         tunPfd = pfd
         val yaml = yamlFor(tunFd)
-        val handle = ShoesNative.start(yaml, protect)
+        val handle = ShoesNative.start(yaml, protect, onTrafficUpdate)
         require(handle > 0) { "shoes failed to start (handle = $handle)" }
         shoesHandle = handle
         delay(INIT_PROBE_DELAY_MS)
         require(ShoesNative.isRunning()) {
-            "shoes engine failed to initialize (check logcat tag=shoes)"
+            val lastError = ShoesNative.getLastError()
+            lastError ?: "shoes engine failed to initialize (check logcat tag=shoes)"
         }
         log.i { "Started; handle=$handle" }
         handle
