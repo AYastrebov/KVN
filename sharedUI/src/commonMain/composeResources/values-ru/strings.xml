@@ -25,7 +25,7 @@
     <string name="select_server">Выберите сервер</string>
     <string name="tap_to_connect">Нажмите для подключения</string>
     <string name="edit_server">Изменить сервер</string>
-    <string name="invalid_vless_url">Не удалось прочитать VLESS URL</string>
+    <string name="invalid_vless_url">Не удалось распознать ссылку</string>
     <string name="config_already_added">Этот сервер уже есть в вашем списке</string>
     <string name="clipboard_empty">Буфер обмена пуст</string>
     <string name="qr_scan_cancelled">Сканирование QR отменено</string>

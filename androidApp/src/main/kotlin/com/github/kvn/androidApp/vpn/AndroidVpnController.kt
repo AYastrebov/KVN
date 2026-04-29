@@ -50,22 +50,22 @@ class AndroidVpnController internal constructor(
     // (which is also Compose-scoped) and this controller share one emitter.
     private val warningsEmitter: MutableSharedFlow<VpnWarning>,
     private val ensureNotificationPermission: () -> Unit,
-    private val requestConsent: (vlessUrl: String, dns: DnsProvider, prepareIntent: Intent) -> Unit,
+    private val requestConsent: (shareLink: String, dns: DnsProvider, prepareIntent: Intent) -> Unit,
 ) : VpnController {
 
     override val state: StateFlow<VpnState> = VpnStateHolder.state
     override val warnings: SharedFlow<VpnWarning> = warningsEmitter.asSharedFlow()
 
-    override fun start(vlessUrl: String, dns: DnsProvider) {
+    override fun start(shareLink: String, dns: DnsProvider) {
         log.i { "start() — current state ${VpnStateHolder.state.value::class.simpleName}, dns=${dns.label}" }
         ensureNotificationPermission()
         val prep = VpnService.prepare(context)
         if (prep == null) {
             log.i { "VPN consent already granted — startService(ACTION_START)" }
-            startService(context, vlessUrl, dns)
+            startService(context, shareLink, dns)
         } else {
             log.i { "VPN consent required — launching system dialog" }
-            requestConsent(vlessUrl, dns, prep)
+            requestConsent(shareLink, dns, prep)
         }
     }
 
@@ -80,12 +80,12 @@ class AndroidVpnController internal constructor(
     }
 
     internal companion object {
-        fun startService(context: Context, vlessUrl: String, dns: DnsProvider = DnsProvider.System) {
+        fun startService(context: Context, shareLink: String, dns: DnsProvider = DnsProvider.System) {
             VpnStateHolder.update(VpnState.Connecting)
             context.startService(
                 Intent(context, KVNVpnService::class.java)
                     .setAction(KVNVpnService.ACTION_START)
-                    .putExtra(KVNVpnService.EXTRA_VLESS_URL, vlessUrl)
+                    .putExtra(KVNVpnService.EXTRA_SHARE_LINK, shareLink)
                     .putExtra(KVNVpnService.EXTRA_DNS_PROVIDER, dns.name),
             )
         }

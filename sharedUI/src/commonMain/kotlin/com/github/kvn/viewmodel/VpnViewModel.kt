@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.parseVlessUrl
+import com.github.kvn.engine.parseShareLink
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.vpn.VpnController
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,14 +85,14 @@ class VpnViewModel(
      * three explicit outcomes instead of juggling Boolean + try/catch.
      */
     @OptIn(ExperimentalUuidApi::class)
-    fun importVlessUrl(url: String): ImportResult {
+    fun importShareLink(url: String): ImportResult {
         val trimmed = url.trim()
-        val parsed = runCatching { parseVlessUrl(trimmed) }.getOrNull()
+        val parsed = runCatching { parseShareLink(trimmed) }.getOrNull()
             ?: return ImportResult.InvalidUrl
         val saved = SavedConfig(
             id = Uuid.random().toString(),
             displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
-            vlessUrl = trimmed,
+            shareLink = trimmed,
         )
         return if (addConfig(saved)) ImportResult.Added else ImportResult.Duplicate
     }
@@ -148,7 +148,7 @@ class VpnViewModel(
             }
             selectedConfig.value = target
             persist()
-            vpnController.start(target.vlessUrl, dnsProvider.value)
+            vpnController.start(target.shareLink, dnsProvider.value)
         }
     }
 

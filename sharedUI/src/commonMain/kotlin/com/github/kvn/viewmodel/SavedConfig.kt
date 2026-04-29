@@ -1,39 +1,38 @@
 package com.github.kvn.viewmodel
 
-import com.github.kvn.engine.VlessConfig
-import com.github.kvn.engine.parseVlessUrl
+import com.github.kvn.engine.ServerConfig
+import com.github.kvn.engine.parseShareLink
 import kotlinx.serialization.Serializable
 
 /**
- * UI-side persistable wrapper around a VLESS share link.
+ * UI-side persistable wrapper around a proxy share link.
  *
- * The URL is the canonical source of truth — the same string the user pasted
- * or scanned, and the only field needed to reconstruct the typed [VlessConfig]
- * via [parseVlessUrl]. Storing the URL avoids requiring `@Serializable` on the
- * shared engine model.
+ * The share link is the canonical source of truth — the same string the user
+ * pasted or scanned. Supports all protocols: `vless://`, `vmess://`,
+ * `trojan://`, `ss://`. Storing the URL avoids requiring `@Serializable`
+ * on the shared engine models.
  */
 @Serializable
 data class SavedConfig(
     val id: String,
     val displayName: String,
-    val vlessUrl: String,
+    val shareLink: String,
 )
 
-fun SavedConfig.vlessOrNull(): VlessConfig? = runCatching { parseVlessUrl(vlessUrl) }.getOrNull()
+/** Parse the share link into a typed [ServerConfig], or null if malformed. */
+fun SavedConfig.configOrNull(): ServerConfig? = runCatching { parseShareLink(shareLink) }.getOrNull()
 
 /**
- * Two configs point at the same server when their parsed `(uuid, host, port)` triple
- * matches — tag/displayName differences don't count, since the same VLESS link is
- * often re-shared with a different label. Falls back to trimmed-URL equality if the
- * URL doesn't parse, so unparseable-but-identical pastes still register as duplicates.
+ * Two configs point at the same server when their parsed `(host, port)` pair
+ * matches. Falls back to trimmed-URL equality if the URL doesn't parse.
  */
 fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
-    val a = vlessOrNull()
-    val b = other.vlessOrNull()
+    val a = configOrNull()
+    val b = other.configOrNull()
     return if (a != null && b != null) {
-        a.uuid == b.uuid && a.host.equals(b.host, ignoreCase = true) && a.port == b.port
+        a.host.equals(b.host, ignoreCase = true) && a.port == b.port
     } else {
-        vlessUrl.trim() == other.vlessUrl.trim()
+        shareLink.trim() == other.shareLink.trim()
     }
 }
 
