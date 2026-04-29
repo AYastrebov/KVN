@@ -14,7 +14,7 @@ struct ComposeApp: App {
 }
 
 struct ContentView: UIViewControllerRepresentable {
-    let bridge: any ExportedKotlinPackages.com.github.kvn.vpn.IosVpnBridge
+    let bridge: any SharedUI.IosVpnBridge
 
     func makeUIViewController(context: Context) -> UIViewController {
         return MainViewController(vpnBridge: bridge)
