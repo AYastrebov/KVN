@@ -99,3 +99,31 @@ tasks.register("regenerateAnalysisBaselines") {
         gradle.includedBuild("build-logic").task(":detektBaseline"),
     )
 }
+
+val installGitHooks by tasks.registering {
+    group = "build setup"
+    description = "Copies .githooks/pre-commit into .git/hooks/ so the hook is active locally."
+
+    val hookSource = layout.projectDirectory.file(".githooks/pre-commit")
+    val hookTarget = layout.projectDirectory.file(".git/hooks/pre-commit")
+
+    inputs.file(hookSource)
+    outputs.file(hookTarget)
+
+    doLast {
+        val src = hookSource.asFile
+        val dst = hookTarget.asFile
+        if (!src.exists()) {
+            error("Missing .githooks/pre-commit — cannot install git hook")
+        }
+        dst.parentFile.mkdirs()
+        src.copyTo(dst, overwrite = true)
+        dst.setExecutable(true, false)
+        logger.lifecycle("Installed pre-commit hook → ${dst.absolutePath}")
+    }
+}
+
+allprojects {
+    tasks.matching { it.name in setOf("build", "check", "assemble", "test") }
+        .configureEach { dependsOn(rootProject.tasks.named("installGitHooks")) }
+}

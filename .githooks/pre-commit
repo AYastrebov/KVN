@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+START=$(date +%s)
+
+if ./gradlew ktlintCheck detekt; then
+    ELAPSED=$(( $(date +%s) - START ))
+    echo "[pre-commit] OK (${ELAPSED}s)"
+    exit 0
+fi
+
+ELAPSED=$(( $(date +%s) - START ))
+cat <<EOF
+
+✗ Static analysis failed after ${ELAPSED}s.
+
+If failures are mechanical (formatting / import order), run:
+    ./gradlew ktlintFormat
+… then re-stage the changed files and commit again.
+
+For detekt code-smell rules (no auto-fix available), open the report at:
+    <module>/build/reports/detekt/detekt.html
+… fix by hand, re-stage, commit.
+
+To bypass for a real emergency, use \`git commit --no-verify\` — but please don't.
+EOF
+exit 1
