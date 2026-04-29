@@ -133,58 +133,58 @@ class VpnViewModelTest {
         }
 
     @Test
-    fun importVlessUrlAddsFreshConfigAndReturnsAdded() =
+    fun importShareLinkAddsFreshConfigAndReturnsAdded() =
         runTest {
             val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443?security=tls#ExampleNode"
-            assertEquals(VpnViewModel.ImportResult.Added, vm.importVlessUrl(url))
+            assertEquals(VpnViewModel.ImportResult.Added, vm.importShareLink(url))
             assertEquals(1, vm.configs.value.size)
             val saved = vm.configs.value.single()
             assertEquals("ExampleNode", saved.displayName)
-            assertEquals(url, saved.vlessUrl)
+            assertEquals(url, saved.shareLink)
         }
 
     @Test
-    fun importVlessUrlReturnsDuplicateForSameServer() =
+    fun importShareLinkReturnsDuplicateForSameServer() =
         runTest {
             val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             assertEquals(
                 VpnViewModel.ImportResult.Added,
-                vm.importVlessUrl("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first"),
+                vm.importShareLink("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first"),
             )
             // Same uuid+host+port, different label — should be rejected as duplicate.
             assertEquals(
                 VpnViewModel.ImportResult.Duplicate,
-                vm.importVlessUrl("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#second"),
+                vm.importShareLink("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#second"),
             )
             assertEquals(1, vm.configs.value.size)
         }
 
     @Test
-    fun importVlessUrlReturnsInvalidForUnparseableInput() =
+    fun importShareLinkReturnsInvalidForUnparseableInput() =
         runTest {
             val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
-            assertEquals(VpnViewModel.ImportResult.InvalidUrl, vm.importVlessUrl("not-a-vless-url"))
-            assertEquals(VpnViewModel.ImportResult.InvalidUrl, vm.importVlessUrl(""))
+            assertEquals(VpnViewModel.ImportResult.InvalidUrl, vm.importShareLink("not-a-vless-url"))
+            assertEquals(VpnViewModel.ImportResult.InvalidUrl, vm.importShareLink(""))
             assertEquals(0, vm.configs.value.size)
         }
 
     @Test
-    fun importVlessUrlTrimsWhitespaceBeforeParseAndDedupe() =
+    fun importShareLinkTrimsWhitespaceBeforeParseAndDedupe() =
         runTest {
             val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
-            vm.importVlessUrl("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
+            vm.importShareLink("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
 
             assertEquals(
                 VpnViewModel.ImportResult.Duplicate,
-                vm.importVlessUrl("  \nvless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first  "),
+                vm.importShareLink("  \nvless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first  "),
             )
         }
 
@@ -215,7 +215,7 @@ class VpnViewModelTest {
     private fun saved(
         url: String,
         id: String = url,
-    ) = SavedConfig(id = id, displayName = "label", vlessUrl = url)
+    ) = SavedConfig(id = id, displayName = "label", shareLink = url)
 }
 
 private class FakeConfigStore(
@@ -235,7 +235,7 @@ private class FakeVpnController : VpnController {
     override val state: StateFlow<VpnState> = MutableStateFlow(VpnState.Disconnected)
     override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow()
 
-    override fun start(vlessUrl: String, dns: DnsProvider) {}
+    override fun start(shareLink: String, dns: DnsProvider) {}
 
     override fun stop() {}
 }

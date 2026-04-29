@@ -57,5 +57,5 @@ class SavedConfigTest {
     private fun saved(
         url: String,
         id: String = url,
-    ) = SavedConfig(id = id, displayName = "label", vlessUrl = url)
+    ) = SavedConfig(id = id, displayName = "label", shareLink = url)
 }
