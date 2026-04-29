@@ -47,7 +47,7 @@ class VpnStateHolderTest {
             VpnStateHolder.state.take(5).toList(seen)
         }
         VpnStateHolder.update(VpnState.Connecting)
-        VpnStateHolder.update(VpnState.Connected)
+        VpnStateHolder.update(VpnState.Connected())
         VpnStateHolder.update(VpnState.Disconnecting)
         VpnStateHolder.update(VpnState.Disconnected)
         job.join()
@@ -55,7 +55,7 @@ class VpnStateHolderTest {
             listOf(
                 VpnState.Disconnected,
                 VpnState.Connecting,
-                VpnState.Connected,
+                VpnState.Connected(),
                 VpnState.Disconnecting,
                 VpnState.Disconnected,
             ),

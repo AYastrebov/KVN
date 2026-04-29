@@ -66,7 +66,7 @@ final class ShoesConnectivityTests: XCTestCase {
         // shoes_start should accept the config (valid YAML + valid shoes schema)
         // and return a positive handle. The TUN fd (999) is fake, so the tunnel
         // will fail to read packets — but the config parsing itself succeeds.
-        let handle = shoes_start(Self.vlessConfig, { _ in true })
+        let handle = shoes_start(Self.vlessConfig, { _ in true }, { _, _ in })
         XCTAssertGreaterThan(handle, 0, "shoes should accept a valid VLESS config")
 
         // Give shoes a moment to attempt the TUN bind (which will fail with fd 999)

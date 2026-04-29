@@ -68,7 +68,7 @@ class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
         0 -> VpnState.Disconnected     // NEVPNStatusInvalid
         1 -> VpnState.Disconnected     // NEVPNStatusDisconnected
         2 -> VpnState.Connecting       // NEVPNStatusConnecting
-        3 -> VpnState.Connected        // NEVPNStatusConnected
+        3 -> VpnState.Connected()       // NEVPNStatusConnected
         4 -> VpnState.Connecting       // NEVPNStatusReasserting
         5 -> VpnState.Disconnecting    // NEVPNStatusDisconnecting
         else -> VpnState.Disconnected

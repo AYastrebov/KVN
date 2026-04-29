@@ -10,7 +10,10 @@ package com.github.kvn.engine
 sealed class VpnState {
     data object Disconnected  : VpnState()
     data object Connecting    : VpnState()
-    data object Connected     : VpnState()
+    data class  Connected(
+        val uploadBytes: Long = 0,
+        val downloadBytes: Long = 0,
+    ) : VpnState()
     data object Disconnecting : VpnState()
     data class  Error(val reason: String, val cause: Throwable? = null) : VpnState()
 }

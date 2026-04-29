@@ -54,7 +54,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 // On iOS the NE process sockets are automatically excluded from the tunnel —
                 // no explicit socket protection needed, the callback is a safe no-op.
                 let noopProtect: ProtectSocketCallback = { _ in true }
-                let handle = shoes_start(config, noopProtect)
+                // Traffic stats callback — logs periodically; main app can query via IPC.
+                let trafficCallback: ShoesTrafficCallback = { upload, download in
+                    // Logging only; the NE can't update UI directly.
+                    if upload > 0 || download > 0 {
+                        os_log("Traffic: up=%llu down=%llu", type: .debug, upload, download)
+                    }
+                }
+                let handle = shoes_start(config, noopProtect, trafficCallback)
                 if handle <= 0 {
                     os_log("shoes_start failed (handle=%d)", log: self.log, type: .error, handle)
                     completionHandler(NSError(domain: "KVNTunnel", code: -2, userInfo: [NSLocalizedDescriptionKey: "shoes_start failed"]))

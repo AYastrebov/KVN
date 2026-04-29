@@ -96,7 +96,7 @@ fun DebugPanel() {
     LaunchedEffect(Unit) { refreshIp() }
     LaunchedEffect(state) {
         when (state) {
-            VpnState.Connected, VpnState.Disconnected -> refreshIp()
+            is VpnState.Connected, VpnState.Disconnected -> refreshIp()
             else -> Unit
         }
     }

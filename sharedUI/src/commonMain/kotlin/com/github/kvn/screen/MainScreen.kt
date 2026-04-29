@@ -117,7 +117,7 @@ fun MainScreen(
     // — and the timer is presentation-only.
     val connectionSeconds by produceState(0L, vpnState) {
         when (vpnState) {
-            VpnState.Connected -> while (true) {
+            is VpnState.Connected -> while (true) {
                 delay(1.seconds)
                 value += 1
             }
@@ -177,7 +177,7 @@ fun MainScreen(
     var ipInfo by remember { mutableStateOf<PublicIpInfo?>(null) }
     LaunchedEffect(vpnState) {
         when (vpnState) {
-            VpnState.Connected -> ipInfo = PublicIpInfoFetcher.fetch()
+            is VpnState.Connected -> ipInfo = PublicIpInfoFetcher.fetch()
             VpnState.Disconnected -> ipInfo = null
             else -> { /* keep last value during Connecting / Disconnecting / Error */ }
         }
@@ -204,7 +204,7 @@ fun MainScreen(
                         colors = listOf(
                             MaterialTheme.colorScheme.surface,
                             when (vpnState) {
-                                VpnState.Connected, VpnState.Disconnecting -> VpnGreenGlow.copy(alpha = 0.08f)
+                                is VpnState.Connected, VpnState.Disconnecting -> VpnGreenGlow.copy(alpha = 0.08f)
                                 VpnState.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
                                 else -> MaterialTheme.colorScheme.surface
                             },
@@ -241,7 +241,7 @@ fun MainScreen(
             ) { state ->
                 Text(
                     text = when (state) {
-                        VpnState.Connected -> stringResource(Res.string.connected)
+                        is VpnState.Connected -> stringResource(Res.string.connected)
                         VpnState.Disconnected -> stringResource(Res.string.disconnected)
                         VpnState.Connecting -> stringResource(Res.string.connecting)
                         VpnState.Disconnecting -> stringResource(Res.string.disconnecting)
@@ -268,7 +268,7 @@ fun MainScreen(
                                 vpnController.start(current.vlessUrl)
                             }
                         }
-                        VpnState.Connected -> vpnController.stop()
+                        is VpnState.Connected -> vpnController.stop()
                         VpnState.Connecting, VpnState.Disconnecting -> Unit
                     }
                 },
@@ -287,7 +287,7 @@ fun MainScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     // Timer
                     AnimatedVisibility(
-                        visible = vpnState == VpnState.Connected || vpnState == VpnState.Disconnecting,
+                        visible = vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting,
                         enter = fadeIn() + slideInVertically { it / 2 },
                         exit = fadeOut() + slideOutVertically { it / 2 },
                     ) {
@@ -306,7 +306,7 @@ fun MainScreen(
                     // timer for visual weight.
                     AnimatedVisibility(
                         visible = ipInfo != null &&
-                            (vpnState == VpnState.Connected || vpnState == VpnState.Disconnecting),
+                            (vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting),
                         enter = fadeIn() + slideInVertically { it / 2 },
                         exit = fadeOut() + slideOutVertically { it / 2 },
                     ) {

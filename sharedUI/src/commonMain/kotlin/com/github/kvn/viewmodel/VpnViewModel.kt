@@ -112,7 +112,7 @@ class VpnViewModel(
     }
 
     private fun isTunnelLive(): Boolean = when (vpnController.state.value) {
-        VpnState.Connected, VpnState.Connecting, VpnState.Disconnecting -> true
+        is VpnState.Connected, VpnState.Connecting, VpnState.Disconnecting -> true
         else -> false
     }
 
