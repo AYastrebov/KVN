@@ -107,3 +107,20 @@ KVN/
 ## License
 
 [MIT](LICENSE)
+
+## Code quality
+
+A pre-commit hook runs ktlint and detekt on every commit. Gradle installs
+the hook automatically on first `./gradlew build` (or `check` / `assemble` /
+`test`).
+
+| Command | Purpose |
+|---------|---------|
+| `./gradlew ktlintFormat` | Auto-fix whitespace, indentation, import order |
+| `./gradlew regenerateAnalysisBaselines` | Refresh baselines after fixing pre-existing violations |
+| `./gradlew :androidApp:lint` | Android Lint (not part of the hook) |
+
+Rule violations like `no-wildcard-imports` and detekt code smells
+(`MagicNumber`, `LongMethod`, etc.) are NOT auto-fixed by `ktlintFormat` —
+the hook's failure output prints `file:line:[Rule]` for each, or you can
+open the HTML report at `<module>/build/reports/detekt/detekt.html`.

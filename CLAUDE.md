@@ -146,3 +146,35 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 ## License
 
 MIT
+
+## Static analysis gate
+
+A pre-commit hook runs `./gradlew ktlintCheck detekt` on every commit. The
+hook is installed automatically by `./gradlew build` / `check` / `assemble` /
+`test` (idempotent — a no-op if already up to date).
+
+**On hook failure:**
+
+1. **Auto-fixable issues (whitespace, indentation, import order, trailing
+   commas):** run `./gradlew ktlintFormat`, then `git add -u` to re-stage the
+   auto-fixed files, then re-commit.
+2. **Rule violations that ktlintFormat does NOT auto-fix** — including
+   `no-wildcard-imports`, `no-unused-imports`, `package-name`, and most
+   detekt code smells (`MagicNumber`, `LongMethod`, `TooGenericExceptionCaught`,
+   etc.): no auto-fix available. Read the failure output (file:line:rule)
+   printed by the hook, or open the detekt report at
+   `<module>/build/reports/detekt/detekt.html`, fix by hand, re-stage, commit.
+3. **Never bypass with `--no-verify`.** If the gate is wrong, fix the gate;
+   if you can't figure out the right fix, stop and ask.
+
+**Baseline policy:** existing violations are absorbed into per-module
+baseline files at `<module>/config/baselines/`. ktlint uses one file per
+module; detekt uses one file per *source set* (a quirk of detekt 1.23.x with
+KMP — see the `[build] Add detekt …` commit message for context).
+
+Only `./gradlew regenerateAnalysisBaselines` should regenerate baselines, and
+only in a deliberate "paying down debt" commit — never silently drift them
+as part of unrelated work.
+
+**Android Lint** is not part of the gate. Run on demand with
+`./gradlew :androidApp:lint`.
