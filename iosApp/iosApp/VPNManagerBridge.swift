@@ -17,15 +17,15 @@ class VPNManagerBridge {
     private var isLoading = true
 
     /// The Kotlin bridge object passed to `MainViewController`.
-    /// Uses Swift Export's generated constructor for `IosVpnBridgeImpl`.
-    private(set) lazy var bridge: ExportedKotlinPackages.com.github.kvn.vpn.IosVpnBridgeImpl = {
-        ExportedKotlinPackages.com.github.kvn.vpn.IosVpnBridgeImpl(
-            doWriteConfig: { [weak self] yaml in self?.writeConfig(yaml: yaml) },
-            doStartTunnel: { [weak self] in self?.startTunnel() },
-            doStopTunnel:  { [weak self] in self?.stopTunnel() },
-            doCurrentStatus: { [weak self] in self?.currentStatus() ?? 1 },
-            doOnStatusChanged: { [weak self] callback in self?.onStatusChanged(callback: callback) },
-            doLastError: { [weak self] in self?.lastError() }
+    /// Created via the Swift Export factory function.
+    private(set) lazy var bridge: any ExportedKotlinPackages.com.github.kvn.vpn.IosVpnBridge = {
+        ExportedKotlinPackages.com.github.kvn.vpn.createIosVpnBridge(
+            writeConfig: { [weak self] yaml in self?.writeConfig(yaml: yaml) },
+            startTunnel: { [weak self] in self?.startTunnel() },
+            stopTunnel:  { [weak self] in self?.stopTunnel() },
+            currentStatus: { [weak self] in self?.currentStatus() ?? 1 },
+            onStatusChanged: { [weak self] callback in self?.onStatusChanged(callback: callback) },
+            lastError: { [weak self] in self?.lastError() }
         )
     }()
 

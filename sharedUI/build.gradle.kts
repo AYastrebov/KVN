@@ -22,6 +22,10 @@ kotlin {
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
 
+    swiftExport {
+        flattenPackage = "com.github.kvn"
+    }
+
     iosArm64()
     iosSimulatorArm64()
 
