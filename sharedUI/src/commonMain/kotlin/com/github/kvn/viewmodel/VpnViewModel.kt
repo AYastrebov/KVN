@@ -34,12 +34,21 @@ class VpnViewModel(
     val pendingSwitch: StateFlow<SavedConfig?>
         field = MutableStateFlow<SavedConfig?>(null)
 
+    /**
+     * `true` once the persisted snapshot has finished loading. Callers that want to
+     * mutate state at startup (e.g. ingesting a deeplink) must wait for this — the
+     * load runs in [viewModelScope] and will overwrite [configs] when it resolves.
+     */
+    val isLoaded: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
     init {
         viewModelScope.launch {
             val snapshot = store.load()
             configs.value = snapshot.configs
             selectedConfig.value = snapshot.configs.firstOrNull { it.id == snapshot.selectedId }
                 ?: snapshot.configs.firstOrNull()
+            isLoaded.value = true
         }
     }
 

@@ -84,4 +84,42 @@ class VlessUrlParserTest {
             parseVlessUrl("vless://u@h.test:443?security=reality&sid=01ab")
         }
     }
+
+    // Real-world deeplink URLs — kept verbatim so deeplink regressions surface here.
+
+    @Test
+    fun `parses real-world VLESS TLS deeplink with alpn`() {
+        val cfg = parseVlessUrl(
+            "vless://00000000-0000-4000-8000-000000000001@vpn.example.net:443" +
+                "?type=tcp&encryption=none&security=tls&fp=chrome" +
+                "&alpn=h3%2Ch2%2Chttp%2F1.1&sni=vpn.example.net#Vless-kvn"
+        )
+        assertEquals("00000000-0000-4000-8000-000000000001", cfg.uuid)
+        assertEquals("vpn.example.net", cfg.host)
+        assertEquals(443, cfg.port)
+        assertEquals(ServerConfig.Security.Tls, cfg.security)
+        assertEquals("vpn.example.net", cfg.sni)
+        assertEquals("chrome", cfg.fingerprint)
+        assertEquals("Vless-kvn", cfg.tag)
+    }
+
+    @Test
+    fun `parses real-world VLESS REALITY deeplink with vision flow`() {
+        val cfg = parseVlessUrl(
+            "vless://00000000-0000-4000-8000-000000000002@vps.example.com:443" +
+                "?type=tcp&encryption=none&security=reality" +
+                "&pbk=a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXItcmVhbGl0eSE" +
+                "&fp=chrome&sni=www.example.org&sid=a4&spx=%2F" +
+                "&flow=xtls-rprx-vision#Vless%2BTCP%2BReality-kvn"
+        )
+        assertEquals("00000000-0000-4000-8000-000000000002", cfg.uuid)
+        assertEquals("vps.example.com", cfg.host)
+        assertEquals(443, cfg.port)
+        val sec = cfg.security as ServerConfig.Security.Reality
+        assertEquals("a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXItcmVhbGl0eSE", sec.publicKey)
+        assertEquals("a4", sec.shortId)
+        assertEquals("xtls-rprx-vision", cfg.flow)
+        assertEquals("chrome", cfg.fingerprint)
+        assertEquals("www.example.org", cfg.sni)
+    }
 }

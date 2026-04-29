@@ -66,7 +66,11 @@ fun App(
     }
 
     val pendingLink by DeepLinkHandler.pending.collectAsState()
-    LaunchedEffect(pendingLink) {
+    val isLoaded by viewModel.isLoaded.collectAsState()
+    LaunchedEffect(pendingLink, isLoaded) {
+        // Wait until the persisted snapshot has loaded — otherwise the async load
+        // in VpnViewModel.init will clobber the deeplink-added config when it lands.
+        if (!isLoaded) return@LaunchedEffect
         val url = pendingLink ?: return@LaunchedEffect
         DeepLinkHandler.consume()
         val parsed = runCatching { parseShareLink(url) }.getOrNull() ?: return@LaunchedEffect
