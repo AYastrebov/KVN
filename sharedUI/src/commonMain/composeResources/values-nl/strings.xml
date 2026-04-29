@@ -40,4 +40,9 @@
     <string name="notification_permission_denied">Meldingstoestemming geweigerd — de VPN-status wordt verborgen totdat deze opnieuw wordt ingeschakeld in de app-instellingen.</string>
     <string name="switch_to_config">Overschakelen naar %1$s?</string>
     <string name="switch_action">Overschakelen</string>
+    <string name="notification_establishing">Tunnel wordt opgezet</string>
+    <string name="notification_tearing_down">Wordt verbroken</string>
+    <string name="notification_disconnect">Verbreken</string>
+    <string name="notification_channel_name">VPN-status</string>
+    <string name="notification_channel_description">Permanente status van de KVN VPN-tunnel</string>
 </resources>

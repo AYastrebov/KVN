@@ -40,4 +40,9 @@
     <string name="notification_permission_denied">Benachrichtigungsberechtigung verweigert — der VPN-Status wird ausgeblendet, bis er in den App-Einstellungen erneut aktiviert wird.</string>
     <string name="switch_to_config">Zu %1$s wechseln?</string>
     <string name="switch_action">Wechseln</string>
+    <string name="notification_establishing">Tunnel wird aufgebaut</string>
+    <string name="notification_tearing_down">Wird getrennt</string>
+    <string name="notification_disconnect">Trennen</string>
+    <string name="notification_channel_name">VPN-Status</string>
+    <string name="notification_channel_description">Dauerhafter Status des KVN-VPN-Tunnels</string>
 </resources>

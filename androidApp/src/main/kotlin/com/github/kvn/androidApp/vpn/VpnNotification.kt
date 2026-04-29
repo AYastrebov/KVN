@@ -16,6 +16,45 @@ import com.github.kvn.engine.formatBytesCompact
 import com.github.kvn.engine.formatRateCompact
 
 /**
+ * Localized string bundle for VPN notifications. Preloaded once via
+ * [loadNotificationStrings] at service start so the synchronous
+ * notification builder doesn't need suspend calls.
+ */
+data class NotificationStrings(
+    val connecting: String,
+    val connected: String,
+    val disconnecting: String,
+    val appName: String,
+    val error: String,
+    val establishing: String,
+    val tearingDown: String,
+    val disconnected: String,
+    val disconnect: String,
+    val channelName: String,
+    val channelDescription: String,
+)
+
+/**
+ * Preload all notification strings from Compose Multiplatform resources.
+ * Call once at service startup inside a coroutine scope.
+ */
+suspend fun loadNotificationStrings(): NotificationStrings {
+    return NotificationStrings(
+        connecting = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.connecting),
+        connected = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.connected),
+        disconnecting = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.disconnecting),
+        appName = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.app_name),
+        error = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.error),
+        establishing = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_establishing),
+        tearingDown = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_tearing_down),
+        disconnected = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.disconnected),
+        disconnect = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_disconnect),
+        channelName = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_channel_name),
+        channelDescription = org.jetbrains.compose.resources.getString(kvn.sharedui.generated.resources.Res.string.notification_channel_description),
+    )
+}
+
+/**
  * Pure-function state → notification title text. Server tag in the title slot
  * for Connected; status word otherwise. Extracted so it stays unit-testable
  * on plain JVM (no Android `Context` required).
@@ -23,13 +62,14 @@ import com.github.kvn.engine.formatRateCompact
 internal fun notificationTitle(
     state: VpnState,
     tag: String?,
+    strings: NotificationStrings? = null,
 ): String =
     when (state) {
-        VpnState.Connecting -> "Connecting…"
-        is VpnState.Connected -> tag?.takeIf { it.isNotBlank() } ?: "Connected"
-        VpnState.Disconnecting -> "Disconnecting…"
-        VpnState.Disconnected -> "KVN"
-        is VpnState.Error -> "Error"
+        VpnState.Connecting -> strings?.connecting ?: "Connecting…"
+        is VpnState.Connected -> tag?.takeIf { it.isNotBlank() } ?: (strings?.connected ?: "Connected")
+        VpnState.Disconnecting -> strings?.disconnecting ?: "Disconnecting…"
+        VpnState.Disconnected -> strings?.appName ?: "KVN"
+        is VpnState.Error -> strings?.error ?: "Error"
     }
 
 /**
@@ -40,55 +80,45 @@ internal fun notificationTitle(
 internal fun notificationText(
     state: VpnState,
     rates: TrafficRates,
+    strings: NotificationStrings? = null,
 ): String =
     when (state) {
-        VpnState.Connecting -> "Establishing tunnel"
+        VpnState.Connecting -> strings?.establishing ?: "Establishing tunnel"
         is VpnState.Connected ->
             "↑${formatRateCompact(rates.uploadBytesPerSec)} · ${formatBytesCompact(state.uploadBytes)}  " +
                 "↓${formatRateCompact(rates.downloadBytesPerSec)} · ${formatBytesCompact(state.downloadBytes)}"
-        VpnState.Disconnecting -> "Tearing down"
-        VpnState.Disconnected -> "Disconnected"
+        VpnState.Disconnecting -> strings?.tearingDown ?: "Tearing down"
+        VpnState.Disconnected -> strings?.disconnected ?: "Disconnected"
         is VpnState.Error -> state.reason
     }
 
 object VpnNotification {
     const val NOTIFICATION_ID = 1
     const val CHANNEL_ID = "vpn_status"
-    private const val CHANNEL_NAME = "VPN status"
 
     /** Idempotent. Safe to call from `Application.onCreate`. */
-    fun ensureChannel(context: Context) {
+    fun ensureChannel(context: Context, strings: NotificationStrings? = null) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (mgr.getNotificationChannel(CHANNEL_ID) != null) return
         val channel =
             NotificationChannel(
                 CHANNEL_ID,
-                CHANNEL_NAME,
+                strings?.channelName ?: "VPN status",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Persistent status of the KVN VPN tunnel"
+                description = strings?.channelDescription ?: "Persistent status of the KVN VPN tunnel"
                 setShowBadge(false)
             }
         mgr.createNotificationChannel(channel)
     }
 
-    /**
-     * Build a notification representing [state]. Caller is responsible for
-     * showing/updating it via `startForeground` or `NotificationManagerCompat.notify`.
-     *
-     * For non-Connected states, [rates] is ignored (the body branches don't read
-     * it). Callers may pass `TrafficRates(0, 0)` from non-traffic paths.
-     *
-     * Disconnect action is included only for live-connection states (Connecting,
-     * Connected). Disconnecting and Error omit it — the service is already
-     * tearing down, so the action would be a no-op.
-     */
     fun build(
         context: Context,
         state: VpnState,
         serverTag: String? = null,
         rates: TrafficRates = TrafficRates(0L, 0L),
+        strings: NotificationStrings? = null,
     ): Notification {
         val tapIntent =
             Intent(context, AppActivity::class.java)
@@ -104,8 +134,8 @@ object VpnNotification {
         val builder =
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher_monochrome)
-                .setContentTitle(notificationTitle(state, serverTag))
-                .setContentText(notificationText(state, rates))
+                .setContentTitle(notificationTitle(state, serverTag, strings))
+                .setContentText(notificationText(state, rates, strings))
                 .setContentIntent(tapPi)
                 .setOngoing(true)
                 .setShowWhen(false)
@@ -124,7 +154,7 @@ object VpnNotification {
                     stopIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
-            builder.addAction(0, "Disconnect", stopPi)
+            builder.addAction(0, strings?.disconnect ?: "Disconnect", stopPi)
         }
 
         return builder.build()

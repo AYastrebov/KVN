@@ -40,4 +40,9 @@
     <string name="notification_permission_denied">Разрешение на уведомления отклонено — статус VPN будет скрыт, пока не включён в настройках приложения.</string>
     <string name="switch_to_config">Переключиться на %1$s?</string>
     <string name="switch_action">Переключить</string>
+    <string name="notification_establishing">Установка туннеля</string>
+    <string name="notification_tearing_down">Отключение</string>
+    <string name="notification_disconnect">Отключить</string>
+    <string name="notification_channel_name">Статус VPN</string>
+    <string name="notification_channel_description">Постоянный статус VPN-туннеля KVN</string>
 </resources>

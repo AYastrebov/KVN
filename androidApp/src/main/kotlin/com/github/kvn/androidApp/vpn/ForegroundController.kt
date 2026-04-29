@@ -36,6 +36,7 @@ class ForegroundController(
     private val log: Logger = Logger.withTag("KVN"),
 ) {
     @Volatile private var refreshJob: Job? = null
+    @Volatile var strings: NotificationStrings? = null
 
     fun enter() {
         val notification =
@@ -44,6 +45,7 @@ class ForegroundController(
                 state.value,
                 serverTagProvider(),
                 ratesProvider(),
+                strings,
             )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             service.startForeground(
@@ -62,7 +64,7 @@ class ForegroundController(
                         runCatching {
                             NotificationManagerCompat.from(service).notify(
                                 VpnNotification.NOTIFICATION_ID,
-                                VpnNotification.build(service, s, serverTagProvider(), ratesProvider()),
+                                VpnNotification.build(service, s, serverTagProvider(), ratesProvider(), strings),
                             )
                         }.onFailure { log.w(it) { "Notification update failed" } }
                     }
@@ -101,6 +103,7 @@ class ForegroundController(
                     state.value,
                     serverTagProvider(),
                     ratesProvider(),
+                    strings,
                 ),
             )
         }.onFailure { log.w(it) { "Notification refresh failed" } }
