@@ -133,7 +133,7 @@ class ShoesConfigGeneratorTest {
     fun `DNS config emitted for Cloudflare provider`() {
         val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, dns = DnsProvider.Cloudflare)
         assertTrue("dns:" in yaml, "dns section should be present")
-        assertTrue("dns_servers:" in yaml)
+        assertTrue("servers:" in yaml, "TUN dns block uses 'servers:' (or 'server:'), not 'dns_servers:'")
         assertTrue("\"https://1.1.1.1/dns-query\"" in yaml, "Cloudflare DoH URL")
         assertTrue("ip_strategy: ipv4_then_ipv6" in yaml)
         assertTrue("timeout_secs: 5" in yaml)
@@ -155,7 +155,7 @@ class ShoesConfigGeneratorTest {
     fun `DNS config omitted for System provider`() {
         val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, dns = DnsProvider.System)
         assertTrue("dns:" !in yaml, "System provider should not emit dns section")
-        assertTrue("dns_servers:" !in yaml)
+        assertTrue("servers:" !in yaml)
     }
 
     @Test
