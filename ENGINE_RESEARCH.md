@@ -179,6 +179,129 @@ shoes leaves ~30 MB headroom in a 50 MB NE budget. xray-core and sing-box exceed
 
 ---
 
+## uTLS Fingerprinting — Deep Dive
+
+### The problem
+
+Every TLS library produces a unique **ClientHello fingerprint** — the combination of cipher suites, extensions, extension order, supported groups, and signature algorithms. DPI systems (JA3, JA4 hashing) classify connections by this fingerprint. rustls has a distinctive fingerprint that doesn't match any real browser, making it trivially detectable.
+
+In censored networks (China, Iran, Russia), DPI blocks connections with non-browser TLS fingerprints. Go-based tools (xray-core, sing-box) solve this with [uTLS](https://github.com/refraction-networking/utls), a Go stdlib fork that mimics real browser ClientHello messages. There is no Rust equivalent.
+
+**Impact on shoes:** Non-REALITY TLS connections (VLESS+TLS, VMess+TLS, Trojan+TLS) are detectable by their rustls fingerprint. REALITY connections are NOT affected — REALITY has its own custom ClientHello construction that bypasses rustls entirely.
+
+### Why rustls won't help
+
+The rustls maintainers have **explicitly and permanently rejected** ClientHello customization:
+
+- [rustls#1932](https://github.com/rustls/rustls/issues/1932) — closed as duplicate, maintainer stated: *"rustls doesn't support the fingerprinting use case and doesn't intend to in the near future."*
+- [rustls#1055](https://github.com/rustls/rustls/issues/1055) — request for ClientHello extension access; partial data exposure accepted but no construction control
+- [rustls#2498](https://github.com/rustls/rustls/issues/2498) — the canonical "ClientHello fingerprinting (JA3/JA4)" tracking issue, also closed
+
+The philosophical objection: *"parroting other TLS implementations is at odds with other goals we have, such as not contributing to the ossification of TLS on the internet."*
+
+There is no API in rustls to customize cipher suite order, extension order, or add browser-specific extensions (compress_certificate, delegated_credentials, etc.). This is a hard blocker — not a missing feature, but a design rejection.
+
+### shoes' current TLS architecture
+
+shoes has **two independent TLS code paths**:
+
+| Path | Used by | TLS library | ClientHello control |
+|------|---------|-------------|---------------------|
+| **rustls** | Regular TLS (VLESS+TLS, VMess+TLS, Trojan+TLS, ShadowTLS) | rustls 0.23 + aws-lc-rs | None — rustls generates ClientHello internally |
+| **Custom** | REALITY | Manual byte construction (`reality_tls13_messages.rs`) | Full — every byte is hand-crafted |
+
+Key files in the rustls path:
+- `src/rustls_config_util.rs` — builds `rustls::ClientConfig` (cipher suites, ALPN, SNI, cert verification)
+- `src/tls_client_handler.rs` — creates `rustls::ClientConnection`, performs handshake
+- `src/crypto/crypto_handshake.rs` — generic handshake state machine
+- `src/tcp/tcp_client_handler_factory.rs` — factory that routes to TLS or REALITY handler
+- `src/shadow_tls/shadow_tls_client_handler.rs` — uses rustls for ShadowTLS handshake
+
+rustls is used in ~18 source files total (client + server side).
+
+### Why REALITY's custom approach doesn't generalize
+
+REALITY manually constructs a TLS 1.3 ClientHello in `construct_client_hello()` (~150 lines). This works because REALITY is a **simplified protocol**:
+
+- No real certificate chain verification (REALITY authenticates via HMAC, not X.509)
+- No session resumption / session tickets
+- No TLS 1.2 fallback (TLS 1.3 only)
+- No renegotiation, no post-handshake auth
+- Server is always a REALITY server that expects this exact protocol
+
+Standard TLS with fingerprinting needs **all of the above** — the server is a normal TLS server (or CDN). You must:
+1. Craft a Chrome-like ClientHello (the fingerprinting part)
+2. Verify the server's real X.509 certificate chain
+3. Handle TLS 1.2 and 1.3 negotiation
+4. Support session resumption for performance
+5. Run the full record-layer encryption after handshake
+
+This is essentially **writing a complete TLS library**. REALITY avoided this because its "TLS" is a custom authentication protocol dressed in TLS framing.
+
+### Rust ecosystem options
+
+| Crate | Approach | Maintained | Fingerprinting | Notes |
+|-------|----------|------------|----------------|-------|
+| **[boring](https://github.com/cloudflare/boring)** v5.1 | BoringSSL bindings | ✅ Cloudflare, 4.2M downloads | ✅ Full ClientHello control via `SSL_CTX_*` APIs | C++ build dep (CMake); can't coexist with openssl-sys |
+| **[craftls](https://github.com/3andne/craftls)** | rustls fork with fingerprinting hooks | ❌ Unmaintained ~1 year | ✅ Hooks into ClientHello construction | Must track upstream rustls; reported broken after rustls PR #1475 |
+| **[rquest](https://github.com/0x676e67/rquest)** v5.1 | reqwest fork + BoringSSL | ✅ Active, 238K downloads | ✅ 100+ browser profiles | HTTP client level — TLS layer not independently reusable |
+| **[wreq](https://github.com/nickkuk/wreq)** | reqwest hard fork + BoringSSL | ✅ Active | ✅ Fine-grained JA3/JA4/H2 control | Same as rquest — HTTP-level, not a TLS library |
+| **rustls** 0.23 | Native Rust TLS | ✅ Active | ❌ Explicitly rejected | No path forward for fingerprinting |
+
+**Only `boring` is viable as a standalone TLS library** for shoes. rquest/wreq bundle an HTTP client we don't need. craftls is unmaintained.
+
+shoes does NOT use `openssl-sys` anywhere (verified via `Cargo.lock`), so the BoringSSL symbol conflict issue doesn't apply.
+
+### Integration approaches for shoes
+
+#### Approach A: BoringSSL for all client TLS
+
+Replace rustls with `boring` in all **client-side** TLS handlers. Keep rustls for server-side (irrelevant to KVN).
+
+| | |
+|---|---|
+| **Scope** | ~8 files: `tls_client_handler.rs`, `shadow_tls_client_handler.rs`, `crypto_handshake.rs`, `rustls_config_util.rs`, `tcp_client_handler_factory.rs` (client path), + new boring wrapper |
+| **Pros** | Single client TLS stack; all outbound connections get fingerprinting; clean architecture |
+| **Cons** | Medium effort; server-side still on rustls (two stacks, but KVN doesn't use server); BoringSSL adds CMake build dep |
+| **Binary impact** | +2-3 MB (BoringSSL is compact) |
+
+#### Approach B: BoringSSL for fingerprinted connections only
+
+Add `boring` alongside rustls. Only activated when config has `fingerprint: chrome`.
+
+| | |
+|---|---|
+| **Scope** | ~5 new files + ~3 modified. rustls completely untouched |
+| **Pros** | Lowest risk; existing TLS code unmodified; feature-flagged (`--features fingerprint`) |
+| **Cons** | Two TLS stacks in binary; connections without `fingerprint` still detectable |
+| **Binary impact** | +2-3 MB (can be disabled via feature flag) |
+
+#### Approach C: Extend REALITY custom TLS to cover standard TLS
+
+Expand the manual TLS 1.3 implementation to handle real certificate verification and standard handshakes.
+
+| | |
+|---|---|
+| **Scope** | Major expansion of `src/reality/` — add cert verification, session resumption, TLS 1.2 |
+| **Pros** | No new dependencies; pure Rust; no C++ build chain |
+| **Cons** | Essentially writing a TLS library; TLS 1.3 only (no 1.2 fallback); enormous effort; security risk of custom crypto |
+| **Binary impact** | Negligible |
+
+### Recommendation
+
+**Approach B (BoringSSL, fingerprint-only)** is the pragmatic choice for a first iteration — lowest risk, existing code untouched, clear separation. Approach A is the cleaner long-term target but higher effort.
+
+REALITY users are already protected (custom ClientHello). The fingerprinting gap only affects non-REALITY TLS configs, so a targeted fix (Approach B) covers the actual need.
+
+### Open questions
+
+1. **BoringSSL cross-compilation** — does `boring` crate build cleanly for Android NDK (arm64-v8a, armeabi-v7a) and iOS (arm64, arm64-simulator)? Needs validation.
+2. **Binary size on iOS** — shoes is currently 17-19 MB. Adding BoringSSL (+2-3 MB) brings it to ~20-22 MB. Still within the ~50 MB NE budget, but should be measured.
+3. **Profile maintenance** — Chrome/Firefox update their ClientHello roughly quarterly. Browser profiles need periodic updates. rquest maintains 100+ profiles we could reference.
+4. **ShadowTLS interaction** — ShadowTLS uses rustls for its handshake. If fingerprinting ShadowTLS connections matters, Approach B wouldn't cover it (Approach A would).
+
+---
+
 ## Feature Wishlist (prioritized)
 
 What's worth implementing in shoes or KVN, ordered by impact:
