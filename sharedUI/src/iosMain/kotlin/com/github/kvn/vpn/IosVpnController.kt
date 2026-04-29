@@ -55,7 +55,11 @@ class IosVpnController(
     override val warnings: SharedFlow<VpnWarning> =
         MutableSharedFlow<VpnWarning>().asSharedFlow()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // Default dispatcher (not Main) because the poll loop calls into Swift's
+    // synchronous JSON file reader — we don't want the UI thread doing 1Hz file
+    // I/O. MutableStateFlow.value is thread-safe; Compose re-dispatches the
+    // collection back to Main.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var pollJob: Job? = null
 
     init {

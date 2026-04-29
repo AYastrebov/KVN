@@ -49,8 +49,8 @@
         <error line="15" column="1" source="standard:no-wildcard-imports" />
         <error line="59" column="1" source="standard:no-wildcard-imports" />
         <error line="65" column="5" source="standard:function-naming" />
-        <error line="513" column="13" source="standard:function-naming" />
-        <error line="615" column="13" source="standard:function-naming" />
+        <error line="517" column="13" source="standard:function-naming" />
+        <error line="619" column="13" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/theme/Color.kt">
         <error line="5" column="1" source="standard:comment-spacing" />
@@ -105,11 +105,11 @@
         <error line="121" column="21" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/iosMain/kotlin/com/github/kvn/vpn/IosVpnController.kt">
-        <error line="73" column="24" source="standard:function-signature" />
-        <error line="73" column="42" source="standard:function-signature" />
-        <error line="73" column="58" source="standard:function-signature" />
-        <error line="78" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="78" column="44" source="standard:chain-method-continuation" />
+        <error line="77" column="24" source="standard:function-signature" />
+        <error line="77" column="42" source="standard:function-signature" />
+        <error line="77" column="58" source="standard:function-signature" />
+        <error line="82" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="82" column="44" source="standard:chain-method-continuation" />
     </file>
     <file name="src/iosMain/kotlin/main.kt">
         <error line="1" column="1" source="standard:filename" />
