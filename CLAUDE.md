@@ -254,6 +254,30 @@ baseline files at `<module>/config/baselines/`. Only
 `./gradlew regenerateAnalysisBaselines` should regenerate baselines, in a
 deliberate "paying down debt" commit — never silently drift them.
 
+## Server latency display
+
+The latency value shown in the server-list bottom sheet is the **TCP
+connect RTT** to the server's `host:port`, not VLESS-tunnel RTT. The
+probe opens a socket and closes it — we don't speak VLESS, and we
+don't include the TLS handshake (Ktor's multiplatform TLS in 3.4.3
+doesn't expose a clean "handshake done" signal that survives the
+probe's narrow socket lifetime, and a bare TCP connect already
+differentiates working / unreachable / slow servers). This is what
+TCP-ping mode in v2ray-genre clients (NekoBox et al.) does.
+
+DNS resolution happens up front, outside the timed window, so the
+measurement is pure SYN/SYN-ACK/ACK. Without that, shared upstream
+resolvers serialise parallel probes and inflate the numbers,
+producing suspiciously-similar values across servers and wide
+refresh-to-refresh variance.
+
+The latency probe runs only when the VPN is disconnected (probing
+while connected would tunnel the probes through the active server,
+inflating the numbers misleadingly). Auto-runs on app launch and on
+each connect → disconnect transition (debounced + skipped if a probe
+round finished within the last 30 s); also available on demand via
+the refresh button in the bottom-sheet header.
+
 ## License
 
 MIT
