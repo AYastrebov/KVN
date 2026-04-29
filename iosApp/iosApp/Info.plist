@@ -2,10 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- ProMotion: allow 120 Hz where available -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+
+	<!-- Camera: used to scan server configuration QR codes -->
 	<key>NSCameraUsageDescription</key>
-	<string>Used to scan VLESS server configuration QR codes.</string>
+	<string>Used to scan proxy server configuration QR codes.</string>
+
+	<!-- Deep link URL schemes for share links (all supported protocols) -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -22,5 +27,9 @@
 			</array>
 		</dict>
 	</array>
+
+	<!-- App Store: standard TLS/HTTPS qualifies for EAR exemption (publicly available encryption) -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>
