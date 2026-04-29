@@ -1,6 +1,7 @@
 plugins {
     `kotlin-dsl`
     id("org.jlleitschuh.gradle.ktlint") version "12.1.2"
+    id("io.gitlab.arturbosch.detekt") version "1.23.8"
 }
 
 java {
@@ -16,6 +17,12 @@ ktlint {
     filter {
         exclude { entry -> entry.file.absolutePath.startsWith(ktlintBuildDirPath) }
     }
+}
+
+detekt {
+    config.setFrom(rootDir.resolve("../config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
+    baseline = layout.projectDirectory.file("config/baselines/detekt-baseline.xml").asFile
 }
 
 gradlePlugin {
