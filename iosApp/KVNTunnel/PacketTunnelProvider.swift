@@ -39,6 +39,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // If shoes is already running (reassertion after sleep), stop it first
         stopShoesIfRunning()
         clearError()
+        clearTrafficStats()
 
         // Timeout guard: iOS kills the extension if we don't call completionHandler
         // within ~60s. Use 14s deadline to surface the error ourselves.
@@ -325,6 +326,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         guard let container = containerURL else { return }
         let errorURL = container.appendingPathComponent("tunnel-error.txt")
         try? FileManager.default.removeItem(at: errorURL)
+    }
+
+    private func clearTrafficStats() {
+        guard let container = containerURL else { return }
+        let statsURL = container.appendingPathComponent("traffic-stats.json")
+        try? FileManager.default.removeItem(at: statsURL)
     }
 
     /// Write traffic stats to App Group for the main app to read.

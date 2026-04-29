@@ -5,12 +5,19 @@ import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseVlessUrl
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 private val log = Logger.withTag("KVN/iOS")
 
@@ -20,6 +27,9 @@ private val log = Logger.withTag("KVN/iOS")
  */
 private const val TUN_FD_PLACEHOLDER = "__TUN_FD__"
 
+/** How often we poll the App Group's traffic-stats.json while Connected. */
+private const val TRAFFIC_POLL_INTERVAL_MS = 1_000L
+
 /**
  * Real iOS [VpnController] — generates the shoes YAML config from a VLESS URL,
  * writes it to the App Group container via [IosVpnBridge], then starts/stops the
@@ -27,9 +37,16 @@ private const val TUN_FD_PLACEHOLDER = "__TUN_FD__"
  *
  * The [IosVpnBridge] is implemented in Swift (VPNManagerBridge.swift) and injected
  * at construction time from the iOS app's entry point.
+ *
+ * While the tunnel is Connected, this controller polls
+ * [IosVpnBridge.currentTrafficStats] once per second and updates the StateFlow's
+ * `Connected(uploadBytes, downloadBytes)` so the shared UI can render live
+ * throughput. Polling is paused on every other state — the loop launches lazily
+ * on entry into Connected and is cancelled on exit.
  */
-class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
-
+class IosVpnController(
+    private val bridge: IosVpnBridge,
+) : VpnController {
     private val _state = MutableStateFlow<VpnState>(VpnState.Disconnected)
     override val state: StateFlow<VpnState> = _state.asStateFlow()
 
@@ -38,15 +55,19 @@ class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
     override val warnings: SharedFlow<VpnWarning> =
         MutableSharedFlow<VpnWarning>().asSharedFlow()
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var pollJob: Job? = null
+
     init {
-        // Map NEVPNStatus (Int) to VpnState whenever the system reports a change
         bridge.onStatusChanged { statusRawValue ->
             val mapped = mapStatus(statusRawValue)
             log.d { "NEVPNStatus=$statusRawValue → $mapped" }
             _state.value = mapped
+            updateTrafficPolling(mapped)
         }
-        // Seed initial state
-        _state.value = mapStatus(bridge.currentStatus())
+        val initial = mapStatus(bridge.currentStatus())
+        _state.value = initial
+        updateTrafficPolling(initial)
     }
 
     override fun start(vlessUrl: String, dns: DnsProvider) {
@@ -76,15 +97,16 @@ class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
      * When transitioning to Disconnected, checks [IosVpnBridge.lastError]
      * to surface tunnel errors from the Network Extension.
      */
-    private fun mapStatus(rawValue: Int): VpnState = when (rawValue) {
-        0 -> checkForError() ?: VpnState.Disconnected     // NEVPNStatusInvalid
-        1 -> checkForError() ?: VpnState.Disconnected     // NEVPNStatusDisconnected
-        2 -> VpnState.Connecting                           // NEVPNStatusConnecting
-        3 -> VpnState.Connected()                          // NEVPNStatusConnected
-        4 -> VpnState.Connecting                           // NEVPNStatusReasserting
-        5 -> VpnState.Disconnecting                        // NEVPNStatusDisconnecting
-        else -> VpnState.Disconnected
-    }
+    private fun mapStatus(rawValue: Int): VpnState =
+        when (rawValue) {
+            0 -> checkForError() ?: VpnState.Disconnected
+            1 -> checkForError() ?: VpnState.Disconnected
+            2 -> VpnState.Connecting
+            3 -> VpnState.Connected()
+            4 -> VpnState.Connecting
+            5 -> VpnState.Disconnecting
+            else -> VpnState.Disconnected
+        }
 
     /**
      * If the NE wrote an error to the App Group, return [VpnState.Error].
@@ -94,10 +116,41 @@ class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
     private fun checkForError(): VpnState.Error? {
         val current = _state.value
         if (current is VpnState.Disconnecting || current is VpnState.Disconnected) {
-            return null // User-initiated stop, don't check for errors
+            return null
         }
         val error = bridge.lastError() ?: return null
         log.e { "Tunnel error from NE: $error" }
         return VpnState.Error(error)
+    }
+
+    /**
+     * Start the 1Hz traffic-stats poll loop on entry into [VpnState.Connected],
+     * cancel it on exit. Idempotent — repeated calls with a Connected state
+     * don't spawn additional jobs.
+     */
+    private fun updateTrafficPolling(state: VpnState) {
+        if (state is VpnState.Connected) {
+            if (pollJob?.isActive != true) {
+                pollJob =
+                    scope.launch {
+                        while (isActive) {
+                            delay(TRAFFIC_POLL_INTERVAL_MS)
+                            bridge.currentTrafficStats()?.let { snap ->
+                                val cur = _state.value
+                                if (cur is VpnState.Connected) {
+                                    _state.value =
+                                        VpnState.Connected(
+                                            uploadBytes = snap.uploadBytes,
+                                            downloadBytes = snap.downloadBytes,
+                                        )
+                                }
+                            }
+                        }
+                    }
+            }
+        } else {
+            pollJob?.cancel()
+            pollJob = null
+        }
     }
 }

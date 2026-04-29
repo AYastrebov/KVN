@@ -20,12 +20,13 @@ import platform.UIKit.setStatusBarStyle
  */
 fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
     val configStore = ConfigStore(KSafe())
-    val vpnController = if (vpnBridge != null) {
-        IosVpnController(vpnBridge)
-    } else {
-        // Stub for SwiftUI previews or when VPN entitlements are unavailable
-        IosVpnController(StubVpnBridge())
-    }
+    val vpnController =
+        if (vpnBridge != null) {
+            IosVpnController(vpnBridge)
+        } else {
+            // Stub for SwiftUI previews or when VPN entitlements are unavailable
+            IosVpnController(StubVpnBridge())
+        }
     return ComposeUIViewController {
         App(
             configStore = configStore,
@@ -38,18 +39,25 @@ fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
 /** No-op bridge for previews and simulators where NEVPNManager is unavailable. */
 private class StubVpnBridge : com.github.kvn.vpn.IosVpnBridge {
     override fun writeConfig(yaml: String) {}
+
     override fun startTunnel() {}
+
     override fun stopTunnel() {}
+
     override fun currentStatus(): Int = 1 // NEVPNStatusDisconnected
+
     override fun onStatusChanged(callback: (Int) -> Unit) {}
+
     override fun lastError(): String? = null
+
+    override fun currentTrafficStats(): com.github.kvn.vpn.TrafficStatsSnapshot? = null
 }
 
 @Composable
 private fun ThemeChanged(isDark: Boolean) {
     LaunchedEffect(isDark) {
         UIApplication.sharedApplication.setStatusBarStyle(
-            if (isDark) UIStatusBarStyleDarkContent else UIStatusBarStyleLightContent
+            if (isDark) UIStatusBarStyleDarkContent else UIStatusBarStyleLightContent,
         )
     }
 }

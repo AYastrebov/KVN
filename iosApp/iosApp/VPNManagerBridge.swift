@@ -25,7 +25,8 @@ class VPNManagerBridge {
             stopTunnel:  { [weak self] in self?.stopTunnel() },
             currentStatus: { [weak self] in self?.currentStatus() ?? 1 },
             onStatusChanged: { [weak self] callback in self?.onStatusChanged(callback: callback) },
-            lastError: { [weak self] in self?.lastError() }
+            lastError: { [weak self] in self?.lastError() },
+            currentTrafficStats: { [weak self] in self?.readTrafficStats() }
         )
     }()
 
@@ -100,6 +101,19 @@ class VPNManagerBridge {
         ) else { return nil }
         let errorURL = container.appendingPathComponent("tunnel-error.txt")
         return try? String(contentsOf: errorURL, encoding: .utf8)
+    }
+
+    private func readTrafficStats() -> vpn.TrafficStatsSnapshot? {
+        guard let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupID
+        ) else { return nil }
+        let url = container.appendingPathComponent("traffic-stats.json")
+        guard let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        let up = (json["upload"] as? NSNumber)?.int64Value ?? 0
+        let dn = (json["download"] as? NSNumber)?.int64Value ?? 0
+        return vpn.TrafficStatsSnapshot(uploadBytes: up, downloadBytes: dn)
     }
 
     // MARK: - Private
