@@ -155,6 +155,7 @@ shoesBinary {
 - **iOS: pure Swift Network Extension** — no Kotlin/Compose in the NE (memory budget)
 - **Swift Export** (Kotlin 2.4) — closure-based factory for iOS bridge (no ObjC interop)
 - **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
+- **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) via `DnsProvider` enum; emitted in shoes YAML `dns:` section
 - **Routing is server-side** — client blocks private IPs and routes everything else to proxy
 - **One engine, one config format** — shoes on all three platforms
 - **Kermit** for multiplatform logging
@@ -205,6 +206,7 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 
 ### Security Rules (Never Violate)
 - Never open a local SOCKS/HTTP proxy listener — this is the vulnerability KVN exists to fix
+- Use encrypted DNS (DoH) when available — prevents proxy hostname leaking to local ISP
 - Always include private IP CIDR deny rules (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`)
 - TUN-only mode — no inbound listeners in generated configs
 - Prefer VLESS + TLS/REALITY with `vision: true`

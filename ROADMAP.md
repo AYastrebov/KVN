@@ -8,6 +8,7 @@
 - [x] Share link parsers: `vless://`, `vmess://` (base64 JSON + URI), `trojan://`, `ss://` (SIP002 + legacy)
 - [x] `VpnState` sealed class with `Connected(uploadBytes, downloadBytes)`, sticky `Error(reason, cause)`
 - [x] TLS / REALITY / None security layers
+- [x] DNS provider selection (Cloudflare/Google/Quad9 DoH) — shoes resolves proxy hostnames via encrypted DNS
 - [x] Private IP CIDR deny rules in all generated configs
 - [x] 40+ unit tests (JVM + iOS simulator)
 
