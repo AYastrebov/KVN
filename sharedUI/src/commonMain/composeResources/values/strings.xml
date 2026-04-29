@@ -9,7 +9,7 @@
     <string name="no_servers">No servers configured</string>
     <string name="add_server">Add Server</string>
     <string name="paste_clipboard">Paste from Clipboard</string>
-    <string name="paste_clipboard_subtitle">Import a VLESS URI from your clipboard</string>
+    <string name="paste_clipboard_subtitle">Import a server link from your clipboard</string>
     <string name="scan_qr_code">Scan QR Code</string>
     <string name="scan_qr_subtitle">Scan a server configuration QR code</string>
     <string name="manual_entry">Manual Entry</string>

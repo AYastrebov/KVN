@@ -9,7 +9,7 @@
     <string name="no_servers">Geen servers geconfigureerd</string>
     <string name="add_server">Server toevoegen</string>
     <string name="paste_clipboard">Plakken vanuit klembord</string>
-    <string name="paste_clipboard_subtitle">Importeer een VLESS-URI vanaf het klembord</string>
+    <string name="paste_clipboard_subtitle">Importeer een serverlink vanaf het klembord</string>
     <string name="scan_qr_code">QR-code scannen</string>
     <string name="scan_qr_subtitle">Scan een server-configuratie-QR-code</string>
     <string name="manual_entry">Handmatige invoer</string>
