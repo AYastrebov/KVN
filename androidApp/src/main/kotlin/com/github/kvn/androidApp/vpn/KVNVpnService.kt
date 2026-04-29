@@ -8,10 +8,13 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.ServerConfig
+import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.TrafficRates
+import com.github.kvn.engine.TrojanConfig
 import com.github.kvn.engine.VlessConfig
+import com.github.kvn.engine.VmessConfig
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.parseVlessUrl
+import com.github.kvn.engine.parseShareLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,7 +30,7 @@ import java.net.InetAddress
  * Foreground VPN service that hosts the shoes engine.
  *
  * Lifecycle:
- *   onStartCommand(ACTION_START, EXTRA_VLESS_URL=…)
+ *   onStartCommand(ACTION_START, EXTRA_SHARE_LINK=…)
  *     → startForeground(NOTIFICATION_ID, Connecting-notification, SPECIAL_USE)
  *     → notificationRefreshJob = collect VpnStateHolder.state, repost on change
  *     → connect(url): parse → resolve host → install TUN → detachFd → shoes.start
@@ -66,7 +69,7 @@ class KVNVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                val url = intent.getStringExtra(EXTRA_VLESS_URL)
+                val url = intent.getStringExtra(EXTRA_SHARE_LINK)
                 if (url.isNullOrBlank()) return stopWithError("Missing VLESS URL")
                 val dnsName = intent.getStringExtra(EXTRA_DNS_PROVIDER)
                 activeDns = DnsProvider.entries.firstOrNull { it.name == dnsName } ?: DnsProvider.System
@@ -110,10 +113,10 @@ class KVNVpnService : VpnService() {
         log.i { "Connecting…" }
 
         val parsed = try {
-            parseVlessUrl(url)
+            parseShareLink(url)
         } catch (t: Throwable) {
             currentCoroutineContext().ensureActive()
-            return failWith("Invalid VLESS URL: ${t.message}", t)
+            return failWith("Invalid share link: ${t.message}", t)
         }
         serverTag = parsed.tag
 
@@ -255,23 +258,33 @@ class KVNVpnService : VpnService() {
     }
 
     /**
-     * Pre-resolves [VlessConfig.host] to an IP literal. Must be called before
+     * Pre-resolves [ServerConfig.host] to an IP literal. Must be called before
      * the TUN is installed — once the TUN is up, all DNS queries from this
      * process loop through it.
      *
-     * If the host is already an IP literal, [InetAddress.getByName] returns it
-     * unchanged. For TLS-secured profiles without an explicit SNI, the
-     * original hostname becomes the SNI so cert validation still works.
+     * For TLS-secured profiles without an explicit SNI, the original hostname
+     * becomes the SNI so cert validation still works.
      */
-    private fun resolveHost(parsed: VlessConfig): VlessConfig {
+    private fun resolveHost(parsed: ServerConfig): ServerConfig {
         val originalHost = parsed.host
         val resolved = InetAddress.getByName(originalHost).hostAddress ?: originalHost
         log.i { "Resolved $originalHost → $resolved" }
-        val sni = parsed.sni ?: when (parsed.security) {
-            is ServerConfig.Security.Tls -> originalHost
-            else -> null
+        val needsSni = parsed.security is ServerConfig.Security.Tls
+        return when (parsed) {
+            is VlessConfig -> parsed.copy(
+                host = resolved,
+                sni = parsed.sni ?: if (needsSni) originalHost else null,
+            )
+            is VmessConfig -> parsed.copy(
+                host = resolved,
+                sni = parsed.sni ?: if (needsSni) originalHost else null,
+            )
+            is TrojanConfig -> parsed.copy(
+                host = resolved,
+                sni = parsed.sni ?: if (needsSni) originalHost else null,
+            )
+            is ShadowsocksConfig -> parsed.copy(host = resolved)
         }
-        return parsed.copy(host = resolved, sni = sni)
     }
 
     /**
@@ -298,7 +311,7 @@ class KVNVpnService : VpnService() {
     companion object {
         const val ACTION_START      = "com.github.kvn.action.START"
         const val ACTION_STOP       = "com.github.kvn.action.STOP"
-        const val EXTRA_VLESS_URL   = "com.github.kvn.extra.VLESS_URL"
+        const val EXTRA_SHARE_LINK   = "com.github.kvn.extra.VLESS_URL"
         const val EXTRA_DNS_PROVIDER = "com.github.kvn.extra.DNS_PROVIDER"
 
         private const val TUN_ADDRESS              = "10.0.0.2"

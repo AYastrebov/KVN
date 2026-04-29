@@ -41,7 +41,7 @@ interface VpnController {
     val warnings: SharedFlow<VpnWarning>
 
     /** Start (or re-start) the tunnel using the given VLESS URL. */
-    fun start(vlessUrl: String, dns: DnsProvider = DnsProvider.System)
+    fun start(shareLink: String, dns: DnsProvider = DnsProvider.System)
 
     /** Tear the tunnel down. Idempotent. */
     fun stop()

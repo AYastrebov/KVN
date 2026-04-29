@@ -97,11 +97,12 @@ fun AddConfigScreen(
     val qrCancelledMessage = stringResource(Res.string.qr_scan_cancelled)
     val alreadyAddedMessage = stringResource(Res.string.config_already_added)
 
+<<<<<<< HEAD
     // Suspending — paste/QR onClick already runs inside a coroutine, so we can
     // call this directly without a nested launch (which previously left the
     // duplicate-message coroutine racing the outer one).
     suspend fun importFromUrl(url: String) {
-        when (viewModel.importVlessUrl(url)) {
+        when (viewModel.importShareLink(url)) {
             ImportResult.Added -> onBack()
             ImportResult.InvalidUrl ->
                 snackbarHostState.showSnackbar(invalidVlessMessage)

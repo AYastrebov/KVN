@@ -193,7 +193,7 @@ private fun startVpn(ctx: Context) {
     ctx.startService(
         Intent(ctx, KVNVpnService::class.java)
             .setAction(KVNVpnService.ACTION_START)
-            .putExtra(KVNVpnService.EXTRA_VLESS_URL, BuildConfig.DEBUG_VLESS_URL)
+            .putExtra(KVNVpnService.EXTRA_SHARE_LINK, BuildConfig.DEBUG_VLESS_URL)
     )
 }
 

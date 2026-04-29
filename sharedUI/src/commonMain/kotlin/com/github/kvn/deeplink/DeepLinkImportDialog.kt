@@ -83,7 +83,7 @@ fun DeepLinkImportDialog(
                     val candidate = SavedConfig(
                         id = id,
                         displayName = import.displayName,
-                        vlessUrl = import.url,
+                        shareLink = import.url,
                     )
                     // If this server is already saved, jump to the existing entry
                     // instead of stacking a duplicate.

@@ -4,7 +4,7 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.parseVlessUrl
+import com.github.kvn.engine.parseShareLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,10 +74,10 @@ class IosVpnController(
         updateTrafficPolling(initial)
     }
 
-    override fun start(vlessUrl: String, dns: DnsProvider) {
+    override fun start(shareLink: String, dns: DnsProvider) {
         _state.value = VpnState.Connecting
         try {
-            val config = parseVlessUrl(vlessUrl)
+            val config = parseShareLink(shareLink)
             // Use a dedicated sentinel for the TUN fd — the NE replaces it at startup
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns)
                 .replace("device_fd: 0", "device_fd: $TUN_FD_PLACEHOLDER")

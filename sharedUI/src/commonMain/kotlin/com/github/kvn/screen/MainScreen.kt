@@ -46,7 +46,7 @@ import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
-import com.github.kvn.viewmodel.vlessOrNull
+import com.github.kvn.viewmodel.configOrNull
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import dev.chrisbanes.haze.HazeState
@@ -259,7 +259,7 @@ fun MainScreen(
                             if (current == null) {
                                 coroutineScope.launch { snackbarHostState.showSnackbar(noConfigMessage) }
                             } else {
-                                vpnController.start(current.vlessUrl, viewModel.dnsProvider.value)
+                                vpnController.start(current.shareLink, viewModel.dnsProvider.value)
                             }
                         }
                         is VpnState.Connected -> vpnController.stop()
@@ -520,8 +520,8 @@ private fun ConfigListItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val parsed = config.vlessOrNull()
-    val subtitle = parsed?.let { "${it.host}:${it.port}" } ?: config.vlessUrl
+    val parsed = config.configOrNull()
+    val subtitle = parsed?.let { "${it.host}:${it.port}" } ?: config.shareLink
     Row(
         modifier =
             Modifier

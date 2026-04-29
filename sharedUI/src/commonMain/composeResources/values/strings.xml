@@ -25,7 +25,7 @@
     <string name="select_server">Select Server</string>
     <string name="tap_to_connect">Tap to connect</string>
     <string name="edit_server">Edit Server</string>
-    <string name="invalid_vless_url">Couldn\'t read a VLESS URL from that</string>
+    <string name="invalid_vless_url">Couldn\'t parse this share link</string>
     <string name="config_already_added">This server is already in your list</string>
     <string name="clipboard_empty">Clipboard is empty</string>
     <string name="qr_scan_cancelled">QR scan cancelled</string>
