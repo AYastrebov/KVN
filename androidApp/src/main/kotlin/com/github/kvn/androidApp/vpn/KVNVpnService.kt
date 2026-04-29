@@ -74,7 +74,12 @@ class KVNVpnService : VpnService() {
                 val dnsName = intent.getStringExtra(EXTRA_DNS_PROVIDER)
                 activeDns = DnsProvider.entries.firstOrNull { it.name == dnsName } ?: DnsProvider.System
                 foreground.enter()
-                scope.launch { connect(url) }
+                scope.launch {
+                    // Load localized notification strings (suspend, CMP resources)
+                    foreground.strings = loadNotificationStrings()
+                    VpnNotification.ensureChannel(this@KVNVpnService, foreground.strings)
+                    connect(url)
+                }
                 return START_STICKY
             }
             ACTION_STOP -> {
