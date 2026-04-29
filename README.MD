@@ -118,17 +118,9 @@ open iosApp/iosApp.xcodeproj
 
 ## Tech Stack
 
-| | |
-|---|---|
-| Language | Kotlin 2.4.0-Beta2 (Swift Export) |
-| UI | Compose Multiplatform 1.10.3 + Material 3 |
-| VPN Engine | [shoes](https://github.com/cfal/shoes) (Rust) |
-| iOS Interop | Swift Export (closure-based bridge) |
-| Networking | Ktor 3.4.3 |
-| Serialization | kotlinx.serialization 1.11.0 |
-| Logging | Kermit 2.1.0 |
-| Build | Gradle 9.4, convention plugin for native binaries |
-| Code Quality | ktlint + detekt (pre-commit hook) |
+- **Kotlin Multiplatform** + **Compose Multiplatform** — shared UI and logic across Android, iOS, Desktop
+- **[shoes](https://github.com/cfal/shoes)** (Rust) — VPN engine on all platforms
+- **Swift Export** (Kotlin 2.4) — iOS interop without ObjC bridging
 
 ## Security Design
 
