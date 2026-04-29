@@ -212,6 +212,10 @@ fun MainScreen(
             // Status text
             AnimatedContent(
                 targetState = vpnState,
+                // Key by class so VpnState.Connected(N₁,M₁) and Connected(N₂,M₂)
+                // share a key — without this the transition fires on every byte
+                // update from the traffic poll and the "Connected" label blinks.
+                contentKey = { it::class },
                 transitionSpec = {
                     (
                         fadeIn(spring(stiffness = Spring.StiffnessLow)) +
@@ -277,10 +281,13 @@ fun MainScreen(
             Box(
                 modifier = Modifier.height(180.dp).fillMaxWidth(),
             ) {
-                // Connected info — timer above IP. Both depend on the same
-                // top-level connected/disconnecting condition, so they enter
-                // and exit together; the IP's own visibility just gates on
-                // the lookup completing.
+                // Each section is its own one-child Column pinned to TopCenter
+                // at a fixed top offset, so visibility transitions on one
+                // section don't shift the others. Earlier versions used a
+                // single shared Column, which caused traffic to jump as
+                // IP/country loaded.
+
+                // Timer — anchored at the top.
                 Column(
                     modifier = Modifier.align(Alignment.TopCenter),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -298,11 +305,14 @@ fun MainScreen(
                             textAlign = TextAlign.Center,
                         )
                     }
+                }
 
-                    // Public IP + country (proxy exit) — visible only while the
-                    // tunnel has actually been up and the lookup succeeded. IP on
-                    // one line, country on the next, so neither competes with the
-                    // timer for visual weight.
+                // Public IP + country (proxy exit). Pinned ~44dp below the
+                // timer; appears only after the lookup succeeds.
+                Column(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 44.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     AnimatedVisibility(
                         visible = ipInfo != null && isConnectedOrDisconnecting,
                         enter = fadeIn() + slideInVertically { it / 2 },
@@ -310,7 +320,6 @@ fun MainScreen(
                     ) {
                         ipInfo?.let { info ->
                             Column(
-                                modifier = Modifier.padding(top = 20.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -343,10 +352,15 @@ fun MainScreen(
                             }
                         }
                     }
+                }
 
-                    // Traffic — visible only while actually Connected. Rates
-                    // reset to zero on disconnect inside rememberTrafficRates,
-                    // so the brief fade-out shows zero rather than stale numbers.
+                // Traffic — pinned at a fixed position regardless of whether
+                // the IP block is visible. Rates reset to zero in
+                // rememberTrafficRates when not Connected.
+                Column(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 120.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     AnimatedVisibility(
                         visible = vpnState is VpnState.Connected,
                         enter = fadeIn() + slideInVertically { it / 2 },
@@ -355,7 +369,6 @@ fun MainScreen(
                         val rates = rememberTrafficRates(vpnState)
                         val connected = vpnState as? VpnState.Connected
                         Column(
-                            modifier = Modifier.padding(top = 16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {

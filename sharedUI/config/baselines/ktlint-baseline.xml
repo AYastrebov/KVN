@@ -30,7 +30,7 @@
         <error line="42" column="5" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/component/TrafficLine.kt">
-        <error line="21" column="5" source="standard:function-naming" />
+        <error line="25" column="5" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/deeplink/DeepLinkImportDialog.kt">
         <error line="40" column="5" source="standard:function-naming" />
@@ -49,8 +49,8 @@
         <error line="15" column="1" source="standard:no-wildcard-imports" />
         <error line="59" column="1" source="standard:no-wildcard-imports" />
         <error line="65" column="5" source="standard:function-naming" />
-        <error line="500" column="13" source="standard:function-naming" />
-        <error line="602" column="13" source="standard:function-naming" />
+        <error line="513" column="13" source="standard:function-naming" />
+        <error line="615" column="13" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/theme/Color.kt">
         <error line="5" column="1" source="standard:comment-spacing" />
