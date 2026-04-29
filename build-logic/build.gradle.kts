@@ -9,7 +9,7 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
-val ktlintBuildDirPath = layout.buildDirectory.asFile.get().absolutePath
+val ktlintBuildDirPath = layout.buildDirectory.asFile.get().absolutePath + File.separator
 
 ktlint {
     version.set("1.5.0")
