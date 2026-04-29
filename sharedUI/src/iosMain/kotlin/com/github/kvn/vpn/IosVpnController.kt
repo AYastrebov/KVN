@@ -14,6 +14,12 @@ import kotlinx.coroutines.flow.asStateFlow
 private val log = Logger.withTag("KVN/iOS")
 
 /**
+ * Sentinel value embedded in the YAML config. The Network Extension replaces
+ * it with the real TUN file descriptor at startup.
+ */
+private const val TUN_FD_PLACEHOLDER = "__TUN_FD__"
+
+/**
  * Real iOS [VpnController] — generates the shoes YAML config from a VLESS URL,
  * writes it to the App Group container via [IosVpnBridge], then starts/stops the
  * Network Extension tunnel.
@@ -46,9 +52,9 @@ class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
         _state.value = VpnState.Connecting
         try {
             val config = parseVlessUrl(vlessUrl)
-            // TUN fd placeholder — the Network Extension replaces $TUN_FD at startup
+            // Use a dedicated sentinel for the TUN fd — the NE replaces it at startup
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 0)
-                .replace("device_fd: 0", "device_fd: \$TUN_FD")
+                .replace("device_fd: 0", "device_fd: $TUN_FD_PLACEHOLDER")
             bridge.writeConfig(yaml)
             bridge.startTunnel()
             log.i { "Tunnel start requested for ${config.host}:${config.port}" }
@@ -64,13 +70,33 @@ class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
         log.i { "Tunnel stop requested" }
     }
 
+    /**
+     * Maps NEVPNStatus.rawValue to [VpnState].
+     * When transitioning to Disconnected, checks [IosVpnBridge.lastError]
+     * to surface tunnel errors from the Network Extension.
+     */
     private fun mapStatus(rawValue: Int): VpnState = when (rawValue) {
-        0 -> VpnState.Disconnected     // NEVPNStatusInvalid
-        1 -> VpnState.Disconnected     // NEVPNStatusDisconnected
-        2 -> VpnState.Connecting       // NEVPNStatusConnecting
-        3 -> VpnState.Connected()       // NEVPNStatusConnected
-        4 -> VpnState.Connecting       // NEVPNStatusReasserting
-        5 -> VpnState.Disconnecting    // NEVPNStatusDisconnecting
+        0 -> checkForError() ?: VpnState.Disconnected     // NEVPNStatusInvalid
+        1 -> checkForError() ?: VpnState.Disconnected     // NEVPNStatusDisconnected
+        2 -> VpnState.Connecting                           // NEVPNStatusConnecting
+        3 -> VpnState.Connected()                          // NEVPNStatusConnected
+        4 -> VpnState.Connecting                           // NEVPNStatusReasserting
+        5 -> VpnState.Disconnecting                        // NEVPNStatusDisconnecting
         else -> VpnState.Disconnected
+    }
+
+    /**
+     * If the NE wrote an error to the App Group, return [VpnState.Error].
+     * Only promotes to Error if we were previously connecting/connected
+     * (not if the user explicitly stopped).
+     */
+    private fun checkForError(): VpnState.Error? {
+        val current = _state.value
+        if (current is VpnState.Disconnecting || current is VpnState.Disconnected) {
+            return null // User-initiated stop, don't check for errors
+        }
+        val error = bridge.lastError() ?: return null
+        log.e { "Tunnel error from NE: $error" }
+        return VpnState.Error(error)
     }
 }
