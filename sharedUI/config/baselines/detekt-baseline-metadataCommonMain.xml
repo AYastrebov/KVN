@@ -5,21 +5,20 @@
     <ID>CyclomaticComplexMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
     <ID>FunctionNaming:AddConfigScreen.kt$@Composable private fun ActionCard( icon: ImageVector, title: String, subtitle: String, onClick: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:AddConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class) @Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:App.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun App( configStore: ConfigStore, vpnController: VpnController, onThemeChanged: @Composable (isDark: Boolean) -&gt; Unit = {}, )</ID>
+    <ID>FunctionNaming:App.kt$@OptIn(ExperimentalUuidApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class) @Composable fun App( configStore: ConfigStore, vpnController: VpnController, onThemeChanged: @Composable (isDark: Boolean) -&gt; Unit = {}, )</ID>
     <ID>FunctionNaming:ConfigForm.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun ConfigForm( saveLabel: String, onSave: (SavedConfig) -&gt; Unit, initial: SavedConfig? = null, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:DeepLinkImportDialog.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun DeepLinkImportDialog( viewModel: VpnViewModel, onImported: () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:Drawable0.commonMain.kt$@InternalResourceApi internal fun _collectCommonMainDrawable0Resources(map: MutableMap&lt;String, DrawableResource&gt;)</ID>
     <ID>FunctionNaming:EditConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun EditConfigScreen( viewModel: VpnViewModel, configId: String, onBack: () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:Font0.commonMain.kt$@InternalResourceApi internal fun _collectCommonMainFont0Resources(map: MutableMap&lt;String, FontResource&gt;)</ID>
     <ID>FunctionNaming:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
     <ID>FunctionNaming:MainScreen.kt$@Composable private fun ConfigListItem( config: SavedConfig, isSelected: Boolean, onSelect: () -&gt; Unit, onEdit: () -&gt; Unit, onDelete: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:MainScreen.kt$@Composable private fun DisconnectedHint( visible: Boolean, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:NodeSelector.kt$@Composable fun NodeSelector( selectedConfig: SavedConfig?, vpnState: VpnState, onNodeClick: () -&gt; Unit, onAddClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:PowerButton.kt$@Composable fun PowerButton( state: VpnState, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>FunctionNaming:String0.commonMain.kt$@InternalResourceApi internal fun _collectCommonMainString0Resources(map: MutableMap&lt;String, StringResource&gt;)</ID>
-    <ID>FunctionNaming:Theme.kt$@Composable internal fun AppTheme( onThemeChanged: @Composable (isDark: Boolean) -&gt; Unit, content: @Composable () -&gt; Unit )</ID>
+    <ID>FunctionNaming:Theme.kt$@Composable internal fun AppTheme( onThemeChanged: @Composable (isDark: Boolean) -&gt; Unit, content: @Composable () -&gt; Unit, )</ID>
     <ID>FunctionNaming:TrafficLine.kt$@Composable fun TrafficLine( direction: TrafficDirection, rateBytesPerSec: Long, cumulativeBytes: Long, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:AddConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class) @Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
     <ID>LongMethod:ConfigForm.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun ConfigForm( saveLabel: String, onSave: (SavedConfig) -&gt; Unit, initial: SavedConfig? = null, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:DeepLinkImportDialog.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun DeepLinkImportDialog( viewModel: VpnViewModel, onImported: () -&gt; Unit, )</ID>
     <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
     <ID>LongMethod:MainScreen.kt$@Composable private fun ConfigListItem( config: SavedConfig, isSelected: Boolean, onSelect: () -&gt; Unit, onEdit: () -&gt; Unit, onDelete: () -&gt; Unit, )</ID>
     <ID>LongMethod:NodeSelector.kt$@Composable fun NodeSelector( selectedConfig: SavedConfig?, vpnState: VpnState, onNodeClick: () -&gt; Unit, onAddClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
@@ -72,24 +71,13 @@
     <ID>MagicNumber:Color.kt$0xFFF0F1F1</ID>
     <ID>MagicNumber:Color.kt$0xFFF3F3F4</ID>
     <ID>MagicNumber:Color.kt$0xFFF9F9F9</ID>
+    <ID>MagicNumber:Color.kt$0xFFFAF7EF</ID>
     <ID>MagicNumber:Color.kt$0xFFFF6B35</ID>
     <ID>MagicNumber:Color.kt$0xFFFF9B6B</ID>
     <ID>MagicNumber:Color.kt$0xFFFFB3B1</ID>
     <ID>MagicNumber:Color.kt$0xFFFFDAD8</ID>
     <ID>MagicNumber:Color.kt$0xFFFFFFFF</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$1_365_796_751</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$1_687_563_061</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$1_783_057_579</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$1_867_568_695</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$25_798_036</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$2_048_384_812</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$431_112_966</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$63_267_187</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$757_783_901</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$823_283_672</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$873_566_858</ID>
-    <ID>MagicNumber:Drawable0.commonMain.kt$990_425_980</ID>
-    <ID>MagicNumber:Font0.commonMain.kt$200_505_136</ID>
+    <ID>MagicNumber:MainScreen.kt$0xFFB8B5B0</ID>
     <ID>MagicNumber:MainScreen.kt$3600</ID>
     <ID>MagicNumber:MainScreen.kt$60</ID>
     <ID>MagicNumber:NodeSelector.kt$0xFF4CAF50</ID>
@@ -100,245 +88,16 @@
     <ID>MagicNumber:PowerButton.kt$0.6f</ID>
     <ID>MagicNumber:PowerButton.kt$1000</ID>
     <ID>MagicNumber:PublicIpInfoFetcher.kt$PublicIpInfoFetcher$5_000</ID>
-    <ID>MagicNumber:String0.commonMain.kt$10</ID>
-    <ID>MagicNumber:String0.commonMain.kt$101</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1041</ID>
-    <ID>MagicNumber:String0.commonMain.kt$105</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1065</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1083</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1095</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1130</ID>
-    <ID>MagicNumber:String0.commonMain.kt$115</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1154</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1158</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1180</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1186</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1212</ID>
-    <ID>MagicNumber:String0.commonMain.kt$122</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1222</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1232</ID>
-    <ID>MagicNumber:String0.commonMain.kt$124</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1248</ID>
-    <ID>MagicNumber:String0.commonMain.kt$125</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1258</ID>
-    <ID>MagicNumber:String0.commonMain.kt$126</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1266</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1291</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1302</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1308</ID>
-    <ID>MagicNumber:String0.commonMain.kt$130_845_659</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1327</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1329</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1332</ID>
-    <ID>MagicNumber:String0.commonMain.kt$134</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1366</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1368</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1405</ID>
-    <ID>MagicNumber:String0.commonMain.kt$143</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1439</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1441</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1449</ID>
-    <ID>MagicNumber:String0.commonMain.kt$147</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1493</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1507</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1539</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1549</ID>
-    <ID>MagicNumber:String0.commonMain.kt$155</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1566</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1579</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1581</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1595</ID>
-    <ID>MagicNumber:String0.commonMain.kt$15_749_858</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1624</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1629</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1638</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1654</ID>
-    <ID>MagicNumber:String0.commonMain.kt$166</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1667</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1678</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1684</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1689</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1693</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1715</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1729</ID>
-    <ID>MagicNumber:String0.commonMain.kt$174</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1755</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1770</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1807</ID>
-    <ID>MagicNumber:String0.commonMain.kt$182</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1872</ID>
-    <ID>MagicNumber:String0.commonMain.kt$194_185_729</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1997</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_178_932_350</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_259_116_304</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_269_953_002</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_301_772_800</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_495_451_210</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_622_790_350</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_625_026_480</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_686_779_093</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_698_489_152</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_721_139_283</ID>
-    <ID>MagicNumber:String0.commonMain.kt$1_780_252_907</ID>
-    <ID>MagicNumber:String0.commonMain.kt$20</ID>
-    <ID>MagicNumber:String0.commonMain.kt$203</ID>
-    <ID>MagicNumber:String0.commonMain.kt$206</ID>
-    <ID>MagicNumber:String0.commonMain.kt$21</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2113</ID>
-    <ID>MagicNumber:String0.commonMain.kt$214</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2175</ID>
-    <ID>MagicNumber:String0.commonMain.kt$218</ID>
-    <ID>MagicNumber:String0.commonMain.kt$22</ID>
-    <ID>MagicNumber:String0.commonMain.kt$222</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2229</ID>
-    <ID>MagicNumber:String0.commonMain.kt$222_347_747</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2306</ID>
-    <ID>MagicNumber:String0.commonMain.kt$234</ID>
-    <ID>MagicNumber:String0.commonMain.kt$238</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2389</ID>
-    <ID>MagicNumber:String0.commonMain.kt$24</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2415</ID>
-    <ID>MagicNumber:String0.commonMain.kt$25</ID>
-    <ID>MagicNumber:String0.commonMain.kt$250</ID>
-    <ID>MagicNumber:String0.commonMain.kt$251_383_279</ID>
-    <ID>MagicNumber:String0.commonMain.kt$251_539_332</ID>
-    <ID>MagicNumber:String0.commonMain.kt$26</ID>
-    <ID>MagicNumber:String0.commonMain.kt$274</ID>
-    <ID>MagicNumber:String0.commonMain.kt$28</ID>
-    <ID>MagicNumber:String0.commonMain.kt$280</ID>
-    <ID>MagicNumber:String0.commonMain.kt$286</ID>
-    <ID>MagicNumber:String0.commonMain.kt$29</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2_004_217_530</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2_091_846_116</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2_095_906_507</ID>
-    <ID>MagicNumber:String0.commonMain.kt$2_499_327</ID>
-    <ID>MagicNumber:String0.commonMain.kt$30</ID>
-    <ID>MagicNumber:String0.commonMain.kt$302</ID>
-    <ID>MagicNumber:String0.commonMain.kt$304</ID>
-    <ID>MagicNumber:String0.commonMain.kt$316</ID>
-    <ID>MagicNumber:String0.commonMain.kt$319</ID>
-    <ID>MagicNumber:String0.commonMain.kt$319_072_170</ID>
-    <ID>MagicNumber:String0.commonMain.kt$32</ID>
-    <ID>MagicNumber:String0.commonMain.kt$33</ID>
-    <ID>MagicNumber:String0.commonMain.kt$339</ID>
-    <ID>MagicNumber:String0.commonMain.kt$34</ID>
-    <ID>MagicNumber:String0.commonMain.kt$346_645_696</ID>
-    <ID>MagicNumber:String0.commonMain.kt$35</ID>
-    <ID>MagicNumber:String0.commonMain.kt$351</ID>
-    <ID>MagicNumber:String0.commonMain.kt$355</ID>
-    <ID>MagicNumber:String0.commonMain.kt$36</ID>
-    <ID>MagicNumber:String0.commonMain.kt$37</ID>
-    <ID>MagicNumber:String0.commonMain.kt$370</ID>
-    <ID>MagicNumber:String0.commonMain.kt$374</ID>
-    <ID>MagicNumber:String0.commonMain.kt$378</ID>
-    <ID>MagicNumber:String0.commonMain.kt$38</ID>
-    <ID>MagicNumber:String0.commonMain.kt$381_200_020</ID>
-    <ID>MagicNumber:String0.commonMain.kt$39</ID>
-    <ID>MagicNumber:String0.commonMain.kt$40</ID>
-    <ID>MagicNumber:String0.commonMain.kt$41</ID>
-    <ID>MagicNumber:String0.commonMain.kt$411</ID>
-    <ID>MagicNumber:String0.commonMain.kt$415</ID>
-    <ID>MagicNumber:String0.commonMain.kt$42</ID>
-    <ID>MagicNumber:String0.commonMain.kt$420</ID>
-    <ID>MagicNumber:String0.commonMain.kt$43</ID>
-    <ID>MagicNumber:String0.commonMain.kt$43_172_067</ID>
-    <ID>MagicNumber:String0.commonMain.kt$44</ID>
-    <ID>MagicNumber:String0.commonMain.kt$449</ID>
-    <ID>MagicNumber:String0.commonMain.kt$45</ID>
-    <ID>MagicNumber:String0.commonMain.kt$46</ID>
-    <ID>MagicNumber:String0.commonMain.kt$465</ID>
-    <ID>MagicNumber:String0.commonMain.kt$47</ID>
-    <ID>MagicNumber:String0.commonMain.kt$475</ID>
-    <ID>MagicNumber:String0.commonMain.kt$48</ID>
-    <ID>MagicNumber:String0.commonMain.kt$488</ID>
-    <ID>MagicNumber:String0.commonMain.kt$489</ID>
-    <ID>MagicNumber:String0.commonMain.kt$49</ID>
-    <ID>MagicNumber:String0.commonMain.kt$493</ID>
-    <ID>MagicNumber:String0.commonMain.kt$494_097_893</ID>
-    <ID>MagicNumber:String0.commonMain.kt$50</ID>
-    <ID>MagicNumber:String0.commonMain.kt$51</ID>
-    <ID>MagicNumber:String0.commonMain.kt$510</ID>
-    <ID>MagicNumber:String0.commonMain.kt$514</ID>
-    <ID>MagicNumber:String0.commonMain.kt$522</ID>
-    <ID>MagicNumber:String0.commonMain.kt$525</ID>
-    <ID>MagicNumber:String0.commonMain.kt$53</ID>
-    <ID>MagicNumber:String0.commonMain.kt$530_501_429</ID>
-    <ID>MagicNumber:String0.commonMain.kt$531_908_125</ID>
-    <ID>MagicNumber:String0.commonMain.kt$536</ID>
-    <ID>MagicNumber:String0.commonMain.kt$54</ID>
-    <ID>MagicNumber:String0.commonMain.kt$544</ID>
-    <ID>MagicNumber:String0.commonMain.kt$55</ID>
-    <ID>MagicNumber:String0.commonMain.kt$555</ID>
-    <ID>MagicNumber:String0.commonMain.kt$56</ID>
-    <ID>MagicNumber:String0.commonMain.kt$571</ID>
-    <ID>MagicNumber:String0.commonMain.kt$58</ID>
-    <ID>MagicNumber:String0.commonMain.kt$59</ID>
-    <ID>MagicNumber:String0.commonMain.kt$606</ID>
-    <ID>MagicNumber:String0.commonMain.kt$607</ID>
-    <ID>MagicNumber:String0.commonMain.kt$609</ID>
-    <ID>MagicNumber:String0.commonMain.kt$61</ID>
-    <ID>MagicNumber:String0.commonMain.kt$622</ID>
-    <ID>MagicNumber:String0.commonMain.kt$628</ID>
-    <ID>MagicNumber:String0.commonMain.kt$63</ID>
-    <ID>MagicNumber:String0.commonMain.kt$638_372_532</ID>
-    <ID>MagicNumber:String0.commonMain.kt$64</ID>
-    <ID>MagicNumber:String0.commonMain.kt$644_355_171</ID>
-    <ID>MagicNumber:String0.commonMain.kt$650</ID>
-    <ID>MagicNumber:String0.commonMain.kt$66</ID>
-    <ID>MagicNumber:String0.commonMain.kt$669</ID>
-    <ID>MagicNumber:String0.commonMain.kt$67</ID>
-    <ID>MagicNumber:String0.commonMain.kt$680</ID>
-    <ID>MagicNumber:String0.commonMain.kt$69</ID>
-    <ID>MagicNumber:String0.commonMain.kt$692</ID>
-    <ID>MagicNumber:String0.commonMain.kt$70</ID>
-    <ID>MagicNumber:String0.commonMain.kt$706</ID>
-    <ID>MagicNumber:String0.commonMain.kt$71</ID>
-    <ID>MagicNumber:String0.commonMain.kt$72</ID>
-    <ID>MagicNumber:String0.commonMain.kt$723_996_570</ID>
-    <ID>MagicNumber:String0.commonMain.kt$724</ID>
-    <ID>MagicNumber:String0.commonMain.kt$725</ID>
-    <ID>MagicNumber:String0.commonMain.kt$73</ID>
-    <ID>MagicNumber:String0.commonMain.kt$736</ID>
-    <ID>MagicNumber:String0.commonMain.kt$737</ID>
-    <ID>MagicNumber:String0.commonMain.kt$74_999_697</ID>
-    <ID>MagicNumber:String0.commonMain.kt$76</ID>
-    <ID>MagicNumber:String0.commonMain.kt$77</ID>
-    <ID>MagicNumber:String0.commonMain.kt$772_327_616</ID>
-    <ID>MagicNumber:String0.commonMain.kt$779</ID>
-    <ID>MagicNumber:String0.commonMain.kt$791</ID>
-    <ID>MagicNumber:String0.commonMain.kt$794</ID>
-    <ID>MagicNumber:String0.commonMain.kt$799_757_408</ID>
-    <ID>MagicNumber:String0.commonMain.kt$80</ID>
-    <ID>MagicNumber:String0.commonMain.kt$81</ID>
-    <ID>MagicNumber:String0.commonMain.kt$816_163_170</ID>
-    <ID>MagicNumber:String0.commonMain.kt$82</ID>
-    <ID>MagicNumber:String0.commonMain.kt$826</ID>
-    <ID>MagicNumber:String0.commonMain.kt$831</ID>
-    <ID>MagicNumber:String0.commonMain.kt$834</ID>
-    <ID>MagicNumber:String0.commonMain.kt$84</ID>
-    <ID>MagicNumber:String0.commonMain.kt$846</ID>
-    <ID>MagicNumber:String0.commonMain.kt$85</ID>
-    <ID>MagicNumber:String0.commonMain.kt$87</ID>
-    <ID>MagicNumber:String0.commonMain.kt$88</ID>
-    <ID>MagicNumber:String0.commonMain.kt$881</ID>
-    <ID>MagicNumber:String0.commonMain.kt$886_970_853</ID>
-    <ID>MagicNumber:String0.commonMain.kt$89</ID>
-    <ID>MagicNumber:String0.commonMain.kt$92</ID>
-    <ID>MagicNumber:String0.commonMain.kt$926_438_871</ID>
-    <ID>MagicNumber:String0.commonMain.kt$928</ID>
-    <ID>MagicNumber:String0.commonMain.kt$93</ID>
-    <ID>MagicNumber:String0.commonMain.kt$932</ID>
-    <ID>MagicNumber:String0.commonMain.kt$971_461_831</ID>
-    <ID>MagicNumber:String0.commonMain.kt$981</ID>
-    <ID>MagicNumber:String0.commonMain.kt$99</ID>
     <ID>MaxLineLength:App.kt$PendingImport$/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */</ID>
     <ID>MaxLineLength:DeepLinkImportDialog.kt$PendingImport$/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */</ID>
-    <ID>MaxLineLength:MainScreen.kt$scaleOut(targetScale = 1.08f, animationSpec = spring(stiffness = Spring.StiffnessMedium))</ID>
-    <ID>MaxLineLength:Res.kt$Res$public suspend</ID>
     <ID>UnusedPrivateClass:App.kt$PendingImport</ID>
     <ID>UnusedPrivateProperty:MainScreen.kt$val errorTemplate = stringResource(Res.string.vpn_error)</ID>
     <ID>WildcardImport:App.kt$import androidx.compose.animation.*</ID>
-    <ID>WildcardImport:App.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:MainScreen.kt$import androidx.compose.animation.*</ID>
+    <ID>WildcardImport:MainScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:MainScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:MainScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:MainScreen.kt$import kvn.sharedui.generated.resources.*</ID>
     <ID>WildcardImport:Theme.kt$import androidx.compose.runtime.*</ID>
   </CurrentIssues>
 </SmellBaseline>
