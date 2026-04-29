@@ -3,7 +3,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import com.github.kvn.App
 import com.github.kvn.storage.ConfigStore
-import com.github.kvn.vpn.IosVpnBridgeImpl
+import com.github.kvn.vpn.IosVpnBridge
 import com.github.kvn.vpn.IosVpnController
 import eu.anifantakis.lib.ksafe.KSafe
 import platform.UIKit.UIApplication
@@ -18,7 +18,7 @@ import platform.UIKit.setStatusBarStyle
  * @param vpnBridge Bridge created via [createIosVpnBridge] from Swift.
  *   If null, a stub controller is used (for previews/testing).
  */
-fun MainViewController(vpnBridge: IosVpnBridgeImpl? = null): UIViewController {
+fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
     val configStore = ConfigStore(KSafe())
     val vpnController = if (vpnBridge != null) {
         IosVpnController(vpnBridge)

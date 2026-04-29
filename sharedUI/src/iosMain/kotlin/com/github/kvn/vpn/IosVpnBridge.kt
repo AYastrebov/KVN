@@ -1,13 +1,11 @@
 package com.github.kvn.vpn
 
 /**
- * Bridge that the iOS main app implements to control the VPN tunnel.
+ * Bridge that the iOS main app uses to control the VPN tunnel.
  *
- * With Swift Export, Swift cannot directly implement Kotlin interfaces
- * (no reverse inheritance). Instead, this interface is implemented by
- * [IosVpnBridgeImpl] which wraps Swift-provided closures.
- *
- * See [createIosVpnBridge] for the factory function called from Swift.
+ * With Swift Export, Swift cannot directly implement Kotlin interfaces.
+ * Instead, call [createIosVpnBridge] from Swift to create an instance
+ * backed by Swift closures.
  */
 interface IosVpnBridge {
     fun writeConfig(yaml: String)
@@ -24,11 +22,8 @@ interface IosVpnBridge {
     fun lastError(): String?
 }
 
-/**
- * Concrete bridge backed by Swift closures.
- * Created via [createIosVpnBridge] from Swift.
- */
-class IosVpnBridgeImpl(
+/** Implementation backed by Swift closures. Use [createIosVpnBridge] to create. */
+class IosVpnBridgeImpl internal constructor(
     private val doWriteConfig: (String) -> Unit,
     private val doStartTunnel: () -> Unit,
     private val doStopTunnel: () -> Unit,
@@ -66,7 +61,7 @@ fun createIosVpnBridge(
     currentStatus: () -> Int,
     onStatusChanged: ((Int) -> Unit) -> Unit,
     lastError: () -> String?,
-): IosVpnBridgeImpl = IosVpnBridgeImpl(
+): IosVpnBridge = IosVpnBridgeImpl(
     doWriteConfig = writeConfig,
     doStartTunnel = startTunnel,
     doStopTunnel = stopTunnel,
