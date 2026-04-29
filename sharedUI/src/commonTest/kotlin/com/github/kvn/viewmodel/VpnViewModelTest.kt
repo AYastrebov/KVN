@@ -1,0 +1,185 @@
+package com.github.kvn.viewmodel
+
+import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.VpnState
+import com.github.kvn.storage.ConfigStore
+import com.github.kvn.vpn.VpnController
+import com.github.kvn.vpn.VpnWarning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class VpnViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun addConfigAppendsAndAutoSelectsFirst() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            val cfg = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")
+            assertTrue(vm.addConfig(cfg))
+            assertEquals(listOf(cfg), vm.configs.value)
+            assertEquals(cfg, vm.selectedConfig.value)
+        }
+
+    @Test
+    fun addConfigRejectsSameServerEvenWithDifferentLabelAndId() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            val first = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
+            assertTrue(vm.addConfig(first))
+
+            val sameServerDifferentLabel =
+                saved(
+                    url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#second",
+                    id = "different-id",
+                )
+            assertFalse(vm.addConfig(sameServerDifferentLabel))
+            assertEquals(1, vm.configs.value.size)
+        }
+
+    @Test
+    fun addConfigAcceptsDistinctServer() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            val a = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@host-a.com:443#a")
+            val b = saved("vless://bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb@host-b.com:443#b")
+            assertTrue(vm.addConfig(a))
+            assertTrue(vm.addConfig(b))
+            assertEquals(listOf(a, b), vm.configs.value)
+            // Selection only auto-fills on the first add — should still be `a`.
+            assertEquals(a, vm.selectedConfig.value)
+        }
+
+    @Test
+    fun findSameServerReturnsExistingMatch() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            val existing = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
+            vm.addConfig(existing)
+
+            val candidate =
+                saved(
+                    url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#second",
+                    id = "different-id",
+                )
+            assertEquals(existing, vm.findSameServer(candidate))
+        }
+
+    @Test
+    fun findSameServerReturnsNullWhenNoMatch() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+            vm.addConfig(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a"))
+
+            val unrelated = saved("vless://bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb@other.com:443#b")
+            assertNull(vm.findSameServer(unrelated))
+        }
+
+    @Test
+    fun rejectedDuplicateIsNotPersisted() =
+        runTest {
+            val store = FakeConfigStore()
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+
+            val first = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
+            vm.addConfig(first)
+            val savesAfterFirst = store.saveCount
+
+            vm.addConfig(
+                saved(
+                    url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#second",
+                    id = "different-id",
+                ),
+            )
+            assertEquals(savesAfterFirst, store.saveCount)
+        }
+
+    @Test
+    fun loadedSnapshotPopulatesState() =
+        runTest {
+            val existing = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#existing")
+            val store =
+                FakeConfigStore(
+                    ConfigSnapshot(configs = listOf(existing), selectedId = existing.id),
+                )
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertEquals(listOf(existing), vm.configs.value)
+            assertEquals(existing, vm.selectedConfig.value)
+
+            // Re-importing the same server is rejected against the loaded snapshot.
+            val sameServer =
+                saved(
+                    url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#different-label",
+                    id = "different-id",
+                )
+            assertFalse(vm.addConfig(sameServer))
+            assertNotNull(vm.findSameServer(sameServer))
+        }
+
+    private fun saved(
+        url: String,
+        id: String = url,
+    ) = SavedConfig(id = id, displayName = "label", vlessUrl = url)
+}
+
+private class FakeConfigStore(
+    private val initial: ConfigSnapshot = ConfigSnapshot(),
+) : ConfigStore {
+    var saveCount: Int = 0
+        private set
+
+    override suspend fun load(): ConfigSnapshot = initial
+
+    override suspend fun save(snapshot: ConfigSnapshot) {
+        saveCount++
+    }
+}
+
+private class FakeVpnController : VpnController {
+    override val state: StateFlow<VpnState> = MutableStateFlow(VpnState.Disconnected)
+    override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow()
+
+    override fun start(vlessUrl: String, dns: DnsProvider) {}
+
+    override fun stop() {}
+}

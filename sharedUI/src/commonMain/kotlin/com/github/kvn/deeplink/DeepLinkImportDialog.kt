@@ -80,12 +80,11 @@ fun DeepLinkImportDialog(
             confirmButton = {
                 TextButton(onClick = {
                     val id = Uuid.random().toString()
-                    val candidate =
-                        SavedConfig(
-                            id = id,
-                            displayName = import.displayName,
-                            vlessUrl = import.url,
-                        )
+                    val candidate = SavedConfig(
+                        id = id,
+                        displayName = import.displayName,
+                        vlessUrl = import.url,
+                    )
                     // If this server is already saved, jump to the existing entry
                     // instead of stacking a duplicate.
                     val targetId =
