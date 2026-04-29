@@ -5,7 +5,6 @@
     <ID>EmptyFunctionBlock:main.kt$StubVpnBridge${}</ID>
     <ID>FunctionNaming:main.kt$@Composable private fun ThemeChanged(isDark: Boolean)</ID>
     <ID>FunctionNaming:main.kt$fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController</ID>
-    <ID>LongParameterList:IosVpnBridge.kt$( writeConfig: (String) -&gt; Unit, startTunnel: () -&gt; Unit, stopTunnel: () -&gt; Unit, currentStatus: () -&gt; Int, onStatusChanged: ((Int) -&gt; Unit) -&gt; Unit, lastError: () -&gt; String?, )</ID>
     <ID>MagicNumber:IosVpnController.kt$IosVpnController$3</ID>
     <ID>MagicNumber:IosVpnController.kt$IosVpnController$4</ID>
     <ID>MagicNumber:IosVpnController.kt$IosVpnController$5</ID>

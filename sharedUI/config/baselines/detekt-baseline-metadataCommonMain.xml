@@ -17,6 +17,7 @@
     <ID>FunctionNaming:PowerButton.kt$@Composable fun PowerButton( state: VpnState, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:String0.commonMain.kt$@InternalResourceApi internal fun _collectCommonMainString0Resources(map: MutableMap&lt;String, StringResource&gt;)</ID>
     <ID>FunctionNaming:Theme.kt$@Composable internal fun AppTheme( onThemeChanged: @Composable (isDark: Boolean) -&gt; Unit, content: @Composable () -&gt; Unit )</ID>
+    <ID>FunctionNaming:TrafficLine.kt$@Composable fun TrafficLine( direction: TrafficDirection, rateBytesPerSec: Long, cumulativeBytes: Long, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:AddConfigScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class) @Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
     <ID>LongMethod:ConfigForm.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun ConfigForm( saveLabel: String, onSave: (SavedConfig) -&gt; Unit, initial: SavedConfig? = null, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
