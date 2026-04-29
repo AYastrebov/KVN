@@ -1,33 +1,21 @@
 package com.github.kvn
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kvn.deeplink.DeepLinkHandler
+import com.github.kvn.deeplink.DeepLinkImportDialog
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.screen.AddConfigScreen
 import com.github.kvn.screen.EditConfigScreen
 import com.github.kvn.screen.MainScreen
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.AppTheme
-import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.vpn.VpnController
 import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
 private sealed class Screen {
     data object Main : Screen()
@@ -53,6 +41,14 @@ private val ScreenSaver: Saver<Screen, String> = Saver(
     },
 )
 
+/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */
+private data class PendingImport(
+    val displayName: String,
+    val host: String,
+    val port: Int,
+    val url: String,
+)
+
 @OptIn(ExperimentalUuidApi::class)
 @Composable
 fun App(
@@ -63,26 +59,6 @@ fun App(
     val viewModel = viewModel { VpnViewModel(configStore, vpnController) }
     var currentScreen by rememberSaveable(stateSaver = ScreenSaver) {
         mutableStateOf<Screen>(Screen.Main)
-    }
-
-    val pendingLink by DeepLinkHandler.pending.collectAsState()
-    val isLoaded by viewModel.isLoaded.collectAsState()
-    LaunchedEffect(pendingLink, isLoaded) {
-        // Wait until the persisted snapshot has loaded — otherwise the async load
-        // in VpnViewModel.init will clobber the deeplink-added config when it lands.
-        if (!isLoaded) return@LaunchedEffect
-        val url = pendingLink ?: return@LaunchedEffect
-        DeepLinkHandler.consume()
-        val parsed = runCatching { parseShareLink(url) }.getOrNull() ?: return@LaunchedEffect
-        viewModel.addConfig(
-            SavedConfig(
-                id = Uuid.random().toString(),
-                displayName = parsed.tag?.takeIf { it.isNotBlank() }
-                    ?: "${parsed.host}:${parsed.port}",
-                vlessUrl = url.trim(),
-            ),
-        )
-        currentScreen = Screen.Main
     }
 
     AnimatedContent(
@@ -118,4 +94,9 @@ fun App(
             )
         }
     }
+
+    DeepLinkImportDialog(
+        viewModel = viewModel,
+        onImported = { currentScreen = Screen.Main },
+    )
 }

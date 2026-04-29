@@ -34,4 +34,7 @@
     <string name="notification_permission_denied">Notification permission denied — VPN status will be hidden until re-enabled in app settings.</string>
     <string name="switch_to_config">Switch to %1$s?</string>
     <string name="switch_action">Switch</string>
+    <string name="deeplink_import_title">Import server</string>
+    <string name="deeplink_import_message">Add %1$s (%2$s:%3$d)?</string>
+    <string name="deeplink_import_confirm">Add</string>
 </resources>

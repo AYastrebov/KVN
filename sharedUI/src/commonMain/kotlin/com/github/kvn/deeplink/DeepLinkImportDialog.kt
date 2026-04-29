@@ -1,0 +1,105 @@
+package com.github.kvn.deeplink
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.github.kvn.engine.parseShareLink
+import com.github.kvn.viewmodel.SavedConfig
+import com.github.kvn.viewmodel.VpnViewModel
+import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.cancel
+import kvn.sharedui.generated.resources.deeplink_import_confirm
+import kvn.sharedui.generated.resources.deeplink_import_message
+import kvn.sharedui.generated.resources.deeplink_import_title
+import org.jetbrains.compose.resources.stringResource
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */
+private data class PendingImport(
+    val displayName: String,
+    val host: String,
+    val port: Int,
+    val url: String,
+)
+
+/**
+ * Watches [DeepLinkHandler.pending], parses incoming share URLs, and prompts the
+ * user before adding/selecting the resulting config. Renders nothing until a
+ * deeplink arrives and the persisted snapshot has loaded.
+ */
+@OptIn(ExperimentalUuidApi::class)
+@Composable
+fun DeepLinkImportDialog(
+    viewModel: VpnViewModel,
+    onImported: () -> Unit,
+) {
+    val pendingLink by DeepLinkHandler.pending.collectAsState()
+    val isLoaded by viewModel.isLoaded.collectAsState()
+    var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
+
+    LaunchedEffect(pendingLink, isLoaded) {
+        // Wait until the persisted snapshot has loaded — otherwise the async load
+        // in VpnViewModel.init will clobber the deeplink-added config when it lands.
+        if (!isLoaded) return@LaunchedEffect
+        val url = pendingLink ?: return@LaunchedEffect
+        DeepLinkHandler.consume()
+        val parsed = runCatching { parseShareLink(url) }.getOrNull() ?: return@LaunchedEffect
+        pendingImport = PendingImport(
+            displayName = parsed.tag?.takeIf { it.isNotBlank() }
+                ?: "${parsed.host}:${parsed.port}",
+            host = parsed.host,
+            port = parsed.port,
+            url = url.trim(),
+        )
+    }
+
+    pendingImport?.let { import ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text(stringResource(Res.string.deeplink_import_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        Res.string.deeplink_import_message,
+                        import.displayName,
+                        import.host,
+                        import.port,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = Uuid.random().toString()
+                    viewModel.addConfig(
+                        SavedConfig(
+                            id = id,
+                            displayName = import.displayName,
+                            vlessUrl = import.url,
+                        ),
+                    )
+                    // selectConfig handles the live-tunnel case (surfaces the
+                    // existing "Switch to X?" snackbar) — addConfig only auto-
+                    // selects when no config was previously selected.
+                    viewModel.selectConfig(id)
+                    pendingImport = null
+                    onImported()
+                }) {
+                    Text(stringResource(Res.string.deeplink_import_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) {
+                    Text(stringResource(Res.string.cancel))
+                }
+            },
+        )
+    }
+}
