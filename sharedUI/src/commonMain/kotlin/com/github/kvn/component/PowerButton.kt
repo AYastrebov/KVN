@@ -28,9 +28,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
 import com.github.kvn.engine.VpnState
 import com.github.kvn.theme.VpnGray
-import com.github.kvn.theme.VpnGrayLight
 import com.github.kvn.theme.VpnGreen
 import com.github.kvn.theme.VpnGreenGlow
 import com.github.kvn.theme.VpnGreenLight
@@ -67,7 +67,7 @@ fun PowerButton(
     )
 
     val ringColor by animateColorAsState(
-        targetValue = if (isLit) accentLightBase.copy(alpha = 0.15f) else VpnGrayLight,
+        targetValue = if (isLit) accentLightBase.copy(alpha = 0.15f) else MaterialTheme.colorScheme.outlineVariant,
         animationSpec = spring(stiffness = Spring.StiffnessLow),
     )
 
@@ -92,6 +92,9 @@ fun PowerButton(
                 repeatMode = RepeatMode.Reverse,
             ),
     )
+
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val iconColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     // Press animation, driven by the same InteractionSource the click uses, so
     // the gesture isn't split across two pointer-input modifiers (the previous
@@ -178,8 +181,8 @@ fun PowerButton(
                     Brush.radialGradient(
                         colors =
                             listOf(
-                                Color.White,
-                                Color.White.copy(alpha = 0.95f),
+                                surfaceColor,
+                                surfaceColor.copy(alpha = 0.95f),
                                 glowColor.copy(alpha = 0.1f),
                             ),
                         center = center,

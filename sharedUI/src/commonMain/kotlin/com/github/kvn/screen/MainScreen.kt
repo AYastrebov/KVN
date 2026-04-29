@@ -41,7 +41,6 @@ import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
-import com.github.kvn.theme.SurfaceCream
 import com.github.kvn.theme.VpnGreenGlow
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
@@ -447,7 +446,7 @@ fun MainScreen(
                         Modifier
                             .fillMaxWidth()
                             .shadow(elevation = 24.dp, shape = sheetShape, clip = false)
-                            .background(SurfaceCream, sheetShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow, sheetShape)
                             .padding(top = 12.dp),
                 ) {
                     // Drag handle
