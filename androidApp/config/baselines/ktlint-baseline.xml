@@ -52,6 +52,9 @@
         <error line="196" column="83" source="standard:trailing-comma-on-call-site" />
         <error line="208" column="50" source="standard:trailing-comma-on-call-site" />
     </file>
+    <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/ForegroundController.kt">
+        <error line="39" column="1" source="standard:spacing-between-declarations-with-annotations" />
+    </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/KVNVpnService.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="47" column="1" source="standard:no-empty-first-line-in-class-body" />
@@ -65,27 +68,27 @@
         <error line="69" column="50" source="standard:function-signature" />
         <error line="69" column="62" source="standard:function-signature" />
         <error line="69" column="74" source="standard:function-signature" />
-        <error line="115" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="128" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="135" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="136" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="164" column="21" source="standard:chain-method-continuation" />
-        <error line="196" column="26" source="standard:function-signature" />
-        <error line="196" column="42" source="standard:function-signature" />
-        <error line="196" column="59" source="standard:function-signature" />
-        <error line="199" column="20" source="standard:no-multi-spaces" />
-        <error line="232" column="25" source="standard:condition-wrapping" />
-        <error line="274" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="278" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="282" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="301" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="312" column="32" source="standard:no-multi-spaces" />
-        <error line="313" column="31" source="standard:no-multi-spaces" />
-        <error line="314" column="36" source="standard:no-multi-spaces" />
-        <error line="317" column="39" source="standard:no-multi-spaces" />
-        <error line="318" column="45" source="standard:no-multi-spaces" />
-        <error line="319" column="45" source="standard:no-multi-spaces" />
-        <error line="321" column="35" source="standard:no-multi-spaces" />
+        <error line="120" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="133" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="140" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="141" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="169" column="21" source="standard:chain-method-continuation" />
+        <error line="201" column="26" source="standard:function-signature" />
+        <error line="201" column="42" source="standard:function-signature" />
+        <error line="201" column="59" source="standard:function-signature" />
+        <error line="204" column="20" source="standard:no-multi-spaces" />
+        <error line="237" column="25" source="standard:condition-wrapping" />
+        <error line="279" column="31" source="standard:multiline-expression-wrapping" />
+        <error line="283" column="31" source="standard:multiline-expression-wrapping" />
+        <error line="287" column="32" source="standard:multiline-expression-wrapping" />
+        <error line="306" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="317" column="32" source="standard:no-multi-spaces" />
+        <error line="318" column="31" source="standard:no-multi-spaces" />
+        <error line="319" column="36" source="standard:no-multi-spaces" />
+        <error line="322" column="39" source="standard:no-multi-spaces" />
+        <error line="323" column="45" source="standard:no-multi-spaces" />
+        <error line="324" column="45" source="standard:no-multi-spaces" />
+        <error line="326" column="35" source="standard:no-multi-spaces" />
     </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/NetworkObserver.kt">
         <error line="31" column="1" source="standard:spacing-between-declarations-with-annotations" />
@@ -125,7 +128,12 @@
         <error line="60" column="16" source="standard:no-multi-spaces" />
     </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/VpnNotification.kt">
-        <error line="105" column="31" source="standard:chain-method-continuation" />
+        <error line="54" column="62" source="standard:multiline-expression-wrapping" />
+        <error line="54" column="62" source="standard:function-signature" />
+        <error line="111" column="23" source="standard:function-signature" />
+        <error line="111" column="41" source="standard:function-signature" />
+        <error line="111" column="77" source="standard:function-signature" />
+        <error line="146" column="31" source="standard:chain-method-continuation" />
     </file>
     <file name="src/test/kotlin/com/github/kvn/androidApp/vpn/NetworkSelectorTest.kt">
         <error line="8" column="1" source="standard:no-empty-first-line-in-class-body" />
