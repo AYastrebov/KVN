@@ -83,8 +83,8 @@
 - [ ] Server list screen (saved profiles)
 - [ ] Add/edit/delete server profiles
 - [ ] Persist server list (Multiplatform Settings or JSON)
-- [ ] Latency test (HTTP `generate_204` via proxy)
-- [ ] Sort servers by latency
+- [x] Latency test (TCP connect RTT to host:port)
+- [x] Sort servers by latency
 
 ### Subscription support
 - [ ] Fetch subscription URL → decode base64 → parse share links
