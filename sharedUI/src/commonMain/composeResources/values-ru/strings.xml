@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">KVN</string>
+    <string name="connected">Подключено</string>
+    <string name="disconnected">Отключено</string>
+    <string name="connecting">Подключение…</string>
+    <string name="disconnecting">Отключение…</string>
+    <string name="error">Ошибка</string>
+    <string name="active_node">АКТИВНЫЙ УЗЕЛ</string>
+    <string name="no_servers">Серверы не настроены</string>
+    <string name="add_server">Добавить сервер</string>
+    <string name="paste_clipboard">Вставить из буфера обмена</string>
+    <string name="paste_clipboard_subtitle">Импортировать VLESS URI из буфера обмена</string>
+    <string name="scan_qr_code">Сканировать QR-код</string>
+    <string name="scan_qr_subtitle">Отсканируйте QR-код конфигурации сервера</string>
+    <string name="manual_entry">Ручной ввод</string>
+    <string name="manual_entry_subtitle">Введите данные сервера вручную</string>
+    <string name="coming_soon">Скоро будет доступно</string>
+    <string name="name_hint">Название (например, Токио, Япония)</string>
+    <string name="address_hint">Адрес сервера</string>
+    <string name="port_hint">Порт</string>
+    <string name="uuid_hint">UUID</string>
+    <string name="save">Сохранить</string>
+    <string name="cancel">Отмена</string>
+    <string name="delete">Удалить</string>
+    <string name="select_server">Выберите сервер</string>
+    <string name="tap_to_connect">Нажмите для подключения</string>
+    <string name="edit_server">Изменить сервер</string>
+    <string name="invalid_vless_url">Не удалось прочитать VLESS URL</string>
+    <string name="clipboard_empty">Буфер обмена пуст</string>
+    <string name="qr_scan_cancelled">Сканирование QR отменено</string>
+    <string name="edit">Изменить</string>
+    <string name="select_server_first">Сначала добавьте и выберите сервер</string>
+    <string name="vpn_error">Ошибка VPN: %1$s</string>
+    <string name="notification_permission_denied">Разрешение на уведомления отклонено — статус VPN будет скрыт, пока не включён в настройках приложения.</string>
+    <string name="switch_to_config">Переключиться на %1$s?</string>
+    <string name="switch_action">Переключить</string>
+</resources>

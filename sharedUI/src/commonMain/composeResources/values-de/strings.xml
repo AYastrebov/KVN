@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">KVN</string>
+    <string name="connected">Verbunden</string>
+    <string name="disconnected">Getrennt</string>
+    <string name="connecting">Verbinden…</string>
+    <string name="disconnecting">Trennen…</string>
+    <string name="error">Fehler</string>
+    <string name="active_node">AKTIVER KNOTEN</string>
+    <string name="no_servers">Keine Server konfiguriert</string>
+    <string name="add_server">Server hinzufügen</string>
+    <string name="paste_clipboard">Aus Zwischenablage einfügen</string>
+    <string name="paste_clipboard_subtitle">VLESS-URI aus der Zwischenablage importieren</string>
+    <string name="scan_qr_code">QR-Code scannen</string>
+    <string name="scan_qr_subtitle">Konfigurations-QR-Code des Servers scannen</string>
+    <string name="manual_entry">Manuelle Eingabe</string>
+    <string name="manual_entry_subtitle">Serverdetails manuell eingeben</string>
+    <string name="coming_soon">Demnächst verfügbar</string>
+    <string name="name_hint">Name (z. B. Tokio, Japan)</string>
+    <string name="address_hint">Serveradresse</string>
+    <string name="port_hint">Port</string>
+    <string name="uuid_hint">UUID</string>
+    <string name="save">Speichern</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="delete">Löschen</string>
+    <string name="select_server">Server auswählen</string>
+    <string name="tap_to_connect">Zum Verbinden tippen</string>
+    <string name="edit_server">Server bearbeiten</string>
+    <string name="invalid_vless_url">VLESS-URL konnte nicht gelesen werden</string>
+    <string name="clipboard_empty">Zwischenablage ist leer</string>
+    <string name="qr_scan_cancelled">QR-Scan abgebrochen</string>
+    <string name="edit">Bearbeiten</string>
+    <string name="select_server_first">Bitte zuerst einen Server hinzufügen und auswählen</string>
+    <string name="vpn_error">VPN-Fehler: %1$s</string>
+    <string name="notification_permission_denied">Benachrichtigungsberechtigung verweigert — der VPN-Status wird ausgeblendet, bis er in den App-Einstellungen erneut aktiviert wird.</string>
+    <string name="switch_to_config">Zu %1$s wechseln?</string>
+    <string name="switch_action">Wechseln</string>
+</resources>

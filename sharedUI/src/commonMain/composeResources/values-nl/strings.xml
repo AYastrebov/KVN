@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">KVN</string>
+    <string name="connected">Verbonden</string>
+    <string name="disconnected">Niet verbonden</string>
+    <string name="connecting">Verbinden…</string>
+    <string name="disconnecting">Verbreken…</string>
+    <string name="error">Fout</string>
+    <string name="active_node">ACTIEVE NODE</string>
+    <string name="no_servers">Geen servers geconfigureerd</string>
+    <string name="add_server">Server toevoegen</string>
+    <string name="paste_clipboard">Plakken vanuit klembord</string>
+    <string name="paste_clipboard_subtitle">Importeer een VLESS-URI vanaf het klembord</string>
+    <string name="scan_qr_code">QR-code scannen</string>
+    <string name="scan_qr_subtitle">Scan een server-configuratie-QR-code</string>
+    <string name="manual_entry">Handmatige invoer</string>
+    <string name="manual_entry_subtitle">Voer servergegevens handmatig in</string>
+    <string name="coming_soon">Binnenkort beschikbaar</string>
+    <string name="name_hint">Naam (bijv. Tokio, Japan)</string>
+    <string name="address_hint">Serveradres</string>
+    <string name="port_hint">Poort</string>
+    <string name="uuid_hint">UUID</string>
+    <string name="save">Opslaan</string>
+    <string name="cancel">Annuleren</string>
+    <string name="delete">Verwijderen</string>
+    <string name="select_server">Server selecteren</string>
+    <string name="tap_to_connect">Tik om te verbinden</string>
+    <string name="edit_server">Server bewerken</string>
+    <string name="invalid_vless_url">Kon geen VLESS-URL daaruit lezen</string>
+    <string name="clipboard_empty">Klembord is leeg</string>
+    <string name="qr_scan_cancelled">QR-scan geannuleerd</string>
+    <string name="edit">Bewerken</string>
+    <string name="select_server_first">Voeg eerst een server toe en selecteer deze</string>
+    <string name="vpn_error">VPN-fout: %1$s</string>
+    <string name="notification_permission_denied">Meldingstoestemming geweigerd — de VPN-status wordt verborgen totdat deze opnieuw wordt ingeschakeld in de app-instellingen.</string>
+    <string name="switch_to_config">Overschakelen naar %1$s?</string>
+    <string name="switch_action">Overschakelen</string>
+</resources>
