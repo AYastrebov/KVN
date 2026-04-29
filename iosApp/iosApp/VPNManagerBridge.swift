@@ -143,6 +143,16 @@ class VPNManagerBridge {
         proto.providerBundleIdentifier = bundleID
         proto.serverAddress = "KVN"
         proto.disconnectOnSleep = false
+
+        // Route all traffic through the tunnel (Apple-recommended for full VPN).
+        // excludeLocalNetworks: let AirPlay/AirDrop/CarPlay bypass the tunnel.
+        // excludeAPNs: let push notifications work reliably without VPN.
+        // excludeCellularServices: let Wi-Fi Calling, MMS, SMS bypass the tunnel.
+        proto.includeAllNetworks = true
+        proto.excludeLocalNetworks = true
+        proto.excludeAPNs = true
+        proto.excludeCellularServices = true
+
         mgr.protocolConfiguration = proto
         mgr.localizedDescription = "KVN"
         mgr.isEnabled = true
