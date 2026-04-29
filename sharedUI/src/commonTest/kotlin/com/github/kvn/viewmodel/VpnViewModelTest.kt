@@ -133,6 +133,62 @@ class VpnViewModelTest {
         }
 
     @Test
+    fun importVlessUrlAddsFreshConfigAndReturnsAdded() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            val url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443?security=tls#ExampleNode"
+            assertEquals(VpnViewModel.ImportResult.Added, vm.importVlessUrl(url))
+            assertEquals(1, vm.configs.value.size)
+            val saved = vm.configs.value.single()
+            assertEquals("ExampleNode", saved.displayName)
+            assertEquals(url, saved.vlessUrl)
+        }
+
+    @Test
+    fun importVlessUrlReturnsDuplicateForSameServer() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertEquals(
+                VpnViewModel.ImportResult.Added,
+                vm.importVlessUrl("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first"),
+            )
+            // Same uuid+host+port, different label — should be rejected as duplicate.
+            assertEquals(
+                VpnViewModel.ImportResult.Duplicate,
+                vm.importVlessUrl("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#second"),
+            )
+            assertEquals(1, vm.configs.value.size)
+        }
+
+    @Test
+    fun importVlessUrlReturnsInvalidForUnparseableInput() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertEquals(VpnViewModel.ImportResult.InvalidUrl, vm.importVlessUrl("not-a-vless-url"))
+            assertEquals(VpnViewModel.ImportResult.InvalidUrl, vm.importVlessUrl(""))
+            assertEquals(0, vm.configs.value.size)
+        }
+
+    @Test
+    fun importVlessUrlTrimsWhitespaceBeforeParseAndDedupe() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+            vm.importVlessUrl("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
+
+            assertEquals(
+                VpnViewModel.ImportResult.Duplicate,
+                vm.importVlessUrl("  \nvless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first  "),
+            )
+        }
+
+    @Test
     fun loadedSnapshotPopulatesState() =
         runTest {
             val existing = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#existing")

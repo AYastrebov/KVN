@@ -52,11 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.github.kvn.clipboard.readPlainText
 import com.github.kvn.component.ConfigForm
-import com.github.kvn.engine.parseVlessUrl
 import com.github.kvn.qr.rememberQrScanner
 import com.github.kvn.theme.VpnOrange
-import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
+import com.github.kvn.viewmodel.VpnViewModel.ImportResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
@@ -79,10 +78,8 @@ import kvn.sharedui.generated.resources.scan_qr_subtitle
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddConfigScreen(
     viewModel: VpnViewModel,
@@ -100,23 +97,17 @@ fun AddConfigScreen(
     val qrCancelledMessage = stringResource(Res.string.qr_scan_cancelled)
     val alreadyAddedMessage = stringResource(Res.string.config_already_added)
 
-    fun importFromUrl(url: String) {
-        val parsed = runCatching { parseVlessUrl(url.trim()) }.getOrNull()
-        if (parsed == null) {
-            coroutineScope.launch { snackbarHostState.showSnackbar(invalidVlessMessage) }
-            return
+    // Suspending — paste/QR onClick already runs inside a coroutine, so we can
+    // call this directly without a nested launch (which previously left the
+    // duplicate-message coroutine racing the outer one).
+    suspend fun importFromUrl(url: String) {
+        when (viewModel.importVlessUrl(url)) {
+            ImportResult.Added -> onBack()
+            ImportResult.InvalidUrl ->
+                snackbarHostState.showSnackbar(invalidVlessMessage)
+            ImportResult.Duplicate ->
+                snackbarHostState.showSnackbar(alreadyAddedMessage)
         }
-        val saved =
-            SavedConfig(
-                id = Uuid.random().toString(),
-                displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
-                vlessUrl = url.trim(),
-            )
-        if (!viewModel.addConfig(saved)) {
-            coroutineScope.launch { snackbarHostState.showSnackbar(alreadyAddedMessage) }
-            return
-        }
-        onBack()
     }
 
     var card1Visible by remember { mutableStateOf(false) }
@@ -244,10 +235,10 @@ fun AddConfigScreen(
                 ConfigForm(
                     saveLabel = stringResource(Res.string.save),
                     onSave = { config ->
-                        if (viewModel.addConfig(config)) {
-                            onBack()
-                        } else {
-                            coroutineScope.launch {
+                        coroutineScope.launch {
+                            if (viewModel.addConfig(config)) {
+                                onBack()
+                            } else {
                                 snackbarHostState.showSnackbar(alreadyAddedMessage)
                             }
                         }
