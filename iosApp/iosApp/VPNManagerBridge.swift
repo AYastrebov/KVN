@@ -18,8 +18,8 @@ class VPNManagerBridge {
 
     /// The Kotlin bridge object passed to `MainViewController`.
     /// Created via the Swift Export factory function.
-    private(set) lazy var bridge: any ExportedKotlinPackages.com.github.kvn.vpn.IosVpnBridge = {
-        ExportedKotlinPackages.com.github.kvn.vpn.createIosVpnBridge(
+    private(set) lazy var bridge: any SharedUI.IosVpnBridge = {
+        createIosVpnBridge(
             writeConfig: { [weak self] yaml in self?.writeConfig(yaml: yaml) },
             startTunnel: { [weak self] in self?.startTunnel() },
             stopTunnel:  { [weak self] in self?.stopTunnel() },
