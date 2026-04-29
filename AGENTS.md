@@ -108,3 +108,21 @@ shoesBinary {
 8. Task types: `GitCloneTask`, `BuildShoesAndroidTask`, `BuildShoesIosTask`, `BuildShoesDesktopTask`.
 
 **Use when:** Updating shoes version, fixing build issues, setting up CI/CD, modifying the convention plugin.
+
+## Code quality
+
+A pre-commit hook runs ktlint and detekt on every commit. The hook
+auto-installs from `./gradlew build` / `check` / `assemble` / `test`.
+
+| Command | Purpose |
+|---------|---------|
+| `./gradlew ktlintCheck detekt` | Same checks the hook runs |
+| `./gradlew ktlintFormat` | Auto-fix whitespace, indentation, import order |
+| `./gradlew regenerateAnalysisBaselines` | Refresh baselines after paying down debt |
+| `./gradlew :androidApp:lint` | Android Lint, on demand only |
+
+ktlintFormat does NOT auto-fix rule violations like `no-wildcard-imports`,
+`no-unused-imports`, or any detekt code smells (`MagicNumber`, `LongMethod`,
+etc.) — those require manual edits. Read the hook's failure output for
+`file:line:[Rule]` context, or the detekt HTML report at
+`<module>/build/reports/detekt/detekt.html`. Never use `--no-verify`.
