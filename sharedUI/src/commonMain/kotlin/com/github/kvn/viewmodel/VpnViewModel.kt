@@ -2,6 +2,7 @@ package com.github.kvn.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.vpn.VpnController
@@ -30,6 +31,9 @@ class VpnViewModel(
     val selectedConfig: StateFlow<SavedConfig?>
         field = MutableStateFlow<SavedConfig?>(null)
 
+    val dnsProvider: StateFlow<DnsProvider>
+        field = MutableStateFlow(DnsProvider.System)
+
     /** Non-null when the user picked a different config while the tunnel was live. */
     val pendingSwitch: StateFlow<SavedConfig?>
         field = MutableStateFlow<SavedConfig?>(null)
@@ -48,6 +52,8 @@ class VpnViewModel(
             configs.value = snapshot.configs
             selectedConfig.value = snapshot.configs.firstOrNull { it.id == snapshot.selectedId }
                 ?: snapshot.configs.firstOrNull()
+            dnsProvider.value = DnsProvider.entries.firstOrNull { it.name == snapshot.dnsProvider }
+                ?: DnsProvider.System
             isLoaded.value = true
         }
     }
@@ -111,13 +117,18 @@ class VpnViewModel(
             }
             selectedConfig.value = target
             persist()
-            vpnController.start(target.vlessUrl)
+            vpnController.start(target.vlessUrl, dnsProvider.value)
         }
     }
 
     /** User dismissed the pending switch — selection stays where it was. */
     fun dismissPendingSwitch() {
         pendingSwitch.value = null
+    }
+
+    fun setDnsProvider(provider: DnsProvider) {
+        dnsProvider.value = provider
+        persist()
     }
 
     private fun isTunnelLive(): Boolean = when (vpnController.state.value) {
@@ -131,6 +142,7 @@ class VpnViewModel(
                 ConfigSnapshot(
                     configs = configs.value,
                     selectedId = selectedConfig.value?.id,
+                    dnsProvider = dnsProvider.value.name,
                 ),
             )
         }

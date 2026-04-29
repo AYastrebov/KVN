@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
+import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
@@ -49,22 +50,22 @@ class AndroidVpnController internal constructor(
     // (which is also Compose-scoped) and this controller share one emitter.
     private val warningsEmitter: MutableSharedFlow<VpnWarning>,
     private val ensureNotificationPermission: () -> Unit,
-    private val requestConsent: (vlessUrl: String, prepareIntent: Intent) -> Unit,
+    private val requestConsent: (vlessUrl: String, dns: DnsProvider, prepareIntent: Intent) -> Unit,
 ) : VpnController {
 
     override val state: StateFlow<VpnState> = VpnStateHolder.state
     override val warnings: SharedFlow<VpnWarning> = warningsEmitter.asSharedFlow()
 
-    override fun start(vlessUrl: String) {
-        log.i { "start() — current state ${VpnStateHolder.state.value::class.simpleName}" }
+    override fun start(vlessUrl: String, dns: DnsProvider) {
+        log.i { "start() — current state ${VpnStateHolder.state.value::class.simpleName}, dns=${dns.label}" }
         ensureNotificationPermission()
         val prep = VpnService.prepare(context)
         if (prep == null) {
             log.i { "VPN consent already granted — startService(ACTION_START)" }
-            startService(context, vlessUrl)
+            startService(context, vlessUrl, dns)
         } else {
             log.i { "VPN consent required — launching system dialog" }
-            requestConsent(vlessUrl, prep)
+            requestConsent(vlessUrl, dns, prep)
         }
     }
 
@@ -79,12 +80,13 @@ class AndroidVpnController internal constructor(
     }
 
     internal companion object {
-        fun startService(context: Context, vlessUrl: String) {
+        fun startService(context: Context, vlessUrl: String, dns: DnsProvider = DnsProvider.System) {
             VpnStateHolder.update(VpnState.Connecting)
             context.startService(
                 Intent(context, KVNVpnService::class.java)
                     .setAction(KVNVpnService.ACTION_START)
-                    .putExtra(KVNVpnService.EXTRA_VLESS_URL, vlessUrl),
+                    .putExtra(KVNVpnService.EXTRA_VLESS_URL, vlessUrl)
+                    .putExtra(KVNVpnService.EXTRA_DNS_PROVIDER, dns.name),
             )
         }
     }
@@ -119,18 +121,20 @@ fun rememberAndroidVpnController(): VpnController {
         }
     }
 
-    // Holds the URL the user pressed Start with, while we wait for the system
-    // consent dialog. Cleared on result.
+    // Holds the URL and DNS provider the user pressed Start with, while we
+    // wait for the system consent dialog. Cleared on result.
     val pendingUrl = remember { mutableStateOf<String?>(null) }
+    val pendingDns = remember { mutableStateOf(DnsProvider.System) }
 
     val prepareLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         val url = pendingUrl.value
+        val dns = pendingDns.value
         pendingUrl.value = null
         if (url == null) return@rememberLauncherForActivityResult
         if (result.resultCode == Activity.RESULT_OK) {
-            AndroidVpnController.startService(applicationContext, url)
+            AndroidVpnController.startService(applicationContext, url, dns)
         } else {
             VpnStateHolder.update(VpnState.Error("VPN permission denied"))
         }
@@ -151,8 +155,9 @@ fun rememberAndroidVpnController(): VpnController {
                     }
                 }
             },
-            requestConsent = { url, prepareIntent ->
+            requestConsent = { url, dns, prepareIntent ->
                 pendingUrl.value = url
+                pendingDns.value = dns
                 prepareLauncher.launch(prepareIntent)
             },
         )

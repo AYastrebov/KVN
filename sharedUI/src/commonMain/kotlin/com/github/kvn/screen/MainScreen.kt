@@ -269,7 +269,7 @@ fun MainScreen(
                             if (current == null) {
                                 coroutineScope.launch { snackbarHostState.showSnackbar(noConfigMessage) }
                             } else {
-                                vpnController.start(current.vlessUrl)
+                                vpnController.start(current.vlessUrl, viewModel.dnsProvider.value)
                             }
                         }
                         is VpnState.Connected -> vpnController.stop()

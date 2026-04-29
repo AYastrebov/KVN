@@ -128,4 +128,39 @@ class ShoesConfigGeneratorTest {
         assertTrue("vision" !in yaml, "Without Vision flow, the field should be omitted")
         assertTrue("type: tls" in yaml, "TLS layer is still present")
     }
+
+    @Test
+    fun `DNS config emitted for Cloudflare provider`() {
+        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, dns = DnsProvider.Cloudflare)
+        assertTrue("dns:" in yaml, "dns section should be present")
+        assertTrue("dns_servers:" in yaml)
+        assertTrue("\"https://1.1.1.1/dns-query\"" in yaml, "Cloudflare DoH URL")
+        assertTrue("ip_strategy: ipv4_then_ipv6" in yaml)
+        assertTrue("timeout_secs: 5" in yaml)
+    }
+
+    @Test
+    fun `DNS config emitted for Google provider`() {
+        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, dns = DnsProvider.Google)
+        assertTrue("\"https://8.8.8.8/dns-query\"" in yaml, "Google DoH URL")
+    }
+
+    @Test
+    fun `DNS config emitted for Quad9 provider`() {
+        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, dns = DnsProvider.Quad9)
+        assertTrue("\"https://9.9.9.9:5053/dns-query\"" in yaml, "Quad9 DoH URL")
+    }
+
+    @Test
+    fun `DNS config omitted for System provider`() {
+        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, dns = DnsProvider.System)
+        assertTrue("dns:" !in yaml, "System provider should not emit dns section")
+        assertTrue("dns_servers:" !in yaml)
+    }
+
+    @Test
+    fun `DNS config omitted by default`() {
+        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1)
+        assertTrue("dns:" !in yaml, "Default (no dns param) should not emit dns section")
+    }
 }
