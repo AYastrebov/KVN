@@ -11,14 +11,14 @@ struct ComposeApp: App {
             ContentView(bridge: vpnManager.bridge)
                 .ignoresSafeArea(.all)
                 .onOpenURL { url in
-                    DeepLinkHandler.shared.submit(url: url.absoluteString)
+                    deeplink.DeepLinkHandler.shared.submit(url: url.absoluteString)
                 }
         }
     }
 }
 
 struct ContentView: UIViewControllerRepresentable {
-    let bridge: any SharedUI.IosVpnBridge
+    let bridge: any vpn.IosVpnBridge
 
     func makeUIViewController(context: Context) -> UIViewController {
         return MainViewController(vpnBridge: bridge)
