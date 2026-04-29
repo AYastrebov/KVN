@@ -41,8 +41,9 @@ private class StubVpnBridge : IosVpnBridge {
     override fun writeConfig(yaml: String) {}
     override fun startTunnel() {}
     override fun stopTunnel() {}
-    override fun currentStatus(): Int = 1 // disconnected
+    override fun currentStatus(): Int = 1 // NEVPNStatusDisconnected
     override fun onStatusChanged(callback: (Int) -> Unit) {}
+    override fun lastError(): String? = null
 }
 
 @Composable

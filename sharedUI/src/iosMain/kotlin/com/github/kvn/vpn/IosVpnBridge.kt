@@ -21,11 +21,9 @@ interface IosVpnBridge {
     fun stopTunnel()
 
     /**
-     * Current tunnel status as an integer:
-     * 0 = disconnected, 1 = connecting, 2 = connected,
-     * 3 = disconnecting, 4 = reasserting, 5 = invalid
-     *
-     * Maps to NEVPNStatus.rawValue.
+     * Current tunnel status as NEVPNStatus.rawValue:
+     * 0 = invalid, 1 = disconnected, 2 = connecting,
+     * 3 = connected, 4 = reasserting, 5 = disconnecting
      */
     fun currentStatus(): Int
 
@@ -34,4 +32,10 @@ interface IosVpnBridge {
      * The callback receives the new status as an Int (same mapping as [currentStatus]).
      */
     fun onStatusChanged(callback: (Int) -> Unit)
+
+    /**
+     * Read the last error message from the tunnel extension (via App Group).
+     * Returns null if no error occurred.
+     */
+    fun lastError(): String?
 }
