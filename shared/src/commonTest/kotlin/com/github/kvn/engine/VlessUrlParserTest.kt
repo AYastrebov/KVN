@@ -16,7 +16,7 @@ class VlessUrlParserTest {
         assertEquals("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", cfg.uuid)
         assertEquals("example.com", cfg.host)
         assertEquals(443, cfg.port)
-        assertEquals(VlessConfig.Security.Tls, cfg.security)
+        assertEquals(ServerConfig.Security.Tls, cfg.security)
         assertEquals("example.com", cfg.sni)
         assertNull(cfg.flow)
         assertNull(cfg.fingerprint)
@@ -29,7 +29,7 @@ class VlessUrlParserTest {
             "vless://11111111-2222-3333-4444-555555555555@srv.test:443" +
                 "?security=tls&sni=srv.test&fp=chrome&flow=xtls-rprx-vision&type=tcp#vision"
         )
-        assertEquals(VlessConfig.Security.Tls, cfg.security)
+        assertEquals(ServerConfig.Security.Tls, cfg.security)
         assertEquals("xtls-rprx-vision", cfg.flow)
         assertEquals("chrome", cfg.fingerprint)
         assertEquals("vision", cfg.tag)
@@ -42,7 +42,7 @@ class VlessUrlParserTest {
                 "?security=reality&sni=www.cloudflare.com&fp=chrome" +
                 "&pbk=PUBLIC_KEY_VALUE&sid=01ab&flow=xtls-rprx-vision#reality"
         )
-        val sec = cfg.security as VlessConfig.Security.Reality
+        val sec = cfg.security as ServerConfig.Security.Reality
         assertEquals("PUBLIC_KEY_VALUE", sec.publicKey)
         assertEquals("01ab", sec.shortId)
         assertEquals("xtls-rprx-vision", cfg.flow)
@@ -52,7 +52,7 @@ class VlessUrlParserTest {
     @Test
     fun `parses VLESS without security defaults to None`() {
         val cfg = parseVlessUrl("vless://1-2-3-4-5@host.test:80#bare")
-        assertEquals(VlessConfig.Security.None, cfg.security)
+        assertEquals(ServerConfig.Security.None, cfg.security)
         assertEquals(80, cfg.port)
     }
 

@@ -10,7 +10,7 @@ class ShoesConfigGeneratorTest {
         uuid = "11111111-2222-3333-4444-555555555555",
         host = "srv.example.com",
         port = 443,
-        security = VlessConfig.Security.Tls,
+        security = ServerConfig.Security.Tls,
         flow = "xtls-rprx-vision",
         sni = "srv.example.com",
         fingerprint = "chrome",
@@ -21,7 +21,7 @@ class ShoesConfigGeneratorTest {
         uuid = "6f247fa1-aaaa-bbbb-cccc-deadbeef0000",
         host = "srv.example.com",
         port = 443,
-        security = VlessConfig.Security.Reality(
+        security = ServerConfig.Security.Reality(
             publicKey = "PUBLIC_KEY_VALUE",
             shortId = "01ab",
         ),
@@ -35,7 +35,7 @@ class ShoesConfigGeneratorTest {
         uuid = "1-2-3-4-5",
         host = "h.test",
         port = 80,
-        security = VlessConfig.Security.None,
+        security = ServerConfig.Security.None,
     )
 
     @Test
