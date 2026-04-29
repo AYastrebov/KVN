@@ -125,6 +125,7 @@ open iosApp/iosApp.xcodeproj
 ## Security Design
 
 - **No localhost proxy** — TUN-only mode, no SOCKS5/HTTP listener. This is the vulnerability KVN exists to fix.
+- **Encrypted DNS** — configurable DoH providers (Cloudflare, Google, Quad9) for shoes' internal hostname resolution. Prevents proxy hostname leaking over plaintext DNS.
 - **Private IP deny rules** — all generated configs block `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`
 - **iOS: `includeAllNetworks`** — ensures all traffic routes through the tunnel (with exclusions for local network, APNs, cellular services)
 - **Android: route exclusion** — proxy server IP excluded from TUN routes to prevent loops
