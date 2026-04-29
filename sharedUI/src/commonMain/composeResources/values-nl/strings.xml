@@ -26,6 +26,7 @@
     <string name="tap_to_connect">Tik om te verbinden</string>
     <string name="edit_server">Server bewerken</string>
     <string name="invalid_vless_url">Kon geen VLESS-URL daaruit lezen</string>
+    <string name="config_already_added">Deze server staat al in je lijst</string>
     <string name="clipboard_empty">Klembord is leeg</string>
     <string name="qr_scan_cancelled">QR-scan geannuleerd</string>
     <string name="edit">Bewerken</string>

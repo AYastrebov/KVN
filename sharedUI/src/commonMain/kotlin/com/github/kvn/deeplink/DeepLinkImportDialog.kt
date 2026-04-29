@@ -78,17 +78,22 @@ fun DeepLinkImportDialog(
             confirmButton = {
                 TextButton(onClick = {
                     val id = Uuid.random().toString()
-                    viewModel.addConfig(
-                        SavedConfig(
-                            id = id,
-                            displayName = import.displayName,
-                            vlessUrl = import.url,
-                        ),
+                    val candidate = SavedConfig(
+                        id = id,
+                        displayName = import.displayName,
+                        vlessUrl = import.url,
                     )
+                    // If this server is already saved, jump to the existing entry
+                    // instead of stacking a duplicate.
+                    val targetId = if (viewModel.addConfig(candidate)) {
+                        id
+                    } else {
+                        viewModel.findSameServer(candidate)?.id ?: id
+                    }
                     // selectConfig handles the live-tunnel case (surfaces the
                     // existing "Switch to X?" snackbar) — addConfig only auto-
                     // selects when no config was previously selected.
-                    viewModel.selectConfig(id)
+                    viewModel.selectConfig(targetId)
                     pendingImport = null
                     onImported()
                 }) {

@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.add_server
 import kvn.sharedui.generated.resources.clipboard_empty
+import kvn.sharedui.generated.resources.config_already_added
 import kvn.sharedui.generated.resources.ic_arrow_back
 import kvn.sharedui.generated.resources.ic_content_paste
 import kvn.sharedui.generated.resources.ic_edit
@@ -97,6 +98,7 @@ fun AddConfigScreen(
     val invalidVlessMessage = stringResource(Res.string.invalid_vless_url)
     val emptyClipboardMessage = stringResource(Res.string.clipboard_empty)
     val qrCancelledMessage = stringResource(Res.string.qr_scan_cancelled)
+    val alreadyAddedMessage = stringResource(Res.string.config_already_added)
 
     fun importFromUrl(url: String) {
         val parsed = runCatching { parseVlessUrl(url.trim()) }.getOrNull()
@@ -109,7 +111,10 @@ fun AddConfigScreen(
             displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
             vlessUrl = url.trim(),
         )
-        viewModel.addConfig(saved)
+        if (!viewModel.addConfig(saved)) {
+            coroutineScope.launch { snackbarHostState.showSnackbar(alreadyAddedMessage) }
+            return
+        }
         onBack()
     }
 
@@ -233,8 +238,13 @@ fun AddConfigScreen(
                 ConfigForm(
                     saveLabel = stringResource(Res.string.save),
                     onSave = { config ->
-                        viewModel.addConfig(config)
-                        onBack()
+                        if (viewModel.addConfig(config)) {
+                            onBack()
+                        } else {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar(alreadyAddedMessage)
+                            }
+                        }
                     },
                 )
             }

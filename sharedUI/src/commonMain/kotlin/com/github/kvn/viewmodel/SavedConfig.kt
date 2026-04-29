@@ -23,6 +23,22 @@ fun SavedConfig.vlessOrNull(): VlessConfig? =
     runCatching { parseVlessUrl(vlessUrl) }.getOrNull()
 
 /**
+ * Two configs point at the same server when their parsed `(uuid, host, port)` triple
+ * matches — tag/displayName differences don't count, since the same VLESS link is
+ * often re-shared with a different label. Falls back to trimmed-URL equality if the
+ * URL doesn't parse, so unparseable-but-identical pastes still register as duplicates.
+ */
+fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
+    val a = vlessOrNull()
+    val b = other.vlessOrNull()
+    return if (a != null && b != null) {
+        a.uuid == b.uuid && a.host.equals(b.host, ignoreCase = true) && a.port == b.port
+    } else {
+        vlessUrl.trim() == other.vlessUrl.trim()
+    }
+}
+
+/**
  * Single-blob persistable form of the saved server list plus current selection.
  * Stored under one KSafe key as a JSON blob — see [com.github.kvn.storage.ConfigStore].
  */

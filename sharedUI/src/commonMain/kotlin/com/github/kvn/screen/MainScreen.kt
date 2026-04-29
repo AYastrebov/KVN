@@ -1,45 +1,21 @@
 package com.github.kvn.screen
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,45 +36,24 @@ import com.github.kvn.component.PowerButton
 import com.github.kvn.engine.VpnState
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
+import com.github.kvn.theme.SurfaceCream
 import com.github.kvn.theme.VpnGreenGlow
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.viewmodel.SavedConfig
-import com.github.kvn.viewmodel.vlessOrNull
 import com.github.kvn.viewmodel.VpnViewModel
+import com.github.kvn.viewmodel.vlessOrNull
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kvn.sharedui.generated.resources.notification_permission_denied
-import kvn.sharedui.generated.resources.select_server_first
-import kvn.sharedui.generated.resources.switch_action
-import kvn.sharedui.generated.resources.switch_to_config
-import kvn.sharedui.generated.resources.vpn_error
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import kvn.sharedui.generated.resources.Res
-import kvn.sharedui.generated.resources.connected
-import kvn.sharedui.generated.resources.ic_check
-import kvn.sharedui.generated.resources.ic_delete
-import kvn.sharedui.generated.resources.ic_edit
-import kvn.sharedui.generated.resources.connecting
-import kvn.sharedui.generated.resources.disconnected
-import kvn.sharedui.generated.resources.disconnecting
-import kvn.sharedui.generated.resources.error
-import kvn.sharedui.generated.resources.no_servers
-import kvn.sharedui.generated.resources.select_server
-import kvn.sharedui.generated.resources.tap_to_connect
+import dev.chrisbanes.haze.materials.HazeMaterials
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kvn.sharedui.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.time.Duration.Companion.seconds
@@ -189,20 +144,26 @@ fun MainScreen(
 
     val hazeState = remember { HazeState() }
 
+    val scrimHazeStyle =
+        HazeStyle(
+            blurRadius = 8.dp,
+            tints = listOf(HazeTint(Color(0xFFB8B5B0).copy(alpha = 0.18f))),
+            noiseFactor = 0f,
+        )
+
     val sheetState = rememberModalBottomSheetState(
         initialDetent = SheetDetent.Hidden,
         detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded),
     )
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().hazeSource(hazeState),
     ) {
         // Background with haze source — fills the entire screen, including
         // under the status and nav bars, so the gradient + blur look seamless.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState)
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
@@ -284,14 +245,26 @@ fun MainScreen(
             // Reserving the space here — instead of letting the AnimatedVisibility
             // children grow and shrink the column — keeps the power button
             // from jumping every time the timer/IP/hint appears or disappears.
+            //
+            // The connected-info group (timer + IP) and the disconnected hint
+            // overlay at TopCenter rather than stacking, so the hint doesn't
+            // slide vertically as the timer/IP slots collapse during the
+            // disconnect animation.
+            val isConnectedOrDisconnecting =
+                vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting
             Box(
                 modifier = Modifier.height(140.dp).fillMaxWidth(),
-                contentAlignment = Alignment.TopCenter,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Timer
+                // Connected info — timer above IP. Both depend on the same
+                // top-level connected/disconnecting condition, so they enter
+                // and exit together; the IP's own visibility just gates on
+                // the lookup completing.
+                Column(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     AnimatedVisibility(
-                        visible = vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting,
+                        visible = isConnectedOrDisconnecting,
                         enter = fadeIn() + slideInVertically { it / 2 },
                         exit = fadeOut() + slideOutVertically { it / 2 },
                     ) {
@@ -309,8 +282,7 @@ fun MainScreen(
                     // one line, country on the next, so neither competes with the
                     // timer for visual weight.
                     AnimatedVisibility(
-                        visible = ipInfo != null &&
-                            (vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting),
+                        visible = ipInfo != null && isConnectedOrDisconnecting,
                         enter = fadeIn() + slideInVertically { it / 2 },
                         exit = fadeOut() + slideOutVertically { it / 2 },
                     ) {
@@ -349,21 +321,15 @@ fun MainScreen(
                             }
                         }
                     }
-
-                    // Hint text when disconnected
-                    AnimatedVisibility(
-                        visible = vpnState == VpnState.Disconnected,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.tap_to_connect),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            textAlign = TextAlign.Center,
-                        )
-                    }
                 }
+
+                // Hint text when disconnected — overlays the connected-info
+                // group at the same TopCenter anchor so it stays put across
+                // state transitions instead of riding the timer/IP collapse.
+                DisconnectedHint(
+                    visible = vpnState == VpnState.Disconnected,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
 
             Spacer(Modifier.weight(1f))
@@ -390,14 +356,14 @@ fun MainScreen(
                 .align(Alignment.BottomCenter)
                 .onSizeChanged { size ->
                     nodeSelectorHeightDp = with(density) { size.height.toDp() }
-                }
-                .hazeEffect(hazeState),
+                },
         )
 
         // Config list bottom sheet
         ModalBottomSheet(state = sheetState) {
             Scrim(
-                scrimColor = Color.Black.copy(alpha = 0.4f),
+                modifier = Modifier.hazeEffect(hazeState, style = scrimHazeStyle),
+                scrimColor = Color.Transparent,
                 enter = fadeIn(),
                 exit = fadeOut(),
             )
@@ -409,7 +375,7 @@ fun MainScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            MaterialTheme.colorScheme.surface,
+                            SurfaceCream,
                             RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                         )
                         .padding(top = 12.dp),
@@ -530,11 +496,20 @@ private fun ConfigListItem(
         }
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = config.displayName,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            )
+            Box {
+                // Reserves width of the bold variant so selection toggle doesn't reflow the row.
+                Text(
+                    text = config.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.alpha(0f),
+                )
+                Text(
+                    text = config.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -559,6 +534,30 @@ private fun ConfigListItem(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+// Extracted into its own composable so AnimatedVisibility resolves to the
+// standalone overload — calling it inline inside the Box/Column nest in
+// MainScreen tripped a Kotlin 2.4 overload-resolution edge case that picked
+// ColumnScope.AnimatedVisibility despite the @LayoutScopeMarker DslMarker.
+@Composable
+private fun DisconnectedHint(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Text(
+            text = stringResource(Res.string.tap_to_connect),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

@@ -1,13 +1,17 @@
 package com.github.kvn
 
 import androidx.compose.animation.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.github.kvn.deeplink.DeepLinkHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.github.kvn.deeplink.DeepLinkImportDialog
-import com.github.kvn.engine.parseShareLink
 import com.github.kvn.screen.AddConfigScreen
 import com.github.kvn.screen.EditConfigScreen
 import com.github.kvn.screen.MainScreen
@@ -49,7 +53,7 @@ private data class PendingImport(
     val url: String,
 )
 
-@OptIn(ExperimentalUuidApi::class)
+@OptIn(ExperimentalUuidApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun App(
     configStore: ConfigStore,
@@ -60,6 +64,13 @@ fun App(
     var currentScreen by rememberSaveable(stateSaver = ScreenSaver) {
         mutableStateOf<Screen>(Screen.Main)
     }
+
+    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backState,
+        isBackEnabled = currentScreen !is Screen.Main,
+        onBackCompleted = { currentScreen = Screen.Main },
+    )
 
     AnimatedContent(
         targetState = currentScreen,

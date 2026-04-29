@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kvn.engine.VpnState
+import com.github.kvn.theme.SurfaceCream
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.viewmodel.SavedConfig
 import kvn.sharedui.generated.resources.Res
@@ -67,6 +68,7 @@ fun NodeSelector(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = SurfaceCream,
         tonalElevation = 2.dp,
         shadowElevation = 4.dp,
     ) {
@@ -79,6 +81,25 @@ fun NodeSelector(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Arrow-up button (FAB style, mirrors the add button)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(VpnOrange)
+                    .clickable(onClick = onNodeClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_keyboard_arrow_up),
+                    contentDescription = stringResource(Res.string.active_node),
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
             // Node info (tappable area)
             Row(
                 modifier = Modifier
@@ -122,13 +143,6 @@ fun NodeSelector(
                         )
                     }
                 }
-
-                Icon(
-                    imageVector = vectorResource(Res.drawable.ic_keyboard_arrow_up),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
             }
 
             Spacer(Modifier.width(12.dp))
