@@ -22,17 +22,20 @@ object ShoesConfigGenerator {
     )
 
     /** Generate shoes YAML for a VLESS config. */
-    fun generate(config: VlessConfig, tunFd: Int): String =
-        generate(config as ServerConfig, tunFd)
+    fun generate(config: VlessConfig, tunFd: Int, dns: DnsProvider = DnsProvider.System): String =
+        generate(config as ServerConfig, tunFd, dns)
 
     /** Generate shoes YAML for any supported protocol. */
-    fun generate(config: ServerConfig, tunFd: Int): String = buildString {
+    fun generate(config: ServerConfig, tunFd: Int, dns: DnsProvider = DnsProvider.System): String = buildString {
         appendLine("- device_fd: $tunFd")
         appendLine("  address: \"10.0.0.2\"")
         appendLine("  netmask: \"255.255.255.0\"")
         appendLine("  mtu: 9000")
         appendLine("  tcp_enabled: true")
         appendLine("  udp_enabled: true")
+        if (dns != DnsProvider.System) {
+            appendDnsConfig(dns)
+        }
         appendLine("  rules:")
 
         appendLine("    - masks:")
@@ -151,5 +154,15 @@ object ShoesConfigGenerator {
         sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
         if (vision) appendLine("${indent}vision: true")
         appendLine("${indent}protocol:")
+    }
+
+    // --- DNS ---
+
+    private fun StringBuilder.appendDnsConfig(dns: DnsProvider) {
+        appendLine("  dns:")
+        appendLine("    dns_servers:")
+        appendLine("      - url: \"${dns.dohUrl}\"")
+        appendLine("        ip_strategy: ipv4_then_ipv6")
+        appendLine("        timeout_secs: 5")
     }
 }

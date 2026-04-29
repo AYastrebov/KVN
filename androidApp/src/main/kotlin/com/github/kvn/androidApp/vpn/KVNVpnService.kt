@@ -5,6 +5,7 @@ import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import co.touchlab.kermit.Logger
+import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.VlessConfig
@@ -49,6 +50,7 @@ class KVNVpnService : VpnService() {
         serverTagProvider = { serverTag },
         scope = scope,
     )
+    @Volatile private var activeDns: DnsProvider = DnsProvider.System
     @Volatile private var serverTag: String? = null
     @Volatile private var connectUrl: String? = null
     private val networkObserver = NetworkObserver(
@@ -62,6 +64,8 @@ class KVNVpnService : VpnService() {
             ACTION_START -> {
                 val url = intent.getStringExtra(EXTRA_VLESS_URL)
                 if (url.isNullOrBlank()) return stopWithError("Missing VLESS URL")
+                val dnsName = intent.getStringExtra(EXTRA_DNS_PROVIDER)
+                activeDns = DnsProvider.entries.firstOrNull { it.name == dnsName } ?: DnsProvider.System
                 foreground.enter()
                 scope.launch { connect(url) }
                 return START_STICKY
@@ -125,7 +129,7 @@ class KVNVpnService : VpnService() {
             val builder = Builder()
                 .addAddress(TUN_ADDRESS, TUN_PREFIX_LENGTH)
                 .addRoute(TUN_DEFAULT_ROUTE, TUN_DEFAULT_ROUTE_PREFIX)
-                .addDnsServer(TUN_DNS)
+                .addDnsServer(activeDns.ip)
                 .setMtu(TUN_MTU)
                 .setBlocking(false)
 
@@ -152,7 +156,7 @@ class KVNVpnService : VpnService() {
 
         shoesSession.start(
             pfd = pfd,
-            yamlFor = { tunFd -> ShoesConfigGenerator.generate(cfg, tunFd) },
+            yamlFor = { tunFd -> ShoesConfigGenerator.generate(cfg, tunFd, activeDns) },
             protect = { fd -> protect(fd) },
             onTrafficUpdate = { upload, download ->
                 val current = VpnStateHolder.state.value
@@ -281,19 +285,15 @@ class KVNVpnService : VpnService() {
     }
 
     companion object {
-        const val ACTION_START    = "com.github.kvn.action.START"
-        const val ACTION_STOP     = "com.github.kvn.action.STOP"
-        const val EXTRA_VLESS_URL = "com.github.kvn.extra.VLESS_URL"
+        const val ACTION_START      = "com.github.kvn.action.START"
+        const val ACTION_STOP       = "com.github.kvn.action.STOP"
+        const val EXTRA_VLESS_URL   = "com.github.kvn.extra.VLESS_URL"
+        const val EXTRA_DNS_PROVIDER = "com.github.kvn.extra.DNS_PROVIDER"
 
-        // TUN device configuration. The address is on a private CIDR; routes
-        // capture all IPv4 traffic into the tunnel; the DNS server is what
-        // shoes sees as the resolver address (it does its own DNS over the
-        // upstream proxy). MTU 9000 is shoes' Android default.
         private const val TUN_ADDRESS              = "10.0.0.2"
         private const val TUN_PREFIX_LENGTH        = 24
         private const val TUN_DEFAULT_ROUTE        = "0.0.0.0"
         private const val TUN_DEFAULT_ROUTE_PREFIX = 0
-        private const val TUN_DNS                  = "1.1.1.1"
         private const val TUN_MTU                  = 9000
     }
 }

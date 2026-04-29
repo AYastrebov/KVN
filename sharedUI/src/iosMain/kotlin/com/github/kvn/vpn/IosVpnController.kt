@@ -1,6 +1,7 @@
 package com.github.kvn.vpn
 
 import co.touchlab.kermit.Logger
+import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseVlessUrl
@@ -48,12 +49,12 @@ class IosVpnController(private val bridge: IosVpnBridge) : VpnController {
         _state.value = mapStatus(bridge.currentStatus())
     }
 
-    override fun start(vlessUrl: String) {
+    override fun start(vlessUrl: String, dns: DnsProvider) {
         _state.value = VpnState.Connecting
         try {
             val config = parseVlessUrl(vlessUrl)
             // Use a dedicated sentinel for the TUN fd — the NE replaces it at startup
-            val yaml = ShoesConfigGenerator.generate(config, tunFd = 0)
+            val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns)
                 .replace("device_fd: 0", "device_fd: $TUN_FD_PLACEHOLDER")
             bridge.writeConfig(yaml)
             bridge.startTunnel()

@@ -1,5 +1,6 @@
 package com.github.kvn.vpn
 
+import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +41,7 @@ interface VpnController {
     val warnings: SharedFlow<VpnWarning>
 
     /** Start (or re-start) the tunnel using the given VLESS URL. */
-    fun start(vlessUrl: String)
+    fun start(vlessUrl: String, dns: DnsProvider = DnsProvider.System)
 
     /** Tear the tunnel down. Idempotent. */
     fun stop()
