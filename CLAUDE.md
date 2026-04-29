@@ -12,28 +12,26 @@ KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built 
 
 ```
 KVN/
-├── shared/               # KMP module — config models, VPN state, engine logic (no UI, no engine code)
+├── shared/               # KMP module — config models, VPN state, YAML generation (no UI)
 │   └── src/commonMain/   # Shared across all platforms
 ├── sharedUI/             # Compose Multiplatform UI (depends on shared)
 │   ├── src/commonMain/   # Shared composables, theme, navigation
 │   ├── src/androidMain/  # Android-specific (Ktor OkHttp, coroutines-android)
-│   ├── src/desktopMain/  # Desktop-specific (compose.desktop.currentOs, Swing)
-│   └── src/iosMain/      # iOS entry point (MainViewController)
-├── androidApp/           # Android app (Activity + VpnService + shoes-release.aar)
+│   ├── src/desktopMain/  # Desktop-specific (compose.desktop.currentOs)
+│   └── src/iosMain/      # iOS entry point (MainViewController), VPN bridge
+├── androidApp/           # Android app (Activity + VpnService + shoes AAR)
 │   └── libs/             # shoes-release.aar (gitignored, built from source)
 ├── desktopApp/           # Desktop app (Compose for Desktop, JVM window)
-│   └── resources/        # xray binary + geoip.dat/geosite.dat (gitignored)
 ├── iosApp/               # Native Xcode project
-│   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI framework)
-│   └── PacketTunnel/     # Network Extension (pure Swift + Shoes.xcframework)
+│   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
+│   └── KVNTunnel/        # Network Extension (pure Swift + Shoes.xcframework)
 ├── build-logic/          # Gradle convention plugin for building native binaries
-│   └── src/main/kotlin/com/github/kray/gradle/
+│   └── src/main/kotlin/com/github/kvn/gradle/
 │       ├── ShoesBinaryPlugin.kt        # Registers all build tasks
 │       ├── ShoesBinaryExtension.kt     # Configurable versions and source dir
 │       ├── GitCloneTask.kt             # Clone/update git repos
 │       ├── BuildShoesAndroidTask.kt    # cargo-ndk → AAR
-│       ├── BuildShoesIosTask.kt        # cargo → XCFramework
-│       └── BuildXrayDesktopTask.kt     # go build → binary + geo data
+│       └── BuildShoesIosTask.kt        # cargo → XCFramework
 ```
 
 ## Platform Architecture
@@ -42,7 +40,7 @@ KVN/
                     ┌──────────────────────────┐
                     │   shared (KMP module)     │
                     │   Config models, state,   │
-                    │   config generation        │
+                    │   YAML config generation   │
                     └─────────┬────────────────┘
                               │
           ┌───────────────────┼───────────────────┐
@@ -50,13 +48,13 @@ KVN/
    ┌──────▼──────┐    ┌──────▼──────┐    ┌──────▼──────┐
    │ androidApp  │    │  iosApp     │    │ desktopApp  │
    │             │    │             │    │             │
-   │ shoes AAR   │    │NEVPNManager │    │ xray-core   │
+   │ shoes AAR   │    │NEVPNManager │    │ shoes       │
    │ (JNI,       │    │+ App Group  │    │ (subprocess) │
    │ in-process) │    │   IPC       │    │ ProcessBuilder│
    └─────────────┘    └──────┬──────┘    └─────────────┘
                              │
                     ┌────────▼────────┐
-                    │ PacketTunnel    │
+                    │ KVNTunnel       │
                     │ (Pure Swift)    │
                     │ Shoes.xcfw      │
                     └─────────────────┘
@@ -70,6 +68,61 @@ KVN/
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension at ~17-19 MB, leaving ~30 MB headroom. Main app communicates via NEVPNManager + App Group IPC.
 
+## iOS Architecture Details
+
+### Swift Export bridge (Kotlin 2.4)
+
+Swift Export cannot implement Kotlin interfaces from Swift. The bridge uses a **closure-based factory pattern**:
+
+```kotlin
+// Kotlin side (sharedUI/iosMain)
+interface IosVpnBridge { ... }
+
+class IosVpnBridgeImpl internal constructor(
+    private val doWriteConfig: (String) -> Unit,
+    private val doStartTunnel: () -> Unit,
+    // ...
+) : IosVpnBridge { ... }
+
+fun createIosVpnBridge(...): IosVpnBridge = IosVpnBridgeImpl(...)
+```
+
+```swift
+// Swift side (iosApp)
+let bridge = createIosVpnBridge(
+    writeConfig: { yaml in ... },
+    startTunnel: { ... },
+    // ...
+)
+let vc = MainViewController(vpnBridge: bridge)
+```
+
+### Network Extension (PacketTunnelProvider)
+
+The NE is hardened with production patterns:
+- **Timeout guard** (14s) on `startTunnel`
+- **Non-blocking `stopTunnel`** — `shoes_stop` dispatched async
+- **Network change handling** — `defaultPath` KVO with debounce → `rebindTunnel` (nil+reapply settings, restart shoes)
+- **Sleep/wake** — `wake()` triggers debounced rebind
+- **Health check** — periodic `shoes_is_running()` every 30s with `cancelTunnelWithError`
+- **Failed rebind** → `cancelTunnelWithError` (no zombie tunnels)
+- **Error reporting** — `shoes_get_last_error()`, writes to App Group for main app
+- **Traffic stats** — writes JSON to App Group from shoes callback
+
+### VPNManagerBridge (main app)
+
+Follows Apple TN3120: `loadAllFromPreferences` → configure → `saveToPreferences` → `loadFromPreferences` → `startVPNTunnel`. Sets `includeAllNetworks`, `excludeLocalNetworks`, `excludeAPNs`, `excludeCellularServices` per Apple routing docs.
+
+### IPC channels
+
+| Channel | Direction | Purpose |
+|---------|-----------|---------|
+| App Group files | App → NE | `config.yaml` |
+| App Group files | NE → App | `tunnel-error.txt`, `traffic-stats.json`, `shoes-tunnel.log` |
+| `sendProviderMessage` | App → NE | ping, version, status queries |
+| Darwin notifications | NE → App | error signals |
+| NEVPNStatus | System → App | connection state changes |
+
 ## Build Commands
 
 ```bash
@@ -77,7 +130,6 @@ KVN/
 ./gradlew buildShoesAll                           # All platforms
 ./gradlew buildShoesAndroid                       # → androidApp/libs/shoes-release.aar
 ./gradlew buildShoesIos                           # → iosApp/PacketTunnel/Shoes.xcframework
-./gradlew buildShoesDesktop                       # → desktopApp/resources/xray + geo data
 
 # App builds
 ./gradlew :androidApp:assembleDebug              # Android APK
@@ -85,7 +137,7 @@ KVN/
 ./gradlew :desktopApp:packageDmg                  # macOS .dmg
 
 # Module builds
-./gradlew :shared:build                           # Shared module
+./gradlew :shared:allTests                        # Shared module tests
 ./gradlew :sharedUI:build                         # UI module
 ```
 
@@ -98,23 +150,54 @@ shoesBinary {
 
 ## Key Technical Decisions
 
-- **shoes (Rust) as VPN engine** — 17-19 MB linked on iOS (vs 77 MB for libXray dynamic framework), 10 MB AAR on Android. Fits comfortably in the Network Extension memory budget.
-- **No engine code in shared KMP** — shoes integrates at the app level (Android JNI, iOS Swift extension). The `shared` module generates YAML config strings only.
-- **iOS: pure Swift Network Extension** — shoes statically links into the extension. SharedUI.framework is too heavy (Compose + Kotlin runtime) for the NE memory limit.
-- **Config format: YAML** — shoes consumes plain YAML. No base64 encoding, no separate `setTunFd()` call — TUN fd is embedded in the config string.
-- **Routing is server-side** — the client blocks private IPs via hardcoded CIDR masks and routes all other traffic to the proxy. No GeoIP/GeoSite needed on the client.
-- **One engine, one config format** — shoes runs on all three platforms (Android JNI, iOS static lib, Desktop subprocess). Single YAML format everywhere.
-- **shared module has no UI dependencies** — lightweight, just serialization + coroutines + models + YAML config generation
-- **Gradle convention plugin** (`build-logic/`) for building binaries — provides caching and IDE integration
+- **shoes (Rust) as VPN engine** — 17-19 MB linked on iOS (vs 77 MB for libXray), 10 MB AAR on Android
+- **No engine code in shared KMP** — shoes integrates at app level. `shared` generates YAML config strings only
+- **iOS: pure Swift Network Extension** — no Kotlin/Compose in the NE (memory budget)
+- **Swift Export** (Kotlin 2.4) — closure-based factory for iOS bridge (no ObjC interop)
+- **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
+- **Routing is server-side** — client blocks private IPs and routes everything else to proxy
+- **One engine, one config format** — shoes on all three platforms
 - **Kermit** for multiplatform logging
-- **kotlinx.serialization** for all JSON/YAML serialization — no Gson/Moshi
+- **kotlinx.serialization** for all JSON serialization — no Gson/Moshi
 
 ## Coding Conventions
 
 - Package: `com.github.kvn.engine` (shared), `com.github.kvn` (sharedUI)
 - JVM target: Java 17
-- Min Android SDK: 23, Compile SDK: 36, Min iOS: 15.0
+- Min Android SDK: 23, Compile SDK: 36
 - Compose Material 3 theming with Material Kolor
+- ktlint + detekt pre-commit hook
+
+## shoes FFI API
+
+```c
+// iOS C API (shoes.h)
+int shoes_init(const char *log_level);
+long shoes_start(const char *config_yaml,
+                 ProtectSocketCallback protect_callback,
+                 ShoesTrafficCallback traffic_callback);
+void shoes_stop(long handle);
+bool shoes_is_running(void);
+const char *shoes_get_version(void);
+int shoes_set_log_file(const char *path);
+char *shoes_get_last_error(void);
+void shoes_free_string(char *ptr);
+```
+
+```kotlin
+// Android JNI (ShoesNative.kt)
+object ShoesNative {
+    external fun init(logLevel: String): Int
+    external fun start(configYaml: String,
+                       protectCallback: SocketProtector,
+                       trafficCallback: TrafficListener): Long
+    external fun stop(handle: Long)
+    external fun isRunning(): Boolean
+    external fun getVersion(): String
+    external fun getLastError(): String?
+    external fun setLogFile(logPath: String): Int
+}
+```
 
 ## shoes Configuration Reference
 
@@ -122,30 +205,27 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 
 ### Security Rules (Never Violate)
 - Never open a local SOCKS/HTTP proxy listener — this is the vulnerability KVN exists to fix
-- Always include private IP CIDR deny rules to prevent SSRF (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`)
+- Always include private IP CIDR deny rules (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`)
 - TUN-only mode — no inbound listeners in generated configs
-- Prefer VLESS + TLS/REALITY with `vision: true` (xtls-rprx-vision equivalent)
+- Prefer VLESS + TLS/REALITY with `vision: true`
 - Do not fabricate config fields not in shoes documentation
 
 ## Dependencies (libs.versions.toml)
 
 | Library | Version | Purpose |
 |---------|---------|---------|
-| Kotlin | 2.3.20 | Language |
+| Kotlin | 2.4.0-Beta2 | Language (Swift Export) |
 | Compose Multiplatform | 1.10.3 | UI framework |
 | kotlinx-serialization | 1.11.0 | JSON serialization |
-| kotlinx-coroutines | 1.10.2 | Async |
+| kotlinx-coroutines | 1.11.0-rc02 | Async |
 | kotlinx-datetime | 0.7.1 | Timestamps |
-| Ktor | 3.4.2 | HTTP client |
+| Ktor | 3.4.3 | HTTP client |
 | Kermit | 2.1.0 | Logging |
 | Multiplatform Settings | 1.3.0 | Key-value storage |
 | Androidx Lifecycle | 2.10.0 | ViewModel/lifecycle |
-| Androidx Navigation3 | 1.0.0-alpha06 | Navigation |
+| Androidx Navigation3 | 1.1.0 | Navigation |
 | Material Kolor | 4.1.1 | Dynamic theming |
-
-## License
-
-MIT
+| KSafe | 2.0.0-RC2 | Secure storage |
 
 ## Static analysis gate
 
@@ -168,13 +248,10 @@ hook is installed automatically by `./gradlew build` / `check` / `assemble` /
    if you can't figure out the right fix, stop and ask.
 
 **Baseline policy:** existing violations are absorbed into per-module
-baseline files at `<module>/config/baselines/`. ktlint uses one file per
-module; detekt uses one file per *source set* (a quirk of detekt 1.23.x with
-KMP — see the `[build] Add detekt …` commit message for context).
+baseline files at `<module>/config/baselines/`. Only
+`./gradlew regenerateAnalysisBaselines` should regenerate baselines, in a
+deliberate "paying down debt" commit — never silently drift them.
 
-Only `./gradlew regenerateAnalysisBaselines` should regenerate baselines, and
-only in a deliberate "paying down debt" commit — never silently drift them
-as part of unrelated work.
+## License
 
-**Android Lint** is not part of the gate. Run on demand with
-`./gradlew :androidApp:lint`.
+MIT
