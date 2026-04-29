@@ -25,6 +25,13 @@ detekt {
     baseline = layout.projectDirectory.file("config/baselines/detekt-baseline.xml").asFile
 }
 
+tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
+    exclude("**/build/**", "**/generated/**")
+}
+tasks.withType<io.gitlab.arturbosch.detekt.DetektCreateBaselineTask>().configureEach {
+    exclude("**/build/**", "**/generated/**")
+}
+
 gradlePlugin {
     plugins {
         register("shoesBinary") {

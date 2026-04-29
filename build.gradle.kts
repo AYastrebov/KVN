@@ -49,6 +49,9 @@ subprojects {
     val baselinesDir = layout.projectDirectory.dir("config/baselines")
     val isLegacyMetadataMain: (String) -> Boolean = { it == "detektMetadataMain" || it == "detektBaselineMetadataMain" }
     tasks.withType(io.gitlab.arturbosch.detekt.Detekt::class.java).configureEach {
+        // Skip generated sources (Compose Resources, BuildConfig). Parallel to
+        // the ktlint filter above, just expressed as a SourceTask exclude.
+        exclude("**/build/**", "**/generated/**")
         if (name != "detekt") {
             val suffix = name.removePrefix("detekt").replaceFirstChar { it.lowercaseChar() }
             val perTaskBaseline = baselinesDir.file("detekt-baseline-$suffix.xml")
@@ -66,6 +69,7 @@ subprojects {
         }
     }
     tasks.withType(io.gitlab.arturbosch.detekt.DetektCreateBaselineTask::class.java).configureEach {
+        exclude("**/build/**", "**/generated/**")
         if (name != "detektBaseline") {
             val suffix = name.removePrefix("detektBaseline").replaceFirstChar { it.lowercaseChar() }
             baseline.set(baselinesDir.file("detekt-baseline-$suffix.xml"))

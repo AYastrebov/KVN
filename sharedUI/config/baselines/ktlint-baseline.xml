@@ -18,127 +18,39 @@
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/App.kt">
         <error line="3" column="1" source="standard:no-wildcard-imports" />
-        <error line="4" column="1" source="standard:no-wildcard-imports" />
-        <error line="8" column="1" source="standard:no-unused-imports" />
-        <error line="10" column="1" source="standard:no-unused-imports" />
-        <error line="22" column="5" source="standard:blank-line-before-declaration" />
-        <error line="23" column="5" source="standard:blank-line-before-declaration" />
-        <error line="23" column="27" source="standard:class-signature" />
-        <error line="23" column="41" source="standard:class-signature" />
-        <error line="26" column="50" source="standard:multiline-expression-wrapping" />
-        <error line="54" column="5" source="standard:function-naming" />
-        <error line="80" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="86" column="33" source="standard:multiline-expression-wrapping" />
-        <error line="90" column="37" source="standard:multiline-expression-wrapping" />
+        <error line="63" column="5" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/component/ConfigForm.kt">
         <error line="48" column="5" source="standard:function-naming" />
-        <error line="67" column="24" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/component/NodeSelector.kt">
-        <error line="54" column="5" source="standard:function-naming" />
-        <error line="76" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="84" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="93" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="113" column="1" source="standard:indent" />
-        <error line="138" column="28" source="standard:multiline-expression-wrapping" />
+        <error line="55" column="5" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/component/PowerButton.kt">
         <error line="42" column="5" source="standard:function-naming" />
-        <error line="79" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="88" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="104" column="48" source="standard:if-else-wrapping" />
-        <error line="104" column="59" source="standard:if-else-wrapping" />
-        <error line="104" column="78" source="standard:if-else-wrapping" />
-        <error line="104" column="78" source="standard:multiline-if-else" />
-        <error line="104" column="83" source="standard:if-else-wrapping" />
-        <error line="104" column="88" source="standard:if-else-wrapping" />
-        <error line="104" column="88" source="standard:multiline-if-else" />
-        <error line="109" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="115" column="13" source="standard:chain-method-continuation" />
-        <error line="129" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="130" column="30" source="standard:multiline-expression-wrapping" />
-        <error line="166" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="167" column="30" source="standard:multiline-expression-wrapping" />
-        <error line="188" column="52" source="standard:chain-method-continuation" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/component/TrafficLine.kt">
         <error line="21" column="5" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/deeplink/DeepLinkImportDialog.kt">
         <error line="40" column="5" source="standard:function-naming" />
-        <error line="55" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="56" column="27" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="src/commonMain/kotlin/com/github/kvn/net/PublicIpInfoFetcher.kt">
-        <error line="46" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="58" column="42" source="standard:multiline-expression-wrapping" />
-        <error line="58" column="42" source="standard:function-signature" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/screen/AddConfigScreen.kt">
-        <error line="86" column="5" source="standard:function-naming" />
-        <error line="107" column="21" source="standard:multiline-expression-wrapping" />
-        <error line="145" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="154" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="166" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="191" column="29" source="standard:multiline-expression-wrapping" />
-        <error line="216" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="248" column="13" source="standard:function-naming" />
-        <error line="261" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="87" column="5" source="standard:function-naming" />
+        <error line="264" column="13" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/screen/EditConfigScreen.kt">
         <error line="39" column="5" source="standard:function-naming" />
-        <error line="70" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="78" column="24" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/screen/MainScreen.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="110" column="5" source="standard:function-naming" />
-        <error line="142" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="155" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="157" column="7" source="standard:if-else-wrapping" />
-        <error line="157" column="12" source="standard:if-else-bracing" />
-        <error line="157" column="12" source="standard:if-else-wrapping" />
-        <error line="157" column="12" source="standard:multiline-if-else" />
-        <error line="160" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="175" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="195" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="206" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="210" column="29" source="standard:multiline-expression-wrapping" />
-        <error line="211" column="34" source="standard:multiline-expression-wrapping" />
-        <error line="229" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="241" column="22" source="standard:wrapping" />
-        <error line="242" column="1" source="standard:indent" />
-        <error line="242" column="114" source="standard:wrapping" />
-        <error line="245" column="1" source="standard:indent" />
-        <error line="245" column="46" source="standard:argument-list-wrapping" />
-        <error line="245" column="67" source="standard:argument-list-wrapping" />
-        <error line="245" column="90" source="standard:argument-list-wrapping" />
-        <error line="245" column="121" source="standard:max-line-length" />
-        <error line="245" column="124" source="standard:argument-list-wrapping" />
-        <error line="245" column="125" source="standard:argument-list-wrapping" />
-        <error line="245" column="126" source="standard:trailing-comma-on-call-site" />
-        <error line="250" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="315" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="409" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="420" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="425" column="17" source="standard:chain-method-continuation" />
-        <error line="440" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="446" column="25" source="standard:chain-method-continuation" />
-        <error line="450" column="36" source="standard:multiline-expression-wrapping" />
-        <error line="473" column="40" source="standard:multiline-expression-wrapping" />
-        <error line="511" column="13" source="standard:function-naming" />
-        <error line="521" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="536" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="556" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="601" column="1" source="standard:indent" />
-        <error line="602" column="1" source="standard:indent" />
-    </file>
-    <file name="src/commonMain/kotlin/com/github/kvn/storage/ConfigStore.kt">
-        <error line="20" column="19" source="standard:class-signature" />
-        <error line="20" column="43" source="standard:class-signature" />
-        <error line="21" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="23" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="3" column="1" source="standard:no-wildcard-imports" />
+        <error line="8" column="1" source="standard:no-wildcard-imports" />
+        <error line="13" column="1" source="standard:no-wildcard-imports" />
+        <error line="15" column="1" source="standard:no-wildcard-imports" />
+        <error line="59" column="1" source="standard:no-wildcard-imports" />
+        <error line="65" column="5" source="standard:function-naming" />
+        <error line="500" column="13" source="standard:function-naming" />
+        <error line="602" column="13" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/theme/Color.kt">
         <error line="5" column="1" source="standard:comment-spacing" />
@@ -146,20 +58,13 @@
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/theme/Theme.kt">
         <error line="8" column="1" source="standard:no-wildcard-imports" />
-        <error line="10" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="48" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="89" column="14" source="standard:function-naming" />
-        <error line="91" column="36" source="standard:trailing-comma-on-declaration-site" />
-        <error line="96" column="46" source="standard:trailing-comma-on-call-site" />
-        <error line="102" column="53" source="standard:trailing-comma-on-call-site" />
+        <error line="9" column="1" source="standard:blank-line-before-declaration" />
+        <error line="90" column="14" source="standard:function-naming" />
     </file>
-    <file name="src/commonMain/kotlin/com/github/kvn/viewmodel/SavedConfig.kt">
-        <error line="22" column="46" source="standard:function-signature" />
-    </file>
-    <file name="src/commonMain/kotlin/com/github/kvn/viewmodel/VpnViewModel.kt">
-        <error line="26" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="123" column="43" source="standard:multiline-expression-wrapping" />
-        <error line="123" column="43" source="standard:function-signature" />
+    <file name="src/commonMain/kotlin/com/github/kvn/vpn/VpnController.kt">
+        <error line="44" column="15" source="standard:function-signature" />
+        <error line="44" column="33" source="standard:function-signature" />
+        <error line="44" column="70" source="standard:function-signature" />
     </file>
     <file name="src/commonTest/kotlin/com/github/kvn/ComposeTest.kt">
         <error line="21" column="1" source="standard:no-empty-first-line-in-class-body" />
@@ -198,6 +103,13 @@
         <error line="89" column="21" source="standard:multiline-expression-wrapping" />
         <error line="98" column="28" source="standard:multiline-expression-wrapping" />
         <error line="121" column="21" source="standard:multiline-expression-wrapping" />
+    </file>
+    <file name="src/iosMain/kotlin/com/github/kvn/vpn/IosVpnController.kt">
+        <error line="73" column="24" source="standard:function-signature" />
+        <error line="73" column="42" source="standard:function-signature" />
+        <error line="73" column="58" source="standard:function-signature" />
+        <error line="78" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="78" column="44" source="standard:chain-method-continuation" />
     </file>
     <file name="src/iosMain/kotlin/main.kt">
         <error line="1" column="1" source="standard:filename" />
