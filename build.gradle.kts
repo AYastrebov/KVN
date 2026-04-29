@@ -9,10 +9,22 @@ plugins {
     alias(libs.plugins.kotlinx.serialization).apply(false)
     alias(libs.plugins.buildConfig).apply(false)
     alias(libs.plugins.composeHotReload) apply false
+    alias(libs.plugins.ktlint.gradle).apply(false)
     id("com.github.kvn.shoes-binary")
 }
 
 shoesBinary {
-    // Point to your local shoes checkout — skips cloning
     shoesDir.set(file("../shoes"))
+}
+
+subprojects {
+    apply(plugin = "org.jlleitschuh.gradle.ktlint")
+    val buildDirPath = layout.buildDirectory.asFile.get().absolutePath
+    extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+        version.set("1.5.0")
+        baseline.set(layout.projectDirectory.file("config/baselines/ktlint-baseline.xml"))
+        filter {
+            exclude { entry -> entry.file.absolutePath.startsWith(buildDirPath) }
+        }
+    }
 }
