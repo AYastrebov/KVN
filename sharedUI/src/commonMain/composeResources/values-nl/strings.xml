@@ -19,6 +19,9 @@
     <string name="address_hint">Serveradres</string>
     <string name="port_hint">Poort</string>
     <string name="uuid_hint">UUID</string>
+    <string name="password_hint">Wachtwoord</string>
+    <string name="protocol_hint">Protocol</string>
+    <string name="cipher_hint">Versleuteling</string>
     <string name="save">Opslaan</string>
     <string name="cancel">Annuleren</string>
     <string name="delete">Verwijderen</string>

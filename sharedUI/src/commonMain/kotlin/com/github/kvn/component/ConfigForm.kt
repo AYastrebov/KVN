@@ -39,8 +39,11 @@ import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.configOrNull
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.address_hint
+import kvn.sharedui.generated.resources.cipher_hint
 import kvn.sharedui.generated.resources.name_hint
+import kvn.sharedui.generated.resources.password_hint
 import kvn.sharedui.generated.resources.port_hint
+import kvn.sharedui.generated.resources.protocol_hint
 import kvn.sharedui.generated.resources.uuid_hint
 import org.jetbrains.compose.resources.stringResource
 import kotlin.uuid.ExperimentalUuidApi
@@ -119,6 +122,7 @@ fun ConfigForm(
     }
 
     var protocolExpanded by remember { mutableStateOf(false) }
+    var methodExpanded by remember { mutableStateOf(false) }
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -140,7 +144,7 @@ fun ConfigForm(
                     value = protocol.label,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Protocol") },
+                    label = { Text(stringResource(Res.string.protocol_hint)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = protocolExpanded) },
                     modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
                     shape = RoundedCornerShape(12.dp),
@@ -211,7 +215,7 @@ fun ConfigForm(
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text("Password") },
+                            label = { Text(stringResource(Res.string.password_hint)) },
                             singleLine = true,
                             modifier = Modifier.weight(2f),
                             shape = RoundedCornerShape(12.dp),
@@ -222,7 +226,7 @@ fun ConfigForm(
                         OutlinedTextField(
                             value = ssPassword,
                             onValueChange = { ssPassword = it },
-                            label = { Text("Password") },
+                            label = { Text(stringResource(Res.string.password_hint)) },
                             singleLine = true,
                             modifier = Modifier.weight(2f),
                             shape = RoundedCornerShape(12.dp),
@@ -234,7 +238,6 @@ fun ConfigForm(
 
             // Shadowsocks cipher
             if (protocol == Protocol.SHADOWSOCKS) {
-                var methodExpanded by remember { mutableStateOf(false) }
                 val methods = ShadowsocksConfig.SUPPORTED_CIPHERS.toList()
                 ExposedDropdownMenuBox(
                     expanded = methodExpanded,
@@ -244,7 +247,7 @@ fun ConfigForm(
                         value = ssMethod,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Cipher") },
+                        label = { Text(stringResource(Res.string.cipher_hint)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodExpanded) },
                         modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
                         shape = RoundedCornerShape(12.dp),
@@ -256,7 +259,10 @@ fun ConfigForm(
                         methods.forEach { m ->
                             DropdownMenuItem(
                                 text = { Text(m) },
-                                onClick = { ssMethod = m; methodExpanded = false },
+                                onClick = {
+                                    ssMethod = m
+                                    methodExpanded = false
+                                },
                             )
                         }
                     }
