@@ -5,6 +5,7 @@ import com.github.kvn.App
 import com.github.kvn.storage.KSafeConfigStore
 import com.github.kvn.vpn.IosVpnBridge
 import com.github.kvn.vpn.IosVpnController
+import com.github.kvn.vpn.TrafficStatsSnapshot
 import eu.anifantakis.lib.ksafe.KSafe
 import platform.UIKit.UIApplication
 import platform.UIKit.UIStatusBarStyleDarkContent
@@ -37,7 +38,7 @@ fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
 }
 
 /** No-op bridge for previews and simulators where NEVPNManager is unavailable. */
-private class StubVpnBridge : com.github.kvn.vpn.IosVpnBridge {
+private class StubVpnBridge : IosVpnBridge {
     override fun writeConfig(yaml: String) {}
 
     override fun startTunnel() {}
@@ -50,7 +51,7 @@ private class StubVpnBridge : com.github.kvn.vpn.IosVpnBridge {
 
     override fun lastError(): String? = null
 
-    override fun currentTrafficStats(): com.github.kvn.vpn.TrafficStatsSnapshot? = null
+    override fun currentTrafficStats(): TrafficStatsSnapshot? = null
 }
 
 @Composable
