@@ -215,6 +215,10 @@ fun MainScreen(
                 // Key by class so VpnState.Connected(N₁,M₁) and Connected(N₂,M₂)
                 // share a key — without this the transition fires on every byte
                 // update from the traffic poll and the "Connected" label blinks.
+                // Note: Error("…") shares its key across distinct reasons, so
+                // changing the reason won't cross-fade. Fine while the label only
+                // says "Error"; if a future iteration shows the reason inline,
+                // extend the key to (it::class to (it as? Error)?.reason).
                 contentKey = { it::class },
                 transitionSpec = {
                     (
