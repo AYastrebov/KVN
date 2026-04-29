@@ -22,6 +22,8 @@
     <string name="password_hint">Пароль</string>
     <string name="protocol_hint">Протокол</string>
     <string name="cipher_hint">Шифр</string>
+    <string name="dns_hint">DNS</string>
+    <string name="doh_label">DoH</string>
     <string name="save">Сохранить</string>
     <string name="cancel">Отмена</string>
     <string name="delete">Удалить</string>

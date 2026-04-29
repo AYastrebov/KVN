@@ -72,6 +72,7 @@ fun MainScreen(
     val vpnState by vpnController.state.collectAsState()
     val selectedConfig by viewModel.selectedConfig.collectAsState()
     val configs by viewModel.configs.collectAsState()
+    val dnsProvider by viewModel.dnsProvider.collectAsState()
 
     // Tick once a second while connected; reset when fully disconnected. Held in
     // Compose state because the VpnController surface only exposes coarse VpnState
@@ -260,7 +261,7 @@ fun MainScreen(
                             if (current == null) {
                                 coroutineScope.launch { snackbarHostState.showSnackbar(noConfigMessage) }
                             } else {
-                                vpnController.start(current.shareLink, viewModel.dnsProvider.value)
+                                vpnController.start(current.shareLink, dnsProvider)
                             }
                         }
                         is VpnState.Connected -> vpnController.stop()
@@ -508,7 +509,7 @@ fun MainScreen(
 
                     // DNS provider selector
                     DnsProviderSelector(
-                        current = viewModel.dnsProvider.collectAsState().value,
+                        current = dnsProvider,
                         onSelect = { viewModel.setDnsProvider(it) },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -543,7 +544,7 @@ private fun DnsProviderSelector(
                 value = current.label,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("DNS") },
+                label = { Text(stringResource(Res.string.dns_hint)) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -561,7 +562,7 @@ private fun DnsProviderSelector(
                                 Text(provider.label)
                                 if (provider.dohUrl.isNotEmpty()) {
                                     Text(
-                                        text = "DoH",
+                                        text = stringResource(Res.string.doh_label),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

@@ -22,6 +22,8 @@
     <string name="password_hint">Wachtwoord</string>
     <string name="protocol_hint">Protocol</string>
     <string name="cipher_hint">Versleuteling</string>
+    <string name="dns_hint">DNS</string>
+    <string name="doh_label">DoH</string>
     <string name="save">Opslaan</string>
     <string name="cancel">Annuleren</string>
     <string name="delete">Verwijderen</string>
