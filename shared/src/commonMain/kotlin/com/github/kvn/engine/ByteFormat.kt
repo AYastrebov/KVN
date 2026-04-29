@@ -24,6 +24,19 @@ fun formatBytesCompact(bytes: Long): String = formatScaled(bytes, compact = true
 /** Compact rate. "23K/s", "1.4M/s". */
 fun formatRateCompact(bytesPerSec: Long): String = "${formatScaled(bytesPerSec, compact = true)}/s"
 
+/**
+ * Right-padded variants for stable column widths in monospace UI. Max widths
+ * (regular formatter, bounded at TB):
+ *   - bytes: "999 B" → "12.4 KB" → "287 MB" → "1.21 GB" → "3.45 TB"  → 7 chars
+ *   - rate:  "999 B/s" → "12.4 KB/s" → "1.21 GB/s"                    → 9 chars
+ */
+fun formatBytesPadded(bytes: Long): String = formatBytes(bytes).padStart(BYTES_PADDED_WIDTH)
+
+fun formatRatePadded(bytesPerSec: Long): String = formatRate(bytesPerSec).padStart(RATE_PADDED_WIDTH)
+
+private const val BYTES_PADDED_WIDTH = 7
+private const val RATE_PADDED_WIDTH = 9
+
 private val UNITS_REGULAR = listOf("B", "KB", "MB", "GB", "TB")
 private val UNITS_COMPACT = listOf("B", "K", "M", "G", "T")
 private const val SCALE = 1000.0
