@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -128,6 +130,8 @@ fun MainScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var nodeSelectorHeightDp by remember { mutableStateOf(0.dp) }
     val noConfigMessage = stringResource(Res.string.select_server_first)
     val errorTemplate = stringResource(Res.string.vpn_error)
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
@@ -354,12 +358,15 @@ fun MainScreen(
             Spacer(Modifier.weight(1f))
         }
 
-        // Snackbar above the node selector
+        // Snackbar above the node selector. Lift = node selector's measured
+        // height (which already includes the platform's bottom inset) + 8dp
+        // gap, so the snackbar always clears the home indicator on iOS and
+        // the gesture bar on Android without a hardcoded inset estimate.
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 96.dp),
+                .padding(bottom = nodeSelectorHeightDp + 8.dp),
         )
 
         // Node selector pinned to bottom — blurred background via haze
@@ -370,6 +377,9 @@ fun MainScreen(
             onAddClick = onAddConfig,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .onSizeChanged { size ->
+                    nodeSelectorHeightDp = with(density) { size.height.toDp() }
+                }
                 .hazeEffect(hazeState),
         )
 
