@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kvn.engine.VpnState
-import com.github.kvn.theme.SurfaceCream
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.viewmodel.SavedConfig
 import kvn.sharedui.generated.resources.Res
@@ -72,7 +71,7 @@ fun NodeSelector(
                 .fillMaxWidth()
                 .shadow(elevation = 24.dp, shape = sheetShape, clip = false)
                 .clip(sheetShape)
-                .background(SurfaceCream),
+                .background(MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         // Background extends to the screen edge (under the nav bar) for
         // the seamless look; the interactive Row sits above the nav bar.
