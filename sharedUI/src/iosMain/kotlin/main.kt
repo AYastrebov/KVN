@@ -58,7 +58,9 @@ private class StubVpnBridge : IosVpnBridge {
 private fun ThemeChanged(isDark: Boolean) {
     LaunchedEffect(isDark) {
         UIApplication.sharedApplication.setStatusBarStyle(
-            if (isDark) UIStatusBarStyleDarkContent else UIStatusBarStyleLightContent,
+            // DarkContent = dark icons (for light backgrounds)
+            // LightContent = light icons (for dark backgrounds)
+            if (isDark) UIStatusBarStyleLightContent else UIStatusBarStyleDarkContent,
         )
     }
 }
