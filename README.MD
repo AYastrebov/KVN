@@ -2,57 +2,101 @@
 
 A minimal, secure VLESS/proxy client for Android, iOS, and Desktop.
 
-Built with Kotlin Multiplatform + Compose Multiplatform. Powered by [shoes](https://github.com/cfal/shoes) (Rust) on all platforms.
+Built with **Kotlin Multiplatform** + **Compose Multiplatform**. Powered by [shoes](https://github.com/cfal/shoes) (Rust) as the VPN engine on all platforms.
 
 ## Why
 
-Existing VLESS mobile clients run an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP ([details](https://habr.com/ru/articles/1020080/)). KVN eliminates this by routing traffic directly through the TUN/engine pipeline with no localhost listener.
+Existing VLESS mobile clients run an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP ([details](https://habr.com/ru/articles/1020080/)). KVN eliminates this by routing traffic directly through the TUN device — no localhost listener, ever.
 
 ## Architecture
 
 ```
-shared (KMP)          Config models, VPN state, YAML config generation
-    |
-sharedUI (Compose)    Shared UI across all platforms
-    |
- +--+--------+-----------+
- |           |            |
-Android     iOS        Desktop
-shoes AAR   Network    shoes
-(JNI,       Extension  subprocess
-in-process) (Swift)    (JVM)
+shared (KMP)             Config models, VPN state, YAML config generation
+    │
+sharedUI (Compose MP)    Shared UI + platform VPN controllers
+    │
+ ┌──┴──────┬──────────┐
+ │         │          │
+Android   iOS       Desktop
+shoes AAR  Network   shoes
+(JNI)     Extension  subprocess
+           (Swift)
 ```
 
-shoes runs on all three platforms — one engine, one YAML config format:
+### How each platform integrates shoes
 
-| Platform | Integration | Binary location |
-|----------|-------------|----------------|
-| Android | shoes AAR (Rust, JNI, in-process) | `androidApp/libs/` |
-| iOS | Shoes.xcframework (pure Swift Network Extension) | `iosApp/PacketTunnel/` |
-| Desktop | shoes binary (subprocess) | `desktopApp/resources/` |
+| Platform | Integration | Binary | Process model |
+|----------|-------------|--------|---------------|
+| **Android** | `ShoesNative` JNI (`libshoes.so`) | `androidApp/libs/shoes-release.aar` | In-process, inside `VpnService` |
+| **iOS** | C FFI via `shoes.h` | `iosApp/PacketTunnel/Shoes.xcframework` | Separate process (`NEPacketTunnelProvider`) |
+| **Desktop** | Subprocess | `desktopApp/resources/shoes` | Child process via `ProcessBuilder` |
+
+### iOS two-process architecture
+
+iOS runs the VPN engine in a **Network Extension** (separate process) because Apple's `NEPacketTunnelProvider` is the only way to capture device traffic. The main app and extension communicate via:
+
+- **App Group shared container** — config YAML (app → NE), error/traffic stats (NE → app)
+- **NEVPNManager** — start/stop control, status observation
+- **Darwin notifications** — lightweight IPC signals
+
+The extension links shoes statically (~17-19 MB) and runs pure Swift — no Kotlin runtime, no Compose. This stays well within the Network Extension's ~50 MB memory limit.
+
+The main app uses **Swift Export** (Kotlin 2.4) to bridge Compose UI with Swift's `NEVPNManager` via a closure-based factory pattern (`createIosVpnBridge`).
+
+### Android architecture
+
+Android runs shoes in-process via JNI inside a foreground `VpnService`. The service:
+- Pre-resolves the proxy hostname before installing the TUN (avoids DNS loops)
+- Excludes the proxy IP from TUN routes (`excludeRoute`, API 33+)
+- Passes `VpnService.protect()` as a socket protector callback
+- Receives traffic stats via `TrafficListener` callback
+- Monitors network changes and restarts shoes on connectivity transitions
+
+### Supported protocols
+
+| Protocol | Security | Status |
+|----------|----------|--------|
+| VLESS | None / TLS / Reality | Full support |
+| VMess | None / TLS | Full support |
+| Trojan | None / TLS | Full support |
+| Shadowsocks | Built-in encryption | Full support |
+
+Share link parsing (`vless://`, `vmess://`, `trojan://`, `ss://`) is fully implemented in the `shared` module.
+
+## Project Structure
+
+```
+KVN/
+├── shared/             KMP module — config models, VPN state, YAML generation
+├── sharedUI/           Compose Multiplatform UI + platform VPN controllers
+├── androidApp/         Android app (Activity + VpnService + shoes AAR)
+├── iosApp/
+│   ├── iosApp/         Main app (SwiftUI + Compose via Swift Export)
+│   └── KVNTunnel/      Network Extension (pure Swift + Shoes.xcframework)
+├── desktopApp/         Desktop app (Compose for Desktop, JVM)
+└── build-logic/        Gradle convention plugin for building shoes from source
+```
 
 ## Prerequisites
 
 - JDK 17+
 - Android SDK (API 36) + NDK
-- Xcode 16+ (for iOS, min deployment iOS 16.0)
-- Rust + rustup (for building shoes on all platforms)
+- Xcode 16+ (for iOS)
+- Rust + rustup (for building shoes)
 
 ## Quick Start
 
-### 1. Build native binaries
+### 1. Build shoes
 
 ```bash
-# All platforms
-./gradlew buildShoesAll
+./gradlew buildShoesAll              # All platforms
 
-# Or individually
-./gradlew buildShoesAndroid    # -> androidApp/libs/shoes-release.aar
-./gradlew buildShoesIos        # -> iosApp/PacketTunnel/Shoes.xcframework
-./gradlew buildShoesDesktop    # -> desktopApp/resources/shoes
+# Or individually:
+./gradlew buildShoesAndroid          # → androidApp/libs/shoes-release.aar
+./gradlew buildShoesIos              # → iosApp/PacketTunnel/Shoes.xcframework
 ```
 
-Configure in root `build.gradle.kts`:
+Configure shoes source in root `build.gradle.kts`:
 ```kotlin
 shoesBinary {
     shoesDir.set(file("../shoes"))   // local checkout, or omit to clone from GitHub
@@ -62,65 +106,46 @@ shoesBinary {
 ### 2. Run
 
 ```bash
-# Desktop
-./gradlew :desktopApp:run
-
 # Android
 ./gradlew :androidApp:assembleDebug
-# or open in Android Studio
 
-# iOS
-# Open iosApp/iosApp.xcodeproj in Xcode
-```
+# iOS — open in Xcode
+open iosApp/iosApp.xcodeproj
 
-### 3. Package
-
-```bash
-./gradlew :desktopApp:packageDmg    # macOS
-./gradlew :desktopApp:packageMsi    # Windows
-./gradlew :desktopApp:packageDeb    # Linux
-```
-
-## Project Structure
-
-```
-KVN/
-├── shared/           Lightweight KMP module (models, state, YAML config generation)
-├── sharedUI/         Compose Multiplatform UI
-├── androidApp/       Android app + VpnService + shoes AAR
-├── desktopApp/       Desktop app (Compose for Desktop)
-├── iosApp/           iOS app + Network Extension (Swift + Shoes.xcframework)
-└── build-logic/      Gradle convention plugin for building native binaries
+# Desktop
+./gradlew :desktopApp:run
 ```
 
 ## Tech Stack
 
 | | |
 |---|---|
-| Language | Kotlin 2.3.20 |
+| Language | Kotlin 2.4.0-Beta2 (Swift Export) |
 | UI | Compose Multiplatform 1.10.3 + Material 3 |
-| VPN Engine | shoes 0.2.x (Rust, all platforms) |
-| Networking | Ktor 3.4.2 |
+| VPN Engine | [shoes](https://github.com/cfal/shoes) (Rust) |
+| iOS Interop | Swift Export (closure-based bridge) |
+| Networking | Ktor 3.4.3 |
 | Serialization | kotlinx.serialization 1.11.0 |
+| Logging | Kermit 2.1.0 |
 | Build | Gradle 9.4, convention plugin for native binaries |
+| Code Quality | ktlint + detekt (pre-commit hook) |
+
+## Security Design
+
+- **No localhost proxy** — TUN-only mode, no SOCKS5/HTTP listener. This is the vulnerability KVN exists to fix.
+- **Private IP deny rules** — all generated configs block `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`
+- **iOS: `includeAllNetworks`** — ensures all traffic routes through the tunnel (with exclusions for local network, APNs, cellular services)
+- **Android: route exclusion** — proxy server IP excluded from TUN routes to prevent loops
+
+## Code Quality
+
+A pre-commit hook runs ktlint and detekt on every commit.
+
+| Command | Purpose |
+|---------|---------|
+| `./gradlew ktlintFormat` | Auto-fix formatting issues |
+| `./gradlew regenerateAnalysisBaselines` | Refresh baselines after fixing violations |
 
 ## License
 
 [MIT](LICENSE)
-
-## Code quality
-
-A pre-commit hook runs ktlint and detekt on every commit. Gradle installs
-the hook automatically on first `./gradlew build` (or `check` / `assemble` /
-`test`).
-
-| Command | Purpose |
-|---------|---------|
-| `./gradlew ktlintFormat` | Auto-fix whitespace, indentation, import order |
-| `./gradlew regenerateAnalysisBaselines` | Refresh baselines after fixing pre-existing violations |
-| `./gradlew :androidApp:lint` | Android Lint (not part of the hook) |
-
-Rule violations like `no-wildcard-imports` and detekt code smells
-(`MagicNumber`, `LongMethod`, etc.) are NOT auto-fixed by `ktlintFormat` —
-the hook's failure output prints `file:line:[Rule]` for each, or you can
-open the HTML report at `<module>/build/reports/detekt/detekt.html`.
