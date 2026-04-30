@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.TrafficRates
+import com.github.kvn.notification.NotificationStrings
 import com.github.kvn.engine.VpnState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

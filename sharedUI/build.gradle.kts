@@ -89,10 +89,6 @@ kotlin {
         }
 }
 
-compose.resources {
-    publicResClass = true
-}
-
 dependencies {
     debugImplementation(libs.compose.ui.tooling)
 }
