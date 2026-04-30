@@ -52,10 +52,12 @@ object ShoesConfigGenerator {
 
     private fun StringBuilder.appendClientChain(config: ServerConfig, indent: String) {
         when (config) {
-            is VlessConfig    -> appendVlessChain(config, indent)
-            is VmessConfig    -> appendVmessChain(config, indent)
-            is TrojanConfig   -> appendTrojanChain(config, indent)
+            is VlessConfig       -> appendVlessChain(config, indent)
+            is VmessConfig       -> appendVmessChain(config, indent)
+            is TrojanConfig      -> appendTrojanChain(config, indent)
             is ShadowsocksConfig -> appendShadowsocksChain(config, indent)
+            is WireGuardConfig   -> appendWireGuardChain(config, indent)
+            is AmneziaWgConfig   -> appendAmneziaWgChain(config, indent)
         }
     }
 
@@ -154,6 +156,53 @@ object ShoesConfigGenerator {
         sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
         if (vision) appendLine("${indent}vision: true")
         appendLine("${indent}protocol:")
+    }
+
+    // --- WireGuard ---
+
+    private fun StringBuilder.appendWireGuardChain(config: WireGuardConfig, indent: String) {
+        appendLine("${indent}type: wireguard")
+        appendLine("${indent}private_key: \"${config.privateKey}\"")
+        appendLine("${indent}peer_public_key: \"${config.peerPublicKey}\"")
+        config.presharedKey?.let { appendLine("${indent}preshared_key: \"$it\"") }
+        appendAddressList("${indent}local_addresses", config.localAddresses)
+        appendAddressList("${indent}allowed_ips", config.allowedIps)
+        config.persistentKeepalive?.let { appendLine("${indent}persistent_keepalive: $it") }
+        appendLine("${indent}mtu: ${config.mtu}")
+    }
+
+    // --- AmneziaWG ---
+
+    private fun StringBuilder.appendAmneziaWgChain(config: AmneziaWgConfig, indent: String) {
+        appendLine("${indent}type: amneziawg")
+        appendLine("${indent}private_key: \"${config.privateKey}\"")
+        appendLine("${indent}peer_public_key: \"${config.peerPublicKey}\"")
+        config.presharedKey?.let { appendLine("${indent}preshared_key: \"$it\"") }
+        appendAddressList("${indent}local_addresses", config.localAddresses)
+        appendAddressList("${indent}allowed_ips", config.allowedIps)
+        config.persistentKeepalive?.let { appendLine("${indent}persistent_keepalive: $it") }
+        appendLine("${indent}mtu: ${config.mtu}")
+        appendLine("${indent}awg:")
+        appendLine("${indent}  jc: ${config.jc}")
+        appendLine("${indent}  jmin: ${config.jmin}")
+        appendLine("${indent}  jmax: ${config.jmax}")
+        appendLine("${indent}  s1: ${config.s1}")
+        appendLine("${indent}  s2: ${config.s2}")
+        appendLine("${indent}  s3: ${config.s3}")
+        appendLine("${indent}  s4: ${config.s4}")
+        appendLine("${indent}  h1: \"${config.h1}\"")
+        appendLine("${indent}  h2: \"${config.h2}\"")
+        appendLine("${indent}  h3: \"${config.h3}\"")
+        appendLine("${indent}  h4: \"${config.h4}\"")
+    }
+
+    private fun StringBuilder.appendAddressList(prefix: String, addresses: List<String>) {
+        if (addresses.size == 1) {
+            appendLine("$prefix: \"${addresses.first()}\"")
+        } else {
+            appendLine("$prefix:")
+            addresses.forEach { appendLine("$prefix  - \"$it\"") }
+        }
     }
 
     // --- DNS ---
