@@ -47,30 +47,30 @@ class DeepLinkHandlerTest {
     /** End-to-end: the URL the handler receives must round-trip through parseShareLink. */
     @Test
     fun submittedVlessTlsUrlParsesIntoVlessConfig() = runTest {
-        val url = "vless://fdef2ab7-78f9-4db3-9d37-b3c344b4264a@ayastrebov.ru:443" +
+        val url = "vless://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee@srv.example.com:443" +
             "?type=tcp&encryption=none&security=tls&fp=chrome" +
-            "&alpn=h3%2Ch2%2Chttp%2F1.1&sni=ayastrebov.ru#Vless-kvn"
+            "&alpn=h3%2Ch2%2Chttp%2F1.1&sni=srv.example.com#My-Server"
         DeepLinkHandler.submit(url)
         val received = DeepLinkHandler.pending.value!!
         val parsed = assertIs<VlessConfig>(parseShareLink(received))
-        assertEquals("ayastrebov.ru", parsed.host)
+        assertEquals("srv.example.com", parsed.host)
         assertEquals(443, parsed.port)
         assertEquals(ServerConfig.Security.Tls, parsed.security)
-        assertEquals("Vless-kvn", parsed.tag)
+        assertEquals("My-Server", parsed.tag)
     }
 
     @Test
     fun submittedVlessRealityUrlParsesIntoVlessConfig() = runTest {
-        val url = "vless://6f247fa9-16bc-4a69-aaa8-d57d20fe8408@remote.vps.webdock.cloud:443" +
+        val url = "vless://11111111-2222-3333-4444-555555555555@reality.example.com:443" +
             "?type=tcp&encryption=none&security=reality" +
-            "&pbk=6KnHu-nr680le6vsvV1DjTcTNyml-6vDeZK1vemScFg" +
-            "&fp=chrome&sni=cienciadedatos.coresis.info&sid=a4&spx=%2F" +
-            "&flow=xtls-rprx-vision#Vless%2BTCP%2BReality-kvn"
+            "&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "&fp=chrome&sni=www.example.org&sid=a4&spx=%2F" +
+            "&flow=xtls-rprx-vision#Reality-Server"
         DeepLinkHandler.submit(url)
         val received = DeepLinkHandler.pending.value!!
         val parsed = assertIs<VlessConfig>(parseShareLink(received))
         val sec = assertIs<ServerConfig.Security.Reality>(parsed.security)
-        assertEquals("6KnHu-nr680le6vsvV1DjTcTNyml-6vDeZK1vemScFg", sec.publicKey)
+        assertEquals("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", sec.publicKey)
         assertEquals("a4", sec.shortId)
         assertEquals("xtls-rprx-vision", parsed.flow)
         assertEquals("chrome", parsed.fingerprint)
