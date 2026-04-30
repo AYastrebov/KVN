@@ -24,20 +24,22 @@ Research into proxy engines and open-source client architectures. Updated April 
 
 ### Protocols
 
-| Protocol | Client | Server | Notes |
-|----------|--------|--------|-------|
-| VLESS | ✅ | ✅ | With Vision + REALITY |
-| VMess | ✅ | ✅ | AEAD, with H2MUX |
-| Trojan | ✅ | ✅ | With optional SS layer |
-| Shadowsocks | ✅ | ✅ | Legacy + 2022 variants |
-| Hysteria2 | ✅ | ✅ | QUIC-based |
-| TUIC v5 | ✅ | ✅ | QUIC-based |
-| ShadowTLS v3 | ✅ | ✅ | TLS camouflage |
-| Snell v3 | ✅ | ✅ | |
-| AnyTLS | ✅ | ✅ | |
-| NaiveProxy | ✅ | ✅ | HTTP/2 CONNECT + padding |
-| Direct | ✅ | — | |
-| HTTP/SOCKS5 | ✅ | ✅ | Mixed auto-detect |
+| Protocol | Client (outbound) | Server (inbound) | KVN | Notes |
+|----------|:-:|:-:|:-:|-------|
+| VLESS | ✅ | ✅ | ✅ | With Vision + REALITY |
+| VMess | ✅ | ✅ | ✅ | AEAD, with H2MUX |
+| Trojan | ✅ | ✅ | ✅ | With optional SS layer |
+| Shadowsocks | ✅ | ✅ | ✅ | Legacy + 2022 variants |
+| NaiveProxy | ✅ | ✅ | ✅ | HTTP/2 CONNECT + padding |
+| WireGuard | ✅ | — | ✅ | UDP-backed L3 tunnel |
+| AmneziaWG 2.0 | ✅ | — | ✅ | WireGuard + obfuscation |
+| Snell v3 | ✅ | ✅ | — | Surge ecosystem only |
+| AnyTLS | ✅ | ✅ | — | Limited adoption |
+| ShadowTLS v3 | ✅ (transport) | ✅ | — | TLS camouflage layer |
+| Hysteria2 | — | ✅ | — | Server-only; no client outbound |
+| TUIC v5 | — | ✅ | — | Server-only; no client outbound |
+| HTTP/SOCKS5 | ✅ | ✅ | — | Proxy protocols, not VPN |
+| Direct | ✅ | — | — | Pass-through |
 
 ### Transports
 
