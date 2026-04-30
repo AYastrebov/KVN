@@ -14,7 +14,6 @@
 		BD088FCE2FA0C92C002579E9 /* KVNTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BD088FD52FA0C94C002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
 		BD088FEA2FA0D7DD002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
-		BD088FFD2FA0E17C002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
 		BD089A002FB0000000000002 /* VPNManagerBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD089A002FB0000000000001 /* VPNManagerBridge.swift */; };
 /* End PBXBuildFile section */
 
@@ -60,16 +59,6 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		BD088FFF2FA0E17C002579E9 /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -82,7 +71,6 @@
 		BD088FD42FA0C94C002579E9 /* Shoes.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Shoes.xcframework; path = PacketTunnel/Shoes.xcframework; sourceTree = "<group>"; };
 		BD088FD92FA0D4F2002579E9 /* iosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosApp.entitlements; sourceTree = "<group>"; };
 		BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KVNTunnelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		BD088FF12FA0E152002579E9 /* ShoesMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShoesMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD089A002FB0000000000001 /* VPNManagerBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VPNManagerBridge.swift; sourceTree = "<group>"; };
 		BDFCA3CF2FA253470006468A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -100,7 +88,6 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		BD088FC72FA0C92C002579E9 /* KVNTunnel */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (BD088FD22FA0C92C002579E9 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = KVNTunnel; sourceTree = "<group>"; };
 		BD088FDF2FA0D7C6002579E9 /* KVNTunnelTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = KVNTunnelTests; sourceTree = "<group>"; };
-		BD088FF22FA0E152002579E9 /* ShoesMacTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = ShoesMacTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -128,14 +115,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		BD088FEE2FA0E152002579E9 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				BD088FFD2FA0E17C002579E9 /* Shoes.xcframework in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -145,7 +124,6 @@
 				A93A953929CC810C00F8E227 /* iosApp */,
 				BD088FC72FA0C92C002579E9 /* KVNTunnel */,
 				BD088FDF2FA0D7C6002579E9 /* KVNTunnelTests */,
-				BD088FF22FA0E152002579E9 /* ShoesMacTests */,
 				A93A953829CC810C00F8E227 /* Products */,
 				C4127409AE3703430489E7BC /* Frameworks */,
 			);
@@ -157,7 +135,6 @@
 				A93A953729CC810C00F8E227 /* KVN.app */,
 				BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */,
 				BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */,
-				BD088FF12FA0E152002579E9 /* ShoesMacTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -261,29 +238,6 @@
 			productReference = BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		BD088FF02FA0E152002579E9 /* ShoesMacTests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = BD088FF52FA0E152002579E9 /* Build configuration list for PBXNativeTarget "ShoesMacTests" */;
-			buildPhases = (
-				BD088FED2FA0E152002579E9 /* Sources */,
-				BD088FEE2FA0E152002579E9 /* Frameworks */,
-				BD088FEF2FA0E152002579E9 /* Resources */,
-				BD088FFF2FA0E17C002579E9 /* Embed Frameworks */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				BD088FF22FA0E152002579E9 /* ShoesMacTests */,
-			);
-			name = ShoesMacTests;
-			packageProductDependencies = (
-			);
-			productName = ShoesMacTests;
-			productReference = BD088FF12FA0E152002579E9 /* ShoesMacTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -300,9 +254,6 @@
 						CreatedOnToolsVersion = 26.3;
 					};
 					BD088FDD2FA0D7C6002579E9 = {
-						CreatedOnToolsVersion = 26.3;
-					};
-					BD088FF02FA0E152002579E9 = {
 						CreatedOnToolsVersion = 26.3;
 					};
 				};
@@ -323,7 +274,6 @@
 				A93A953629CC810C00F8E227 /* iosApp */,
 				BD088FC32FA0C92C002579E9 /* KVNTunnel */,
 				BD088FDD2FA0D7C6002579E9 /* KVNTunnelTests */,
-				BD088FF02FA0E152002579E9 /* ShoesMacTests */,
 			);
 		};
 /* End PBXProject section */
@@ -346,13 +296,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		BD088FDC2FA0D7C6002579E9 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		BD088FEF2FA0E152002579E9 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -399,13 +342,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		BD088FDA2FA0D7C6002579E9 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		BD088FED2FA0E152002579E9 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -721,57 +657,6 @@
 			};
 			name = Release;
 		};
-		BD088FF62FA0E152002579E9 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = ABCDE12345;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GENERATE_INFOPLIST_FILE = YES;
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15.7;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.github.kvn.ShoesMacTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				STRING_CATALOG_GENERATE_SYMBOLS = NO;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_OBJC_BRIDGING_HEADER = "ShoesMacTests/ShoesMacTests-Bridging-Header.h";
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Debug;
-		};
-		BD088FF72FA0E152002579E9 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = ABCDE12345;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GENERATE_INFOPLIST_FILE = YES;
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15.7;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.github.kvn.ShoesMacTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				STRING_CATALOG_GENERATE_SYMBOLS = NO;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_OBJC_BRIDGING_HEADER = "ShoesMacTests/ShoesMacTests-Bridging-Header.h";
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -807,15 +692,6 @@
 			buildConfigurations = (
 				BD088FE32FA0D7C6002579E9 /* Debug */,
 				BD088FE42FA0D7C6002579E9 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		BD088FF52FA0E152002579E9 /* Build configuration list for PBXNativeTarget "ShoesMacTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				BD088FF62FA0E152002579E9 /* Debug */,
-				BD088FF72FA0E152002579E9 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
