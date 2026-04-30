@@ -5,9 +5,11 @@ import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import co.touchlab.kermit.Logger
+import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.notification.loadNotificationStrings
 import com.github.kvn.engine.ShoesConfigGenerator
+import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.TrafficRates
@@ -290,6 +292,8 @@ class KVNVpnService : VpnService() {
                 sni = parsed.sni ?: if (needsSni) originalHost else null,
             )
             is ShadowsocksConfig -> parsed.copy(host = resolved)
+            is WireGuardConfig -> parsed.copy(host = resolved)
+            is AmneziaWgConfig -> parsed.copy(host = resolved)
         }
     }
 

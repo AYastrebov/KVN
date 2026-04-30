@@ -4,9 +4,12 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
- * Parses any supported share link into a [ServerConfig].
+ * Parses any supported share link or config into a [ServerConfig].
  *
- * Supported schemes: `vless://`, `vmess://`, `trojan://`, `ss://`.
+ * Supported formats:
+ * - Share links: `vless://`, `vmess://`, `trojan://`, `ss://`
+ * - WireGuard/AmneziaWG INI config (starts with `[Interface]`)
+ *
  * Throws [IllegalArgumentException] on malformed or unsupported input.
  */
 fun parseShareLink(link: String): ServerConfig {
@@ -16,8 +19,9 @@ fun parseShareLink(link: String): ServerConfig {
         trimmed.startsWith("vmess://")  -> parseVmessUrl(trimmed)
         trimmed.startsWith("trojan://") -> parseTrojanUrl(trimmed)
         trimmed.startsWith("ss://")     -> parseShadowsocksUrl(trimmed)
+        trimmed.startsWith("[Interface]", ignoreCase = true) -> parseWireGuardConfig(trimmed)
         else -> throw IllegalArgumentException(
-            "Unsupported protocol: ${trimmed.substringBefore("://")}"
+            "Unsupported protocol or config format"
         )
     }
 }
