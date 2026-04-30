@@ -3,9 +3,9 @@
 ## Completed
 
 ### shared module
-- [x] shoes YAML config generator for all protocols (VLESS, VMess, Trojan, Shadowsocks)
-- [x] Multi-protocol server profile models (`VlessConfig`, `VmessConfig`, `TrojanConfig`, `ShadowsocksConfig`)
-- [x] Share link parsers: `vless://`, `vmess://` (base64 JSON + URI), `trojan://`, `ss://` (SIP002 + legacy)
+- [x] shoes YAML config generator for 7 protocols (VLESS, VMess, Trojan, Shadowsocks, NaiveProxy, WireGuard, AmneziaWG)
+- [x] Multi-protocol server profile models (all 7 protocols as `ServerConfig` sealed interface)
+- [x] Share link parsers: `vless://`, `vmess://`, `trojan://`, `ss://`, `naive+https://`, WireGuard INI `[Interface]`/`[Peer]`
 - [x] `VpnState` sealed class with `Connected(uploadBytes, downloadBytes)`, sticky `Error(reason, cause)`
 - [x] TLS / REALITY / None security layers
 - [x] DNS provider selection (Cloudflare/Google/Quad9 DoH) — shoes resolves proxy hostnames via encrypted DNS
@@ -154,13 +154,19 @@
 
 ## Protocol Support
 
-| Protocol | Status |
-|----------|--------|
-| VLESS (TLS/REALITY/None) | Done |
-| VMess (TLS/None) | Done |
-| Trojan (TLS/None) | Done |
-| Shadowsocks | Done |
-| WireGuard | Planned (1.0) |
+| Protocol | KVN | shoes client | shoes server |
+|----------|:---:|:---:|:---:|
+| VLESS (TLS/REALITY/Vision) | ✅ | ✅ | ✅ |
+| VMess AEAD | ✅ | ✅ | ✅ |
+| Trojan | ✅ | ✅ | ✅ |
+| Shadowsocks (legacy + 2022) | ✅ | ✅ | ✅ |
+| NaiveProxy (HTTP/2 CONNECT) | ✅ | ✅ | ✅ |
+| WireGuard | ✅ | ✅ | — |
+| AmneziaWG 2.0 | ✅ | ✅ | — |
+| Snell v3 | — | ✅ | ✅ |
+| AnyTLS | — | ✅ | ✅ |
+| Hysteria2 | — | — | ✅ |
+| TUIC v5 | — | — | ✅ |
 
 ## Platform Support
 
