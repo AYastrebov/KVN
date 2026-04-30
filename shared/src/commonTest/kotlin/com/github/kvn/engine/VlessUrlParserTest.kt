@@ -85,38 +85,36 @@ class VlessUrlParserTest {
         }
     }
 
-    // Real-world deeplink URLs — kept verbatim so deeplink regressions surface here.
-
     @Test
-    fun `parses real-world VLESS TLS deeplink with alpn`() {
+    fun `parses VLESS TLS deeplink with alpn`() {
         val cfg = parseVlessUrl(
-            "vless://00000000-0000-4000-8000-000000000001@vpn.example.net:443" +
+            "vless://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee@srv.example.com:443" +
                 "?type=tcp&encryption=none&security=tls&fp=chrome" +
-                "&alpn=h3%2Ch2%2Chttp%2F1.1&sni=vpn.example.net#Vless-kvn"
+                "&alpn=h3%2Ch2%2Chttp%2F1.1&sni=srv.example.com#My-Server"
         )
-        assertEquals("00000000-0000-4000-8000-000000000001", cfg.uuid)
-        assertEquals("vpn.example.net", cfg.host)
+        assertEquals("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", cfg.uuid)
+        assertEquals("srv.example.com", cfg.host)
         assertEquals(443, cfg.port)
         assertEquals(ServerConfig.Security.Tls, cfg.security)
-        assertEquals("vpn.example.net", cfg.sni)
+        assertEquals("srv.example.com", cfg.sni)
         assertEquals("chrome", cfg.fingerprint)
-        assertEquals("Vless-kvn", cfg.tag)
+        assertEquals("My-Server", cfg.tag)
     }
 
     @Test
-    fun `parses real-world VLESS REALITY deeplink with vision flow`() {
+    fun `parses VLESS REALITY deeplink with vision flow`() {
         val cfg = parseVlessUrl(
-            "vless://00000000-0000-4000-8000-000000000002@vps.example.com:443" +
+            "vless://11111111-2222-3333-4444-555555555555@reality.example.com:443" +
                 "?type=tcp&encryption=none&security=reality" +
-                "&pbk=a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXItcmVhbGl0eSE" +
+                "&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
                 "&fp=chrome&sni=www.example.org&sid=a4&spx=%2F" +
-                "&flow=xtls-rprx-vision#Vless%2BTCP%2BReality-kvn"
+                "&flow=xtls-rprx-vision#Reality-Server"
         )
-        assertEquals("00000000-0000-4000-8000-000000000002", cfg.uuid)
-        assertEquals("vps.example.com", cfg.host)
+        assertEquals("11111111-2222-3333-4444-555555555555", cfg.uuid)
+        assertEquals("reality.example.com", cfg.host)
         assertEquals(443, cfg.port)
         val sec = cfg.security as ServerConfig.Security.Reality
-        assertEquals("a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXItcmVhbGl0eSE", sec.publicKey)
+        assertEquals("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", sec.publicKey)
         assertEquals("a4", sec.shortId)
         assertEquals("xtls-rprx-vision", cfg.flow)
         assertEquals("chrome", cfg.fingerprint)
