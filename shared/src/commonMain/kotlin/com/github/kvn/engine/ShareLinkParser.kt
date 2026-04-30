@@ -7,7 +7,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * Parses any supported share link or config into a [ServerConfig].
  *
  * Supported formats:
- * - Share links: `vless://`, `vmess://`, `trojan://`, `ss://`
+ * - Share links: `vless://`, `vmess://`, `trojan://`, `ss://`, `naive+https://`
  * - WireGuard/AmneziaWG INI config (starts with `[Interface]`)
  *
  * Throws [IllegalArgumentException] on malformed or unsupported input.
@@ -19,6 +19,7 @@ fun parseShareLink(link: String): ServerConfig {
         trimmed.startsWith("vmess://")  -> parseVmessUrl(trimmed)
         trimmed.startsWith("trojan://") -> parseTrojanUrl(trimmed)
         trimmed.startsWith("ss://")     -> parseShadowsocksUrl(trimmed)
+        trimmed.startsWith("naive+https://") -> parseNaiveProxyUrl(trimmed)
         trimmed.startsWith("[Interface]", ignoreCase = true) -> parseWireGuardConfig(trimmed)
         else -> throw IllegalArgumentException(
             "Unsupported protocol or config format"
@@ -230,6 +231,39 @@ private fun parseShadowsocksLegacy(encoded: String, tag: String?): ShadowsocksCo
         password = password,
         host = host,
         port = port,
+        tag = tag,
+    )
+}
+
+// ---------- NaiveProxy ----------
+
+/**
+ * Parses NaiveProxy share links: `naive+https://username:password@host:port#tag`
+ */
+fun parseNaiveProxyUrl(url: String): NaiveProxyConfig {
+    require(url.startsWith("naive+https://")) { "Not a naive+https:// URL" }
+    val rest = url.removePrefix("naive+https://")
+
+    val (beforeFragment, tag) = rest.split('#', limit = 2)
+        .let { if (it.size == 2) it[0] to percentDecode(it[1]) else it[0] to null }
+
+    val atIdx = beforeFragment.indexOf('@')
+    require(atIdx > 0) { "Missing credentials in naive+https:// URL" }
+
+    val userInfo = beforeFragment.substring(0, atIdx)
+    val colonIdx = userInfo.indexOf(':')
+    require(colonIdx > 0) { "Missing password in naive+https:// URL" }
+    val username = percentDecode(userInfo.substring(0, colonIdx))
+    val password = percentDecode(userInfo.substring(colonIdx + 1))
+
+    val (host, port) = parseAuthority(beforeFragment.substring(atIdx + 1))
+
+    return NaiveProxyConfig(
+        username = username,
+        password = password,
+        host = host,
+        port = port,
+        sni = host,
         tag = tag,
     )
 }

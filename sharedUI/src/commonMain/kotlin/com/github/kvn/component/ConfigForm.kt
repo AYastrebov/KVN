@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.AmneziaWgConfig
+import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.TrojanConfig
 import com.github.kvn.engine.VlessConfig
@@ -79,7 +80,7 @@ fun ConfigForm(
             is VmessConfig -> Protocol.VMESS
             is TrojanConfig -> Protocol.TROJAN
             is ShadowsocksConfig -> Protocol.SHADOWSOCKS
-            is WireGuardConfig, is AmneziaWgConfig, null -> Protocol.VLESS
+            is NaiveProxyConfig, is WireGuardConfig, is AmneziaWgConfig, null -> Protocol.VLESS
         }
     }
 

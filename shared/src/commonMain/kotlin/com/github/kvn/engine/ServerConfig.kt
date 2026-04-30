@@ -110,6 +110,22 @@ data class AmneziaWgConfig(
     override val tag: String? = null,
 ) : ServerConfig
 
+/**
+ * NaiveProxy server profile.
+ *
+ * NaiveProxy uses HTTP/2 CONNECT with padding for censorship resistance.
+ * Requires TLS with ALPN "h2". Authentication via HTTP Basic Auth.
+ */
+data class NaiveProxyConfig(
+    val username: String,
+    val password: String,
+    override val host: String,
+    override val port: Int,
+    override val security: ServerConfig.Security = ServerConfig.Security.Tls,
+    val sni: String? = null,
+    override val tag: String? = null,
+) : ServerConfig
+
 data class ShadowsocksConfig(
     val method: String,   // e.g. "aes-256-gcm", "chacha20-ietf-poly1305", "2022-blake3-aes-256-gcm"
     val password: String,

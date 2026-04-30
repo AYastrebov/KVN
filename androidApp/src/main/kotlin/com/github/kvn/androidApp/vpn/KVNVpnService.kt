@@ -7,6 +7,7 @@ import android.os.Build
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.notification.loadNotificationStrings
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.WireGuardConfig
@@ -288,6 +289,10 @@ class KVNVpnService : VpnService() {
                 sni = parsed.sni ?: if (needsSni) originalHost else null,
             )
             is TrojanConfig -> parsed.copy(
+                host = resolved,
+                sni = parsed.sni ?: if (needsSni) originalHost else null,
+            )
+            is NaiveProxyConfig -> parsed.copy(
                 host = resolved,
                 sni = parsed.sni ?: if (needsSni) originalHost else null,
             )
