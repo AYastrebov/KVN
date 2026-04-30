@@ -30,10 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.TrojanConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.VmessConfig
+import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.configOrNull
@@ -77,7 +79,7 @@ fun ConfigForm(
             is VmessConfig -> Protocol.VMESS
             is TrojanConfig -> Protocol.TROJAN
             is ShadowsocksConfig -> Protocol.SHADOWSOCKS
-            null -> Protocol.VLESS
+            is WireGuardConfig, is AmneziaWgConfig, null -> Protocol.VLESS
         }
     }
 
