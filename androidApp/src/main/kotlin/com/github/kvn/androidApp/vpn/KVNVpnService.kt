@@ -6,6 +6,7 @@ import android.net.VpnService
 import android.os.Build
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.notification.loadNotificationStrings
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
