@@ -56,6 +56,7 @@ object ShoesConfigGenerator {
             is VmessConfig       -> appendVmessChain(config, indent)
             is TrojanConfig      -> appendTrojanChain(config, indent)
             is ShadowsocksConfig -> appendShadowsocksChain(config, indent)
+            is NaiveProxyConfig  -> appendNaiveProxyChain(config, indent)
             is WireGuardConfig   -> appendWireGuardChain(config, indent)
             is AmneziaWgConfig   -> appendAmneziaWgChain(config, indent)
         }
@@ -156,6 +157,21 @@ object ShoesConfigGenerator {
         sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
         if (vision) appendLine("${indent}vision: true")
         appendLine("${indent}protocol:")
+    }
+
+    // --- NaiveProxy ---
+
+    private fun StringBuilder.appendNaiveProxyChain(config: NaiveProxyConfig, indent: String) {
+        // NaiveProxy requires TLS with ALPN h2 (HTTP/2 CONNECT)
+        appendLine("${indent}type: tls")
+        val sni = config.sni ?: config.host
+        appendLine("${indent}sni_hostname: \"$sni\"")
+        appendLine("${indent}verify: true")
+        appendLine("${indent}alpn_protocols: [\"h2\"]")
+        appendLine("${indent}protocol:")
+        appendLine("${indent}  type: naiveproxy")
+        appendLine("${indent}  username: \"${config.username}\"")
+        appendLine("${indent}  password: \"${config.password}\"")
     }
 
     // --- WireGuard ---
