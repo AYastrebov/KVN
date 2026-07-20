@@ -2,8 +2,11 @@
 <baseline version="1.0">
     <file name="build.gradle.kts">
         <error line="1" column="1" source="standard:import-ordering" />
-        <error line="21" column="19" source="standard:function-literal" />
-        <error line="21" column="21" source="standard:comment-spacing" />
+    </file>
+    <file name="src/androidMain/kotlin/com/github/kvn/notification/NotificationStringsLoader.kt">
+        <error line="1" column="1" source="standard:filename" />
+        <error line="42" column="62" source="standard:multiline-expression-wrapping" />
+        <error line="42" column="62" source="standard:function-signature" />
     </file>
     <file name="src/androidMain/kotlin/com/github/kvn/qr/QrScanner.android.kt">
         <error line="20" column="20" source="standard:multiline-expression-wrapping" />
@@ -22,41 +25,41 @@
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/component/ConfigForm.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="52" column="29" source="standard:class-signature" />
-        <error line="52" column="48" source="standard:class-signature" />
-        <error line="52" column="68" source="standard:class-signature" />
-        <error line="67" column="5" source="standard:function-naming" />
-        <error line="74" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="133" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="277" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="278" column="35" source="standard:argument-list-wrapping" />
-        <error line="278" column="51" source="standard:argument-list-wrapping" />
-        <error line="279" column="38" source="standard:argument-list-wrapping" />
-        <error line="279" column="44" source="standard:argument-list-wrapping" />
-        <error line="279" column="54" source="standard:argument-list-wrapping" />
-        <error line="279" column="64" source="standard:argument-list-wrapping" />
-        <error line="292" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="292" column="48" source="standard:condition-wrapping" />
-        <error line="305" column="27" source="standard:function-signature" />
-        <error line="305" column="40" source="standard:function-signature" />
-        <error line="305" column="54" source="standard:function-signature" />
-        <error line="305" column="66" source="standard:function-signature" />
-        <error line="305" column="78" source="standard:function-signature" />
-        <error line="305" column="82" source="standard:multiline-expression-wrapping" />
-        <error line="305" column="82" source="standard:function-signature" />
-        <error line="313" column="25" source="standard:parameter-list-wrapping" />
-        <error line="313" column="25" source="standard:function-signature" />
-        <error line="313" column="39" source="standard:parameter-list-wrapping" />
-        <error line="313" column="39" source="standard:function-signature" />
-        <error line="313" column="50" source="standard:parameter-list-wrapping" />
-        <error line="313" column="50" source="standard:function-signature" />
-        <error line="314" column="19" source="standard:parameter-list-wrapping" />
-        <error line="314" column="19" source="standard:function-signature" />
-        <error line="314" column="37" source="standard:parameter-list-wrapping" />
-        <error line="314" column="37" source="standard:function-signature" />
-        <error line="314" column="55" source="standard:parameter-list-wrapping" />
-        <error line="314" column="55" source="standard:function-signature" />
-        <error line="329" column="52" source="standard:chain-method-continuation" />
+        <error line="55" column="29" source="standard:class-signature" />
+        <error line="55" column="48" source="standard:class-signature" />
+        <error line="55" column="68" source="standard:class-signature" />
+        <error line="70" column="5" source="standard:function-naming" />
+        <error line="77" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="136" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="280" column="31" source="standard:multiline-expression-wrapping" />
+        <error line="281" column="35" source="standard:argument-list-wrapping" />
+        <error line="281" column="51" source="standard:argument-list-wrapping" />
+        <error line="282" column="38" source="standard:argument-list-wrapping" />
+        <error line="282" column="44" source="standard:argument-list-wrapping" />
+        <error line="282" column="54" source="standard:argument-list-wrapping" />
+        <error line="282" column="64" source="standard:argument-list-wrapping" />
+        <error line="295" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="295" column="48" source="standard:condition-wrapping" />
+        <error line="308" column="27" source="standard:function-signature" />
+        <error line="308" column="40" source="standard:function-signature" />
+        <error line="308" column="54" source="standard:function-signature" />
+        <error line="308" column="66" source="standard:function-signature" />
+        <error line="308" column="78" source="standard:function-signature" />
+        <error line="308" column="82" source="standard:multiline-expression-wrapping" />
+        <error line="308" column="82" source="standard:function-signature" />
+        <error line="316" column="25" source="standard:parameter-list-wrapping" />
+        <error line="316" column="25" source="standard:function-signature" />
+        <error line="316" column="39" source="standard:parameter-list-wrapping" />
+        <error line="316" column="39" source="standard:function-signature" />
+        <error line="316" column="50" source="standard:parameter-list-wrapping" />
+        <error line="316" column="50" source="standard:function-signature" />
+        <error line="317" column="19" source="standard:parameter-list-wrapping" />
+        <error line="317" column="19" source="standard:function-signature" />
+        <error line="317" column="37" source="standard:parameter-list-wrapping" />
+        <error line="317" column="37" source="standard:function-signature" />
+        <error line="317" column="55" source="standard:parameter-list-wrapping" />
+        <error line="317" column="55" source="standard:function-signature" />
+        <error line="332" column="52" source="standard:chain-method-continuation" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/component/LatencyBadge.kt">
         <error line="39" column="5" source="standard:function-naming" />
@@ -89,11 +92,11 @@
         <error line="16" column="1" source="standard:no-wildcard-imports" />
         <error line="63" column="1" source="standard:no-wildcard-imports" />
         <error line="69" column="5" source="standard:function-naming" />
-        <error line="564" column="13" source="standard:function-naming" />
-        <error line="587" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="614" column="40" source="standard:multiline-expression-wrapping" />
-        <error line="633" column="13" source="standard:function-naming" />
-        <error line="738" column="13" source="standard:function-naming" />
+        <error line="567" column="13" source="standard:function-naming" />
+        <error line="590" column="28" source="standard:multiline-expression-wrapping" />
+        <error line="617" column="40" source="standard:multiline-expression-wrapping" />
+        <error line="636" column="13" source="standard:function-naming" />
+        <error line="741" column="13" source="standard:function-naming" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/theme/Color.kt">
         <error line="5" column="1" source="standard:comment-spacing" />

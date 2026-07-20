@@ -3,6 +3,7 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>CyclomaticComplexMethod:DebugPanel.kt$@Suppress("unused") @Composable fun DebugPanel()</ID>
+    <ID>CyclomaticComplexMethod:KVNVpnService.kt$KVNVpnService$private fun resolveHost(parsed: ServerConfig): ServerConfig</ID>
     <ID>FunctionNaming:AppActivity.kt$@Composable private fun ThemeChanged(isDark: Boolean)</ID>
     <ID>FunctionNaming:DebugPanel.kt$@Suppress("unused") @Composable fun DebugPanel()</ID>
     <ID>LongMethod:DebugPanel.kt$@Suppress("unused") @Composable fun DebugPanel()</ID>

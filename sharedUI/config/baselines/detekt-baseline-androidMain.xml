@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MatchingDeclarationName:NotificationStringsLoader.kt$NotificationStrings</ID>
+    <ID>RedundantSuspendModifier:NotificationStringsLoader.kt$suspend</ID>
+    <ID>RedundantSuspendModifier:QrScanner.android.kt$MlKitQrScanner$suspend</ID>
+    <ID>ReturnCount:ClipboardText.android.kt$internal actual suspend fun Clipboard.readPlainText(): String?</ID>
+  </CurrentIssues>
+</SmellBaseline>
