@@ -27,12 +27,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.composables.core.DragIndication
-import com.composables.core.ModalBottomSheet
-import com.composables.core.Scrim
-import com.composables.core.Sheet
-import com.composables.core.SheetDetent
-import com.composables.core.rememberModalBottomSheetState
+import com.composeunstyled.DragIndication
+import com.composeunstyled.Scrim
+import com.composeunstyled.Sheet
+import com.composeunstyled.SheetDetent
+import com.composeunstyled.UnstyledModalBottomSheet
+import com.composeunstyled.rememberModalBottomSheetState
 import com.github.kvn.component.LatencyBadge
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.PowerButton
@@ -438,14 +438,17 @@ fun MainScreen(
         )
 
         // Config list bottom sheet
-        ModalBottomSheet(state = sheetState) {
-            Scrim(
-                modifier = Modifier.hazeEffect(hazeState, style = scrimHazeStyle),
-                scrimColor = Color.Transparent,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            )
-
+        UnstyledModalBottomSheet(
+            state = sheetState,
+            overlay = {
+                Scrim(
+                    modifier = Modifier.hazeEffect(hazeState, style = scrimHazeStyle),
+                    scrimColor = Color.Transparent,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                )
+            },
+        ) {
             Sheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
