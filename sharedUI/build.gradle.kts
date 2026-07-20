@@ -18,8 +18,16 @@ kotlin {
         freeCompilerArgs.add("-Xexplicit-backing-fields")
     }
 
-    androidTarget { //We need the deprecated target to have working previews
-        compilerOptions { jvmTarget = JvmTarget.JVM_17 }
+    android {
+        namespace = "com.github.ayastrebov.kvn"
+        compileSdk = 37
+        minSdk = 24
+
+        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+
+        androidResources { enable = true }
+
+        withHostTest {}
     }
 
     swiftExport {
@@ -90,18 +98,17 @@ kotlin {
 }
 
 dependencies {
-    debugImplementation(libs.compose.ui.tooling)
+    "androidRuntimeClasspath"(libs.compose.ui.tooling)
 }
-android {
-    namespace = "com.github.ayastrebov.kvn"
-    compileSdk = 36
-    defaultConfig {
-        minSdk = 24
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
+
+// Compose UI tests need a real renderer — skiko on the iOS/desktop targets, or
+// Robolectric on Android. They can't run on the bare Android host JVM: Compose
+// Multiplatform 1.11's RobolectricIdlingStrategy dereferences the (null)
+// android.os.Build.FINGERPRINT and NPEs. `Test` tasks are the JVM host-test
+// tasks only (testAndroidHostTest); the Kotlin/Native iosSimulatorArm64Test
+// task is unaffected, so these tests keep running for real on iOS.
+tasks.withType<Test>().configureEach {
+    filter { excludeTestsMatching("com.github.kvn.ComposeTest") }
 }
 
 buildConfig {

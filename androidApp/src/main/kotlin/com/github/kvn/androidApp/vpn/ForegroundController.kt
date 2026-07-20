@@ -1,13 +1,17 @@
 package com.github.kvn.androidApp.vpn
 
+import android.Manifest
+import android.app.Notification
 import android.app.Service
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.TrafficRates
-import com.github.kvn.notification.NotificationStrings
 import com.github.kvn.engine.VpnState
+import com.github.kvn.notification.NotificationStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +41,7 @@ class ForegroundController(
     private val log: Logger = Logger.withTag("KVN"),
 ) {
     @Volatile private var refreshJob: Job? = null
+
     @Volatile var strings: NotificationStrings? = null
 
     fun enter() {
@@ -62,12 +67,10 @@ class ForegroundController(
             refreshJob =
                 scope.launch {
                     state.collect { s ->
-                        runCatching {
-                            NotificationManagerCompat.from(service).notify(
-                                VpnNotification.NOTIFICATION_ID,
-                                VpnNotification.build(service, s, serverTagProvider(), ratesProvider(), strings),
-                            )
-                        }.onFailure { log.w(it) { "Notification update failed" } }
+                        postNotification(
+                            VpnNotification.build(service, s, serverTagProvider(), ratesProvider(), strings),
+                            "Notification update failed",
+                        )
                     }
                 }
         }
@@ -96,17 +99,40 @@ class ForegroundController(
      * state changes.
      */
     fun refreshNotification() {
+        postNotification(
+            VpnNotification.build(
+                service,
+                state.value,
+                serverTagProvider(),
+                ratesProvider(),
+                strings,
+            ),
+            "Notification refresh failed",
+        )
+    }
+
+    /**
+     * Post/refresh the ongoing notification, but only when we're allowed to.
+     * On API 33+ `POST_NOTIFICATIONS` is a runtime permission the user can
+     * deny; if it's not granted we skip the update rather than risk a
+     * `SecurityException`. (The foreground-service notification from
+     * `startForeground` is exempt from this permission, so the tunnel stays
+     * visible regardless — this only gates the live-throughput refreshes.)
+     */
+    private fun postNotification(
+        notification: Notification,
+        failureMessage: String,
+    ) {
+        // Inline guard (not a helper) so Lint's data-flow recognises it and
+        // doesn't flag the notify() call as MissingPermission.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(service, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         runCatching {
-            NotificationManagerCompat.from(service).notify(
-                VpnNotification.NOTIFICATION_ID,
-                VpnNotification.build(
-                    service,
-                    state.value,
-                    serverTagProvider(),
-                    ratesProvider(),
-                    strings,
-                ),
-            )
-        }.onFailure { log.w(it) { "Notification refresh failed" } }
+            NotificationManagerCompat.from(service).notify(VpnNotification.NOTIFICATION_ID, notification)
+        }.onFailure { log.w(it) { failureMessage } }
     }
 }
