@@ -15,8 +15,14 @@ kotlin {
 
     // jvm("desktop") // desktop disabled — not a priority right now
 
-    androidTarget {
-        compilerOptions { jvmTarget = JvmTarget.JVM_17 }
+    android {
+        namespace = "com.github.ayastrebov.kvn.shared"
+        compileSdk = 37
+        minSdk = 24
+
+        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+
+        withHostTest {}
     }
 
     iosArm64()
@@ -40,17 +46,5 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.kotlinx.coroutines.android)
         }
-    }
-}
-
-android {
-    namespace = "com.github.ayastrebov.kvn.shared"
-    compileSdk = 36
-    defaultConfig {
-        minSdk = 24
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
     }
 }
