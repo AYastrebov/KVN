@@ -14,50 +14,16 @@ sealed interface ServerConfig {
 
     sealed class Security {
         data object None : Security()
+
         data object Tls : Security()
-        data class Reality(val publicKey: String, val shortId: String) : Security()
+
+        data class Reality(
+            val publicKey: String,
+            val shortId: String,
+        ) : Security()
     }
 }
 
-/**
- * VMess server profile.
- *
- * VMess uses UUID for authentication and supports multiple encryption ciphers.
- * alterId should be 0 for VMess AEAD (modern, recommended).
- */
-data class VmessConfig(
-    val uuid: String,
-    override val host: String,
-    override val port: Int,
-    override val security: ServerConfig.Security = ServerConfig.Security.None,
-    val alterId: Int = 0,
-    val cipher: String = "auto",   // auto, aes-128-gcm, chacha20-poly1305, none
-    val sni: String? = null,
-    val fingerprint: String? = null,
-    override val tag: String? = null,
-) : ServerConfig
-
-/**
- * Trojan server profile.
- *
- * Trojan uses a password for authentication. Defaults to TLS security.
- */
-data class TrojanConfig(
-    val password: String,
-    override val host: String,
-    override val port: Int,
-    override val security: ServerConfig.Security = ServerConfig.Security.Tls,
-    val sni: String? = null,
-    val fingerprint: String? = null,
-    override val tag: String? = null,
-) : ServerConfig
-
-/**
- * Shadowsocks server profile.
- *
- * Shadowsocks uses a cipher + password combination. SS2022 ciphers
- * (blake3 variants) are recommended for replay protection.
- */
 /**
  * WireGuard tunnel profile.
  *
@@ -93,22 +59,93 @@ data class AmneziaWgConfig(
     val persistentKeepalive: Int? = 25,
     val mtu: Int = 1280,
     // AmneziaWG 2.0 obfuscation parameters
-    val jc: Int = 0,       // junk packet count
-    val jmin: Int = 0,     // min junk size
-    val jmax: Int = 0,     // max junk size
-    val s1: Int = 0,       // padding for msg type 1
-    val s2: Int = 0,       // padding for msg type 2
-    val s3: Int = 0,       // padding for msg type 3
-    val s4: Int = 0,       // padding for msg type 4
-    val h1: String,        // header range 1 (required, e.g. "1000000-1000999")
-    val h2: String,        // header range 2
-    val h3: String,        // header range 3
-    val h4: String,        // header range 4
+    val jc: Int = 0, // junk packet count
+    val jmin: Int = 0, // min junk size
+    val jmax: Int = 0, // max junk size
+    val s1: Int = 0, // padding for msg type 1
+    val s2: Int = 0, // padding for msg type 2
+    val s3: Int = 0, // padding for msg type 3
+    val s4: Int = 0, // padding for msg type 4
+    // Message-type headers replacing WireGuard's 1/2/3/4. Omit all four for the
+    // standard values — an AmneziaWG 3.0 config may shape the wire format
+    // through the other parameters alone.
+    val h1: String? = null, // e.g. "1000000-1000999"
+    val h2: String? = null,
+    val h3: String? = null,
+    val h4: String? = null,
+    // AmneziaWG 3.0. Every field below takes either a single number ("7") or an
+    // inclusive range ("5-15"), which is why they are strings rather than ints.
+    // `.conf` spellings come from amneziawg-tools/src/config.c.
+    val i1: String? = null, // I1 — signature packet 1
+    val i2: String? = null, // I2
+    val i3: String? = null, // I3
+    val i4: String? = null, // I4
+    val i5: String? = null, // I5
+    val headerProtectionKey: String? = null, // HeaderProtectionKey
+    val contentPaddingAddition: String? = null, // ContentPaddingAddition
+    val rekeyAfterTime: String? = null, // RekeyAfterTime
+    val rekeyTimeout: String? = null, // RekeyTimeout
+    val rejectAfterTime: String? = null, // RejectAfterTime
+    val keepaliveTimeout: String? = null, // KeepaliveTimeout
+    val maxHandshakeAttempts: String? = null, // MaxHandshakeAttempts
+    // PersistentKeepalive in [Peer], when written as a range rather than a
+    // scalar — the randomized replacement for [persistentKeepalive].
+    val persistentKeepaliveInterval: String? = null,
     override val host: String,
     override val port: Int,
     override val security: ServerConfig.Security = ServerConfig.Security.None,
     override val tag: String? = null,
-) : ServerConfig
+) : ServerConfig {
+    init {
+        // Header protection reads its 12-byte ChaCha20 nonce out of the padding
+        // prefix, so shoes rejects a key when any prefix is too short to carry
+        // one. Catching it here turns a tunnel that looks like an unreachable
+        // server into a message that says what is wrong.
+        if (headerProtectionKey != null) {
+            require(listOf(s1, s2, s3, s4).all { it >= MIN_S_FOR_HEADER_PROTECTION }) {
+                "HeaderProtectionKey requires S1-S4 to each be at least " +
+                    "$MIN_S_FOR_HEADER_PROTECTION (got s1=$s1, s2=$s2, s3=$s3, s4=$s4)"
+            }
+        }
+    }
+
+    companion object {
+        /** ChaCha20 nonce length; the padding prefix must be able to hold one. */
+        const val MIN_S_FOR_HEADER_PROTECTION = 12
+    }
+}
+
+/**
+ * Hysteria2 server profile.
+ *
+ * QUIC-native: it owns its transport, so it is always the only hop in a chain
+ * and its TLS options live in a `quic_settings` block beside the protocol
+ * rather than in a wrapping TLS layer.
+ *
+ * [obfsPassword] enables Salamander obfuscation. Both ends must agree on it;
+ * a mismatch produces no error, because neither side can decode the other's
+ * packets, so it presents exactly as an unreachable server.
+ *
+ * Not available through shoes: Brutal congestion control, bandwidth
+ * negotiation, `gecko` obfuscation and port hopping are rejected rather than
+ * ignored, so this is the weaker choice on a network that throttles UDP.
+ */
+data class Hysteria2Config(
+    /** One opaque string. A server authenticating by user expects "user:password". */
+    val password: String,
+    override val host: String,
+    override val port: Int,
+    val sni: String? = null,
+    /** Salamander obfuscation password; null disables obfs. At least 4 bytes. */
+    val obfsPassword: String? = null,
+    val udpEnabled: Boolean = true,
+    /** Server certificate verification. Off only for a self-signed test server. */
+    val verify: Boolean = true,
+    override val tag: String? = null,
+) : ServerConfig {
+    // QUIC always carries TLS; there is no unencrypted or REALITY variant.
+    override val security: ServerConfig.Security = ServerConfig.Security.Tls
+}
 
 /**
  * NaiveProxy server profile.
@@ -126,8 +163,14 @@ data class NaiveProxyConfig(
     override val tag: String? = null,
 ) : ServerConfig
 
+/**
+ * Shadowsocks server profile.
+ *
+ * A cipher plus a password. Only the 2022 ciphers are accepted — see
+ * [ShadowsocksConfig.SUPPORTED_CIPHERS].
+ */
 data class ShadowsocksConfig(
-    val method: String,   // e.g. "aes-256-gcm", "chacha20-ietf-poly1305", "2022-blake3-aes-256-gcm"
+    val method: String, // a SUPPORTED_CIPHERS entry, e.g. "2022-blake3-aes-256-gcm"
     val password: String,
     override val host: String,
     override val port: Int,
@@ -135,13 +178,21 @@ data class ShadowsocksConfig(
     override val tag: String? = null,
 ) : ServerConfig {
     companion object {
-        val SUPPORTED_CIPHERS = setOf(
-            "aes-128-gcm",
-            "aes-256-gcm",
-            "chacha20-ietf-poly1305",
-            "2022-blake3-aes-128-gcm",
-            "2022-blake3-aes-256-gcm",
-            "2022-blake3-chacha20-ietf-poly1305",
-        )
+        /**
+         * Shadowsocks 2022 ciphers only.
+         *
+         * The legacy AEAD ciphers (`aes-128-gcm`, `aes-256-gcm`,
+         * `chacha20-ietf-poly1305`) are what the GFW's staged active-probing
+         * attack was built against: it classifies a candidate on the first
+         * packet's length and entropy, then confirms with replay probes.
+         * The 2022 edition's mandatory replay protection stops that
+         * escalation, which is why it is the only form still worth offering.
+         */
+        val SUPPORTED_CIPHERS =
+            setOf(
+                "2022-blake3-aes-128-gcm",
+                "2022-blake3-aes-256-gcm",
+                "2022-blake3-chacha20-ietf-poly1305",
+            )
     }
 }

@@ -2,15 +2,17 @@ package com.github.kvn.engine
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WireGuardConfigTest {
-
     @Test
     fun `parse standard WireGuard config`() {
-        val config = """
+        val config =
+            """
             [Interface]
             PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
             Address = 10.0.0.2/32
@@ -23,7 +25,7 @@ class WireGuardConfigTest {
             Endpoint = wg.example.com:51820
             AllowedIPs = 0.0.0.0/0, ::/0
             PersistentKeepalive = 25
-        """.trimIndent()
+            """.trimIndent()
 
         val parsed = assertIs<WireGuardConfig>(parseWireGuardConfig(config, tag = "My WG"))
         assertEquals("AAAAbbbbCCCCdddd1111222233334444555566667777888=", parsed.privateKey)
@@ -40,7 +42,8 @@ class WireGuardConfigTest {
 
     @Test
     fun `parse AmneziaWG config with H1-H4 params`() {
-        val config = """
+        val config =
+            """
             [Interface]
             PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
             Address = 10.8.0.2/32
@@ -59,7 +62,7 @@ class WireGuardConfigTest {
             PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
             Endpoint = awg.example.com:51820
             AllowedIPs = 0.0.0.0/0
-        """.trimIndent()
+            """.trimIndent()
 
         val parsed = assertIs<AmneziaWgConfig>(parseWireGuardConfig(config))
         assertEquals("AAAAbbbbCCCCdddd1111222233334444555566667777888=", parsed.privateKey)
@@ -80,7 +83,8 @@ class WireGuardConfigTest {
 
     @Test
     fun `parse WireGuard config without optional fields`() {
-        val config = """
+        val config =
+            """
             [Interface]
             PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
             Address = 10.0.0.2/32
@@ -88,7 +92,7 @@ class WireGuardConfigTest {
             [Peer]
             PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
             Endpoint = 1.2.3.4:51820
-        """.trimIndent()
+            """.trimIndent()
 
         val parsed = assertIs<WireGuardConfig>(parseWireGuardConfig(config))
         assertNull(parsed.presharedKey)
@@ -100,7 +104,8 @@ class WireGuardConfigTest {
 
     @Test
     fun `WireGuard config detected via parseShareLink`() {
-        val config = """
+        val config =
+            """
             [Interface]
             PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
             Address = 10.0.0.2/32
@@ -108,7 +113,7 @@ class WireGuardConfigTest {
             [Peer]
             PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
             Endpoint = wg.example.com:51820
-        """.trimIndent()
+            """.trimIndent()
 
         val parsed = parseShareLink(config)
         assertIs<WireGuardConfig>(parsed)
@@ -116,17 +121,18 @@ class WireGuardConfigTest {
 
     @Test
     fun `WireGuard YAML output contains all fields`() {
-        val config = WireGuardConfig(
-            privateKey = "PRIVATE_KEY",
-            peerPublicKey = "PUBLIC_KEY",
-            presharedKey = "PSK",
-            localAddresses = listOf("10.0.0.2/32"),
-            allowedIps = listOf("0.0.0.0/0", "::/0"),
-            persistentKeepalive = 25,
-            mtu = 1280,
-            host = "wg.example.com",
-            port = 51820,
-        )
+        val config =
+            WireGuardConfig(
+                privateKey = "PRIVATE_KEY",
+                peerPublicKey = "PUBLIC_KEY",
+                presharedKey = "PSK",
+                localAddresses = listOf("10.0.0.2/32"),
+                allowedIps = listOf("0.0.0.0/0", "::/0"),
+                persistentKeepalive = 25,
+                mtu = 1280,
+                host = "wg.example.com",
+                port = 51820,
+            )
         val yaml = ShoesConfigGenerator.generate(config, tunFd = 42)
         assertTrue("type: wireguard" in yaml)
         assertTrue("private_key: \"PRIVATE_KEY\"" in yaml)
@@ -140,18 +146,26 @@ class WireGuardConfigTest {
 
     @Test
     fun `AmneziaWG YAML output contains awg section`() {
-        val config = AmneziaWgConfig(
-            privateKey = "PRIVATE_KEY",
-            peerPublicKey = "PUBLIC_KEY",
-            localAddresses = listOf("10.8.0.2/32"),
-            mtu = 1280,
-            jc = 4, jmin = 64, jmax = 256,
-            s1 = 32, s2 = 32, s3 = 16, s4 = 16,
-            h1 = "1000000-1000999", h2 = "1001000-1001999",
-            h3 = "1002000-1002999", h4 = "1003000-1003999",
-            host = "awg.example.com",
-            port = 51820,
-        )
+        val config =
+            AmneziaWgConfig(
+                privateKey = "PRIVATE_KEY",
+                peerPublicKey = "PUBLIC_KEY",
+                localAddresses = listOf("10.8.0.2/32"),
+                mtu = 1280,
+                jc = 4,
+                jmin = 64,
+                jmax = 256,
+                s1 = 32,
+                s2 = 32,
+                s3 = 16,
+                s4 = 16,
+                h1 = "1000000-1000999",
+                h2 = "1001000-1001999",
+                h3 = "1002000-1002999",
+                h4 = "1003000-1003999",
+                host = "awg.example.com",
+                port = 51820,
+            )
         val yaml = ShoesConfigGenerator.generate(config, tunFd = 42)
         assertTrue("type: amneziawg" in yaml)
         assertTrue("awg:" in yaml)
@@ -160,5 +174,195 @@ class WireGuardConfigTest {
         assertTrue("jmax: 256" in yaml)
         assertTrue("h1: \"1000000-1000999\"" in yaml)
         assertTrue("h2: \"1001000-1001999\"" in yaml)
+    }
+
+    @Test
+    fun `multi-value address lists emit a real YAML sequence`() {
+        val config =
+            WireGuardConfig(
+                privateKey = "PRIVATE_KEY",
+                peerPublicKey = "PUBLIC_KEY",
+                localAddresses = listOf("10.0.0.2/32", "fd00::2/128"),
+                allowedIps = listOf("0.0.0.0/0", "::/0"),
+                host = "wg.example.com",
+                port = 51820,
+            )
+        val yaml = ShoesConfigGenerator.generate(config, tunFd = 42)
+
+        // shoes' `OneOrSome<String>` takes either a scalar or a block sequence.
+        // The key name must never leak onto the item lines — YAML that does
+        // that fails to parse before shoes sees a single field.
+        assertTrue(
+            "local_addresses:\n            - \"10.0.0.2/32\"\n            - \"fd00::2/128\"\n" in yaml,
+            "local_addresses is not a valid YAML sequence:\n$yaml",
+        )
+        assertTrue(
+            "allowed_ips:\n            - \"0.0.0.0/0\"\n            - \"::/0\"\n" in yaml,
+            "allowed_ips is not a valid YAML sequence:\n$yaml",
+        )
+    }
+
+    @Test
+    fun `AmneziaWG multi-value address lists emit a real YAML sequence`() {
+        val config =
+            AmneziaWgConfig(
+                privateKey = "PRIVATE_KEY",
+                peerPublicKey = "PUBLIC_KEY",
+                localAddresses = listOf("10.8.0.2/32"),
+                allowedIps = listOf("0.0.0.0/0", "::/0"),
+                jc = 4,
+                jmin = 64,
+                jmax = 256,
+                s1 = 32,
+                s2 = 32,
+                s3 = 16,
+                s4 = 16,
+                h1 = "1000000",
+                h2 = "1001000",
+                h3 = "1002000",
+                h4 = "1003000",
+                host = "awg.example.com",
+                port = 51820,
+            )
+        val yaml = ShoesConfigGenerator.generate(config, tunFd = 42)
+        assertTrue(
+            "allowed_ips:\n            - \"0.0.0.0/0\"\n            - \"::/0\"\n" in yaml,
+            "allowed_ips is not a valid YAML sequence:\n$yaml",
+        )
+        assertFalse("allowed_ips  -" in yaml, "key name leaked onto the sequence items:\n$yaml")
+    }
+
+    // ---- AmneziaWG 3.0 ----
+
+    @Test
+    fun `parse AmneziaWG 3_0 config with every extended parameter`() {
+        val config =
+            """
+            [Interface]
+            PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+            Address = 10.8.0.2/32
+            MTU = 1280
+            Jc = 4
+            Jmin = 64
+            Jmax = 256
+            S1 = 32
+            S2 = 32
+            S3 = 16
+            S4 = 16
+            H1 = 1000000-1000999
+            H2 = 1001000-1001999
+            H3 = 1002000-1002999
+            H4 = 1003000-1003999
+            I1 = <b 0xf1>
+            I2 = <b 0xf2>
+            I3 = <b 0xf3>
+            I4 = <b 0xf4>
+            I5 = <b 0xf5>
+            HeaderProtectionKey = ERERERERERERERERERERERERERERERERERERERERERE=
+            ContentPaddingAddition = 0-64
+            RekeyAfterTime = 110-130
+            RekeyTimeout = 5
+            RejectAfterTime = 170-190
+            KeepaliveTimeout = 8-12
+            MaxHandshakeAttempts = 18-20
+
+            [Peer]
+            PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+            Endpoint = awg3.example.com:51820
+            AllowedIPs = 0.0.0.0/0, ::/0
+            PersistentKeepalive = 20-30
+            """.trimIndent()
+
+        val parsed = assertIs<AmneziaWgConfig>(parseWireGuardConfig(config))
+        assertEquals("<b 0xf1>", parsed.i1)
+        assertEquals("<b 0xf5>", parsed.i5)
+        assertEquals("ERERERERERERERERERERERERERERERERERERERERERE=", parsed.headerProtectionKey)
+        assertEquals("0-64", parsed.contentPaddingAddition)
+        assertEquals("110-130", parsed.rekeyAfterTime)
+        assertEquals("5", parsed.rekeyTimeout)
+        assertEquals("170-190", parsed.rejectAfterTime)
+        assertEquals("8-12", parsed.keepaliveTimeout)
+        assertEquals("18-20", parsed.maxHandshakeAttempts)
+        // A range keepalive is a 3.0 field, not the scalar one.
+        assertEquals("20-30", parsed.persistentKeepaliveInterval)
+        assertNull(parsed.persistentKeepalive)
+
+        val yaml = ShoesConfigGenerator.generate(parsed, tunFd = 42)
+        listOf(
+            "i1: \"<b 0xf1>\"",
+            "i5: \"<b 0xf5>\"",
+            "header_protection_key: \"ERERERERERERERERERERERERERERERERERERERERERE=\"",
+            "content_padding_addition: \"0-64\"",
+            "rekey_after_time: \"110-130\"",
+            "rekey_timeout: \"5\"",
+            "reject_after_time: \"170-190\"",
+            "keepalive_timeout: \"8-12\"",
+            "max_handshake_attempts: \"18-20\"",
+            "persistent_keepalive_interval: \"20-30\"",
+        ).forEach { assertTrue(it in yaml, "missing $it in:\n$yaml") }
+    }
+
+    @Test
+    fun `AmneziaWG detected without H1-H4 when other parameters shape the wire`() {
+        // shoes uses WireGuard's 1/2/3/4 when H1-H4 are omitted, but the config is
+        // still AmneziaWG — treating it as plain WireGuard could not connect.
+        val config =
+            """
+            [Interface]
+            PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+            Address = 10.8.0.2/32
+            Jc = 4
+            Jmin = 64
+            Jmax = 256
+
+            [Peer]
+            PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+            Endpoint = awg.example.com:51820
+            """.trimIndent()
+
+        val parsed = assertIs<AmneziaWgConfig>(parseWireGuardConfig(config))
+        assertNull(parsed.h1)
+        // An unset header must be omitted, not emitted empty — shoes rejects h1: "".
+        assertFalse("h1:" in ShoesConfigGenerator.generate(parsed, tunFd = 42))
+    }
+
+    @Test
+    fun `header protection key requires S1-S4 of at least 12`() {
+        val error =
+            assertFailsWith<IllegalArgumentException> {
+                AmneziaWgConfig(
+                    privateKey = "priv",
+                    peerPublicKey = "pub",
+                    localAddresses = listOf("10.8.0.2/32"),
+                    s1 = 32,
+                    s2 = 32,
+                    s3 = 8, // too short to carry the 12-byte ChaCha20 nonce
+                    s4 = 16,
+                    headerProtectionKey = "ERERERERERERERERERERERERERERERERERERERERERE=",
+                    host = "h",
+                    port = 51820,
+                )
+            }
+        assertTrue("S1-S4" in error.message.orEmpty())
+    }
+
+    @Test
+    fun `rejects AmneziaWG parameters shoes cannot honour`() {
+        listOf("RandomTrailers = 10-20", "DisableCookies = true").forEach { line ->
+            val config =
+                """
+                [Interface]
+                PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+                Address = 10.8.0.2/32
+                Jc = 4
+                $line
+
+                [Peer]
+                PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+                Endpoint = awg.example.com:51820
+                """.trimIndent()
+            val error = assertFailsWith<IllegalArgumentException> { parseWireGuardConfig(config) }
+            assertTrue(line.substringBefore(" ") in error.message.orEmpty())
+        }
     }
 }

@@ -7,7 +7,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class ShareLinkParserTest {
-
     // ---- Router ----
 
     @Test
@@ -17,25 +16,18 @@ class ShareLinkParserTest {
     }
 
     @Test
-    fun routesVmessToVmessParser() {
-        // Base64 of {"v":"2","ps":"test","add":"host","port":"443","id":"uuid","aid":"0","scy":"auto","net":"tcp"}
-        val json = """{"v":"2","ps":"test","add":"host","port":"443","id":"uuid","aid":"0","scy":"auto","net":"tcp"}"""
-        val b64 = kotlin.io.encoding.Base64.encode(json.encodeToByteArray())
-        val config = parseShareLink("vmess://$b64")
-        assertIs<VmessConfig>(config)
-    }
-
-    @Test
-    fun routesTrojanToTrojanParser() {
-        val config = parseShareLink("trojan://password@host:443#tag")
-        assertIs<TrojanConfig>(config)
+    fun routesHysteria2ToHysteria2Parser() {
+        assertIs<Hysteria2Config>(parseShareLink("hy2://password@host:443#tag"))
+        assertIs<Hysteria2Config>(parseShareLink("hysteria2://password@host:443#tag"))
     }
 
     @Test
     fun routesShadowsocksToSsParser() {
         // SIP002: ss://base64(method:password)@host:port#tag
-        val userInfo = kotlin.io.encoding.Base64.encode("aes-256-gcm:mypassword".encodeToByteArray())
-        val config = parseShareLink("ss://${userInfo}@host:8388#tag")
+        val userInfo =
+            kotlin.io.encoding.Base64
+                .encode("2022-blake3-aes-256-gcm:mypassword".encodeToByteArray())
+        val config = parseShareLink("ss://$userInfo@host:8388#tag")
         assertIs<ShadowsocksConfig>(config)
     }
 
@@ -44,77 +36,42 @@ class ShareLinkParserTest {
         assertFailsWith<IllegalArgumentException> { parseShareLink("http://example.com") }
     }
 
-    // ---- VMess ----
+    // ---- Removed protocols ----
 
     @Test
-    fun vmessBase64JsonFormat() {
-        val json = """{"v":"2","ps":"My Server","add":"example.com","port":"443","id":"b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4","aid":"0","scy":"aes-128-gcm","net":"tcp","tls":"tls","sni":"example.com"}"""
-        val b64 = kotlin.io.encoding.Base64.encode(json.encodeToByteArray())
-        val config = parseVmessUrl("vmess://$b64")
-
-        assertEquals("b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4", config.uuid)
-        assertEquals("example.com", config.host)
-        assertEquals(443, config.port)
-        assertEquals("aes-128-gcm", config.cipher)
-        assertEquals(0, config.alterId)
-        assertEquals(ServerConfig.Security.Tls, config.security)
-        assertEquals("example.com", config.sni)
-        assertEquals("My Server", config.tag)
+    fun vmessReportsRemovalRatherThanUnknownScheme() {
+        val error =
+            assertFailsWith<RemovedProtocolException> {
+                parseShareLink("vmess://anything")
+            }
+        assertEquals("vmess://", error.scheme)
+        assertTrue("VLESS" in error.message.orEmpty(), "should point at the replacement")
     }
 
     @Test
-    fun vmessUriFormat() {
-        val config = parseVmessUrl("vmess://uuid@host:443?security=tls&sni=host&encryption=chacha20-poly1305#tag")
-        assertEquals("uuid", config.uuid)
-        assertEquals("host", config.host)
-        assertEquals(443, config.port)
-        assertEquals(ServerConfig.Security.Tls, config.security)
-        assertEquals("chacha20-poly1305", config.cipher)
-        assertEquals("tag", config.tag)
+    fun trojanReportsRemovalRatherThanUnknownScheme() {
+        val error =
+            assertFailsWith<RemovedProtocolException> {
+                parseShareLink("trojan://password@host:443#tag")
+            }
+        assertEquals("trojan://", error.scheme)
     }
 
     @Test
-    fun vmessDefaultsToNoSecurity() {
-        val json = """{"v":"2","add":"host","port":"443","id":"uuid"}"""
-        val b64 = kotlin.io.encoding.Base64.encode(json.encodeToByteArray())
-        val config = parseVmessUrl("vmess://$b64")
-        assertEquals(ServerConfig.Security.None, config.security)
-        assertEquals("auto", config.cipher)
-    }
-
-    // ---- Trojan ----
-
-    @Test
-    fun trojanBasic() {
-        val config = parseTrojanUrl("trojan://mypassword@server.com:443?sni=server.com#My Trojan")
-        assertEquals("mypassword", config.password)
-        assertEquals("server.com", config.host)
-        assertEquals(443, config.port)
-        assertEquals(ServerConfig.Security.Tls, config.security) // Trojan defaults to TLS
-        assertEquals("server.com", config.sni)
-        assertEquals("My Trojan", config.tag)
-    }
-
-    @Test
-    fun trojanExplicitNone() {
-        val config = parseTrojanUrl("trojan://pass@host:1234?security=none")
-        assertEquals(ServerConfig.Security.None, config.security)
-    }
-
-    @Test
-    fun trojanRejectsUnsupportedTransport() {
-        assertFailsWith<IllegalArgumentException> {
-            parseTrojanUrl("trojan://pass@host:443?type=ws")
-        }
+    fun removedProtocolIsStillAnIllegalArgument() {
+        // Callers that only catch IllegalArgumentException must keep working.
+        assertFailsWith<IllegalArgumentException> { parseShareLink("vmess://anything") }
     }
 
     // ---- Shadowsocks ----
 
     @Test
     fun ssSip002Format() {
-        val userInfo = kotlin.io.encoding.Base64.encode("aes-256-gcm:secret123".encodeToByteArray())
-        val config = parseShadowsocksUrl("ss://${userInfo}@example.com:8388#My SS")
-        assertEquals("aes-256-gcm", config.method)
+        val userInfo =
+            kotlin.io.encoding.Base64
+                .encode("2022-blake3-aes-256-gcm:secret123".encodeToByteArray())
+        val config = parseShadowsocksUrl("ss://$userInfo@example.com:8388#My SS")
+        assertEquals("2022-blake3-aes-256-gcm", config.method)
         assertEquals("secret123", config.password)
         assertEquals("example.com", config.host)
         assertEquals(8388, config.port)
@@ -122,10 +79,14 @@ class ShareLinkParserTest {
     }
 
     @Test
-    fun ssLegacyFormat() {
-        val payload = kotlin.io.encoding.Base64.encode("chacha20-ietf-poly1305:password@server:8388".encodeToByteArray())
+    fun ssLegacyUrlFormat() {
+        // "Legacy" here is the URL shape, not the cipher.
+        val payload =
+            kotlin.io.encoding.Base64.encode(
+                "2022-blake3-chacha20-ietf-poly1305:password@server:8388".encodeToByteArray(),
+            )
         val config = parseShadowsocksUrl("ss://$payload#Legacy")
-        assertEquals("chacha20-ietf-poly1305", config.method)
+        assertEquals("2022-blake3-chacha20-ietf-poly1305", config.method)
         assertEquals("password", config.password)
         assertEquals("server", config.host)
         assertEquals(8388, config.port)
@@ -133,8 +94,72 @@ class ShareLinkParserTest {
     }
 
     @Test
+    fun ssRejectsLegacyAeadCipherByName() {
+        // Legacy AEAD is what the GFW's active-probing attack targets; the user
+        // needs to know to ask for a 2022 link, not that KVN dropped Shadowsocks.
+        listOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305").forEach { cipher ->
+            val userInfo =
+                kotlin.io.encoding.Base64
+                    .encode("$cipher:secret".encodeToByteArray())
+            val error =
+                assertFailsWith<IllegalArgumentException> {
+                    parseShadowsocksUrl("ss://$userInfo@example.com:8388")
+                }
+            assertTrue(cipher in error.message.orEmpty(), "message should name the cipher")
+        }
+    }
+
+    // ---- Hysteria2 ----
+
+    @Test
+    fun hysteria2WithSalamanderObfs() {
+        val config =
+            parseHysteria2Url(
+                "hy2://s3cret@example.com:443?sni=cdn.example.com&obfs=salamander" +
+                    "&obfs-password=obfspw#My%20HY2",
+            )
+        assertEquals("s3cret", config.password)
+        assertEquals("example.com", config.host)
+        assertEquals(443, config.port)
+        assertEquals("cdn.example.com", config.sni)
+        assertEquals("obfspw", config.obfsPassword)
+        assertTrue(config.verify)
+        assertEquals("My HY2", config.tag)
+    }
+
+    @Test
+    fun hysteria2WithoutObfs() {
+        val config = parseHysteria2Url("hy2://s3cret@example.com:443")
+        assertEquals(null, config.obfsPassword)
+        assertEquals(null, config.sni)
+    }
+
+    @Test
+    fun hysteria2InsecureDisablesVerify() {
+        assertTrue(!parseHysteria2Url("hy2://pw@h:443?insecure=1").verify)
+        assertTrue(!parseHysteria2Url("hy2://pw@h:443?insecure=true").verify)
+    }
+
+    @Test
+    fun hysteria2RejectsNonSalamanderObfs() {
+        // A silently ignored obfs is indistinguishable from an unreachable server.
+        assertFailsWith<IllegalArgumentException> {
+            parseHysteria2Url("hy2://pw@h:443?obfs=gecko&obfs-password=x")
+        }
+    }
+
+    @Test
+    fun hysteria2RequiresObfsPasswordWhenObfsRequested() {
+        assertFailsWith<IllegalArgumentException> {
+            parseHysteria2Url("hy2://pw@h:443?obfs=salamander")
+        }
+    }
+
+    @Test
     fun ssRejectsMissingMethodPassword() {
-        val payload = kotlin.io.encoding.Base64.encode("invalidformat@host:8388".encodeToByteArray())
+        val payload =
+            kotlin.io.encoding.Base64
+                .encode("invalidformat@host:8388".encodeToByteArray())
         assertFailsWith<IllegalArgumentException> { parseShadowsocksUrl("ss://$payload") }
     }
 
