@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.github.kvn.component.ConfigForm
 import com.github.kvn.viewmodel.VpnViewModel
 import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.back
 import kvn.sharedui.generated.resources.edit_server
 import kvn.sharedui.generated.resources.ic_arrow_back
 import kvn.sharedui.generated.resources.save
@@ -63,7 +64,7 @@ fun EditConfigScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = vectorResource(Res.drawable.ic_arrow_back),
-                            contentDescription = null,
+                            contentDescription = stringResource(Res.string.back),
                         )
                     }
                 },

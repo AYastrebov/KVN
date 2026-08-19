@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.add_server
+import kvn.sharedui.generated.resources.back
 import kvn.sharedui.generated.resources.clipboard_empty
 import kvn.sharedui.generated.resources.config_already_added
 import kvn.sharedui.generated.resources.ic_arrow_back
@@ -135,7 +136,7 @@ fun AddConfigScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = vectorResource(Res.drawable.ic_arrow_back),
-                            contentDescription = null,
+                            contentDescription = stringResource(Res.string.back),
                         )
                     }
                 },

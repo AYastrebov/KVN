@@ -1,336 +1,298 @@
 package com.github.kvn.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.github.kvn.engine.AmneziaWgConfig
-import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.ShadowsocksConfig
-import com.github.kvn.engine.TrojanConfig
-import com.github.kvn.engine.VlessConfig
-import com.github.kvn.engine.VmessConfig
-import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.configOrNull
+import com.github.kvn.viewmodel.removedProtocolReason
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.address_hint
 import kvn.sharedui.generated.resources.cipher_hint
 import kvn.sharedui.generated.resources.name_hint
+import kvn.sharedui.generated.resources.not_editable_body
+import kvn.sharedui.generated.resources.not_editable_link_label
+import kvn.sharedui.generated.resources.not_editable_title
+import kvn.sharedui.generated.resources.obfs_password_hint
+import kvn.sharedui.generated.resources.obfs_password_supporting
 import kvn.sharedui.generated.resources.password_hint
 import kvn.sharedui.generated.resources.port_hint
 import kvn.sharedui.generated.resources.protocol_hint
+import kvn.sharedui.generated.resources.reality_pbk_hint
+import kvn.sharedui.generated.resources.reality_required
+import kvn.sharedui.generated.resources.reality_sid_hint
+import kvn.sharedui.generated.resources.security_hint
+import kvn.sharedui.generated.resources.sni_hint
+import kvn.sharedui.generated.resources.sni_supporting
 import kvn.sharedui.generated.resources.uuid_hint
+import kvn.sharedui.generated.resources.vision_label
 import org.jetbrains.compose.resources.stringResource
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
-
-private enum class Protocol(val label: String, val defaultPort: Int) {
-    VLESS("VLESS", 443),
-    VMESS("VMess", 443),
-    TROJAN("Trojan", 443),
-    SHADOWSOCKS("Shadowsocks", 8388),
-}
 
 /**
  * Server config form used by both Add (initial = null) and Edit (initial = existing).
  *
- * Supports VLESS, VMess, Trojan, and Shadowsocks. On save, builds the
- * appropriate share link URL and emits a [SavedConfig].
+ * Expresses the protocols in [FormProtocol]. Handed a saved config it cannot
+ * represent — an AmneziaWG `.conf`, a NaiveProxy link, or a link for a protocol
+ * KVN has dropped — it refuses to edit rather than coercing it, and explains
+ * why. See [NotEditableCard].
+ *
+ * On save it builds the share link and emits a [SavedConfig]; the link is the
+ * storage format, so [FormInput.toShareLink] is where field loss would happen.
  */
-@OptIn(ExperimentalUuidApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ConfigForm(
     saveLabel: String,
     onSave: (SavedConfig) -> Unit,
-    initial: SavedConfig? = null,
     modifier: Modifier = Modifier,
+    initial: SavedConfig? = null,
 ) {
     val initialConfig = remember(initial) { initial?.configOrNull() }
-    val initialProtocol = remember(initialConfig) {
-        when (initialConfig) {
-            is VlessConfig -> Protocol.VLESS
-            is VmessConfig -> Protocol.VMESS
-            is TrojanConfig -> Protocol.TROJAN
-            is ShadowsocksConfig -> Protocol.SHADOWSOCKS
-            is NaiveProxyConfig, is WireGuardConfig, is AmneziaWgConfig, null -> Protocol.VLESS
+    val initialProtocol = remember(initialConfig) { initialConfig?.formProtocolOrNull() }
+
+    // Editing something the form cannot express would rewrite it on save.
+    if (initial != null && initialProtocol == null) {
+        NotEditableCard(initial, modifier)
+        return
+    }
+
+    val state =
+        rememberConfigFormState(initial, initialConfig, initialProtocol ?: FormProtocol.VLESS)
+
+    FormCard(modifier) {
+        IdentityFields(state)
+        when (state.protocol) {
+            FormProtocol.VLESS -> VlessFields(state)
+            FormProtocol.HYSTERIA2 -> Hysteria2Fields(state)
+            FormProtocol.SHADOWSOCKS -> ShadowsocksFields(state)
         }
+        SaveButton(saveLabel, state, initial, onSave)
     }
+}
 
-    var protocol by remember(initial) { mutableStateOf(initialProtocol) }
-    var name by remember(initial) { mutableStateOf(initial?.displayName.orEmpty()) }
-    var address by remember(initial) { mutableStateOf(initialConfig?.host.orEmpty()) }
-    var port by remember(initial) {
-        mutableStateOf(initialConfig?.port?.toString() ?: initialProtocol.defaultPort.toString())
-    }
-    var uuid by remember(initial) {
-        mutableStateOf(
-            when (initialConfig) {
-                is VlessConfig -> initialConfig.uuid
-                is VmessConfig -> initialConfig.uuid
-                else -> ""
-            },
-        )
-    }
-    var password by remember(initial) {
-        mutableStateOf(
-            when (initialConfig) {
-                is TrojanConfig -> initialConfig.password
-                else -> ""
-            },
-        )
-    }
-    var ssMethod by remember(initial) {
-        mutableStateOf(
-            when (initialConfig) {
-                is ShadowsocksConfig -> initialConfig.method
-                else -> "aes-256-gcm"
-            },
-        )
-    }
-    var ssPassword by remember(initial) {
-        mutableStateOf(
-            when (initialConfig) {
-                is ShadowsocksConfig -> initialConfig.password
-                else -> ""
-            },
-        )
-    }
+/** Protocol, name, address, port and the protocol's primary credential. */
+@Composable
+private fun IdentityFields(state: ConfigFormState) {
+    LabelledDropdown(
+        label = stringResource(Res.string.protocol_hint),
+        value = state.protocol.label,
+        options = FormProtocol.entries.map { it to it.label },
+        onSelect = state::selectProtocol,
+    )
+    FormField(
+        value = state.name,
+        onValueChange = { state.name = it },
+        label = stringResource(Res.string.name_hint),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    FormField(
+        value = state.address,
+        onValueChange = { state.address = it },
+        label = stringResource(Res.string.address_hint),
+        modifier = Modifier.fillMaxWidth(),
+    )
 
-    var protocolExpanded by remember { mutableStateOf(false) }
-    var methodExpanded by remember { mutableStateOf(false) }
-
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        OutlinedTextField(
+            value = state.port,
+            onValueChange = { state.port = it.filter { c -> c.isDigit() } },
+            label = { Text(stringResource(Res.string.port_hint)) },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(12.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        CredentialField(state)
+    }
+}
+
+@Composable
+private fun RowScope.CredentialField(state: ConfigFormState) {
+    val fieldModifier = Modifier.weight(2f)
+    when (state.protocol) {
+        FormProtocol.VLESS ->
+            FormField(
+                value = state.uuid,
+                onValueChange = { state.uuid = it },
+                label = stringResource(Res.string.uuid_hint),
+                modifier = fieldModifier,
+            )
+        FormProtocol.HYSTERIA2 ->
+            FormField(
+                value = state.password,
+                onValueChange = { state.password = it },
+                label = stringResource(Res.string.password_hint),
+                modifier = fieldModifier,
+                secret = true,
+            )
+        FormProtocol.SHADOWSOCKS ->
+            FormField(
+                value = state.ssPassword,
+                onValueChange = { state.ssPassword = it },
+                label = stringResource(Res.string.password_hint),
+                modifier = fieldModifier,
+                secret = true,
+            )
+    }
+}
+
+@Composable
+private fun VlessFields(state: ConfigFormState) {
+    LabelledDropdown(
+        label = stringResource(Res.string.security_hint),
+        value = state.vlessSecurity.label,
+        options = VlessSecurity.entries.map { it to it.label },
+        onSelect = { state.vlessSecurity = it },
+    )
+
+    if (state.vlessSecurity == VlessSecurity.REALITY) {
+        val required = stringResource(Res.string.reality_required)
+        FormField(
+            value = state.realityPublicKey,
+            onValueChange = { state.realityPublicKey = it },
+            label = stringResource(Res.string.reality_pbk_hint),
+            modifier = Modifier.fillMaxWidth(),
+            supporting = required,
+        )
+        FormField(
+            value = state.realityShortId,
+            onValueChange = { state.realityShortId = it },
+            label = stringResource(Res.string.reality_sid_hint),
+            modifier = Modifier.fillMaxWidth(),
+            supporting = required,
+        )
+    }
+
+    if (state.vlessSecurity != VlessSecurity.NONE) {
+        SniField(state)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Protocol selector
-            ExposedDropdownMenuBox(
-                expanded = protocolExpanded,
-                onExpandedChange = { protocolExpanded = it },
-            ) {
-                OutlinedTextField(
-                    value = protocol.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(stringResource(Res.string.protocol_hint)) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = protocolExpanded) },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                ExposedDropdownMenu(
-                    expanded = protocolExpanded,
-                    onDismissRequest = { protocolExpanded = false },
-                ) {
-                    Protocol.entries.forEach { p ->
-                        DropdownMenuItem(
-                            text = { Text(p.label) },
-                            onClick = {
-                                if (port == protocol.defaultPort.toString()) {
-                                    port = p.defaultPort.toString()
-                                }
-                                protocol = p
-                                protocolExpanded = false
-                            },
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(Res.string.name_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+            Text(
+                text = stringResource(Res.string.vision_label),
+                style = MaterialTheme.typography.bodyMedium,
             )
-
-            OutlinedTextField(
-                value = address,
-                onValueChange = { address = it },
-                label = { Text(stringResource(Res.string.address_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedTextField(
-                    value = port,
-                    onValueChange = { port = it.filter { c -> c.isDigit() } },
-                    label = { Text(stringResource(Res.string.port_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-
-                when (protocol) {
-                    Protocol.VLESS, Protocol.VMESS -> {
-                        OutlinedTextField(
-                            value = uuid,
-                            onValueChange = { uuid = it },
-                            label = { Text(stringResource(Res.string.uuid_hint)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(2f),
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                    }
-                    Protocol.TROJAN -> {
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text(stringResource(Res.string.password_hint)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(2f),
-                            shape = RoundedCornerShape(12.dp),
-                            visualTransformation = PasswordVisualTransformation(),
-                        )
-                    }
-                    Protocol.SHADOWSOCKS -> {
-                        OutlinedTextField(
-                            value = ssPassword,
-                            onValueChange = { ssPassword = it },
-                            label = { Text(stringResource(Res.string.password_hint)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(2f),
-                            shape = RoundedCornerShape(12.dp),
-                            visualTransformation = PasswordVisualTransformation(),
-                        )
-                    }
-                }
-            }
-
-            // Shadowsocks cipher
-            if (protocol == Protocol.SHADOWSOCKS) {
-                val methods = ShadowsocksConfig.SUPPORTED_CIPHERS.toList()
-                ExposedDropdownMenuBox(
-                    expanded = methodExpanded,
-                    onExpandedChange = { methodExpanded = it },
-                ) {
-                    OutlinedTextField(
-                        value = ssMethod,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(Res.string.cipher_hint)) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodExpanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    ExposedDropdownMenu(
-                        expanded = methodExpanded,
-                        onDismissRequest = { methodExpanded = false },
-                    ) {
-                        methods.forEach { m ->
-                            DropdownMenuItem(
-                                text = { Text(m) },
-                                onClick = {
-                                    ssMethod = m
-                                    methodExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(4.dp))
-
-            Button(
-                onClick = {
-                    if (name.isBlank() || address.isBlank()) return@Button
-                    val url = buildShareLink(
-                        protocol, address.trim(), port.toIntOrNull() ?: protocol.defaultPort,
-                        name.trim(), uuid, password, ssMethod, ssPassword,
-                    )
-                    onSave(
-                        SavedConfig(
-                            id = initial?.id ?: Uuid.random().toString(),
-                            displayName = name.trim(),
-                            shareLink = url,
-                        ),
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = VpnOrange),
-                enabled = name.isNotBlank() && address.isNotBlank() &&
-                    hasCredential(protocol, uuid, password, ssPassword),
-            ) {
-                Text(
-                    text = saveLabel,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(vertical = 4.dp),
-                )
-            }
+            Switch(checked = state.vision, onCheckedChange = { state.vision = it })
         }
     }
 }
 
-private fun hasCredential(p: Protocol, uuid: String, pw: String, ssPw: String) = when (p) {
-    Protocol.VLESS, Protocol.VMESS -> true
-    Protocol.TROJAN -> pw.isNotBlank()
-    Protocol.SHADOWSOCKS -> ssPw.isNotBlank()
+@Composable
+private fun Hysteria2Fields(state: ConfigFormState) {
+    SniField(state)
+    FormField(
+        value = state.obfsPassword,
+        onValueChange = { state.obfsPassword = it },
+        label = stringResource(Res.string.obfs_password_hint),
+        modifier = Modifier.fillMaxWidth(),
+        supporting = stringResource(Res.string.obfs_password_supporting),
+        secret = true,
+    )
 }
 
-@OptIn(ExperimentalUuidApi::class, kotlin.io.encoding.ExperimentalEncodingApi::class)
-private fun buildShareLink(
-    protocol: Protocol, host: String, port: Int, name: String,
-    uuid: String, password: String, ssMethod: String, ssPassword: String,
-): String {
-    val tag = name.replace("#", "")
-    return when (protocol) {
-        Protocol.VLESS -> {
-            val id = uuid.trim().ifEmpty { Uuid.random().toString() }
-            "vless://$id@$host:$port#$tag"
-        }
-        Protocol.VMESS -> {
-            val id = uuid.trim().ifEmpty { Uuid.random().toString() }
-            "vmess://$id@$host:$port#$tag"
-        }
-        Protocol.TROJAN -> "trojan://${password.trim()}@$host:$port#$tag"
-        Protocol.SHADOWSOCKS -> {
-            val userInfo = "$ssMethod:${ssPassword.trim()}"
-            val encoded = kotlin.io.encoding.Base64.encode(userInfo.encodeToByteArray())
-            "ss://$encoded@$host:$port#$tag"
-        }
+@Composable
+private fun ShadowsocksFields(state: ConfigFormState) {
+    LabelledDropdown(
+        label = stringResource(Res.string.cipher_hint),
+        value = state.ssMethod,
+        options = ShadowsocksConfig.SUPPORTED_CIPHERS.map { it to it },
+        onSelect = { state.ssMethod = it },
+    )
+}
+
+@Composable
+private fun SniField(state: ConfigFormState) {
+    FormField(
+        value = state.sni,
+        onValueChange = { state.sni = it },
+        label = stringResource(Res.string.sni_hint),
+        modifier = Modifier.fillMaxWidth(),
+        supporting = stringResource(Res.string.sni_supporting),
+    )
+}
+
+@Composable
+private fun SaveButton(
+    label: String,
+    state: ConfigFormState,
+    initial: SavedConfig?,
+    onSave: (SavedConfig) -> Unit,
+) {
+    val input = state.toInput()
+    Button(
+        onClick = {
+            onSave(
+                SavedConfig(
+                    id = initial?.id ?: Uuid.random().toString(),
+                    displayName = state.name.trim(),
+                    shareLink = input.toShareLink(),
+                ),
+            )
+        },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = VpnOrange),
+        enabled = input.isComplete(),
+    ) {
+        Text(
+            text = label,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
+    }
+}
+
+/**
+ * Shown instead of the form for a saved config the form cannot represent.
+ *
+ * Editing it would mean rewriting it as whichever protocol the form defaults
+ * to, so the link is shown read-only with the reason it is not editable.
+ */
+@Composable
+private fun NotEditableCard(
+    config: SavedConfig,
+    modifier: Modifier = Modifier,
+) {
+    FormCard(modifier) {
+        Text(
+            text = stringResource(Res.string.not_editable_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = config.removedProtocolReason() ?: stringResource(Res.string.not_editable_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FormField(
+            value = config.shareLink,
+            onValueChange = {},
+            label = stringResource(Res.string.not_editable_link_label),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

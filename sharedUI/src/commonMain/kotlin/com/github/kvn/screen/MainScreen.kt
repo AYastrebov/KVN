@@ -51,6 +51,7 @@ import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.configOrNull
+import com.github.kvn.viewmodel.removedProtocolReason
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import dev.chrisbanes.haze.HazeState
@@ -61,6 +62,8 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.*
+import kvn.sharedui.generated.resources.delete
+import kvn.sharedui.generated.resources.edit
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.time.Duration.Companion.seconds
@@ -587,9 +590,10 @@ private fun DnsProviderSelector(
                 readOnly = true,
                 label = { Text(stringResource(Res.string.dns_hint)) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                 shape = RoundedCornerShape(12.dp),
             )
             ExposedDropdownMenu(
@@ -614,17 +618,18 @@ private fun DnsProviderSelector(
                             onSelect(provider)
                             expanded = false
                         },
-                        trailingIcon = if (provider == current) {
-                            {
-                                Icon(
-                                    imageVector = vectorResource(Res.drawable.ic_check),
-                                    contentDescription = null,
-                                    tint = VpnOrange,
-                                )
-                            }
-                        } else {
-                            null
-                        },
+                        trailingIcon =
+                            if (provider == current) {
+                                {
+                                    Icon(
+                                        imageVector = vectorResource(Res.drawable.ic_check),
+                                        contentDescription = null,
+                                        tint = VpnOrange,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                     )
                 }
             }
@@ -642,7 +647,10 @@ private fun ConfigListItem(
     onDelete: () -> Unit,
 ) {
     val parsed = config.configOrNull()
-    val subtitle = parsed?.let { "${it.host}:${it.port}" } ?: config.shareLink
+    val subtitle =
+        parsed?.let { "${it.host}:${it.port}" }
+            ?: config.removedProtocolReason()
+            ?: config.shareLink
     Row(
         modifier =
             Modifier
@@ -716,7 +724,7 @@ private fun ConfigListItem(
         IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_edit),
-                contentDescription = null,
+                contentDescription = stringResource(Res.string.edit),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp),
             )
@@ -725,7 +733,7 @@ private fun ConfigListItem(
         IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_delete),
-                contentDescription = null,
+                contentDescription = stringResource(Res.string.delete),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier.size(18.dp),
             )

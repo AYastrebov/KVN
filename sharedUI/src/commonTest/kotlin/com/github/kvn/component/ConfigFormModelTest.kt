@@ -1,0 +1,219 @@
+package com.github.kvn.component
+
+import com.github.kvn.engine.AmneziaWgConfig
+import com.github.kvn.engine.Hysteria2Config
+import com.github.kvn.engine.NaiveProxyConfig
+import com.github.kvn.engine.ServerConfig
+import com.github.kvn.engine.ShadowsocksConfig
+import com.github.kvn.engine.VlessConfig
+import com.github.kvn.engine.WireGuardConfig
+import com.github.kvn.engine.parseShareLink
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ConfigFormModelTest {
+    // ---- Which configs the form may open ----
+
+    @Test
+    fun protocolsTheFormModelsRoundTripToThemselves() {
+        assertEquals(
+            FormProtocol.VLESS,
+            VlessConfig("u", "h", 1, ServerConfig.Security.None).formProtocolOrNull(),
+        )
+        assertEquals(FormProtocol.HYSTERIA2, Hysteria2Config("p", "h", 1).formProtocolOrNull())
+        assertEquals(
+            FormProtocol.SHADOWSOCKS,
+            ShadowsocksConfig("2022-blake3-aes-256-gcm", "p", "h", 1).formProtocolOrNull(),
+        )
+    }
+
+    @Test
+    fun protocolsTheFormCannotExpressRefuseToMap() {
+        // The form must not open these: falling back to VLESS would rewrite the
+        // saved config as a VLESS server on save, losing the original entirely.
+        assertNull(NaiveProxyConfig("u", "p", "h", 1).formProtocolOrNull())
+        assertNull(
+            WireGuardConfig(
+                privateKey = "priv",
+                peerPublicKey = "pub",
+                localAddresses = listOf("10.8.0.2/32"),
+                host = "h",
+                port = 1,
+            ).formProtocolOrNull(),
+        )
+        assertNull(
+            AmneziaWgConfig(
+                privateKey = "priv",
+                peerPublicKey = "pub",
+                localAddresses = listOf("10.8.0.2/32"),
+                jc = 4,
+                host = "h",
+                port = 1,
+            ).formProtocolOrNull(),
+        )
+    }
+
+    // ---- Link round-trips ----
+
+    @Test
+    fun vlessRealitySurvivesTheRoundTrip() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.VLESS,
+                host = "example.com",
+                port = 443,
+                name = "Tokyo",
+                uuid = "b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4",
+                vlessSecurity = VlessSecurity.REALITY,
+                realityPublicKey = "xL7GkFQZ1cVBmU0nKgYb3sVXWZfE2dPq9hRtJ4mNaCo",
+                realityShortId = "0123456789abcdef",
+                vision = true,
+                sni = "www.microsoft.com",
+            )
+
+        val parsed = assertIs<VlessConfig>(parseShareLink(input.toShareLink()))
+        assertEquals("b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4", parsed.uuid)
+        assertEquals("example.com", parsed.host)
+        assertEquals(443, parsed.port)
+        val reality = assertIs<ServerConfig.Security.Reality>(parsed.security)
+        assertEquals("xL7GkFQZ1cVBmU0nKgYb3sVXWZfE2dPq9hRtJ4mNaCo", reality.publicKey)
+        assertEquals("0123456789abcdef", reality.shortId)
+        assertEquals("www.microsoft.com", parsed.sni)
+        assertEquals("xtls-rprx-vision", parsed.flow)
+        assertEquals("Tokyo", parsed.tag)
+    }
+
+    @Test
+    fun vlessTlsAndPlainSurviveTheRoundTrip() {
+        val base =
+            FormInput(
+                protocol = FormProtocol.VLESS,
+                host = "example.com",
+                port = 443,
+                name = "S",
+                uuid = "b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4",
+                sni = "example.com",
+            )
+        val tls =
+            assertIs<VlessConfig>(
+                parseShareLink(base.copy(vlessSecurity = VlessSecurity.TLS).toShareLink()),
+            )
+        assertEquals(ServerConfig.Security.Tls, tls.security)
+        assertEquals("xtls-rprx-vision", tls.flow)
+
+        val none =
+            assertIs<VlessConfig>(
+                parseShareLink(base.copy(vlessSecurity = VlessSecurity.NONE).toShareLink()),
+            )
+        assertEquals(ServerConfig.Security.None, none.security)
+        // Vision is an XTLS flow; without a TLS-family layer it means nothing.
+        assertNull(none.flow)
+    }
+
+    @Test
+    fun hysteria2SalamanderObfsSurvivesTheRoundTrip() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.HYSTERIA2,
+                host = "example.com",
+                port = 443,
+                name = "HY2",
+                password = "s3cret",
+                sni = "cdn.example.com",
+                obfsPassword = "obfspw",
+            )
+        val parsed = assertIs<Hysteria2Config>(parseShareLink(input.toShareLink()))
+        assertEquals("s3cret", parsed.password)
+        assertEquals("cdn.example.com", parsed.sni)
+        assertEquals("obfspw", parsed.obfsPassword)
+    }
+
+    @Test
+    fun hysteria2WithoutObfsEmitsNoQueryString() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.HYSTERIA2,
+                host = "example.com",
+                port = 443,
+                name = "HY2",
+                password = "s3cret",
+            )
+        val link = input.toShareLink()
+        assertFalse("?" in link, link)
+        assertIs<Hysteria2Config>(parseShareLink(link))
+    }
+
+    @Test
+    fun shadowsocksSurvivesTheRoundTrip() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.SHADOWSOCKS,
+                host = "example.com",
+                port = 8388,
+                name = "SS",
+                ssMethod = "2022-blake3-aes-256-gcm",
+                ssPassword = "1eBM64C1sYWjLbCVvJgHQTiI3JlDsCXqXlBLJjMoJhg=",
+            )
+        val parsed = assertIs<ShadowsocksConfig>(parseShareLink(input.toShareLink()))
+        assertEquals("2022-blake3-aes-256-gcm", parsed.method)
+        assertEquals("1eBM64C1sYWjLbCVvJgHQTiI3JlDsCXqXlBLJjMoJhg=", parsed.password)
+        assertEquals(8388, parsed.port)
+    }
+
+    // ---- Completeness gating ----
+
+    @Test
+    fun vlessWithoutUuidIsIncomplete() {
+        // An empty UUID used to be filled with a random one, producing a server
+        // that authenticates against nothing.
+        val input =
+            FormInput(
+                protocol = FormProtocol.VLESS,
+                host = "h",
+                port = 443,
+                name = "S",
+                vlessSecurity = VlessSecurity.TLS,
+            )
+        assertFalse(input.isComplete())
+        assertTrue(input.copy(uuid = "u").isComplete())
+    }
+
+    @Test
+    fun realityWithoutKeyPairIsIncomplete() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.VLESS,
+                host = "h",
+                port = 443,
+                name = "S",
+                uuid = "u",
+                vlessSecurity = VlessSecurity.REALITY,
+            )
+        assertFalse(input.isComplete())
+        assertFalse(input.copy(realityPublicKey = "pbk").isComplete())
+        assertTrue(input.copy(realityPublicKey = "pbk", realityShortId = "sid").isComplete())
+    }
+
+    @Test
+    fun credentialsAreRequiredForOtherProtocols() {
+        val hy2 = FormInput(FormProtocol.HYSTERIA2, "h", 443, "S")
+        assertFalse(hy2.isComplete())
+        assertTrue(hy2.copy(password = "p").isComplete())
+
+        val ss = FormInput(FormProtocol.SHADOWSOCKS, "h", 8388, "S", ssMethod = "2022-blake3-aes-256-gcm")
+        assertFalse(ss.isComplete())
+        assertTrue(ss.copy(ssPassword = "p").isComplete())
+    }
+
+    @Test
+    fun nameAndHostAreAlwaysRequired() {
+        val complete = FormInput(FormProtocol.HYSTERIA2, "h", 443, "S", password = "p")
+        assertTrue(complete.isComplete())
+        assertFalse(complete.copy(name = "  ").isComplete())
+        assertFalse(complete.copy(host = "").isComplete())
+    }
+}
