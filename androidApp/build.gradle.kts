@@ -48,11 +48,18 @@ dependencies {
     implementation(libs.androidx.activityCompose)
     implementation(libs.kermit)
     implementation(libs.ksafe)
-    // shoes AAR — Rust VPN engine, JNI bindings via ShoesNative
+    // shoes AAR — Rust VPN engine, JNI bindings via ShoesNative.
+    // Fetched from GitHub releases by :downloadShoesAndroid (see build-logic).
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
     testImplementation(kotlin("test", libs.versions.kotlin.get()))
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// The shoes AAR is a gitignored release artifact, so a fresh clone has an empty
+// libs/. Without this a build would quietly produce an APK with no libshoes.so.
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(rootProject.tasks.named("downloadShoesAndroid"))
 }
 
 // ktlint-gradle can't see androidApp's Kotlin sources: it only detects a
