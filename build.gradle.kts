@@ -13,10 +13,6 @@ plugins {
     id("com.github.kvn.shoes-binary")
 }
 
-shoesBinary {
-    shoesDir.set(file("../shoes"))
-}
-
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     val buildDirPath = layout.buildDirectory.asFile.get().absolutePath + File.separator

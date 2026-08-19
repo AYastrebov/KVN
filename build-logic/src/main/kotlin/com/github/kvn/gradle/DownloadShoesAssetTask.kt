@@ -1,0 +1,233 @@
+package com.github.kvn.gradle
+
+import groovy.json.JsonSlurper
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.ArchiveOperations
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+import java.io.File
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.security.MessageDigest
+import javax.inject.Inject
+
+/**
+ * Downloads a prebuilt shoes artifact from a GitHub release and installs it
+ * into the platform's expected location.
+ *
+ * Replaces the old build-from-source tasks: no Rust, cargo-ndk, NDK or Xcode
+ * toolchain is needed to get a working shoes engine into the project.
+ *
+ * Downloads are cached per release tag under the Gradle user home, so a
+ * `clean` (or switching branches back and forth) does not re-fetch the
+ * 79 MB XCFramework. The SHA-256 published in the release metadata is
+ * verified on download.
+ */
+abstract class DownloadShoesAssetTask : DefaultTask() {
+    @get:Inject
+    abstract val archiveOps: ArchiveOperations
+
+    @get:Inject
+    abstract val fsOps: FileSystemOperations
+
+    /** GitHub repository in `owner/name` form. */
+    @get:Input
+    abstract val repo: Property<String>
+
+    /** Release version, without the leading `v`. */
+    @get:Input
+    abstract val version: Property<String>
+
+    /** Release asset file name, e.g. `shoes-release.aar`. */
+    @get:Input
+    abstract val assetName: Property<String>
+
+    /** True when the asset is a zip whose contents should be extracted into [installDir]. */
+    @get:Input
+    abstract val unpack: Property<Boolean>
+
+    /**
+     * Shared download cache. @Internal — its contents are an implementation
+     * detail; up-to-date checks key off [version] and [installDir].
+     */
+    @get:Internal
+    abstract val cacheDir: DirectoryProperty
+
+    /**
+     * Directory the artifact is installed into. Dedicated to shoes — Gradle
+     * treats it as task output and cleans stale contents.
+     */
+    @get:OutputDirectory
+    abstract val installDir: DirectoryProperty
+
+    @TaskAction
+    fun download() {
+        val tag = releaseTag()
+        val asset = assetName.get()
+        val cached =
+            cacheDir
+                .get()
+                .asFile
+                .resolve(tag)
+                .resolve(asset)
+
+        if (cached.exists()) {
+            logger.lifecycle("shoes $tag: using cached $asset")
+        } else {
+            fetch(tag, asset, cached)
+        }
+
+        val target = installDir.get().asFile
+        if (unpack.get()) unpackInto(cached, target) else copyInto(cached, target)
+    }
+
+    private fun releaseTag(): String = version.get().let { if (it.startsWith("v")) it else "v$it" }
+
+    private fun fetch(
+        tag: String,
+        asset: String,
+        destination: File,
+    ) {
+        val url = "https://github.com/${repo.get()}/releases/download/$tag/$asset"
+        logger.lifecycle("Downloading $url")
+
+        destination.parentFile.mkdirs()
+        val partial = File(destination.parentFile, "${destination.name}.part")
+        partial.delete()
+
+        val sha256 = open(url).inputStream.use { input -> partial.writeHashed(input) }
+
+        verify(tag, asset, sha256)
+        check(partial.renameTo(destination)) { "Could not move ${partial.absolutePath} → ${destination.absolutePath}" }
+    }
+
+    /**
+     * Compares the downloaded bytes against the digest GitHub publishes in the
+     * release metadata. If that metadata is unreachable (offline, API rate
+     * limit) the download still proceeds — it arrived over TLS from github.com
+     * — but the skipped check is logged rather than hidden.
+     */
+    private fun verify(
+        tag: String,
+        asset: String,
+        actual: String,
+    ) {
+        val expected = publishedSha256(tag, asset)
+        if (expected == null) {
+            logger.warn(
+                "shoes $tag: could not read release metadata — " +
+                    "checksum NOT verified for $asset (sha256 $actual)",
+            )
+            return
+        }
+        check(expected.equals(actual, ignoreCase = true)) {
+            "Checksum mismatch for $asset ($tag): expected $expected, got $actual"
+        }
+        logger.lifecycle("shoes $tag: $asset checksum verified")
+    }
+
+    private fun publishedSha256(
+        tag: String,
+        asset: String,
+    ): String? =
+        runCatching {
+            val url = "https://api.github.com/repos/${repo.get()}/releases/tags/$tag"
+            val body =
+                open(url, accept = "application/vnd.github+json")
+                    .inputStream
+                    .bufferedReader()
+                    .use { it.readText() }
+            val release = JsonSlurper().parseText(body) as Map<*, *>
+            val assets = release["assets"] as? List<*> ?: return@runCatching null
+            assets
+                .filterIsInstance<Map<*, *>>()
+                .firstOrNull { it["name"] == asset }
+                ?.get("digest") as? String
+        }.getOrNull()?.removePrefix("sha256:")
+
+    private fun open(
+        url: String,
+        accept: String? = null,
+    ): HttpURLConnection {
+        val connection = URI(url).toURL().openConnection() as HttpURLConnection
+        connection.connectTimeout = TIMEOUT_MILLIS
+        connection.readTimeout = TIMEOUT_MILLIS
+        connection.instanceFollowRedirects = true
+        accept?.let { connection.setRequestProperty("Accept", it) }
+        // Raises the anonymous API rate limit when a token happens to be around.
+        System
+            .getenv("GITHUB_TOKEN")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        check(connection.responseCode == HttpURLConnection.HTTP_OK) {
+            "HTTP ${connection.responseCode} for $url"
+        }
+        return connection
+    }
+
+    private fun copyInto(
+        source: File,
+        target: File,
+    ) {
+        target.mkdirs()
+        source.copyTo(target.resolve(source.name), overwrite = true)
+        logger.lifecycle("shoes → ${target.resolve(source.name).absolutePath}")
+    }
+
+    private fun unpackInto(
+        archive: File,
+        target: File,
+    ) {
+        val staging = File(temporaryDir, "unpack")
+        staging.deleteRecursively()
+        fsOps.copy {
+            from(archiveOps.zipTree(archive))
+            into(staging)
+        }
+
+        // Release zips wrap the payload in a top-level directory; publish that
+        // directory rather than the staging root so the installed layout matches
+        // what Xcode references (iosApp/PacketTunnel/Shoes.xcframework).
+        val payload =
+            staging.listFiles()?.singleOrNull()?.takeIf { it.isDirectory }
+                ?: error("Expected a single top-level directory in ${archive.name}")
+
+        target.deleteRecursively()
+        target.mkdirs()
+        payload.copyRecursively(target.resolve(payload.name), overwrite = true)
+        logger.lifecycle("shoes → ${target.resolve(payload.name).absolutePath}")
+    }
+
+    /** Streams [input] into this file, returning the SHA-256 of the bytes written. */
+    private fun File.writeHashed(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        outputStream().use { output ->
+            val buffer = ByteArray(BUFFER_BYTES)
+            var read = input.read(buffer)
+            while (read >= 0) {
+                digest.update(buffer, 0, read)
+                output.write(buffer, 0, read)
+                read = input.read(buffer)
+            }
+        }
+        return digest.digest().toHex()
+    }
+
+    private fun ByteArray.toHex(): String =
+        joinToString("") { byte ->
+            (byte.toInt() and BYTE_MASK).toString(HEX_RADIX).padStart(2, '0')
+        }
+
+    private companion object {
+        const val BUFFER_BYTES = 1 shl 16
+        const val TIMEOUT_MILLIS = 60_000
+        const val BYTE_MASK = 0xFF
+        const val HEX_RADIX = 16
+    }
+}
