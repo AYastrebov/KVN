@@ -1,0 +1,102 @@
+package com.github.kvn.component
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.github.kvn.engine.Hysteria2Config
+import com.github.kvn.engine.ServerConfig
+import com.github.kvn.engine.ShadowsocksConfig
+import com.github.kvn.engine.VlessConfig
+import com.github.kvn.viewmodel.SavedConfig
+
+/** Strongest of the 2022 ciphers; a sensible default for a new entry. */
+private const val DEFAULT_SHADOWSOCKS_CIPHER = "2022-blake3-aes-256-gcm"
+
+private const val VISION_FLOW = "xtls-rprx-vision"
+
+/**
+ * Mutable state behind [ConfigForm], seeded from an existing config when
+ * editing.
+ *
+ * Held as one object rather than a dozen loose `var … by remember` values so
+ * the form composable stays about layout, and so [toInput] is the single place
+ * that decides what reaches the share link.
+ */
+@Stable
+internal class ConfigFormState(
+    initialProtocol: FormProtocol,
+    config: ServerConfig?,
+    displayName: String,
+) {
+    var protocol by mutableStateOf(initialProtocol)
+    var name by mutableStateOf(displayName)
+    var address by mutableStateOf(config?.host.orEmpty())
+    var port by mutableStateOf(config?.port?.toString() ?: initialProtocol.defaultPort.toString())
+
+    private val vless = config as? VlessConfig
+    private val hysteria2 = config as? Hysteria2Config
+    private val shadowsocks = config as? ShadowsocksConfig
+    private val reality = vless?.security as? ServerConfig.Security.Reality
+
+    var uuid by mutableStateOf(vless?.uuid.orEmpty())
+
+    // A new VLESS entry defaults to REALITY: it is the configuration this client
+    // exists to run, so anything weaker should be a deliberate choice.
+    var vlessSecurity by mutableStateOf(
+        when (vless?.security) {
+            null -> VlessSecurity.REALITY
+            ServerConfig.Security.None -> VlessSecurity.NONE
+            ServerConfig.Security.Tls -> VlessSecurity.TLS
+            is ServerConfig.Security.Reality -> VlessSecurity.REALITY
+        },
+    )
+    var realityPublicKey by mutableStateOf(reality?.publicKey.orEmpty())
+    var realityShortId by mutableStateOf(reality?.shortId.orEmpty())
+    var vision by mutableStateOf(vless?.flow?.let { it == VISION_FLOW } ?: true)
+
+    var sni by mutableStateOf(vless?.sni ?: hysteria2?.sni ?: "")
+    var password by mutableStateOf(hysteria2?.password.orEmpty())
+    var obfsPassword by mutableStateOf(hysteria2?.obfsPassword.orEmpty())
+
+    var ssMethod by mutableStateOf(shadowsocks?.method ?: DEFAULT_SHADOWSOCKS_CIPHER)
+    var ssPassword by mutableStateOf(shadowsocks?.password.orEmpty())
+
+    /** Moves the port to the new protocol's default only if it was still on the old one's. */
+    fun selectProtocol(picked: FormProtocol) {
+        if (port == protocol.defaultPort.toString()) {
+            port = picked.defaultPort.toString()
+        }
+        protocol = picked
+    }
+
+    fun toInput(): FormInput =
+        FormInput(
+            protocol = protocol,
+            host = address,
+            port = port.toIntOrNull() ?: protocol.defaultPort,
+            name = name,
+            uuid = uuid,
+            vlessSecurity = vlessSecurity,
+            realityPublicKey = realityPublicKey,
+            realityShortId = realityShortId,
+            vision = vision,
+            sni = sni,
+            password = password,
+            obfsPassword = obfsPassword,
+            ssMethod = ssMethod,
+            ssPassword = ssPassword,
+        )
+}
+
+@Composable
+internal fun rememberConfigFormState(
+    initial: SavedConfig?,
+    config: ServerConfig?,
+    protocol: FormProtocol,
+): ConfigFormState =
+    remember(initial) {
+        ConfigFormState(protocol, config, initial?.displayName.orEmpty())
+    }
