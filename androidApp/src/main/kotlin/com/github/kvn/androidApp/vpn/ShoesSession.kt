@@ -4,7 +4,6 @@ import android.os.ParcelFileDescriptor
 import co.touchlab.kermit.Logger
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
 /**
@@ -28,9 +27,10 @@ class ShoesSession(
      *
      * - Detaches [pfd]'s fd (ownership → Rust) and stores [pfd] for later close.
      * - Calls [yamlFor] with the detached fd to produce config YAML.
-     * - Calls [ShoesNative.start] with [protect].
-     * - After [INIT_PROBE_DELAY_MS], probes [ShoesNative.isRunning] to surface
-     *   shoes' async config-parse failures.
+     * - Calls [ShoesNative.start] with [protect]. shoes parses, validates and
+     *   builds its resolvers on the calling thread, so a non-positive return
+     *   is a final verdict with the reason behind [ShoesNative.getLastError] —
+     *   there is nothing to poll for afterwards.
      *
      * On any failure (other than cancellation), closes [pfd], leaves the
      * session in stopped state, returns `Result.failure(throwable)`.
@@ -46,13 +46,10 @@ class ShoesSession(
         tunPfd = pfd
         val yaml = yamlFor(tunFd)
         val handle = ShoesNative.start(yaml, protect, onTrafficUpdate)
-        require(handle > 0) { "shoes failed to start (handle = $handle)" }
-        shoesHandle = handle
-        delay(INIT_PROBE_DELAY_MS)
-        require(ShoesNative.isRunning()) {
-            val lastError = ShoesNative.getLastError()
-            lastError ?: "shoes engine failed to initialize (check logcat tag=shoes)"
+        require(handle > 0) {
+            ShoesNative.getLastError() ?: "shoes failed to start (handle = $handle)"
         }
+        shoesHandle = handle
         log.i { "Started; handle=$handle" }
         handle
     }.onFailure {
@@ -70,9 +67,5 @@ class ShoesSession(
         runCatching { tunPfd?.close() }
             .onFailure { log.e(it) { "tunPfd.close threw" } }
         tunPfd = null
-    }
-
-    companion object {
-        const val INIT_PROBE_DELAY_MS = 500L
     }
 }
