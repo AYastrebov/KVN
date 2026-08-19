@@ -1,8 +1,8 @@
 package com.github.kvn.viewmodel
 
+import com.github.kvn.engine.RemovedProtocolException
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.VlessConfig
-import com.github.kvn.engine.VmessConfig
 import com.github.kvn.engine.parseShareLink
 import kotlinx.serialization.Serializable
 
@@ -10,9 +10,9 @@ import kotlinx.serialization.Serializable
  * UI-side persistable wrapper around a proxy share link.
  *
  * The share link is the canonical source of truth — the same string the user
- * pasted or scanned. Supports all protocols: `vless://`, `vmess://`,
- * `trojan://`, `ss://`. Storing the URL avoids requiring `@Serializable`
- * on the shared engine models.
+ * pasted or scanned. Storing the URL avoids requiring `@Serializable` on the
+ * shared engine models, at the cost that a link for a protocol KVN has since
+ * dropped outlives the code that read it — see [configOrNull].
  */
 @Serializable
 data class SavedConfig(
@@ -25,8 +25,21 @@ data class SavedConfig(
 fun SavedConfig.configOrNull(): ServerConfig? = runCatching { parseShareLink(shareLink) }.getOrNull()
 
 /**
+ * Why this saved config no longer parses, when the cause is a protocol KVN
+ * dropped rather than a malformed link — null in every other case.
+ *
+ * Without this a stored `vmess://` entry would keep appearing in the list and
+ * simply refuse to connect, with nothing on screen explaining it.
+ */
+fun SavedConfig.removedProtocolReason(): String? =
+    runCatching { parseShareLink(shareLink) }
+        .exceptionOrNull()
+        .let { it as? RemovedProtocolException }
+        ?.message
+
+/**
  * Two configs point at the same server when their credentials + host + port match.
- * For UUID-based protocols (VLESS/VMess), includes the UUID in the comparison.
+ * For VLESS, includes the UUID, so two accounts on one server stay distinct.
  * Falls back to trimmed-URL equality if the URL doesn't parse.
  */
 fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
@@ -34,9 +47,9 @@ fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
     val b = other.configOrNull()
     if (a == null || b == null) return shareLink.trim() == other.shareLink.trim()
     if (!a.host.equals(b.host, ignoreCase = true) || a.port != b.port) return false
-    // For UUID-based protocols, different accounts on the same server are distinct
-    val uuidA = (a as? VlessConfig)?.uuid ?: (a as? VmessConfig)?.uuid
-    val uuidB = (b as? VlessConfig)?.uuid ?: (b as? VmessConfig)?.uuid
+    // Different VLESS accounts on the same server are distinct servers to the user
+    val uuidA = (a as? VlessConfig)?.uuid
+    val uuidB = (b as? VlessConfig)?.uuid
     return if (uuidA != null && uuidB != null) uuidA == uuidB else true
 }
 
