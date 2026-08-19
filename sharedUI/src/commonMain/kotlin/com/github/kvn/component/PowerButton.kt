@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -71,30 +72,13 @@ fun PowerButton(
         animationSpec = spring(stiffness = Spring.StiffnessLow),
     )
 
-    // Pulsing animation for Connecting state
-    val infiniteTransition = rememberInfiniteTransition()
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 0.9f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(1000),
-                repeatMode = RepeatMode.Reverse,
-            ),
-    )
-
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.95f,
-        targetValue = 1.05f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(1000),
-                repeatMode = RepeatMode.Reverse,
-            ),
-    )
+    // Only composed while connecting. An infinite transition keeps requesting
+    // animation frames for as long as it exists, whether or not anything reads
+    // its value, so leaving it composed meant a VPN app sitting idle on screen
+    // never let the frame loop go quiet.
+    val pulse = if (isConnecting) connectingPulse() else null
 
     val surfaceColor = MaterialTheme.colorScheme.surface
-    val iconColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     // Press animation, driven by the same InteractionSource the click uses, so
     // the gesture isn't split across two pointer-input modifiers (the previous
@@ -106,15 +90,8 @@ fun PowerButton(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
     )
 
-    val effectiveGlowAlpha =
-        if (isConnecting) {
-            pulseAlpha
-        } else if (isActive) {
-            0.6f
-        } else {
-            0f
-        }
-    val effectiveScale = if (isConnecting) pulseScale else 1f
+    val effectiveGlowAlpha = glowAlpha(pulse, isActive)
+    val effectiveScale = pulse?.scale ?: 1f
 
     Box(
         contentAlignment = Alignment.Center,
@@ -219,3 +196,44 @@ fun PowerButton(
         }
     }
 }
+
+/** Glow opacity: the pulse while connecting, steady while active, off otherwise. */
+private fun glowAlpha(
+    pulse: Pulse?,
+    isActive: Boolean,
+): Float = pulse?.alpha ?: if (isActive) ACTIVE_GLOW_ALPHA else 0f
+
+private const val ACTIVE_GLOW_ALPHA = 0.6f
+
+/** The connecting animation's current alpha and scale. */
+@Immutable
+private data class Pulse(
+    val alpha: Float,
+    val scale: Float,
+)
+
+@Composable
+private fun connectingPulse(): Pulse {
+    val transition = rememberInfiniteTransition()
+    val alpha by transition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.9f,
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(PULSE_PERIOD_MILLIS),
+                repeatMode = RepeatMode.Reverse,
+            ),
+    )
+    val scale by transition.animateFloat(
+        initialValue = 0.95f,
+        targetValue = 1.05f,
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(PULSE_PERIOD_MILLIS),
+                repeatMode = RepeatMode.Reverse,
+            ),
+    )
+    return Pulse(alpha, scale)
+}
+
+private const val PULSE_PERIOD_MILLIS = 1000

@@ -19,7 +19,6 @@ import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.vpn.VpnController
-import kotlin.uuid.ExperimentalUuidApi
 
 private sealed class Screen {
     data object Main : Screen()
@@ -50,15 +49,6 @@ private val ScreenSaver: Saver<Screen, String> =
         },
     )
 
-/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */
-private data class PendingImport(
-    val displayName: String,
-    val host: String,
-    val port: Int,
-    val url: String,
-)
-
-@OptIn(ExperimentalUuidApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun App(
     configStore: ConfigStore,

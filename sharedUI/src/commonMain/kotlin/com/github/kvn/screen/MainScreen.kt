@@ -82,19 +82,28 @@ fun MainScreen(
     val latencyByConfigId by viewModel.latencyByConfigId.collectAsState()
     val sortByLatency by viewModel.sortByLatency.collectAsState()
     val displayedConfigs =
-        if (sortByLatency) configs.sortedByLatency(latencyByConfigId) else configs
+        remember(configs, latencyByConfigId, sortByLatency) {
+            if (sortByLatency) configs.sortedByLatency(latencyByConfigId) else configs
+        }
     val canRefreshLatency = vpnState is VpnState.Disconnected || vpnState is VpnState.Error
+
+    // VpnState.Connected carries cumulative byte counters that the engine
+    // refreshes about once a second, so the state object itself is a moving
+    // target. Anything that only cares *which* phase the tunnel is in keys off
+    // this instead — see the KDoc on ConnectionPhase for what keying on the
+    // whole state used to cost.
+    val phase = vpnState.phase
 
     // Tick once a second while connected; reset when fully disconnected. Held in
     // Compose state because the VpnController surface only exposes coarse VpnState
     // — and the timer is presentation-only.
-    val connectionSeconds by produceState(0L, vpnState) {
-        when (vpnState) {
-            is VpnState.Connected -> while (true) {
+    val connectionSeconds by produceState(0L, phase) {
+        when (phase) {
+            ConnectionPhase.Connected -> while (true) {
                 delay(1.seconds)
                 value += 1
             }
-            VpnState.Disconnected -> value = 0L
+            ConnectionPhase.Disconnected -> value = 0L
             else -> { /* keep last value during Connecting / Disconnecting / Error */ }
         }
     }
@@ -155,13 +164,31 @@ fun MainScreen(
     // Public IP / country, refreshed every time the tunnel comes up. Cleared on
     // teardown so a stale exit IP doesn't linger after disconnect.
     var ipInfo by remember { mutableStateOf<PublicIpInfo?>(null) }
-    LaunchedEffect(vpnState) {
-        when (vpnState) {
-            is VpnState.Connected -> ipInfo = PublicIpInfoFetcher.fetch()
-            VpnState.Disconnected -> ipInfo = null
+    LaunchedEffect(phase) {
+        when (phase) {
+            ConnectionPhase.Connected -> ipInfo = PublicIpInfoFetcher.fetch()
+            ConnectionPhase.Disconnected -> ipInfo = null
             else -> { /* keep last value during Connecting / Disconnecting / Error */ }
         }
     }
+
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val backgroundBrush =
+        remember(phase, surfaceColor) {
+            Brush.verticalGradient(
+                colors =
+                    listOf(
+                        surfaceColor,
+                        when (phase) {
+                            ConnectionPhase.Connected, ConnectionPhase.Disconnecting ->
+                                VpnGreenGlow.copy(alpha = 0.08f)
+                            ConnectionPhase.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
+                            else -> surfaceColor
+                        },
+                        surfaceColor,
+                    ),
+            )
+        }
 
     val hazeState = remember { HazeState() }
 
@@ -187,24 +214,7 @@ fun MainScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(
-                        brush =
-                            Brush.verticalGradient(
-                                colors =
-                                    listOf(
-                                        MaterialTheme.colorScheme.surface,
-                                        when (vpnState) {
-                                            is VpnState.Connected, VpnState.Disconnecting ->
-                                                VpnGreenGlow.copy(
-                                                    alpha = 0.08f,
-                                                )
-                                            VpnState.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
-                                            else -> MaterialTheme.colorScheme.surface
-                                        },
-                                        MaterialTheme.colorScheme.surface,
-                                    ),
-                            ),
-                    ),
+                    .background(brush = backgroundBrush),
         )
 
         // Main content — pad away from status bar / nav bar so text and the
@@ -222,16 +232,12 @@ fun MainScreen(
             Spacer(Modifier.height(60.dp))
 
             // Status text
+            // Driven by the phase, not the state: the label only ever names the
+            // phase, and VpnState.Connected(N₁,M₁) vs Connected(N₂,M₂) would
+            // otherwise re-run this block — and blink the label — on every byte
+            // update from the traffic poll.
             AnimatedContent(
-                targetState = vpnState,
-                // Key by class so VpnState.Connected(N₁,M₁) and Connected(N₂,M₂)
-                // share a key — without this the transition fires on every byte
-                // update from the traffic poll and the "Connected" label blinks.
-                // Note: Error("…") shares its key across distinct reasons, so
-                // changing the reason won't cross-fade. Fine while the label only
-                // says "Error"; if a future iteration shows the reason inline,
-                // extend the key to (it::class to (it as? Error)?.reason).
-                contentKey = { it::class },
+                targetState = phase,
                 transitionSpec = {
                     (
                         fadeIn(spring(stiffness = Spring.StiffnessLow)) +
@@ -244,15 +250,15 @@ fun MainScreen(
                             ),
                     )
                 },
-            ) { state ->
+            ) { labelPhase ->
                 Text(
                     text =
-                        when (state) {
-                            is VpnState.Connected -> stringResource(Res.string.connected)
-                            VpnState.Disconnected -> stringResource(Res.string.disconnected)
-                            VpnState.Connecting -> stringResource(Res.string.connecting)
-                            VpnState.Disconnecting -> stringResource(Res.string.disconnecting)
-                            is VpnState.Error -> stringResource(Res.string.error)
+                        when (labelPhase) {
+                            ConnectionPhase.Connected -> stringResource(Res.string.connected)
+                            ConnectionPhase.Disconnected -> stringResource(Res.string.disconnected)
+                            ConnectionPhase.Connecting -> stringResource(Res.string.connecting)
+                            ConnectionPhase.Disconnecting -> stringResource(Res.string.disconnecting)
+                            ConnectionPhase.Failed -> stringResource(Res.string.error)
                         },
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
@@ -495,13 +501,13 @@ fun MainScreen(
                         ) {
                             Icon(
                                 imageVector = vectorResource(Res.drawable.ic_refresh),
-                                contentDescription = "Refresh latency",
+                                contentDescription = stringResource(Res.string.refresh_latency),
                             )
                         }
                         IconButton(onClick = { viewModel.toggleSortByLatency() }) {
                             Icon(
                                 imageVector = vectorResource(Res.drawable.ic_swap_vert),
-                                contentDescription = "Sort by latency",
+                                contentDescription = stringResource(Res.string.sort_by_latency),
                                 tint =
                                     if (sortByLatency) {
                                         MaterialTheme.colorScheme.primary
@@ -646,11 +652,15 @@ private fun ConfigListItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val parsed = config.configOrNull()
+    // parseShareLink does real work — base64, regex, string splitting. Left
+    // unremembered it ran for every visible row on every recomposition of the
+    // list, which includes every latency update and every selection change.
     val subtitle =
-        parsed?.let { "${it.host}:${it.port}" }
-            ?: config.removedProtocolReason()
-            ?: config.shareLink
+        remember(config.shareLink) {
+            config.configOrNull()?.let { "${it.host}:${it.port}" }
+                ?: config.removedProtocolReason()
+                ?: config.shareLink
+        }
     Row(
         modifier =
             Modifier
@@ -773,3 +783,30 @@ private fun formatTime(totalSeconds: Long): String {
         "${minutes.toString().padStart(2, '0')}:" +
         seconds.toString().padStart(2, '0')
 }
+
+/**
+ * [VpnState] with the payload stripped: the phase the tunnel is in, without the
+ * byte counters that change every second while connected.
+ *
+ * Effects that only care about the phase must key on this. Keying on the whole
+ * VpnState meant every traffic update cancelled and restarted them, which
+ * re-ran the public-IP lookup once a second and left the connection timer's
+ * `delay(1.seconds)` permanently cancelled before it could complete.
+ */
+private enum class ConnectionPhase {
+    Disconnected,
+    Connecting,
+    Connected,
+    Disconnecting,
+    Failed,
+}
+
+private val VpnState.phase: ConnectionPhase
+    get() =
+        when (this) {
+            VpnState.Disconnected -> ConnectionPhase.Disconnected
+            VpnState.Connecting -> ConnectionPhase.Connecting
+            is VpnState.Connected -> ConnectionPhase.Connected
+            VpnState.Disconnecting -> ConnectionPhase.Disconnecting
+            is VpnState.Error -> ConnectionPhase.Failed
+        }

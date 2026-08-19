@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import kvn.sharedui.generated.resources.add_server
 import kvn.sharedui.generated.resources.ic_add
 import kvn.sharedui.generated.resources.ic_keyboard_arrow_up
 import kvn.sharedui.generated.resources.no_servers
+import kvn.sharedui.generated.resources.select_server
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -90,12 +92,15 @@ fun NodeSelector(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(VpnOrange)
-                        .clickable(onClick = onNodeClick),
+                        .clickable(onClick = onNodeClick, role = Role.Button),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = vectorResource(Res.drawable.ic_keyboard_arrow_up),
-                    contentDescription = stringResource(Res.string.active_node),
+                    // What the button does, not what sits next to it. Reusing the
+                    // "Active node" label here made a screen reader announce it
+                    // twice and never say the button opens the server list.
+                    contentDescription = stringResource(Res.string.select_server),
                     tint = Color.White,
                     modifier = Modifier.size(24.dp),
                 )
@@ -109,7 +114,7 @@ fun NodeSelector(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onNodeClick)
+                        .clickable(onClick = onNodeClick, role = Role.Button)
                         .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -159,7 +164,7 @@ fun NodeSelector(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(VpnOrange)
-                        .clickable(onClick = onAddClick),
+                        .clickable(onClick = onAddClick, role = Role.Button),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
