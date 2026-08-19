@@ -3,9 +3,10 @@
 ## Completed
 
 ### shared module
-- [x] shoes YAML config generator for 7 protocols (VLESS, VMess, Trojan, Shadowsocks, NaiveProxy, WireGuard, AmneziaWG)
+- [x] shoes YAML config generator for 6 protocols (VLESS, Hysteria2, Shadowsocks 2022, NaiveProxy, WireGuard, AmneziaWG 2.0/3.0)
 - [x] Multi-protocol server profile models (all 7 protocols as `ServerConfig` sealed interface)
-- [x] Share link parsers: `vless://`, `vmess://`, `trojan://`, `ss://`, `naive+https://`, WireGuard INI `[Interface]`/`[Peer]`
+- [x] Share link parsers: `vless://`, `hy2://`, `ss://`, `naive+https://`, WireGuard/AmneziaWG INI `[Interface]`/`[Peer]`
+- [x] Dropped VMess and Trojan as structurally unviable (2026 review); saved links report the reason
 - [x] `VpnState` sealed class with `Connected(uploadBytes, downloadBytes)`, sticky `Error(reason, cause)`
 - [x] TLS / REALITY / None security layers
 - [x] DNS provider selection (Cloudflare/Google/Quad9 DoH) — shoes resolves proxy hostnames via encrypted DNS
@@ -59,9 +60,9 @@
 - [x] macOS FFI build (test target)
 
 ### Build tooling
-- [x] Gradle convention plugin (`build-logic/`) for shoes native binaries
-- [x] `buildShoesAndroid` → AAR (arm64-v8a + armeabi-v7a)
-- [x] `buildShoesIos` → XCFramework (arm64 + arm64-simulator)
+- [x] Gradle convention plugin (`build-logic/`) for shoes native artifacts
+- [x] `downloadShoesAndroid` → AAR (arm64-v8a + armeabi-v7a) from GitHub releases
+- [x] `downloadShoesIos` → XCFramework (arm64 + arm64-simulator) from GitHub releases
 - [x] Xcode build phase: `./gradlew :sharedUI:embedSwiftExportForXcode`
 - [x] ktlint + detekt pre-commit hook with baselines
 
@@ -157,15 +158,17 @@
 | Protocol | KVN | shoes client | shoes server |
 |----------|:---:|:---:|:---:|
 | VLESS (TLS/REALITY/Vision) | ✅ | ✅ | ✅ |
-| VMess AEAD | ✅ | ✅ | ✅ |
-| Trojan | ✅ | ✅ | ✅ |
-| Shadowsocks (legacy + 2022) | ✅ | ✅ | ✅ |
+| Hysteria2 (+Salamander) | ✅ | ✅ | ✅ |
+| AmneziaWG 2.0 / 3.0 | ✅ | ✅ | — |
+| Shadowsocks 2022 | ✅ | ✅ | ✅ |
 | NaiveProxy (HTTP/2 CONNECT) | ✅ | ✅ | ✅ |
 | WireGuard | ✅ | ✅ | — |
-| AmneziaWG 2.0 | ✅ | ✅ | — |
+| VMess AEAD | dropped | ✅ | ✅ |
+| Trojan | dropped | ✅ | ✅ |
+| Shadowsocks (legacy AEAD) | dropped | ✅ | ✅ |
 | Snell v3 | — | ✅ | ✅ |
 | AnyTLS | — | ✅ | ✅ |
-| Hysteria2 | — | — | ✅ |
+| TUIC v5 | — | ✅ | ✅ |
 | TUIC v5 | — | — | ✅ |
 
 ## Platform Support
