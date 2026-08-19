@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,16 +105,13 @@ fun AddConfigScreen(
         }
     }
 
-    var card1Visible by remember { mutableStateOf(false) }
-    var card2Visible by remember { mutableStateOf(false) }
-    var card3Visible by remember { mutableStateOf(false) }
-
+    // The action cards cascade in on entry; this is how many have been revealed.
+    var revealedCards by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        card1Visible = true
-        delay(80.milliseconds)
-        card2Visible = true
-        delay(80.milliseconds)
-        card3Visible = true
+        repeat(ACTION_CARD_COUNT) { index ->
+            revealedCards = index + 1
+            delay(CARD_STAGGER)
+        }
     }
 
     Scaffold(
@@ -135,13 +133,7 @@ fun AddConfigScreen(
             Spacer(Modifier.height(8.dp))
 
             // Paste from clipboard
-            AnimatedVisibility(
-                visible = card1Visible,
-                enter =
-                    slideInVertically(
-                        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                    ) { it / 3 } + fadeIn(),
-            ) {
+            StaggeredCard(visible = revealedCards > 0) {
                 ActionCard(
                     icon = vectorResource(Res.drawable.ic_content_paste),
                     title = stringResource(Res.string.paste_clipboard),
@@ -161,13 +153,7 @@ fun AddConfigScreen(
 
             // Scan QR code — only rendered on platforms with a native scanner
             if (qrScanner != null) {
-                AnimatedVisibility(
-                    visible = card2Visible,
-                    enter =
-                        slideInVertically(
-                            spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                        ) { it / 3 } + fadeIn(),
-                ) {
+                StaggeredCard(visible = revealedCards > 1) {
                     ActionCard(
                         icon = vectorResource(Res.drawable.ic_qr_code_scanner),
                         title = stringResource(Res.string.scan_qr_code),
@@ -187,13 +173,7 @@ fun AddConfigScreen(
             }
 
             // Manual entry
-            AnimatedVisibility(
-                visible = card3Visible,
-                enter =
-                    slideInVertically(
-                        spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                    ) { it / 3 } + fadeIn(),
-            ) {
+            StaggeredCard(visible = revealedCards > 2) {
                 ActionCard(
                     icon = vectorResource(Res.drawable.ic_edit),
                     title = stringResource(Res.string.manual_entry),
@@ -223,6 +203,26 @@ fun AddConfigScreen(
 
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+/**
+ * Wraps an action card in the shared cascade-in animation. The three cards had
+ * the same seven-line AnimatedVisibility each.
+ */
+@Composable
+private fun StaggeredCard(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter =
+            slideInVertically(
+                spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+            ) { it / 3 } + fadeIn(),
+    ) {
+        content()
     }
 }
 
@@ -270,3 +270,8 @@ private fun ActionCard(
         }
     }
 }
+
+/** Paste, scan and manual entry. */
+private const val ACTION_CARD_COUNT = 3
+
+private val CARD_STAGGER = 80.milliseconds

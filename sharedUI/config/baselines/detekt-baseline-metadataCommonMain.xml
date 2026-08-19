@@ -81,11 +81,5 @@
     <ID>MaxLineLength:DeepLinkImportDialog.kt$PendingImport$/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */</ID>
     <ID>ReturnCount:SavedConfig.kt$fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean</ID>
     <ID>TooManyFunctions:VpnViewModel.kt$VpnViewModel : ViewModel</ID>
-    <ID>WildcardImport:App.kt$import androidx.compose.animation.*</ID>
-    <ID>WildcardImport:MainScreen.kt$import androidx.compose.animation.*</ID>
-    <ID>WildcardImport:MainScreen.kt$import androidx.compose.foundation.layout.*</ID>
-    <ID>WildcardImport:MainScreen.kt$import androidx.compose.material3.*</ID>
-    <ID>WildcardImport:MainScreen.kt$import androidx.compose.runtime.*</ID>
-    <ID>WildcardImport:MainScreen.kt$import kvn.sharedui.generated.resources.*</ID>
   </CurrentIssues>
 </SmellBaseline>
