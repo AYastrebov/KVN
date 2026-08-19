@@ -3,7 +3,6 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>EmptyFunctionBlock:main.kt$StubVpnBridge${}</ID>
-    <ID>FunctionNaming:main.kt$@Composable private fun ThemeChanged(isDark: Boolean)</ID>
     <ID>FunctionNaming:main.kt$fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController</ID>
     <ID>MagicNumber:IosVpnController.kt$IosVpnController$3</ID>
     <ID>MagicNumber:IosVpnController.kt$IosVpnController$4</ID>

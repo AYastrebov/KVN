@@ -1,11 +1,17 @@
 # KVN detekt configuration.
 #
-# Two non-default choices:
+# Non-default choices:
 #   1. The `formatting` ruleset (detekt-formatting plugin) is not loaded. Those
 #      rules wrap ktlint and would double-flag every formatting issue.
 #      Formatting is owned by ktlint (see :ktlintCheck).
 #   2. `MagicNumber` excludes test sources — fixtures legitimately use literal
 #      numbers (e.g. `assertEquals(42, …)`).
+#   3. `FunctionNaming` ignores @Composable. PascalCase is the Compose
+#      convention, so the default rule turns every composable into a finding.
+#      Mirrored by ktlint_function_naming_ignore_when_annotated_with in
+#      .editorconfig.
+#   4. `LongParameterList` ignores defaulted parameters, which Compose relies on
+#      and which cost a caller nothing.
 #
 # Everything else is detekt's defaults. Plugin reads this via:
 #     detekt { config.setFrom("$rootDir/config/detekt/detekt.yml")
@@ -146,7 +152,10 @@ complexity:
     active: true
     functionThreshold: 6
     constructorThreshold: 7
-    ignoreDefaultParameters: false
+    # Defaulted parameters cost a caller nothing, and Compose leans on them
+    # heavily (modifier, colors, shape, supporting text). Counting them turns
+    # ordinary composables into findings.
+    ignoreDefaultParameters: true
     ignoreDataClasses: true
     ignoreAnnotatedParameter: []
   MethodOverloading:
@@ -347,6 +356,10 @@ naming:
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     functionPattern: '[a-z][a-zA-Z0-9]*'
     excludeClassPattern: '$^'
+    # @Composable functions are PascalCase by Compose convention. Without this
+    # every composable in the project needs its own baseline entry, which turns
+    # the baseline into a list of non-defects and hides real naming problems.
+    ignoreAnnotated: ['Composable']
   FunctionParameterNaming:
     active: true
     parameterPattern: '[a-z][A-Za-z0-9]*'

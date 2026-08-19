@@ -12,6 +12,11 @@ indent_size = 4
 max_line_length = 120
 ktlint_standard_no-wildcard-imports = enabled
 ktlint_standard_filename = enabled
+# @Composable functions are PascalCase by Compose convention. Without this every
+# composable needs its own baseline entry, which fills the baseline with
+# non-defects and hides real naming problems. Mirrors FunctionNaming in
+# config/detekt/detekt.yml.
+ktlint_function_naming_ignore_when_annotated_with = Composable
 
 [*.xml]
 indent_size = 4
