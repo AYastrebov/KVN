@@ -17,14 +17,22 @@ import kotlinx.coroutines.launch
  * `NET_CAPABILITY_INTERNET + NET_CAPABILITY_NOT_VPN` so we observe the
  * underlying physical transport (Wi-Fi/cellular) instead of our own VPN.
  *
- * On a real handover, schedules a debounced [onRestartNeeded] call so the
- * caller can re-establish shoes against the new transport. The pure-logic
- * decision of "what counts as a real handover" lives in [NetworkSelector].
+ * Two things come out of it, at different costs:
+ *
+ * - [onNetworkChanged] fires on every callback the system delivers, undebounced.
+ *   shoes asks for exactly that (`ShoesNative.networkChanged` KDoc) — it is
+ *   cheap, safe from any thread, and rebinds a UDP tunnel's endpoint socket in
+ *   place, which is the only way to recover a tunnel that has gone silent
+ *   rather than errored.
+ * - [onRestartNeeded] fires debounced, and only on what [NetworkSelector]
+ *   judges to be a real handover. Restarting tears down the TUN and every
+ *   connection through it, so it is the fallback, not the first move.
  */
 class NetworkObserver(
     private val context: Context,
     private val scope: CoroutineScope,
     private val onRestartNeeded: () -> Unit,
+    private val onNetworkChanged: () -> Unit = {},
     private val log: Logger = Logger.withTag("KVN"),
 ) {
     @Volatile private var callback: ConnectivityManager.NetworkCallback? = null
@@ -47,13 +55,16 @@ class NetworkObserver(
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 log.i { "Network available: $network" }
+                onNetworkChanged()
                 selector.onAvailable(network)
             }
             override fun onLost(network: Network) {
                 log.i { "Network lost: $network" }
+                onNetworkChanged()
                 selector.onLost(network)
             }
             override fun onLinkPropertiesChanged(network: Network, props: LinkProperties) {
+                onNetworkChanged()
                 selector.onLinkChanged(network)
             }
         }

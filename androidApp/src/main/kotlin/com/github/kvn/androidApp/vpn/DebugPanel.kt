@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.github.kvn.androidApp.BuildConfig
 import com.github.kvn.androidApp.net.PublicIpFetcher
 import com.github.kvn.engine.VpnState
+import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.launch
 
 /**
@@ -138,6 +139,8 @@ fun DebugPanel() {
         else -> s::class.simpleName ?: "?"
     }
 
+    var logLevel by remember { mutableStateOf(INITIAL_LOG_LEVEL) }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -184,6 +187,18 @@ fun DebugPanel() {
             ) { Text("Stop VPN") }
 
             Button(onClick = { refreshIp() }) { Text("Refresh IP") }
+
+            // shoes reads the level passed to init() only the first time, so
+            // this is the only way to raise verbosity without restarting the
+            // app. Note that release builds of shoes are compiled with
+            // release_max_level_info — past "info" this changes nothing unless
+            // the engine was built to keep the lower levels.
+            Button(
+                onClick = {
+                    logLevel = LOG_LEVELS[(LOG_LEVELS.indexOf(logLevel) + 1) % LOG_LEVELS.size]
+                    ShoesNative.setLogLevel(logLevel)
+                },
+            ) { Text("shoes log level: $logLevel") }
         }
     }
 }
@@ -208,3 +223,9 @@ private fun stopVpn(ctx: Context) {
             .setAction(KVNVpnService.ACTION_STOP)
     )
 }
+
+/** Levels the debug panel cycles through, in the order shoes ranks them. */
+private val LOG_LEVELS = listOf("info", "debug", "trace")
+
+/** Must match the level [com.github.kvn.androidApp.KvnApplication] passes to `init`. */
+private const val INITIAL_LOG_LEVEL = "info"
