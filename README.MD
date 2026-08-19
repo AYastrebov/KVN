@@ -56,12 +56,25 @@ Android runs shoes in-process via JNI inside a foreground `VpnService`. The serv
 
 | Protocol | Security | Status |
 |----------|----------|--------|
-| VLESS | None / TLS / Reality | Full support |
-| VMess | None / TLS | Full support |
-| Trojan | None / TLS | Full support |
-| Shadowsocks | Built-in encryption | Full support |
+| VLESS | None / TLS / REALITY (+Vision) | Full support |
+| Hysteria2 | QUIC + TLS, Salamander obfs | Full support |
+| AmneziaWG 2.0 / 3.0 | WireGuard + obfuscation | Full support |
+| Shadowsocks 2022 | Built-in encryption | Full support |
+| NaiveProxy | TLS + HTTP/2 CONNECT | Full support |
+| WireGuard | None (plaintext handshake) | Full support |
 
-Share link parsing (`vless://`, `vmess://`, `trojan://`, `ss://`) is fully implemented in the `shared` module.
+Share link parsing (`vless://`, `hy2://` / `hysteria2://`, `ss://`,
+`naive+https://`, and WireGuard/AmneziaWG `[Interface]` INI) is implemented in
+the `shared` module.
+
+**Deliberately unsupported.** VMess and Trojan were removed: VLESS supersedes
+VMess outright, and Trojan is identifiable from handshake-phase packet sizes
+(TLS-in-TLS). Shadowsocks accepts only `2022-blake3-*` ciphers — the legacy
+AEAD ciphers are what the GFW's active-probing attack targets. A saved link for
+a removed protocol reports why rather than silently failing to connect.
+
+Plain WireGuard is kept for networks that do not inspect it, but it is trivially
+DPI-identifiable; prefer AmneziaWG anywhere that matters.
 
 ## Project Structure
 
@@ -80,28 +93,28 @@ KVN/
 ## Prerequisites
 
 - JDK 17+
-- Android SDK (API 36) + NDK
+- Android SDK (API 36)
 - Xcode 16+ (for iOS)
-- Rust + rustup (for building shoes)
 
 ## Quick Start
 
-### 1. Build shoes
+### 1. Fetch shoes
+
+Prebuilt artifacts are downloaded from the
+[shoes releases](https://github.com/AYastrebov/shoes/releases) — no Rust
+toolchain needed.
 
 ```bash
-./gradlew buildShoesAll              # All platforms
+./gradlew downloadShoesAll           # Android + iOS
 
 # Or individually:
-./gradlew buildShoesAndroid          # → androidApp/libs/shoes-release.aar
-./gradlew buildShoesIos              # → iosApp/PacketTunnel/Shoes.xcframework
+./gradlew downloadShoesAndroid       # → androidApp/libs/shoes-release.aar
+./gradlew downloadShoesIos           # → iosApp/PacketTunnel/Shoes.xcframework
 ```
 
-Configure shoes source in root `build.gradle.kts`:
-```kotlin
-shoesBinary {
-    shoesDir.set(file("../shoes"))   // local checkout, or omit to clone from GitHub
-}
-```
+The version is pinned by `shoes` in `gradle/libs.versions.toml`. Downloads are
+cached per release tag and checksum-verified. Android builds fetch the AAR
+automatically; run `downloadShoesIos` before opening the Xcode project.
 
 ### 2. Run
 
