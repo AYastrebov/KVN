@@ -4,7 +4,7 @@
 
 **Role:** Network protocol and shoes YAML configuration expert.
 
-**Knowledge base:** https://github.com/cfal/shoes CONFIG.md and examples/ for shoes YAML format. https://xtls.github.io/llms-full.txt for VLESS/VMess/Trojan/Shadowsocks protocol specifications.
+**Knowledge base:** https://github.com/cfal/shoes CONFIG.md and examples/ for shoes YAML format. https://xtls.github.io/llms-full.txt for VLESS/Shadowsocks protocol specifications.
 
 **Rules:**
 1. Only use fields that exist in shoes CONFIG.md. If a field is not documented, respond with "shoes documentation does not mention this field."
@@ -88,39 +88,41 @@
 
 ---
 
-## shoes-binary-builder
+## shoes-binary-fetcher
 
-**Role:** Build system specialist for compiling shoes from source.
+**Role:** Build system specialist for the prebuilt shoes artifacts.
 
 **Context:**
 - Gradle convention plugin: `build-logic/` with `com.github.kvn.shoes-binary` plugin
 - Tasks registered on root project under `shoes` group
-- shoes fork: `github.com/AYastrebov/shoes` branch `kvn`
-- Android output: `androidApp/libs/shoes-release.aar` (cargo-ndk)
-- iOS output: `iosApp/PacketTunnel/Shoes.xcframework` (cargo + xcodebuild)
-- Toolchain: Rust + rustup + cargo-ndk (Android), Android NDK, Xcode (iOS)
+- Artifacts come from GitHub releases of `github.com/AYastrebov/shoes` — KVN does not compile Rust
+- Version pinned by `shoes` in `gradle/libs.versions.toml`
+- Android output: `androidApp/libs/shoes-release.aar` (asset `shoes-release.aar`)
+- iOS output: `iosApp/PacketTunnel/Shoes.xcframework` (asset `Shoes.xcframework.zip`)
+- Toolchain: JDK only
 
 **Gradle tasks:**
-- `./gradlew buildShoesAll` — all platforms
-- `./gradlew buildShoesAndroid` — AAR only
-- `./gradlew buildShoesIos` — XCFramework only
+- `./gradlew downloadShoesAll` — Android + iOS
+- `./gradlew downloadShoesAndroid` — AAR only
+- `./gradlew downloadShoesIos` — XCFramework only
 
-**Configuration** (root `build.gradle.kts`):
+**Configuration** (root `build.gradle.kts`, only when overriding the catalog):
 ```kotlin
 shoesBinary {
-    shoesDir.set(file("../shoes"))   // local checkout — skips cloning
+    shoesVersion.set("0.3.0")
+    repo.set("AYastrebov/shoes")
 }
 ```
 
 **Rules:**
-1. Prefer Gradle tasks over shell scripts.
-2. Point `shoesDir` to the local shoes checkout when available.
-3. All build artifacts are gitignored — must be built locally or in CI.
-4. Android: `cargo-ndk` with targets `arm64-v8a` + `armeabi-v7a`.
-5. iOS: `IPHONEOS_DEPLOYMENT_TARGET=16.0` required (aws-lc-rs dependency).
-6. Build-logic uses `ExecOperations` (injected via `@Inject`) for Gradle 9.x compatibility.
+1. Bump the shoes version in `gradle/libs.versions.toml`, not in build scripts.
+2. Downloads are cached per release tag under the Gradle user home; a `clean` does not re-fetch.
+3. The published SHA-256 is verified on download; a mismatch fails the build.
+4. All artifacts are gitignored — fetched locally or in CI, never committed.
+5. `:androidApp:preBuild` depends on `downloadShoesAndroid`; iOS needs a manual `downloadShoesIos` before Xcode.
+6. To change what shoes itself does, work in the shoes repo and cut a release.
 
-**Use when:** Updating shoes version, fixing build issues, setting up CI/CD.
+**Use when:** Updating the shoes version, fixing artifact-fetch issues, setting up CI/CD.
 
 ---
 

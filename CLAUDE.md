@@ -102,8 +102,9 @@ let vc = MainViewController(vpnBridge: bridge)
 The NE is hardened with production patterns:
 - **Timeout guard** (14s) on `startTunnel`
 - **Non-blocking `stopTunnel`** — `shoes_stop` dispatched async
-- **Network change handling** — `defaultPath` KVO with debounce → `rebindTunnel` (nil+reapply settings, restart shoes)
-- **Sleep/wake** — `wake()` triggers debounced rebind
+- **Network change handling** — `defaultPath` KVO → `shoes_network_changed()` immediately; a debounced
+  `rebindTunnel` (nil+reapply settings, restart shoes) only for chains shoes cannot rebind in place
+- **Sleep/wake** — `wake()` notifies shoes, then rebinds if the chain needs it
 - **Health check** — periodic `shoes_is_running()` every 30s with `cancelTunnelWithError`
 - **Failed rebind** → `cancelTunnelWithError` (no zombie tunnels)
 - **Error reporting** — `shoes_get_last_error()`, writes to App Group for main app
@@ -119,17 +120,17 @@ Follows Apple TN3120: `loadAllFromPreferences` → configure → `saveToPreferen
 |---------|-----------|---------|
 | App Group files | App → NE | `config.yaml` |
 | App Group files | NE → App | `tunnel-error.txt`, `traffic-stats.json`, `shoes-tunnel.log` |
-| `sendProviderMessage` | App → NE | ping, version, status queries |
+| `sendProviderMessage` | App → NE | ping, version, status, `loglevel:<level>` (NE side only — no app-side sender yet) |
 | Darwin notifications | NE → App | error signals |
 | NEVPNStatus | System → App | connection state changes |
 
 ## Build Commands
 
 ```bash
-# Build native binaries (Gradle convention plugin)
-./gradlew buildShoesAll                           # All platforms
-./gradlew buildShoesAndroid                       # → androidApp/libs/shoes-release.aar
-./gradlew buildShoesIos                           # → iosApp/PacketTunnel/Shoes.xcframework
+# Fetch prebuilt native artifacts from GitHub releases (Gradle convention plugin)
+./gradlew downloadShoesAll                        # Android + iOS
+./gradlew downloadShoesAndroid                    # → androidApp/libs/shoes-release.aar
+./gradlew downloadShoesIos                        # → iosApp/PacketTunnel/Shoes.xcframework
 
 # App builds
 ./gradlew :androidApp:assembleDebug              # Android APK
@@ -141,12 +142,21 @@ Follows Apple TN3120: `loadAllFromPreferences` → configure → `saveToPreferen
 ./gradlew :sharedUI:build                         # UI module
 ```
 
-Configure in root `build.gradle.kts`:
+The version comes from `shoes` in `gradle/libs.versions.toml`; bump it there to
+move to a new release. Downloads are cached per tag under the Gradle user home
+and the published SHA-256 is verified. `:androidApp:preBuild` depends on
+`downloadShoesAndroid`, so an Android build fetches the AAR by itself; the iOS
+XCFramework must be fetched before opening Xcode. Override the source with:
+
 ```kotlin
 shoesBinary {
-    shoesDir.set(file("../shoes"))    // local checkout, or omit to clone from GitHub
+    shoesVersion.set("0.3.0")         // instead of the version catalog entry
+    repo.set("AYastrebov/shoes")
 }
 ```
+
+Building shoes from source is done in the shoes repo itself — KVN no longer
+carries the Rust/NDK/cbindgen toolchain plumbing.
 
 ## Key Technical Decisions
 
@@ -181,6 +191,8 @@ void shoes_stop(long handle);
 bool shoes_is_running(void);
 const char *shoes_get_version(void);
 int shoes_set_log_file(const char *path);
+int shoes_set_log_level(const char *log_level);   // init reads the level once; this changes it live
+int shoes_network_changed(void);                  // rebinds UDP tunnel endpoints in place
 char *shoes_get_last_error(void);
 void shoes_free_string(char *ptr);
 ```
@@ -197,6 +209,8 @@ object ShoesNative {
     external fun getVersion(): String
     external fun getLastError(): String?
     external fun setLogFile(logPath: String): Int
+    external fun setLogLevel(logLevel: String): Int
+    external fun networkChanged(): Int
 }
 ```
 
@@ -210,6 +224,13 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 - Always include private IP CIDR deny rules (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`)
 - TUN-only mode — no inbound listeners in generated configs
 - Prefer VLESS + TLS/REALITY with `vision: true`
+- Supported protocols are VLESS(+REALITY), Hysteria2, AmneziaWG 2.0/3.0, Shadowsocks 2022,
+  NaiveProxy and plain WireGuard. VMess and Trojan were removed as structurally unviable
+  (VLESS supersedes VMess; Trojan is TLS-in-TLS detectable), and Shadowsocks accepts only
+  `2022-blake3-*` ciphers. Do not reintroduce them without revisiting that decision.
+- Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
+  `protocol:`, never in a wrapping TLS layer, and shoes rejects `transport:`/`tcp_settings:`
+  for it. shoes has no port hopping or Brutal, so it is the weaker choice under UDP throttling.
 - Do not fabricate config fields not in shoes documentation
 
 ## Dependencies (libs.versions.toml)

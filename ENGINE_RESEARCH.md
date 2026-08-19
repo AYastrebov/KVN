@@ -27,17 +27,17 @@ Research into proxy engines and open-source client architectures. Updated April 
 | Protocol | Client (outbound) | Server (inbound) | KVN | Notes |
 |----------|:-:|:-:|:-:|-------|
 | VLESS | ✅ | ✅ | ✅ | With Vision + REALITY |
-| VMess | ✅ | ✅ | ✅ | AEAD, with H2MUX |
-| Trojan | ✅ | ✅ | ✅ | With optional SS layer |
-| Shadowsocks | ✅ | ✅ | ✅ | Legacy + 2022 variants |
+| Hysteria2 | ✅ | ✅ | ✅ | QUIC-native; Salamander obfs only (no port hopping / Brutal) |
+| AmneziaWG 2.0/3.0 | ✅ | — | ✅ | WireGuard + obfuscation |
+| Shadowsocks | ✅ | ✅ | ✅ (2022 only) | KVN rejects the legacy AEAD ciphers |
 | NaiveProxy | ✅ | ✅ | ✅ | HTTP/2 CONNECT + padding |
-| WireGuard | ✅ | — | ✅ | UDP-backed L3 tunnel |
-| AmneziaWG 2.0 | ✅ | — | ✅ | WireGuard + obfuscation |
+| WireGuard | ✅ | — | ✅ | UDP-backed L3 tunnel; DPI-identifiable |
+| VMess | ✅ | ✅ | dropped | Superseded by VLESS; removed 2026 |
+| Trojan | ✅ | ✅ | dropped | TLS-in-TLS detectable; removed 2026 |
+| TUIC v5 | ✅ | ✅ | — | QUIC-native; client landed in shoes 0.2.x |
+| AnyTLS | ✅ | ✅ | — | Watch, do not build: client support is sing-box-only so far |
 | Snell v3 | ✅ | ✅ | — | Surge ecosystem only |
-| AnyTLS | ✅ | ✅ | — | Limited adoption |
 | ShadowTLS v3 | ✅ (transport) | ✅ | — | TLS camouflage layer |
-| Hysteria2 | — | ✅ | — | Server-only; no client outbound |
-| TUIC v5 | — | ✅ | — | Server-only; no client outbound |
 | HTTP/SOCKS5 | ✅ | ✅ | — | Proxy protocols, not VPN |
 | Direct | ✅ | — | — | Pass-through |
 
