@@ -7,6 +7,7 @@ import android.os.Build
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.notification.loadNotificationStrings
 import com.github.kvn.engine.ShoesConfigGenerator
@@ -14,11 +15,10 @@ import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.TrafficRates
-import com.github.kvn.engine.TrojanConfig
 import com.github.kvn.engine.VlessConfig
-import com.github.kvn.engine.VmessConfig
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.parseShareLink
+import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,10 +64,31 @@ class KVNVpnService : VpnService() {
     @Volatile private var serverTag: String? = null
     @Volatile private var connectUrl: String? = null
     @Volatile private var currentRates: TrafficRates = TrafficRates(0L, 0L)
+
+    /**
+     * True while the active chain is a UDP tunnel (WireGuard / AmneziaWG),
+     * whose endpoint socket shoes can rebind in place on a network change.
+     * For those, a restart is strictly worse than the rebind: same recovery,
+     * but it also tears down the TUN and every connection through it.
+     */
+    @Volatile private var chainRebindsInPlace: Boolean = false
     private val networkObserver = NetworkObserver(
         context = this,
         scope = scope,
-        onRestartNeeded = { scope.launch { restart() } },
+        onRestartNeeded = {
+            if (chainRebindsInPlace) {
+                log.i { "Network handover; chain rebinds in place, not restarting" }
+            } else {
+                scope.launch { restart() }
+            }
+        },
+        onNetworkChanged = {
+            // Safe from any thread and when nothing is running; does no I/O
+            // on the calling thread.
+            runCatching { ShoesNative.networkChanged() }
+                .onSuccess { rebound -> if (rebound > 0) log.i { "shoes rebound $rebound endpoint(s)" } }
+                .onFailure { log.w(it) { "ShoesNative.networkChanged threw" } }
+        },
     )
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -114,7 +135,7 @@ class KVNVpnService : VpnService() {
 
     /**
      * Runs the full connect path: parse → resolve → install TUN → start shoes.
-     * Used by both first-time connect and the (future) restart-on-network-change
+     * Used by both first-time connect and the restart-on-network-change
      * path. Idempotent in the sense that it can run on top of a previously-torn-
      * down session as long as `shoesSession.stop()` was called first.
      */
@@ -140,6 +161,8 @@ class KVNVpnService : VpnService() {
             currentCoroutineContext().ensureActive()
             return failWith("Failed to resolve proxy host '${parsed.host}': ${t.message}", t)
         }
+
+        chainRebindsInPlace = cfg is WireGuardConfig || cfg is AmneziaWgConfig
 
         val pfd = try {
             val builder = Builder()
@@ -284,13 +307,9 @@ class KVNVpnService : VpnService() {
                 host = resolved,
                 sni = parsed.sni ?: if (needsSni) originalHost else null,
             )
-            is VmessConfig -> parsed.copy(
+            is Hysteria2Config -> parsed.copy(
                 host = resolved,
-                sni = parsed.sni ?: if (needsSni) originalHost else null,
-            )
-            is TrojanConfig -> parsed.copy(
-                host = resolved,
-                sni = parsed.sni ?: if (needsSni) originalHost else null,
+                sni = parsed.sni ?: originalHost,
             )
             is NaiveProxyConfig -> parsed.copy(
                 host = resolved,

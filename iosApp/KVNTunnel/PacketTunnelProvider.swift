@@ -131,7 +131,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     override func wake() {
         os_log("NE waking up", log: log, type: .info)
-        scheduleRebind()
+        notifyNetworkChanged()
+        if !chainRebindsInPlace {
+            scheduleRebind()
+        }
     }
 
     // MARK: - Network path changes
@@ -143,10 +146,32 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             let newStatus = change.newValue??.status
             os_log("defaultPath changed: status=%{public}@",
                    log: self.log, type: .info, String(describing: newStatus))
-            if newStatus == .satisfied {
+            // Tell shoes first, unconditionally. It rebinds a UDP tunnel's
+            // endpoint socket in place — the only recovery for a socket bound
+            // to an address that no longer exists, which goes silent rather
+            // than reporting an error. Cheap, safe from any thread, no I/O on
+            // the caller.
+            self.notifyNetworkChanged()
+            if newStatus == .satisfied && !self.chainRebindsInPlace {
                 self.scheduleRebind()
             }
         }
+    }
+
+    private func notifyNetworkChanged() {
+        let rebound = shoes_network_changed()
+        if rebound > 0 {
+            os_log("shoes rebound %{public}d endpoint(s)", log: log, type: .info, Int(rebound))
+        }
+    }
+
+    /// True while the active chain is a UDP tunnel (WireGuard / AmneziaWG),
+    /// whose endpoint socket `shoes_network_changed()` rebinds in place. For
+    /// those a full rebind is strictly worse: same recovery, but it also drops
+    /// the tunnel settings and restarts the engine.
+    private var chainRebindsInPlace: Bool {
+        guard let yaml = configYaml else { return false }
+        return yaml.contains("type: amneziawg") || yaml.contains("type: wireguard")
     }
 
     /// Debounce rapid path changes (e.g. entering/leaving a building) to avoid
@@ -238,6 +263,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         case "ping":    response = "pong"
         case "version": response = String(cString: shoes_get_version())
         case "status":  response = shoes_is_running() ? "running" : "stopped"
+        case let cmd where cmd.hasPrefix("loglevel:"):
+            // shoes reads the level passed to shoes_init only the first time,
+            // so this is what makes "turn on debug logging and reproduce"
+            // possible without the user killing the app. Release builds are
+            // compiled with release_max_level_info, so anything past "info"
+            // only bites in a build that keeps the lower levels.
+            let level = String(cmd.dropFirst("loglevel:".count))
+            response = shoes_set_log_level(level) == 0 ? "ok" : "unrecognised level: \(level)"
         default:        response = "unknown command: \(command)"
         }
         completionHandler?(response.data(using: .utf8))
