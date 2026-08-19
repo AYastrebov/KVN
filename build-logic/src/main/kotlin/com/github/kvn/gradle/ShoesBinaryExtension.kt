@@ -1,27 +1,25 @@
 package com.github.kvn.gradle
 
-import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
 
 abstract class ShoesBinaryExtension {
+    /** GitHub repository the release artifacts are downloaded from. */
+    abstract val repo: Property<String>
 
     /**
-     * Path to the shoes source directory.
+     * shoes release version, without the leading `v`.
      *
-     * Set this to skip cloning and use a local checkout instead:
+     * Defaults to the `shoes` entry in `gradle/libs.versions.toml`. Override
+     * to try a different release without touching the catalog:
      * ```
      * shoesBinary {
-     *     shoesDir.set(file("../shoes"))
+     *     shoesVersion.set("0.3.0")
      * }
      * ```
-     * If not set, shoes will be cloned from GitHub to `.shoes-src/`.
      */
-    abstract val shoesDir: DirectoryProperty
-
-    /** Git ref to use when cloning shoes (only used if [shoesDir] is not set). */
     abstract val shoesVersion: Property<String>
 
     init {
-        shoesVersion.convention("kvn")
+        repo.convention("AYastrebov/shoes")
     }
 }
