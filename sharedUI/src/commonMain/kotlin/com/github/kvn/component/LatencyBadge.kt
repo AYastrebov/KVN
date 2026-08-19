@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.LatencyResult
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.ic_close
+import kvn.sharedui.generated.resources.server_unreachable
+import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 private const val FAST_THRESHOLD_MS = 100L
@@ -72,7 +74,7 @@ fun LatencyBadge(
             is LatencyResult.Dead ->
                 Icon(
                     imageVector = vectorResource(Res.drawable.ic_close),
-                    contentDescription = "Server unreachable",
+                    contentDescription = stringResource(Res.string.server_unreachable),
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(16.dp),
                 )
