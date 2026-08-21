@@ -97,7 +97,8 @@
 - Tasks registered on root project under `shoes` group
 - Artifacts come from GitHub releases of `github.com/AYastrebov/shoes` — KVN does not compile Rust
 - Version pinned by `shoes` in `gradle/libs.versions.toml`
-- Android output: `androidApp/libs/shoes-release.aar` (asset `shoes-release.aar`)
+- Android output: `androidApp/libs/shoes-release.aar` (asset `shoes-release.aar`),
+  ABIs `arm64-v8a`, `armeabi-v7a`, `x86_64` — no 32-bit x86 slice
 - iOS output: `iosApp/PacketTunnel/Shoes.xcframework` (asset `Shoes.xcframework.zip`)
 - Toolchain: JDK only
 

@@ -61,7 +61,7 @@
 
 ### Build tooling
 - [x] Gradle convention plugin (`build-logic/`) for shoes native artifacts
-- [x] `downloadShoesAndroid` → AAR (arm64-v8a + armeabi-v7a) from GitHub releases
+- [x] `downloadShoesAndroid` → AAR (arm64-v8a + armeabi-v7a + x86_64) from GitHub releases
 - [x] `downloadShoesIos` → XCFramework (arm64 + arm64-simulator) from GitHub releases
 - [x] Xcode build phase: `./gradlew :sharedUI:embedSwiftExportForXcode`
 - [x] ktlint + detekt pre-commit hook with baselines
