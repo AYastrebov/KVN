@@ -62,7 +62,8 @@ import kvn.sharedui.generated.resources.config_already_added
 import kvn.sharedui.generated.resources.ic_content_paste
 import kvn.sharedui.generated.resources.ic_edit
 import kvn.sharedui.generated.resources.ic_qr_code_scanner
-import kvn.sharedui.generated.resources.invalid_vless_url
+import kvn.sharedui.generated.resources.invalid_share_link
+import kvn.sharedui.generated.resources.invalid_share_link_reason
 import kvn.sharedui.generated.resources.manual_entry
 import kvn.sharedui.generated.resources.manual_entry_subtitle
 import kvn.sharedui.generated.resources.paste_clipboard
@@ -71,6 +72,7 @@ import kvn.sharedui.generated.resources.qr_scan_cancelled
 import kvn.sharedui.generated.resources.save
 import kvn.sharedui.generated.resources.scan_qr_code
 import kvn.sharedui.generated.resources.scan_qr_subtitle
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.time.Duration.Companion.milliseconds
@@ -87,7 +89,7 @@ fun AddConfigScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val invalidVlessMessage = stringResource(Res.string.invalid_vless_url)
+    val invalidLinkMessage = stringResource(Res.string.invalid_share_link)
     val emptyClipboardMessage = stringResource(Res.string.clipboard_empty)
     val qrCancelledMessage = stringResource(Res.string.qr_scan_cancelled)
     val alreadyAddedMessage = stringResource(Res.string.config_already_added)
@@ -96,10 +98,16 @@ fun AddConfigScreen(
     // call this directly without a nested launch (which previously left the
     // duplicate-message coroutine racing the outer one).
     suspend fun importFromUrl(url: String) {
-        when (viewModel.importShareLink(url)) {
+        when (val result = viewModel.importShareLink(url)) {
             ImportResult.Added -> onBack()
-            ImportResult.InvalidUrl ->
-                snackbarHostState.showSnackbar(invalidVlessMessage)
+            is ImportResult.InvalidUrl ->
+                // The parser knows which line it choked on; "couldn't parse this"
+                // alone leaves a one-typo `.conf` with nothing to act on.
+                snackbarHostState.showSnackbar(
+                    result.reason
+                        ?.let { getString(Res.string.invalid_share_link_reason, it) }
+                        ?: invalidLinkMessage,
+                )
             ImportResult.Duplicate ->
                 snackbarHostState.showSnackbar(alreadyAddedMessage)
         }

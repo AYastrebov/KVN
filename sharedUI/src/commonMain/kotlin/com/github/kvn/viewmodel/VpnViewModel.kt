@@ -126,17 +126,18 @@ class VpnViewModel(
     fun findSameServer(config: SavedConfig): SavedConfig? = configs.value.firstOrNull { it.isSameServerAs(config) }
 
     /**
-     * Parses a `vless://...` share URL and adds it to the saved list. Single entry
-     * point used by paste / QR / deeplink import paths so duplicate detection and
-     * SavedConfig construction stay in one place — and so the UI can switch on
-     * three explicit outcomes instead of juggling Boolean + try/catch.
+     * Parses a share link — or a pasted WireGuard/AmneziaWG `.conf` — and adds
+     * it to the saved list. Single entry point used by paste / QR / deeplink
+     * import paths so duplicate detection and SavedConfig construction stay in
+     * one place — and so the UI can switch on three explicit outcomes instead
+     * of juggling Boolean + try/catch.
      */
     @OptIn(ExperimentalUuidApi::class)
     fun importShareLink(url: String): ImportResult {
         val trimmed = url.trim()
         val parsed =
-            runCatching { parseShareLink(trimmed) }.getOrNull()
-                ?: return ImportResult.InvalidUrl
+            runCatching { parseShareLink(trimmed) }
+                .getOrElse { return ImportResult.InvalidUrl(it.parseReason()) }
         val saved =
             SavedConfig(
                 id = Uuid.random().toString(),
@@ -235,7 +236,16 @@ class VpnViewModel(
         const val FRESH_RESULT_WINDOW_MS = 30_000L
     }
 
-    enum class ImportResult { Added, Duplicate, InvalidUrl }
+    sealed interface ImportResult {
+        data object Added : ImportResult
+
+        data object Duplicate : ImportResult
+
+        /** [reason] is the parser's own words, or null when it had none worth showing. */
+        data class InvalidUrl(
+            val reason: String?,
+        ) : ImportResult
+    }
 
     private fun persist() {
         viewModelScope.launch {
@@ -249,4 +259,19 @@ class VpnViewModel(
             )
         }
     }
+}
+
+/**
+ * The parser's own explanation of a rejected link, when it authored one.
+ *
+ * Every deliberate rejection in the engine is an [IllegalArgumentException]
+ * carrying a message written to be read — "Missing PrivateKey in [Interface]",
+ * or why a Shadowsocks cipher was refused. None of them echo a credential, so
+ * they are safe to put on screen. Anything else that escapes the parser is an
+ * accident rather than a verdict on the input, and its message describes the
+ * accident, so the caller falls back to the generic wording.
+ */
+private fun Throwable.parseReason(): String? {
+    val authored = this as? IllegalArgumentException ?: return null
+    return authored.message?.takeIf { it.isNotBlank() }
 }
