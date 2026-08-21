@@ -30,7 +30,8 @@
     <string name="select_server">Server auswählen</string>
     <string name="tap_to_connect">Zum Verbinden tippen</string>
     <string name="edit_server">Server bearbeiten</string>
-    <string name="invalid_vless_url">Link konnte nicht gelesen werden</string>
+    <string name="invalid_share_link">Link konnte nicht gelesen werden</string>
+    <string name="invalid_share_link_reason">Link konnte nicht gelesen werden: %1$s</string>
     <string name="config_already_added">Dieser Server ist bereits in deiner Liste</string>
     <string name="clipboard_empty">Zwischenablage ist leer</string>
     <string name="qr_scan_cancelled">QR-Scan abgebrochen</string>

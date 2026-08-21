@@ -22,6 +22,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -171,9 +172,36 @@ class VpnViewModelTest {
             val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
-            assertEquals(VpnViewModel.ImportResult.InvalidUrl, vm.importShareLink("not-a-vless-url"))
-            assertEquals(VpnViewModel.ImportResult.InvalidUrl, vm.importShareLink(""))
+            assertIs<VpnViewModel.ImportResult.InvalidUrl>(vm.importShareLink("not-a-vless-url"))
+            assertIs<VpnViewModel.ImportResult.InvalidUrl>(vm.importShareLink(""))
             assertEquals(0, vm.configs.value.size)
+        }
+
+    /**
+     * "Couldn't parse this share link" alone leaves a one-typo `.conf` with
+     * nothing to act on, so the parser's own words have to survive the trip.
+     */
+    @Test
+    fun importShareLinkCarriesTheParserReason() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            val missingKey =
+                vm.importShareLink(
+                    """
+                    [Interface]
+                    Address = 10.8.0.2/32
+
+                    [Peer]
+                    PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+                    Endpoint = awg.example.com:51820
+                    """.trimIndent(),
+                )
+            assertEquals(
+                "Missing PrivateKey in [Interface]",
+                assertIs<VpnViewModel.ImportResult.InvalidUrl>(missingKey).reason,
+            )
         }
 
     @Test
