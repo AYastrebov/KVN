@@ -227,13 +227,18 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 - Always include private IP CIDR deny rules (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`)
 - TUN-only mode — no inbound listeners in generated configs
 - Prefer VLESS + TLS/REALITY with `vision: true`
-- Supported protocols are VLESS(+REALITY), Hysteria2, AmneziaWG 2.0/3.0, Shadowsocks 2022,
+- Supported protocols are VLESS(+REALITY), Hysteria2, AmneziaWG 2.0/3.0/3.1, Shadowsocks 2022,
   NaiveProxy and plain WireGuard. VMess and Trojan were removed as structurally unviable
   (VLESS supersedes VMess; Trojan is TLS-in-TLS detectable), and Shadowsocks accepts only
   `2022-blake3-*` ciphers. Do not reintroduce them without revisiting that decision.
 - Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
   `protocol:`, never in a wrapping TLS layer, and shoes rejects `transport:`/`tcp_settings:`
   for it. shoes has no port hopping or Brutal, so it is the weaker choice under UDP throttling.
+- AmneziaWG 3.1's `random_trailers` must match the server; one-sided, the handshake
+  fails in the direction that grew. shoes recovers on its own — it flips the setting
+  after 15 s without a handshake and alternates until one works — so a mismatch costs
+  a delay, not an outage. `disable_cookies` only changes what this peer sends, so the
+  two ends need not agree. Both default to off and are written by omission.
 - Do not fabricate config fields not in shoes documentation
 
 ## Dependencies (libs.versions.toml)

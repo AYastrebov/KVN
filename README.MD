@@ -58,7 +58,7 @@ Android runs shoes in-process via JNI inside a foreground `VpnService`. The serv
 |----------|----------|--------|
 | VLESS | None / TLS / REALITY (+Vision) | Full support |
 | Hysteria2 | QUIC + TLS, Salamander obfs | Full support |
-| AmneziaWG 2.0 / 3.0 | WireGuard + obfuscation | Full support |
+| AmneziaWG 2.0 / 3.0 / 3.1 | WireGuard + obfuscation | Full support |
 | Shadowsocks 2022 | Built-in encryption | Full support |
 | NaiveProxy | TLS + HTTP/2 CONNECT | Full support |
 | WireGuard | None (plaintext handshake) | Full support |

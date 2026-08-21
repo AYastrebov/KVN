@@ -28,7 +28,7 @@ Research into proxy engines and open-source client architectures. Updated April 
 |----------|:-:|:-:|:-:|-------|
 | VLESS | ✅ | ✅ | ✅ | With Vision + REALITY |
 | Hysteria2 | ✅ | ✅ | ✅ | QUIC-native; Salamander obfs only (no port hopping / Brutal) |
-| AmneziaWG 2.0/3.0 | ✅ | — | ✅ | WireGuard + obfuscation |
+| AmneziaWG 2.0/3.0/3.1 | ✅ | — | ✅ | WireGuard + obfuscation |
 | Shadowsocks | ✅ | ✅ | ✅ (2022 only) | KVN rejects the legacy AEAD ciphers |
 | NaiveProxy | ✅ | ✅ | ✅ | HTTP/2 CONNECT + padding |
 | WireGuard | ✅ | — | ✅ | UDP-backed L3 tunnel; DPI-identifiable |

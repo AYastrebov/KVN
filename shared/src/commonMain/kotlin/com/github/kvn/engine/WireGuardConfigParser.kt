@@ -24,18 +24,16 @@ package com.github.kvn.engine
  *
  * AmneziaWG extensions in the `[Interface]` section produce an
  * [AmneziaWgConfig] instead. Key names follow `amneziawg-tools/src/config.c`:
- * 2.0's `Jc`/`Jmin`/`Jmax`, `S1`-`S4`, `H1`-`H4`, and 3.0's `I1`-`I5`,
+ * 2.0's `Jc`/`Jmin`/`Jmax`, `S1`-`S4`, `H1`-`H4`, 3.0's `I1`-`I5`,
  * `HeaderProtectionKey`, `ContentPaddingAddition`, `RekeyAfterTime`,
  * `RekeyTimeout`, `RejectAfterTime`, `KeepaliveTimeout` and
- * `MaxHandshakeAttempts`.
+ * `MaxHandshakeAttempts`, and 3.1's `RandomTrailers` and `DisableCookies`.
  */
 fun parseWireGuardConfig(
     text: String,
     tag: String? = null,
 ): ServerConfig {
     val (iface, peer) = parseIniSections(text)
-    rejectUnsupportedAmneziaKeys(iface)
-
     val common = CommonFields(iface, peer, tag)
 
     // AmneziaWG 2.0 always carries H1-H4, but a 3.0 config may omit them (shoes
@@ -145,6 +143,8 @@ private class CommonFields(
         keepaliveTimeout = iface["KeepaliveTimeout"],
         maxHandshakeAttempts = iface["MaxHandshakeAttempts"],
         persistentKeepaliveInterval = keepaliveRange,
+        randomTrailers = iface.amneziaFlag("RandomTrailers"),
+        disableCookies = iface.amneziaFlag("DisableCookies"),
         host = endpoint.first,
         port = endpoint.second,
         tag = tag,
@@ -156,7 +156,12 @@ private const val DEFAULT_MTU = 1280
 
 /**
  * `[Interface]` keys that mark a config as AmneziaWG rather than WireGuard.
- * Any one of them changes the wire format.
+ *
+ * Presence is enough — a key set to its off value still says the config was
+ * written for an AmneziaWG peer, and an AmneziaWG outbound with every
+ * parameter left at its default is byte-identical to plain WireGuard anyway.
+ * All but `DisableCookies` shape the wire format; that one only decides
+ * whether this end answers with a cookie reply.
  */
 private val AMNEZIA_KEYS =
     listOf(
@@ -178,22 +183,31 @@ private val AMNEZIA_KEYS =
         "I5",
         "HeaderProtectionKey",
         "ContentPaddingAddition",
+        "RandomTrailers",
+        "DisableCookies",
     )
 
-/**
- * AmneziaWG keys that shoes has no field for.
- *
- * Both shape the wire format, so a config carrying one cannot work through
- * shoes at all. Failing here names the key; ignoring it would produce a tunnel
- * that behaves exactly like an unreachable server.
- */
-private val UNSUPPORTED_AMNEZIA_KEYS = listOf("RandomTrailers", "DisableCookies")
+/** `on`/`off` as amneziawg-tools writes them, plus the spellings people type. */
+private val TRUE_WORDS = setOf("on", "true", "1", "yes")
+private val FALSE_WORDS = setOf("off", "false", "0", "no")
 
-private fun rejectUnsupportedAmneziaKeys(iface: Map<String, String>) {
-    val present = UNSUPPORTED_AMNEZIA_KEYS.filter { it in iface }
-    require(present.isEmpty()) {
-        "AmneziaWG parameter(s) ${present.joinToString(", ")} are not supported by the " +
-            "shoes engine, and a config using them cannot connect. Ask for a config without them."
+/**
+ * Reads an AmneziaWG 3.1 boolean out of the `[Interface]` section.
+ *
+ * Absent means off, which is what shoes defaults to. A value that is neither
+ * fails rather than falling back: both settings shape what goes on the wire,
+ * and guessing `off` for a config that meant `on` would be indistinguishable
+ * from a server that never answers.
+ */
+private fun Map<String, String>.amneziaFlag(key: String): Boolean {
+    val raw = this[key] ?: return false
+    val value = raw.lowercase()
+    return when {
+        value in TRUE_WORDS -> true
+        value in FALSE_WORDS -> false
+        else -> throw IllegalArgumentException(
+            "$key must be on or off (got \"$raw\")",
+        )
     }
 }
 
