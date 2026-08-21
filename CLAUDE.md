@@ -25,13 +25,11 @@ KVN/
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
 │   └── KVNTunnel/        # Network Extension (pure Swift + Shoes.xcframework)
-├── build-logic/          # Gradle convention plugin for building native binaries
+├── build-logic/          # Gradle convention plugin for fetching native binaries
 │   └── src/main/kotlin/com/github/kvn/gradle/
-│       ├── ShoesBinaryPlugin.kt        # Registers all build tasks
-│       ├── ShoesBinaryExtension.kt     # Configurable versions and source dir
-│       ├── GitCloneTask.kt             # Clone/update git repos
-│       ├── BuildShoesAndroidTask.kt    # cargo-ndk → AAR
-│       └── BuildShoesIosTask.kt        # cargo → XCFramework
+│       ├── ShoesBinaryPlugin.kt        # Registers the download tasks
+│       ├── ShoesBinaryExtension.kt     # Configurable repo and release version
+│       └── DownloadShoesAssetTask.kt   # Release asset → AAR / XCFramework
 ```
 
 ## Platform Architecture
@@ -157,6 +155,11 @@ shoesBinary {
 
 Building shoes from source is done in the shoes repo itself — KVN no longer
 carries the Rust/NDK/cbindgen toolchain plumbing.
+
+The AAR ships `arm64-v8a`, `armeabi-v7a` and `x86_64` (since shoes 0.2.10), so
+the stock x86_64 emulator image works; there is no 32-bit x86 slice, and on
+such an image `System.loadLibrary` fails at startup. The XCFramework ships the
+iOS device and Apple Silicon simulator slices.
 
 ## Key Technical Decisions
 
