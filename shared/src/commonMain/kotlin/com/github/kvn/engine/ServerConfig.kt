@@ -91,6 +91,21 @@ data class AmneziaWgConfig(
     // PersistentKeepalive in [Peer], when written as a range rather than a
     // scalar — the randomized replacement for [persistentKeepalive].
     val persistentKeepaliveInterval: String? = null,
+    // AmneziaWG 3.1. Two booleans, independent of the 3.0 set above: a 2.0
+    // tunnel may turn either on without adopting anything from 3.0.
+    //
+    // [randomTrailers] appends a random number of bytes to each datagram, so a
+    // message with a fixed size stops having one. It must match the server —
+    // a receiver only tolerates bytes past the end of a handshake message when
+    // it is on. Unlike every other wire-shaping mismatch this one is not fatal:
+    // shoes flips the setting after 15 seconds without a handshake and keeps
+    // alternating until one works, so disagreeing with the server costs a
+    // delay rather than an outage.
+    //
+    // [disableCookies] withholds this peer's cookie replies. It changes only
+    // what we send, so the two ends need not agree.
+    val randomTrailers: Boolean = false, // RandomTrailers
+    val disableCookies: Boolean = false, // DisableCookies
     override val host: String,
     override val port: Int,
     override val security: ServerConfig.Security = ServerConfig.Security.None,

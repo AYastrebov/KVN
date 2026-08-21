@@ -3,7 +3,7 @@
 ## Completed
 
 ### shared module
-- [x] shoes YAML config generator for 6 protocols (VLESS, Hysteria2, Shadowsocks 2022, NaiveProxy, WireGuard, AmneziaWG 2.0/3.0)
+- [x] shoes YAML config generator for 6 protocols (VLESS, Hysteria2, Shadowsocks 2022, NaiveProxy, WireGuard, AmneziaWG 2.0/3.0/3.1)
 - [x] Multi-protocol server profile models (all 7 protocols as `ServerConfig` sealed interface)
 - [x] Share link parsers: `vless://`, `hy2://`, `ss://`, `naive+https://`, WireGuard/AmneziaWG INI `[Interface]`/`[Peer]`
 - [x] Dropped VMess and Trojan as structurally unviable (2026 review); saved links report the reason
@@ -159,7 +159,7 @@
 |----------|:---:|:---:|:---:|
 | VLESS (TLS/REALITY/Vision) | ✅ | ✅ | ✅ |
 | Hysteria2 (+Salamander) | ✅ | ✅ | ✅ |
-| AmneziaWG 2.0 / 3.0 | ✅ | ✅ | — |
+| AmneziaWG 2.0 / 3.0 / 3.1 | ✅ | ✅ | — |
 | Shadowsocks 2022 | ✅ | ✅ | ✅ |
 | NaiveProxy (HTTP/2 CONNECT) | ✅ | ✅ | ✅ |
 | WireGuard | ✅ | ✅ | — |

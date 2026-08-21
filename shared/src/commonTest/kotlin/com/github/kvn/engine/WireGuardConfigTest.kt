@@ -346,23 +346,97 @@ class WireGuardConfigTest {
         assertTrue("S1-S4" in error.message.orEmpty())
     }
 
-    @Test
-    fun `rejects AmneziaWG parameters shoes cannot honour`() {
-        listOf("RandomTrailers = 10-20", "DisableCookies = true").forEach { line ->
-            val config =
-                """
-                [Interface]
-                PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
-                Address = 10.8.0.2/32
-                Jc = 4
-                $line
+    private fun awgConf(vararg extraInterfaceLines: String) =
+        """
+        [Interface]
+        PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+        Address = 10.8.0.2/32
+        Jc = 4
+        ${extraInterfaceLines.joinToString("\n        ")}
 
-                [Peer]
-                PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
-                Endpoint = awg.example.com:51820
-                """.trimIndent()
-            val error = assertFailsWith<IllegalArgumentException> { parseWireGuardConfig(config) }
-            assertTrue(line.substringBefore(" ") in error.message.orEmpty())
-        }
+        [Peer]
+        PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+        Endpoint = awg.example.com:51820
+        """.trimIndent()
+
+    @Test
+    fun `parses the AmneziaWG 3_1 flags`() {
+        val config =
+            parseWireGuardConfig(
+                awgConf("RandomTrailers = on", "DisableCookies = on"),
+            ) as AmneziaWgConfig
+
+        assertTrue(config.randomTrailers)
+        assertTrue(config.disableCookies)
+    }
+
+    @Test
+    fun `treats absent and off AmneziaWG 3_1 flags as off`() {
+        val absent = parseWireGuardConfig(awgConf()) as AmneziaWgConfig
+        assertFalse(absent.randomTrailers)
+        assertFalse(absent.disableCookies)
+
+        val off =
+            parseWireGuardConfig(
+                awgConf("RandomTrailers = off", "DisableCookies = false"),
+            ) as AmneziaWgConfig
+        assertFalse(off.randomTrailers)
+        assertFalse(off.disableCookies)
+    }
+
+    /**
+     * shoes defaults both to off, and a tunnel that sets neither is
+     * byte-identical to one from before 3.1 existed — so off is written by
+     * saying nothing, and emitting `false` would be a change, not a no-op.
+     */
+    @Test
+    fun `AmneziaWG 3_1 flags reach the YAML only when on`() {
+        val on =
+            ShoesConfigGenerator.generate(
+                parseWireGuardConfig(awgConf("RandomTrailers = on", "DisableCookies = on")),
+                tunFd = 42,
+            )
+        assertTrue("random_trailers: true" in on)
+        assertTrue("disable_cookies: true" in on)
+
+        val off = ShoesConfigGenerator.generate(parseWireGuardConfig(awgConf()), tunFd = 42)
+        assertFalse("random_trailers" in off)
+        assertFalse("disable_cookies" in off)
+    }
+
+    /**
+     * A `.conf` carrying only a 3.1 key is still an AmneziaWG config; routing
+     * it to plain WireGuard would drop the setting without saying so.
+     */
+    @Test
+    fun `detects AmneziaWG from a 3_1 key alone`() {
+        val config =
+            """
+            [Interface]
+            PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+            Address = 10.8.0.2/32
+            RandomTrailers = on
+
+            [Peer]
+            PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+            Endpoint = awg.example.com:51820
+            """.trimIndent()
+
+        val parsed = parseWireGuardConfig(config)
+        assertTrue(parsed is AmneziaWgConfig)
+        assertTrue(parsed.randomTrailers)
+    }
+
+    /**
+     * Falling back to off would be indistinguishable from a server that never
+     * answers, so an unreadable value has to say so.
+     */
+    @Test
+    fun `rejects an AmneziaWG 3_1 flag that is neither on nor off`() {
+        val error =
+            assertFailsWith<IllegalArgumentException> {
+                parseWireGuardConfig(awgConf("RandomTrailers = 10-20"))
+            }
+        assertTrue("RandomTrailers" in error.message.orEmpty())
     }
 }

@@ -236,9 +236,13 @@ object ShoesConfigGenerator {
     }
 
     /**
-     * Emits the AmneziaWG 3.0 fields, each only when set — shoes treats an
-     * absent field as "keep the standard WireGuard behaviour", so emitting a
+     * Emits the AmneziaWG 3.0 and 3.1 fields, each only when set — shoes treats
+     * an absent field as "keep the standard WireGuard behaviour", so emitting a
      * placeholder would change the wire format rather than leave it alone.
+     *
+     * The 3.1 booleans follow the same rule: shoes defaults both to off, and a
+     * tunnel that sets neither is byte-identical to one from before 3.1
+     * existed, so `false` is written by saying nothing.
      */
     private fun StringBuilder.appendAmneziaWg3(
         config: AmneziaWgConfig,
@@ -261,6 +265,8 @@ object ShoesConfigGenerator {
         ).forEach { (key, value) ->
             value?.let { appendLine("$indent$key: \"$it\"") }
         }
+        if (config.randomTrailers) appendLine("${indent}random_trailers: true")
+        if (config.disableCookies) appendLine("${indent}disable_cookies: true")
     }
 
     /**

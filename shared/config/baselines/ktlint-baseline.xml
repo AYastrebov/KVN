@@ -41,15 +41,15 @@
         <error line="18" column="71" source="standard:class-signature" />
     </file>
     <file name="src/commonMain/kotlin/com/github/kvn/engine/WireGuardConfigParser.kt">
-        <error line="83" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="85" column="21" source="standard:multiline-expression-wrapping" />
-        <error line="88" column="21" source="standard:multiline-expression-wrapping" />
-        <error line="91" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="99" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="103" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="103" column="25" source="standard:function-signature" />
-        <error line="116" column="51" source="standard:multiline-expression-wrapping" />
-        <error line="116" column="51" source="standard:function-signature" />
+        <error line="81" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="83" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="86" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="89" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="97" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="101" column="25" source="standard:multiline-expression-wrapping" />
+        <error line="101" column="25" source="standard:function-signature" />
+        <error line="114" column="51" source="standard:multiline-expression-wrapping" />
+        <error line="114" column="51" source="standard:function-signature" />
     </file>
     <file name="src/commonTest/kotlin/com/github/kvn/engine/NaiveProxyConfigTest.kt">
         <error line="9" column="1" source="standard:no-empty-first-line-in-class-body" />
