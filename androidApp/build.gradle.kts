@@ -1,6 +1,16 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
 plugins {
+    // `android.builtInKotlin=false` in gradle.properties turns off AGP 9's own
+    // Kotlin compilation, so the standalone Kotlin Android plugin has to supply
+    // it. Without one applied, AGP compiles this module's Java only — which is
+    // just the generated BuildConfig — and every .kt file here is dropped from
+    // the APK while the build still reports success.
+    // No version: AGP 9 already puts the Kotlin Gradle plugin on the build
+    // classpath, and asking for one here fails resolution ("already on the
+    // classpath with an unknown version").
+    id("org.jetbrains.kotlin.android")
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.android.application)
 }
@@ -40,6 +50,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+// Matches :shared and :sharedUI. Left unset, Kotlin here targets whatever JDK
+// runs Gradle, which would diverge from the Java 17 declared above.
+kotlin {
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
 dependencies {
