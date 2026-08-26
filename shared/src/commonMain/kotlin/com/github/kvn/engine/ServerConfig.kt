@@ -142,8 +142,15 @@ data class AmneziaWgConfig(
  * packets, so it presents exactly as an unreachable server.
  *
  * Not available through shoes: Brutal congestion control, bandwidth
- * negotiation, `gecko` obfuscation and port hopping are rejected rather than
- * ignored, so this is the weaker choice on a network that throttles UDP.
+ * negotiation and `gecko` obfuscation are rejected rather than ignored, so
+ * this is the weaker choice on a network that throttles UDP.
+ *
+ * Port hopping is a third case: shoes accepts it as of 0.2.12, but this class
+ * does not model it, so a server published as a port range is dialled on the
+ * single port in [port]. Adding it means a `port_hopping:` block beside
+ * `password:` and the constraint shoes enforces at config load — [host] must
+ * then be a literal IP, since the peer address is fixed for the connection's
+ * life and a hostname has nowhere to re-resolve to.
  */
 data class Hysteria2Config(
     /** One opaque string. A server authenticating by user expects "user:password". */
