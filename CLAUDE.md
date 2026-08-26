@@ -233,12 +233,19 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   `2022-blake3-*` ciphers. Do not reintroduce them without revisiting that decision.
 - Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
   `protocol:`, never in a wrapping TLS layer, and shoes rejects `transport:`/`tcp_settings:`
-  for it. shoes has no port hopping or Brutal, so it is the weaker choice under UDP throttling.
+  for it. shoes gained port hopping in 0.2.12 — a `port_hopping:` block beside `password:`,
+  requiring a literal IP in `address` — but KVN does not model it yet, and there is still no
+  Brutal congestion control, so Hysteria2 remains the weaker choice under UDP throttling.
 - AmneziaWG 3.1's `random_trailers` must match the server; one-sided, the handshake
   fails in the direction that grew. shoes recovers on its own — it flips the setting
   after 15 s without a handshake and alternates until one works — so a mismatch costs
   a delay, not an outage. `disable_cookies` only changes what this peer sends, so the
   two ends need not agree. Both default to off and are written by omission.
+- AmneziaWG 3.1 only carries traffic reliably from shoes 0.2.13, which moved the awgtun
+  pin past v0.9.0: before it, a data packet could be misparsed as a handshake (~3.5% of
+  received packets dropped with Amnezia's own generator ranges), and a production `I1`
+  chain padded to a TLS record's size was rejected at config load by an invented 1000-byte
+  cap. KVN passes `I1`-`I5` through as opaque strings, so neither needed a client change.
 - Do not fabricate config fields not in shoes documentation
 
 ## Dependencies (libs.versions.toml)

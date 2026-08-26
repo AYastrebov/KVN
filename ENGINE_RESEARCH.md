@@ -1,6 +1,6 @@
 # KVN — VPN Engine Research
 
-Research into proxy engines and open-source client architectures. Updated April 2026 to reflect current shoes capabilities (kvn branch), xray-core v26.x, and sing-box v1.13+.
+Research into proxy engines and open-source client architectures. Updated August 2026 to reflect current shoes capabilities (shoes 0.2.13, `mobile` branch), xray-core v26.x, and sing-box v1.13+.
 
 ---
 
@@ -20,14 +20,14 @@ Research into proxy engines and open-source client architectures. Updated April 
 
 ---
 
-## shoes Current Capabilities (kvn branch)
+## shoes Current Capabilities (shoes 0.2.13)
 
 ### Protocols
 
 | Protocol | Client (outbound) | Server (inbound) | KVN | Notes |
 |----------|:-:|:-:|:-:|-------|
 | VLESS | ✅ | ✅ | ✅ | With Vision + REALITY |
-| Hysteria2 | ✅ | ✅ | ✅ | QUIC-native; Salamander obfs only (no port hopping / Brutal) |
+| Hysteria2 | ✅ | ✅ | ✅ | QUIC-native; Salamander obfs + port hopping (0.2.12); no Brutal |
 | AmneziaWG 2.0/3.0/3.1 | ✅ | — | ✅ | WireGuard + obfuscation |
 | Shadowsocks | ✅ | ✅ | ✅ (2022 only) | KVN rejects the legacy AEAD ciphers |
 | NaiveProxy | ✅ | ✅ | ✅ | HTTP/2 CONNECT + padding |
@@ -35,6 +35,7 @@ Research into proxy engines and open-source client architectures. Updated April 
 | VMess | ✅ | ✅ | dropped | Superseded by VLESS; removed 2026 |
 | Trojan | ✅ | ✅ | dropped | TLS-in-TLS detectable; removed 2026 |
 | TUIC v5 | ✅ | ✅ | — | QUIC-native; client landed in shoes 0.2.x |
+| mieru | ✅ | ❌ | — | Client only, TCP transport; landed in shoes 0.2.12 |
 | AnyTLS | ✅ | ✅ | — | Watch, do not build: client support is sing-box-only so far |
 | Snell v3 | ✅ | ✅ | — | Surge ecosystem only |
 | ShadowTLS v3 | ✅ (transport) | ✅ | — | TLS camouflage layer |
@@ -50,7 +51,7 @@ Research into proxy engines and open-source client architectures. Updated April 
 | H2MUX | ✅ | HTTP/2 multiplexing for VMess/VLESS/Trojan/SS |
 | QUIC | ✅ | With mTLS support |
 | gRPC | ❌ | Not implemented |
-| HTTPUpgrade | ❌ | Not implemented |
+| HTTPUpgrade | ✅ | Landed in shoes 0.2.13; sing-box-compatible, both sides |
 | XHTTP/SplitHTTP | ❌ | Not implemented |
 
 ### TLS & Security
@@ -76,7 +77,7 @@ Research into proxy engines and open-source client architectures. Updated April 
 | Bootstrap resolvers | ✅ | For resolving DNS server hostnames |
 | Proxy-chained DNS | ✅ | Route DNS through upstream proxy |
 | IP strategy | ✅ | IPv4-first, IPv6-first, prefer-specific |
-| FakeIP | ❌ | Not implemented |
+| FakeIP | ✅ | TUN mode only |
 
 ### Multiplexing
 
@@ -97,7 +98,7 @@ Research into proxy engines and open-source client architectures. Updated April 
 
 ## Engine Comparison Table
 
-Sizes measured from actual build artifacts. Feature lists verified against source/docs as of April 2026.
+Sizes measured from actual build artifacts. Feature lists verified against source/docs as of August 2026.
 
 | | **shoes** (selected) | **xray-core** v26.x | **sing-box** v1.13 |
 |---|---|---|---|
@@ -108,20 +109,20 @@ Sizes measured from actual build artifacts. Feature lists verified against sourc
 | **Fits iOS NE budget** | **Yes** (~30 MB headroom) | **No** | **No** |
 | **Memory model** | Tokio async, no GC | Go GC + goroutines | Go GC + goroutines |
 | **TUN stack** | smoltcp (no fixed buffers) | gVisor (8+6 MB fixed) | gVisor (optional) |
-| **Protocols** | 12 (see table above) | ~8 (VLESS, VMess, Trojan, SS, WG, Hysteria) | 20+ (all of the above + SSH, Tor, Naive) |
+| **Protocols** | 13 (see table above) | ~8 (VLESS, VMess, Trojan, SS, WG, Hysteria) | 20+ (all of the above + SSH, Tor, Naive) |
 | **REALITY** | ✅ (Xray-compatible) | ✅ (origin) | ✅ |
 | **Vision** | ✅ | ✅ (origin) | ✅ |
 | **uTLS fingerprinting** | ❌ | ✅ | ✅ |
 | **gRPC transport** | ❌ | ✅ | ✅ |
-| **HTTPUpgrade** | ❌ | ✅ | ✅ |
+| **HTTPUpgrade** | ✅ | ✅ | ✅ |
 | **XHTTP/SplitHTTP** | ❌ | ✅ (recommended) | ❌ |
 | **WebSocket** | ✅ | ✅ | ✅ |
 | **H2MUX** | ✅ | ❌ | ✅ |
 | **QUIC** | ✅ | ✅ | ✅ |
 | **DNS (DoH/DoT)** | ✅ | ✅ | ✅ |
-| **FakeIP DNS** | ❌ | ❌ | ✅ |
+| **FakeIP DNS** | ✅ (TUN mode) | ❌ | ✅ |
 | **GeoIP/GeoSite** | ❌ (by design) | ✅ | ✅ (deprecated → rule-sets) |
-| **Rule-sets** | ❌ | ❌ | ✅ |
+| **Rule-sets** | ✅ (sing-box `.srs`, local files) | ❌ | ✅ |
 | **Process routing** | ❌ | ❌ | ✅ |
 | **Mux** | H2MUX + XUDP | Mux.Cool | smux/yamux/h2mux |
 | **Stats** | Traffic callbacks (FFI) | gRPC stats API | Clash API |
@@ -159,25 +160,27 @@ shoes leaves ~30 MB headroom in a 50 MB NE budget. xray-core and sing-box exceed
 
 **2. gRPC transport** — widely used with CDN-fronted setups (Cloudflare, etc.). shoes only supports WebSocket for HTTP-based transport. Users with gRPC-only servers can't connect.
 
-**3. HTTPUpgrade transport** — lighter than WebSocket, increasingly popular. Better CDN performance and compatibility.
+*Closed in 0.2.13:* **HTTPUpgrade transport** — WebSocket's handshake without its
+framing, on both sides, verified against sing-box 1.13.19. Xray's `ed` early data
+and its browser-shaped default headers are not implemented.
 
 ### Moderate gaps (affect user experience)
 
-**4. FakeIP DNS** — enables proper domain-based split tunneling. Without it, split tunneling can only work at the IP level (after DNS resolution). This is a KVN app-level feature, not shoes-specific.
+**3. XHTTP/SplitHTTP** — xray-core's newest transport, designed to defeat CDN fingerprinting. Growing but not yet widely deployed.
 
-**5. WireGuard protocol** — popular standalone VPN protocol. Some users have WireGuard-only servers. shoes would need boringtun or similar Rust WireGuard implementation.
-
-**6. XHTTP/SplitHTTP** — xray-core's newest transport, designed to defeat CDN fingerprinting. Growing but not yet widely deployed.
+*Closed earlier:* **FakeIP DNS** (TUN mode) and **WireGuard** — the latter via
+awgtun, covering vanilla WireGuard and AmneziaWG 2.0, 3.0 and 3.1. Both landed
+before 0.2.9 and were written up retroactively in the shoes changelog.
 
 ### Low-impact gaps (KVN's design handles differently)
 
-**7. GeoIP/GeoSite routing** — KVN uses server-side routing by design. The client blocks private IPs and routes everything else to the proxy.
+**4. GeoIP/GeoSite routing** — KVN uses server-side routing by design. The client blocks private IPs and routes everything else to the proxy.
 
-**8. Complex client-side routing rules** — same rationale. Rule-sets are a server concern.
+**5. Complex client-side routing rules** — same rationale. shoes reads sing-box `.srs` rule-sets from local files, but KVN generates none: routing stays a server concern.
 
-**9. Mux.Cool** — shoes already has H2MUX which serves the same purpose (connection multiplexing).
+**6. Mux.Cool** — shoes already has H2MUX which serves the same purpose (connection multiplexing).
 
-**10. Clash API** — not needed for KVN's architecture (direct FFI integration, not a daemon).
+**7. Clash API** — not needed for KVN's architecture (direct FFI integration, not a daemon). shoes 0.2.13 does add a feature-gated Rust control API (`control-stats`, `control-logs`) for a desktop host, but KVN's desktop app spawns shoes as a subprocess and cannot call it.
 
 ---
 
@@ -313,23 +316,25 @@ What's worth implementing in shoes or KVN, ordered by impact:
 | Feature | Where | Effort | Impact |
 |---------|-------|--------|--------|
 | gRPC transport | shoes | Medium | Unblocks gRPC-only server configs |
-| HTTPUpgrade transport | shoes | Low-Medium | Better CDN compatibility |
+| Hysteria2 port hopping | KVN app | Low | shoes accepts it as of 0.2.12; KVN does not model it |
 | App-based split tunneling | KVN Android | Low | Android `addDisallowedApplication()` already available |
+
+*Done:* HTTPUpgrade transport (shoes 0.2.13).
 
 ### Tier 2 — High value, significant effort
 
 | Feature | Where | Effort | Impact |
 |---------|-------|--------|--------|
 | uTLS fingerprinting | shoes | High | Censorship resistance for non-REALITY configs |
-| FakeIP DNS | KVN app | Medium-High | Proper domain-based split tunneling |
-| WireGuard protocol | shoes | High | Protocol diversity |
+| mieru client | KVN app | Medium-High | New protocol surface; shoes has the outbound as of 0.2.12 |
+
+*Done:* FakeIP DNS and WireGuard / AmneziaWG, both in shoes.
 
 ### Tier 3 — Nice to have
 
 | Feature | Where | Effort | Impact |
 |---------|-------|--------|--------|
 | XHTTP/SplitHTTP | shoes | Medium | Newest anti-DPI transport |
-| Rule-sets | KVN app | Medium | Modular routing rules |
 | Subscription URL import | KVN app | Low | Server list management |
 
 ---
@@ -347,6 +352,8 @@ void shoes_stop(long handle);
 bool shoes_is_running(void);
 const char *shoes_get_version(void);
 int shoes_set_log_file(const char *path);
+int shoes_set_log_level(const char *log_level);
+int shoes_network_changed(void);
 char *shoes_get_last_error(void);    // caller must free with shoes_free_string()
 void shoes_free_string(char *ptr);
 ```
@@ -367,6 +374,8 @@ object ShoesNative {
     external fun getVersion(): String
     external fun getLastError(): String?
     external fun setLogFile(logPath: String): Int
+    external fun setLogLevel(logLevel: String): Int
+    external fun networkChanged(): Int
 }
 ```
 
