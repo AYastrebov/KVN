@@ -102,7 +102,6 @@ tasks.register("regenerateAnalysisBaselines") {
     dependsOn(
         subprojects.map { ":${it.name}:ktlintGenerateBaseline" },
         subprojects.map { ":${it.name}:detektBaseline" },
-        ":androidApp:ktlintGenerateBaselineSources",
         regenerateBuildLogicBaselines,
     )
 }
