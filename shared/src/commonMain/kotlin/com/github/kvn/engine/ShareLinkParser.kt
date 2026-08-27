@@ -21,7 +21,8 @@ private val REMOVED_SCHEMES =
  * Parses any supported share link or config into a [ServerConfig].
  *
  * Supported formats:
- * - Share links: `vless://`, `ss://`, `hy2://` / `hysteria2://`, `naive+https://`
+ * - Share links: `vless://`, `ss://`, `hy2://` / `hysteria2://`, `naive+https://`,
+ *   `mierus://`
  * - WireGuard/AmneziaWG INI config (starts with `[Interface]`)
  *
  * Throws [RemovedProtocolException] for a dropped protocol, or plain
@@ -40,6 +41,8 @@ fun parseShareLink(link: String): ServerConfig {
         trimmed.startsWith("hy2://") || trimmed.startsWith("hysteria2://") ->
             parseHysteria2Url(trimmed)
         trimmed.startsWith("naive+https://") -> parseNaiveProxyUrl(trimmed)
+        trimmed.startsWith("mierus://") || trimmed.startsWith("mieru://") ->
+            parseMieruUrl(trimmed)
         trimmed.startsWith("[Interface]", ignoreCase = true) -> parseWireGuardConfig(trimmed)
         else -> throw IllegalArgumentException(
             "Unsupported protocol or config format",
@@ -247,6 +250,122 @@ private fun parseHysteria2Authority(authority: String): Triple<String, Int, Stri
 
 /** The lowest-indexed port a spec names — its first entry, or that entry's low bound. */
 private fun firstPortOf(spec: String): Int = spec.substringBefore(',').substringBefore('-').toInt()
+
+// ---------- mieru ----------
+
+/**
+ * Parses a mieru *simple* sharing link, `mierus://user:password@host?params`.
+ *
+ * The `s` is for simple. `mieru://` — the standard link — is base64-encoded
+ * protobuf of the whole client config, which is a decoder KVN has no reason to
+ * carry; it is refused with the command that produces the readable form.
+ *
+ * The grammar is unusual in two ways. The authority carries **no port**:
+ * `port` and `protocol` are repeated query parameters, paired positionally, so
+ * one link can advertise several endpoints. And `port` may be a range.
+ *
+ * shoes speaks mieru over TCP only, so a TCP pair is what gets picked. The
+ * rest of what a link can carry — `multiplexing`, `handshake-mode`, `mtu`,
+ * `traffic-pattern` — is dropped rather than rejected: each is a local
+ * performance choice this client makes for itself, not a wire format both ends
+ * must agree on. See [pickTcpEndpoint] for why that distinction matters here.
+ */
+fun parseMieruUrl(url: String): MieruConfig {
+    require(!url.startsWith("mieru://")) {
+        "This is a standard mieru link, which encodes the whole config as protobuf. " +
+            "Run `mieru export config simple` for a mierus:// link instead."
+    }
+    require(url.startsWith("mierus://")) { "Not a mierus:// URL" }
+    val rest = url.removePrefix("mierus://")
+
+    val (beforeFragment, fragmentTag) =
+        rest
+            .split('#', limit = 2)
+            .let { if (it.size == 2) it[0] to percentDecode(it[1]) else it[0] to null }
+
+    val atIdx = beforeFragment.lastIndexOf('@')
+    require(atIdx > 0) { "Missing user info (username:password@) in mierus:// URL" }
+    val userInfo = beforeFragment.substring(0, atIdx)
+    val colonIdx = userInfo.indexOf(':')
+    require(colonIdx > 0 && colonIdx < userInfo.length - 1) {
+        "Missing username:password in mierus:// URL"
+    }
+
+    val (host, query) =
+        beforeFragment
+            .substring(atIdx + 1)
+            .split('?', limit = 2)
+            .let { if (it.size == 2) it[0] to it[1] else it[0] to "" }
+    require(host.isNotBlank()) { "Missing server address in mierus:// URL" }
+
+    val params = parseRepeatedQueryParams(query)
+
+    return MieruConfig(
+        username = percentDecode(userInfo.substring(0, colonIdx)),
+        password = percentDecode(userInfo.substring(colonIdx + 1)),
+        host = host.removeSurrounding("[", "]"),
+        port = pickTcpEndpoint(params),
+        // `profile` is mieru's own name for the entry; it beats showing host:port.
+        tag = fragmentTag ?: params["profile"]?.firstOrNull(),
+    )
+}
+
+/**
+ * The port of the first TCP endpoint a link advertises.
+ *
+ * `port` and `protocol` repeat and pair by position, so the Nth port is spoken
+ * over the Nth protocol. shoes implements mieru's TCP transport only — its UDP
+ * transport is refused rather than ignored — so a link advertising nothing but
+ * UDP cannot work here, and saying so beats a tunnel that never connects.
+ *
+ * A port may be a range, which shoes also does not take; the range's first port
+ * is used, since every port in it reaches the same server.
+ */
+private fun pickTcpEndpoint(params: Map<String, List<String>>): Int {
+    val ports = params["port"].orEmpty()
+    val protocols = params["protocol"].orEmpty()
+    require(ports.isNotEmpty()) { "Missing port in mierus:// URL" }
+    require(ports.size == protocols.size) {
+        "mierus:// URL has ${ports.size} port(s) and ${protocols.size} protocol(s); " +
+            "they pair by position and must match in number"
+    }
+
+    val tcpPort =
+        ports
+            .zip(protocols)
+            .firstOrNull { (_, protocol) -> protocol.equals("TCP", ignoreCase = true) }
+            ?.first
+            ?: throw IllegalArgumentException(
+                "This mieru server advertises no TCP port, and the shoes engine " +
+                    "implements mieru over TCP only.",
+            )
+
+    val first = tcpPort.substringBefore('-')
+    return first.toIntOrNull()?.takeIf { it in MIN_PORT..MAX_PORT }
+        ?: throw IllegalArgumentException("Invalid mieru port: $tcpPort")
+}
+
+private const val MIN_PORT = 1
+private const val MAX_PORT = 65535
+
+/**
+ * Query parameters keyed to every value that appeared, not just the last.
+ *
+ * [parseQueryParams] collapses repeats, which is right for every other link
+ * KVN reads and wrong for mieru, where `port` and `protocol` repeat by design.
+ */
+internal fun parseRepeatedQueryParams(query: String): Map<String, List<String>> {
+    if (query.isEmpty()) return emptyMap()
+    val out = mutableMapOf<String, MutableList<String>>()
+    query.split('&').forEach { kv ->
+        val eq = kv.indexOf('=')
+        if (eq > 0) {
+            val values = out.getOrPut(kv.substring(0, eq)) { mutableListOf() }
+            values.add(percentDecode(kv.substring(eq + 1)))
+        }
+    }
+    return out
+}
 
 // ---------- NaiveProxy ----------
 

@@ -231,7 +231,7 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 - TUN-only mode — no inbound listeners in generated configs
 - Prefer VLESS + TLS/REALITY with `vision: true`
 - Supported protocols are VLESS(+REALITY), Hysteria2, AmneziaWG 2.0/3.0/3.1, Shadowsocks 2022,
-  NaiveProxy and plain WireGuard. VMess and Trojan were removed as structurally unviable
+  NaiveProxy, mieru and plain WireGuard. VMess and Trojan were removed as structurally unviable
   (VLESS supersedes VMess; Trojan is TLS-in-TLS detectable), and Shadowsocks accepts only
   `2022-blake3-*` ciphers. Do not reintroduce them without revisiting that decision.
 - Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
@@ -252,6 +252,17 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   received packets dropped with Amnezia's own generator ranges), and a production `I1`
   chain padded to a TLS record's size was rejected at config load by an invented 1000-byte
   cap. KVN passes `I1`-`I5` through as opaque strings, so neither needed a client change.
+- mieru is TCP-only in shoes — its UDP transport, session multiplexing, low-entropy
+  encoding, port ranges and 0-RTT handshake are refused rather than ignored. KVN reads
+  the `mierus://` simple link (the `mieru://` standard link is base64 protobuf and is
+  refused with the command that produces the readable form); `port` and `protocol`
+  repeat there and pair by position, so the first TCP pair is what gets used. The
+  purely local settings a link may carry — `multiplexing`, `handshake-mode`, `mtu`,
+  `traffic-pattern` — are dropped, not rejected: they shape this client's own
+  behaviour, not the wire, and `multiplexing` defaults to on, so rejecting it would
+  refuse nearly every real link. mieru derives its key from the password, the username
+  and the clock rounded to two minutes, so more than ~4 minutes of skew means no
+  connection at all.
 - Do not fabricate config fields not in shoes documentation
 
 ## Dependencies (libs.versions.toml)

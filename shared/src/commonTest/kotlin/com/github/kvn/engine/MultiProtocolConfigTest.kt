@@ -61,6 +61,7 @@ class MultiProtocolConfigTest {
             Hysteria2Config("pass", "h", 1),
             Hysteria2Config("pass", "h", 1, obfsPassword = "obfs"),
             Hysteria2Config("pass", "203.0.113.10", 20000, portHopping = "20000-50000"),
+            MieruConfig("user", "pass", "h", 2027),
             WireGuardConfig(
                 privateKey = "priv",
                 peerPublicKey = "pub",
@@ -92,6 +93,7 @@ class MultiProtocolConfigTest {
                 "ShadowsocksConfig",
                 "NaiveProxyConfig",
                 "Hysteria2Config",
+                "MieruConfig",
                 "WireGuardConfig",
                 "AmneziaWgConfig",
             ),

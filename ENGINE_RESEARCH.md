@@ -35,7 +35,7 @@ Research into proxy engines and open-source client architectures. Updated August
 | VMess | ✅ | ✅ | dropped | Superseded by VLESS; removed 2026 |
 | Trojan | ✅ | ✅ | dropped | TLS-in-TLS detectable; removed 2026 |
 | TUIC v5 | ✅ | ✅ | — | QUIC-native; client landed in shoes 0.2.x |
-| mieru | ✅ | ❌ | — | Client only, TCP transport; landed in shoes 0.2.12 |
+| mieru | ✅ | ❌ | ✅ | Client only, TCP transport; landed in shoes 0.2.12 |
 | AnyTLS | ✅ | ✅ | — | Watch, do not build: client support is sing-box-only so far |
 | Snell v3 | ✅ | ✅ | — | Surge ecosystem only |
 | ShadowTLS v3 | ✅ (transport) | ✅ | — | TLS camouflage layer |
@@ -319,14 +319,13 @@ What's worth implementing in shoes or KVN, ordered by impact:
 | App-based split tunneling | KVN Android | Low | Android `addDisallowedApplication()` already available |
 
 *Done:* HTTPUpgrade transport (shoes 0.2.13); Hysteria2 port hopping (KVN, via the
-multi-port `hysteria2://` authority).
+multi-port `hysteria2://` authority); mieru client (KVN, via `mierus://`).
 
 ### Tier 2 — High value, significant effort
 
 | Feature | Where | Effort | Impact |
 |---------|-------|--------|--------|
 | uTLS fingerprinting | shoes | High | Censorship resistance for non-REALITY configs |
-| mieru client | KVN app | Medium-High | New protocol surface; shoes has the outbound as of 0.2.12 |
 
 *Done:* FakeIP DNS and WireGuard / AmneziaWG, both in shoes.
 

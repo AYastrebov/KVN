@@ -8,6 +8,7 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.Hysteria2Config
+import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.notification.loadNotificationStrings
 import com.github.kvn.engine.ShoesConfigGenerator
@@ -316,6 +317,7 @@ class KVNVpnService : VpnService() {
                 sni = parsed.sni ?: if (needsSni) originalHost else null,
             )
             is ShadowsocksConfig -> parsed.copy(host = resolved)
+            is MieruConfig -> parsed.copy(host = resolved)
             is WireGuardConfig -> parsed.copy(host = resolved)
             is AmneziaWgConfig -> parsed.copy(host = resolved)
         }

@@ -244,6 +244,34 @@ fun isIpLiteral(host: String): Boolean {
 }
 
 /**
+ * mieru server profile.
+ *
+ * A client-only protocol in shoes, over mieru's TCP transport. The config is
+ * three fields because everything else mieru can be told is either a local
+ * performance choice or a transport shoes does not implement.
+ *
+ * [username] is part of the key derivation, not a label: the encryption key
+ * comes from the password, the username, and the current time rounded to two
+ * minutes. That last part is the failure mode worth knowing — peers whose
+ * clocks differ by more than about four minutes cannot agree on a key at all,
+ * so a phone with an unsynchronised clock cannot connect. shoes says so rather
+ * than reporting a generic authentication failure.
+ *
+ * UDP destinations still work: mieru carries socks5 UDP-associate inside the
+ * same TCP session, so no second transport is involved.
+ */
+data class MieruConfig(
+    val username: String,
+    val password: String,
+    override val host: String,
+    override val port: Int,
+    override val tag: String? = null,
+) : ServerConfig {
+    // mieru encrypts with its own AEAD; there is no TLS layer to configure.
+    override val security: ServerConfig.Security = ServerConfig.Security.None
+}
+
+/**
  * NaiveProxy server profile.
  *
  * NaiveProxy uses HTTP/2 CONNECT with padding for censorship resistance.
