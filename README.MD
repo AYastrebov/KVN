@@ -93,7 +93,7 @@ KVN/
 ## Prerequisites
 
 - JDK 17+
-- Android SDK (API 36)
+- Android SDK (API 37 to compile; the app targets 36)
 - Xcode 16+ (for iOS)
 
 ## Quick Start
@@ -125,7 +125,8 @@ automatically; run `downloadShoesIos` before opening the Xcode project.
 # iOS — open in Xcode
 open iosApp/iosApp.xcodeproj
 
-# Desktop
+# Desktop — parked: :desktopApp is commented out of settings.gradle.kts,
+# so this fails until it is re-included
 ./gradlew :desktopApp:run
 ```
 
