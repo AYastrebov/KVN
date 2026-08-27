@@ -189,7 +189,10 @@ fun parseHysteria2Url(url: String): Hysteria2Config {
             .split('?', limit = 2)
             .let { if (it.size == 2) it[0] to it[1] else it[0] to "" }
 
-    val (host, port) = parseAuthority(authority)
+    // The multi-port form puts the range where the port goes — `host:20000-50000`
+    // — rather than in a query parameter, so the authority is split by hand here
+    // instead of through parseAuthority, whose port is an Int.
+    val (host, port, portHopping) = parseHysteria2Authority(authority)
     val params = parseQueryParams(query)
 
     // shoes implements Salamander only. Rejecting an unknown obfs is the point:
@@ -215,9 +218,35 @@ fun parseHysteria2Url(url: String): Hysteria2Config {
         sni = params["sni"],
         obfsPassword = obfsPassword?.takeIf { obfs != null },
         verify = !insecure,
+        portHopping = portHopping,
         tag = tag,
     )
 }
+
+/**
+ * Splits a `hysteria2://` authority whose port may be a multi-port spec.
+ *
+ * Returns the host, a single port, and the spec when there was one. The port
+ * is the spec's first value: shoes never dials it once `port_hopping` is set,
+ * but the rest of the app treats every config as having one — the latency
+ * probe opens a socket to it, and the server list shows it.
+ */
+private fun parseHysteria2Authority(authority: String): Triple<String, Int, String?> {
+    val colonIdx = authority.lastIndexOf(':')
+    require(colonIdx > 0 && colonIdx < authority.length - 1) { "Missing :port in authority" }
+    val host = authority.substring(0, colonIdx).removeSurrounding("[", "]")
+    val portPart = authority.substring(colonIdx + 1)
+
+    portPart.toIntOrNull()?.let { return Triple(host, it, null) }
+
+    require(isValidPortSpec(portPart)) {
+        "Port is neither a number nor a port range: $portPart"
+    }
+    return Triple(host, firstPortOf(portPart), portPart)
+}
+
+/** The lowest-indexed port a spec names — its first entry, or that entry's low bound. */
+private fun firstPortOf(spec: String): Int = spec.substringBefore(',').substringBefore('-').toInt()
 
 // ---------- NaiveProxy ----------
 

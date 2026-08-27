@@ -142,6 +142,13 @@ object ShoesConfigGenerator {
             appendLine("$indent  type: salamander")
             appendLine("$indent  password: \"$it\"")
         }
+        // No interval: the multi-port authority carries no place for one, and
+        // shoes' own default (30 s, floor 5 s) is upstream's. Writing a number
+        // we invented would be a wire-behaviour decision made by accident.
+        config.portHopping?.let {
+            appendLine("${indent}port_hopping:")
+            appendLine("$indent  ports: \"$it\"")
+        }
     }
 
     // --- Shared layers ---

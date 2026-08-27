@@ -3,6 +3,7 @@ package com.github.kvn.engine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -125,6 +126,61 @@ class ShareLinkParserTest {
         assertEquals("obfspw", config.obfsPassword)
         assertTrue(config.verify)
         assertEquals("My HY2", config.tag)
+    }
+
+    @Test
+    fun hysteria2PortRangeBecomesPortHopping() {
+        val config = parseHysteria2Url("hy2://s3cret@203.0.113.10:20000-50000")
+
+        assertEquals("20000-50000", config.portHopping)
+        // shoes never dials this once port_hopping is set, but the latency
+        // probe and the server list still need a number.
+        assertEquals(20000, config.port)
+    }
+
+    @Test
+    fun hysteria2PortListAndMixedSpecsAreAccepted() {
+        assertEquals(
+            "1234,5678,9012",
+            parseHysteria2Url("hy2://p@203.0.113.10:1234,5678,9012").portHopping,
+        )
+
+        val mixed = parseHysteria2Url("hy2://p@203.0.113.10:1234,5000-6000,7044")
+        assertEquals("1234,5000-6000,7044", mixed.portHopping)
+        assertEquals(1234, mixed.port)
+    }
+
+    @Test
+    fun hysteria2SinglePortLeavesPortHoppingUnset() {
+        assertEquals(null, parseHysteria2Url("hy2://s3cret@example.com:443").portHopping)
+    }
+
+    /**
+     * shoes rejects a malformed spec at config load, which on a phone is a
+     * tunnel that never starts. Failing here names the spec instead.
+     */
+    @Test
+    fun hysteria2RejectsAMalformedPortSpec() {
+        listOf(
+            "hy2://p@203.0.113.10:50000-20000", // high before low
+            "hy2://p@203.0.113.10:0-500", // 0 is not a port
+            "hy2://p@203.0.113.10:80-99999", // above 65535
+            "hy2://p@203.0.113.10:80-90-100", // not a range
+            "hy2://p@203.0.113.10:http", // not numeric at all
+        ).forEach { url ->
+            assertFailsWith<IllegalArgumentException>("expected $url to be rejected") {
+                parseHysteria2Url(url)
+            }
+        }
+    }
+
+    @Test
+    fun ipLiteralsAreToldApartFromHostnames() {
+        listOf("203.0.113.10", "0.0.0.0", "255.255.255.255", "::1", "2001:db8::1")
+            .forEach { assertTrue(isIpLiteral(it), "expected $it to be an IP literal") }
+
+        listOf("example.com", "1.2.3", "1.2.3.4.5", "999.1.1.1", "a.b.c.d", "")
+            .forEach { assertFalse(isIpLiteral(it), "expected $it not to be an IP literal") }
     }
 
     @Test
