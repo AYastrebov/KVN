@@ -76,11 +76,11 @@
         <error line="121" column="21" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/iosMain/kotlin/com/github/kvn/vpn/IosVpnController.kt">
-        <error line="77" column="24" source="standard:function-signature" />
-        <error line="77" column="43" source="standard:function-signature" />
-        <error line="77" column="59" source="standard:function-signature" />
-        <error line="82" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="82" column="44" source="standard:chain-method-continuation" />
+        <error line="80" column="24" source="standard:function-signature" />
+        <error line="80" column="43" source="standard:function-signature" />
+        <error line="80" column="59" source="standard:function-signature" />
+        <error line="86" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="86" column="44" source="standard:chain-method-continuation" />
     </file>
     <file name="src/iosMain/kotlin/main.kt">
         <error line="1" column="1" source="standard:filename" />

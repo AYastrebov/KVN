@@ -163,10 +163,84 @@ data class Hysteria2Config(
     val udpEnabled: Boolean = true,
     /** Server certificate verification. Off only for a self-signed test server. */
     val verify: Boolean = true,
+    /**
+     * Ports to rotate the UDP source and destination across, in shoes' spelling
+     * — `"20000-50000"`, `"1234,5678"`, or the two combined. Null disables
+     * hopping, which is the ordinary single-port case.
+     *
+     * A Hysteria2 server published behind an `iptables REDIRECT` range expects
+     * this; without it the client holds one 4-tuple for the connection's life,
+     * which is both easier to throttle and easier to correlate.
+     *
+     * This *replaces* [port], which is then never dialled — upstream's
+     * behaviour, and what the multi-port form of a `hysteria2://` authority
+     * means. [port] is kept as the first port of the spec so the rest of the
+     * app still has a number to show and to probe latency against.
+     *
+     * shoes refuses the combination unless the address is a literal IP: the
+     * peer address is fixed for the connection's life, so a hostname has
+     * nowhere to re-resolve to. KVN resolves before generating the config, so
+     * this holds — see KVNVpnService.resolveHost.
+     */
+    val portHopping: String? = null,
     override val tag: String? = null,
 ) : ServerConfig {
     // QUIC always carries TLS; there is no unencrypted or REALITY variant.
     override val security: ServerConfig.Security = ServerConfig.Security.Tls
+
+    init {
+        portHopping?.let { require(isValidPortSpec(it)) { "Invalid port range: $it" } }
+    }
+}
+
+/**
+ * True when [spec] is a Hysteria2 multi-port list: comma-separated ports and
+ * `low-high` ranges, every value a port and every range non-empty.
+ *
+ * Shared by the parser and the config's own guard so a spec cannot reach shoes
+ * by a route that skipped the check — shoes rejects a bad one at config load,
+ * which on a phone surfaces as a tunnel that never starts.
+ */
+internal fun isValidPortSpec(spec: String): Boolean {
+    if (spec.isBlank()) return false
+    return spec.split(',').all { part ->
+        val bounds = part.split('-')
+        when (bounds.size) {
+            1 -> bounds[0].toIntOrNull() in VALID_PORTS
+            2 -> {
+                val low = bounds[0].toIntOrNull()
+                val high = bounds[1].toIntOrNull()
+                low in VALID_PORTS && high in VALID_PORTS && low!! <= high!!
+            }
+            else -> false
+        }
+    }
+}
+
+/** The TCP/UDP port space, excluding 0 — no server is published on it. */
+private val VALID_PORTS = 1..MAX_PORT
+
+private const val MAX_PORT = 65535
+
+/** Dotted-quad octet count and the value range of one. */
+private const val IPV4_OCTETS = 4
+private const val MAX_OCTET = 255
+private val OCTET_RANGE = 0..MAX_OCTET
+
+/**
+ * True when [host] is an IP literal rather than a name needing resolution.
+ *
+ * Deliberately loose on IPv6 — anything containing a colon is one, since a
+ * hostname cannot. The IPv4 side is exact, because `1.2.3` and `999.1.1.1` are
+ * both plausible typos that would otherwise be treated as addresses.
+ *
+ * Exists for Hysteria2 port hopping, which shoes accepts only with a literal
+ * address. See [Hysteria2Config.portHopping].
+ */
+fun isIpLiteral(host: String): Boolean {
+    if (':' in host) return true
+    val octets = host.split('.')
+    return octets.size == IPV4_OCTETS && octets.all { it.toIntOrNull() in OCTET_RANGE }
 }
 
 /**

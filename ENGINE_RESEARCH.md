@@ -316,10 +316,10 @@ What's worth implementing in shoes or KVN, ordered by impact:
 | Feature | Where | Effort | Impact |
 |---------|-------|--------|--------|
 | gRPC transport | shoes | Medium | Unblocks gRPC-only server configs |
-| Hysteria2 port hopping | KVN app | Low | shoes accepts it as of 0.2.12; KVN does not model it |
 | App-based split tunneling | KVN Android | Low | Android `addDisallowedApplication()` already available |
 
-*Done:* HTTPUpgrade transport (shoes 0.2.13).
+*Done:* HTTPUpgrade transport (shoes 0.2.13); Hysteria2 port hopping (KVN, via the
+multi-port `hysteria2://` authority).
 
 ### Tier 2 — High value, significant effort
 

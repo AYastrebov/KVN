@@ -236,9 +236,12 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   `2022-blake3-*` ciphers. Do not reintroduce them without revisiting that decision.
 - Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
   `protocol:`, never in a wrapping TLS layer, and shoes rejects `transport:`/`tcp_settings:`
-  for it. shoes gained port hopping in 0.2.12 — a `port_hopping:` block beside `password:`,
-  requiring a literal IP in `address` — but KVN does not model it yet, and there is still no
-  Brutal congestion control, so Hysteria2 remains the weaker choice under UDP throttling.
+  for it. Port hopping is modelled: a `hysteria2://` authority may carry the multi-port
+  form (`host:20000-50000`, `host:1234,5000-6000`), which becomes a `port_hopping:` block
+  beside `password:`. shoes accepts it only with a literal IP in `address` — Android
+  resolves before generating the config, iOS does not and rejects such a config up front.
+  No interval is written: the authority carries none, so shoes' default (30 s, floor 5 s)
+  stands. There is still no Brutal congestion control.
 - AmneziaWG 3.1's `random_trailers` must match the server; one-sided, the handshake
   fails in the direction that grew. shoes recovers on its own — it flips the setting
   after 15 s without a handshake and alternates until one works — so a mismatch costs

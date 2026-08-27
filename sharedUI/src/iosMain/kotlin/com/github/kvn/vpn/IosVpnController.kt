@@ -2,8 +2,11 @@ package com.github.kvn.vpn
 
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.Hysteria2Config
+import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.isIpLiteral
 import com.github.kvn.engine.parseShareLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +81,7 @@ class IosVpnController(
         _state.value = VpnState.Connecting
         try {
             val config = parseShareLink(shareLink)
+            requirePortHoppingHasLiteralIp(config)
             // Use a dedicated sentinel for the TUN fd — the NE replaces it at startup
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns)
                 .replace("device_fd: 0", "device_fd: $TUN_FD_PLACEHOLDER")
@@ -156,5 +160,26 @@ class IosVpnController(
             pollJob?.cancel()
             pollJob = null
         }
+    }
+}
+
+/**
+ * Fails a Hysteria2 port-hopping config whose address is still a hostname.
+ *
+ * shoes refuses that combination at config load — the peer address is fixed
+ * for the connection's life, so a hostname has nowhere to re-resolve to. Android
+ * never hits it because KVNVpnService resolves before generating the config;
+ * iOS passes the share link's host through unchanged, so the refusal would
+ * reach the user as a tunnel that failed to start with the reason buried in the
+ * extension's error file.
+ *
+ * Raising it here names the cause at the point the user pressed Connect. The
+ * real fix is to resolve on this path too, the way Android does.
+ */
+private fun requirePortHoppingHasLiteralIp(config: ServerConfig) {
+    val hopping = (config as? Hysteria2Config)?.portHopping ?: return
+    require(isIpLiteral(config.host)) {
+        "Port hopping ($hopping) needs a literal IP, but this server is configured as " +
+            "\"${config.host}\". iOS does not resolve it first — use the server's IP address."
     }
 }

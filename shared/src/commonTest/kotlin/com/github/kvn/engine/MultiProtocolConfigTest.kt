@@ -60,6 +60,7 @@ class MultiProtocolConfigTest {
             NaiveProxyConfig("user", "pass", "h", 1),
             Hysteria2Config("pass", "h", 1),
             Hysteria2Config("pass", "h", 1, obfsPassword = "obfs"),
+            Hysteria2Config("pass", "203.0.113.10", 20000, portHopping = "20000-50000"),
             WireGuardConfig(
                 privateKey = "priv",
                 peerPublicKey = "pub",
@@ -133,5 +134,42 @@ class MultiProtocolConfigTest {
                 )
             }
         }
+    }
+
+    // ---- Hysteria2 port hopping ----
+
+    @Test
+    fun portHoppingEmitsTheShoesBlock() {
+        val yaml =
+            ShoesConfigGenerator.generate(
+                Hysteria2Config("pass", "203.0.113.10", 20000, portHopping = "1234,5000-6000"),
+                tunFd = 42,
+            )
+
+        assertContains(yaml, "port_hopping:")
+        assertContains(yaml, "ports: \"1234,5000-6000\"")
+    }
+
+    /**
+     * shoes defaults the interval to 30 s with a 5 s floor, and the multi-port
+     * authority carries no interval — so writing one would be a wire-behaviour
+     * choice made by accident rather than by the link.
+     */
+    @Test
+    fun portHoppingDoesNotInventAnInterval() {
+        val yaml =
+            ShoesConfigGenerator.generate(
+                Hysteria2Config("pass", "203.0.113.10", 20000, portHopping = "20000-50000"),
+                tunFd = 42,
+            )
+
+        assertFalse("interval_ms" in yaml)
+        assertFalse("min_interval_ms" in yaml)
+    }
+
+    @Test
+    fun aSinglePortHysteria2ConfigEmitsNoPortHopping() {
+        val yaml = ShoesConfigGenerator.generate(Hysteria2Config("pass", "h", 443), tunFd = 42)
+        assertFalse("port_hopping" in yaml)
     }
 }
