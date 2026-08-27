@@ -13,6 +13,21 @@ plugins {
     alias(libs.plugins.buildConfig)
 }
 
+/**
+ * The active Xcode's Developer directory, from `xcode-select -p`.
+ *
+ * Read through a provider so the configuration cache tracks it rather than
+ * baking one machine's answer into a cached configuration.
+ */
+val developerDir: String by lazy {
+    providers
+        .exec { commandLine("xcode-select", "-p") }
+        .standardOutput
+        .asText
+        .get()
+        .trim()
+}
+
 kotlin {
     compilerOptions {
         freeCompilerArgs.add("-Xexplicit-backing-fields")
@@ -93,6 +108,25 @@ kotlin {
                     baseName = "SharedUI"
                     isStatic = true
                 }
+            }
+
+            // cryptography-provider-cryptokit — reached through KSafe — publishes
+            // a klib whose manifest hardcodes
+            // `-L/Applications/Xcode.app/.../usr/lib/swift/<platform>/`. Its Swift
+            // interop emits force-load references to the Swift compatibility
+            // shims, so that directory has to be on the search path or the link
+            // ends in `Undefined symbols: __swift_FORCE_LOAD_$_swiftCompatibility56`.
+            //
+            // The hardcoded path only resolves when /Applications/Xcode.app is a
+            // real Xcode. A versioned install (Xcode-26.6.0.app) leaves it dangling
+            // or absent, and the link fails on a machine that is otherwise set up
+            // correctly. Adding the active toolchain's directory fixes it without
+            // depending on where Xcode happens to live: ld searches every -L, so
+            // the stale one degrades to a warning.
+            val swiftPlatform =
+                if (konanTarget.name.contains("simulator")) "iphonesimulator" else "iphoneos"
+            binaries.all {
+                linkerOpts("-L$developerDir/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$swiftPlatform")
             }
         }
 }
