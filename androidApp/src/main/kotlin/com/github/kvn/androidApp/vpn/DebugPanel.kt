@@ -38,9 +38,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.github.kvn.androidApp.BuildConfig
 import com.github.kvn.androidApp.net.PublicIpFetcher
+import com.github.kvn.engine.ShoesStats
+import com.github.kvn.engine.parseShoesStats
 import com.github.kvn.engine.VpnState
 import com.shoesproxy.ShoesNative
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Debug-only Compose surface for the engine-integration milestone.
@@ -141,6 +146,23 @@ fun DebugPanel() {
 
     var logLevel by remember { mutableStateOf(INITIAL_LOG_LEVEL) }
 
+    // shoes 0.2.14 reports a live connection count, which the traffic callback
+    // has no equivalent for. Polled rather than latched: a null means only that
+    // this read produced nothing — a build without `control-stats` returns null
+    // always, but so does a momentary allocation failure, and the two are not
+    // distinguishable from here.
+    var stats by remember { mutableStateOf<ShoesStats?>(null) }
+    LaunchedEffect(state) {
+        if (state !is VpnState.Connected) {
+            stats = null
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            stats = parseShoesStats(ShoesNative.getStats())
+            delay(STATS_POLL_INTERVAL)
+        }
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -158,6 +180,15 @@ fun DebugPanel() {
                 "Public IP: ${publicIp ?: "fetching…"}" +
                     if (ipStamp != null) " (while $ipStamp)" else ""
             )
+
+            // Null covers three cases we cannot tell apart from here: not
+            // connected, a library built without `control-stats`, and a read
+            // that momentarily produced nothing. Say "unavailable" rather than
+            // pick one.
+            val engineLine =
+                stats?.let { "${it.activeConnections} live, ${it.outbounds.size} outbound(s)" }
+                    ?: "unavailable"
+            Text("Engine: $engineLine")
 
             Spacer(Modifier.height(8.dp))
 
@@ -226,6 +257,9 @@ private fun stopVpn(ctx: Context) {
 
 /** Levels the debug panel cycles through, in the order shoes ranks them. */
 private val LOG_LEVELS = listOf("info", "debug", "trace")
+
+/** Matches the connection timer's cadence; the counters move no faster. */
+private val STATS_POLL_INTERVAL = 1.seconds
 
 /** Must match the level [com.github.kvn.androidApp.KvnApplication] passes to `init`. */
 private const val INITIAL_LOG_LEVEL = "info"

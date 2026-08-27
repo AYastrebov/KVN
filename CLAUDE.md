@@ -200,7 +200,8 @@ int shoes_set_log_file(const char *path);
 int shoes_set_log_level(const char *log_level);   // init reads the level once; this changes it live
 int shoes_network_changed(void);                  // rebinds UDP tunnel endpoints in place
 char *shoes_get_last_error(void);
-void shoes_free_string(char *ptr);
+char *shoes_get_stats(void);                     // JSON counters; NULL without control-stats
+void shoes_free_string(char *ptr);               // frees both of the above
 ```
 
 ```kotlin
@@ -217,6 +218,7 @@ object ShoesNative {
     external fun setLogFile(logPath: String): Int
     external fun setLogLevel(logLevel: String): Int
     external fun networkChanged(): Int
+    external fun getStats(): String?      // JSON; null without control-stats or on a failed read
 }
 ```
 
@@ -263,6 +265,13 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   refuse nearly every real link. mieru derives its key from the password, the username
   and the clock rounded to two minutes, so more than ~4 minutes of skew means no
   connection at all.
+- shoes 0.2.14 reports runtime counters as JSON via `shoes_get_stats()` /
+  `ShoesNative.getStats()`, freed with `shoes_free_string`. The one figure the traffic
+  callback does not already deliver is a live connection count; the per-outbound entries
+  shadow the totals while KVN generates one outbound per tunnel. A null return is not a
+  verdict on the build — a library without `control-stats` returns null always, but so
+  does a momentary allocation failure, so poll rather than latch. Unknown keys must be
+  ignored: shoes documents that later releases may add them.
 - Do not fabricate config fields not in shoes documentation
 
 ## Dependencies (libs.versions.toml)

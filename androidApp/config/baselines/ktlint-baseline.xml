@@ -30,23 +30,23 @@
     </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/DebugPanel.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="105" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="106" column="57" source="standard:trailing-comma-on-call-site" />
-        <error line="115" column="42" source="standard:multiline-expression-wrapping" />
-        <error line="116" column="52" source="standard:trailing-comma-on-call-site" />
-        <error line="119" column="18" source="standard:chain-method-continuation" />
-        <error line="129" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="130" column="18" source="standard:argument-list-wrapping" />
-        <error line="137" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="146" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="159" column="69" source="standard:trailing-comma-on-call-site" />
-        <error line="168" column="30" source="standard:chain-method-continuation" />
-        <error line="178" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="184" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="185" column="1" source="standard:indent" />
-        <error line="186" column="1" source="standard:indent" />
-        <error line="211" column="83" source="standard:trailing-comma-on-call-site" />
-        <error line="223" column="50" source="standard:trailing-comma-on-call-site" />
+        <error line="110" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="111" column="57" source="standard:trailing-comma-on-call-site" />
+        <error line="120" column="42" source="standard:multiline-expression-wrapping" />
+        <error line="121" column="52" source="standard:trailing-comma-on-call-site" />
+        <error line="124" column="18" source="standard:chain-method-continuation" />
+        <error line="134" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="135" column="18" source="standard:argument-list-wrapping" />
+        <error line="142" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="168" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="181" column="69" source="standard:trailing-comma-on-call-site" />
+        <error line="199" column="30" source="standard:chain-method-continuation" />
+        <error line="209" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="215" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="216" column="1" source="standard:indent" />
+        <error line="217" column="1" source="standard:indent" />
+        <error line="242" column="83" source="standard:trailing-comma-on-call-site" />
+        <error line="254" column="50" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/KVNVpnService.kt">
         <error line="3" column="1" source="standard:import-ordering" />

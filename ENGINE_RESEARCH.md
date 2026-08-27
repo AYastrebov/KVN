@@ -125,7 +125,7 @@ Sizes measured from actual build artifacts. Feature lists verified against sourc
 | **Rule-sets** | ✅ (sing-box `.srs`, local files) | ❌ | ✅ |
 | **Process routing** | ❌ | ❌ | ✅ |
 | **Mux** | H2MUX + XUDP | Mux.Cool | smux/yamux/h2mux |
-| **Stats** | Traffic callbacks (FFI) | gRPC stats API | Clash API |
+| **Stats** | Traffic callbacks + JSON snapshot (FFI) | gRPC stats API | Clash API |
 | **Config format** | YAML | JSON (base64) | JSON |
 | **Build complexity** | Low (cargo) | Moderate (python + gomobile) | High (gomobile fork + 15 tags) |
 
@@ -180,7 +180,7 @@ before 0.2.9 and were written up retroactively in the shoes changelog.
 
 **6. Mux.Cool** — shoes already has H2MUX which serves the same purpose (connection multiplexing).
 
-**7. Clash API** — not needed for KVN's architecture (direct FFI integration, not a daemon). shoes 0.2.13 does add a feature-gated Rust control API (`control-stats`, `control-logs`) for a desktop host, but KVN's desktop app spawns shoes as a subprocess and cannot call it.
+**7. Clash API** — not needed for KVN's architecture (direct FFI integration, not a daemon). shoes 0.2.14 exports the `control-stats` snapshot through the FFI as JSON (`shoes_get_stats` / `ShoesNative.getStats`), and both published mobile artifacts are built with the feature, so the counters a Clash API would serve are reachable directly. `control-logs` stays off on mobile: KVN already reads a log file via `shoes_set_log_file`, and the log ring is RSS the iOS extension cannot spare.
 
 ---
 
