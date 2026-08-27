@@ -22,9 +22,8 @@ import com.github.kvn.engine.parseShareLink
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -38,10 +37,10 @@ import java.net.InetAddress
  *   onStartCommand(ACTION_START, EXTRA_SHARE_LINK=…)
  *     → startForeground(NOTIFICATION_ID, Connecting-notification, SPECIAL_USE)
  *     → notificationRefreshJob = collect VpnStateHolder.state, repost on change
- *     → connect(url): parse → resolve host → install TUN → detachFd → shoes.start
- *   onStartCommand(ACTION_STOP) → stopSelf()
- *   onDestroy / onRevoke → shoes.stop, cancel scope, release pfd,
- *                          cancel refresh job, stopForeground (REMOVE or DETACH).
+ *     → connect(url): parse → resolve host → install TUN → shoes.start
+ *   onStartCommand(ACTION_STOP) → teardown(), stopSelf()
+ *   onDestroy / onRevoke → shoes.stop, close the TUN fd, cancel the session
+ *                          coroutines, stopForeground (REMOVE or DETACH).
  *
  * State is published through [VpnStateHolder]. [VpnState.Error] is sticky:
  * once published, [onDestroy] does not overwrite it, and [stopForeground]
@@ -271,7 +270,13 @@ class KVNVpnService : VpnService() {
         shoesSession.stop()
         networkObserver.stop()
 
-        if (scope.coroutineContext[Job]?.isActive == true) scope.cancel()
+        // Cancel the session's coroutines, not the scope itself. A cancelled
+        // scope never accepts work again, and this service instance outlives a
+        // stop: Android does not destroy a VpnService while its TUN is up, so
+        // the next ACTION_START used to launch connect() into a dead scope and
+        // sit in Connecting forever. Both collaborators cancel and clear their
+        // own jobs, so this only has to catch the connect coroutine.
+        scope.coroutineContext.cancelChildren()
 
         foreground.exit(keepNotification = isError)
 
