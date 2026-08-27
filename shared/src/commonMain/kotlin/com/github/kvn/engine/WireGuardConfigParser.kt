@@ -92,7 +92,7 @@ private class CommonFields(
     // AmneziaWG 3.0 allows a range here in place of WireGuard's scalar.
     private val keepaliveRaw = peer["PersistentKeepalive"]
     val keepalive = keepaliveRaw?.toIntOrNull()
-    val keepaliveRange = keepaliveRaw?.takeIf { it.toIntOrNull() == null }
+    val keepaliveRange = keepaliveRaw?.takeIf { it.isNotBlank() && it.toIntOrNull() == null }
 
     val endpoint = parseEndpoint(
         peer["Endpoint"] ?: throw IllegalArgumentException("Missing Endpoint in [Peer]"),
@@ -126,22 +126,22 @@ private class CommonFields(
         s2 = iface["S2"]?.toIntOrNull() ?: 0,
         s3 = iface["S3"]?.toIntOrNull() ?: 0,
         s4 = iface["S4"]?.toIntOrNull() ?: 0,
-        h1 = iface["H1"],
-        h2 = iface["H2"],
-        h3 = iface["H3"],
-        h4 = iface["H4"],
-        i1 = iface["I1"],
-        i2 = iface["I2"],
-        i3 = iface["I3"],
-        i4 = iface["I4"],
-        i5 = iface["I5"],
-        headerProtectionKey = iface["HeaderProtectionKey"],
-        contentPaddingAddition = iface["ContentPaddingAddition"],
-        rekeyAfterTime = iface["RekeyAfterTime"],
-        rekeyTimeout = iface["RekeyTimeout"],
-        rejectAfterTime = iface["RejectAfterTime"],
-        keepaliveTimeout = iface["KeepaliveTimeout"],
-        maxHandshakeAttempts = iface["MaxHandshakeAttempts"],
+        h1 = iface.amneziaValue("H1"),
+        h2 = iface.amneziaValue("H2"),
+        h3 = iface.amneziaValue("H3"),
+        h4 = iface.amneziaValue("H4"),
+        i1 = iface.amneziaValue("I1"),
+        i2 = iface.amneziaValue("I2"),
+        i3 = iface.amneziaValue("I3"),
+        i4 = iface.amneziaValue("I4"),
+        i5 = iface.amneziaValue("I5"),
+        headerProtectionKey = iface.amneziaValue("HeaderProtectionKey"),
+        contentPaddingAddition = iface.amneziaValue("ContentPaddingAddition"),
+        rekeyAfterTime = iface.amneziaValue("RekeyAfterTime"),
+        rekeyTimeout = iface.amneziaValue("RekeyTimeout"),
+        rejectAfterTime = iface.amneziaValue("RejectAfterTime"),
+        keepaliveTimeout = iface.amneziaValue("KeepaliveTimeout"),
+        maxHandshakeAttempts = iface.amneziaValue("MaxHandshakeAttempts"),
         persistentKeepaliveInterval = keepaliveRange,
         randomTrailers = iface.amneziaFlag("RandomTrailers"),
         disableCookies = iface.amneziaFlag("DisableCookies"),
@@ -186,6 +186,19 @@ private val AMNEZIA_KEYS =
         "RandomTrailers",
         "DisableCookies",
     )
+
+/**
+ * Reads an optional AmneziaWG parameter, treating a blank value as unset.
+ *
+ * amneziawg-tools writes every I-parameter it knows about, so a config that
+ * uses only `I1` still carries `I2 =` through `I5 =` with nothing after the
+ * `=`. To shoes those are not the same as absent: it parses the value as a
+ * custom packet signature and rejects the empty string with "invalid CPS
+ * chain: empty chain", which fails the whole config rather than that one
+ * field. The keys still count towards AmneziaWG detection, which reads key
+ * presence and never looks at the value.
+ */
+private fun Map<String, String>.amneziaValue(key: String): String? = this[key]?.takeIf { it.isNotBlank() }
 
 /** `on`/`off` as amneziawg-tools writes them, plus the spellings people type. */
 private val TRUE_WORDS = setOf("on", "true", "1", "yes")
