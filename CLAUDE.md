@@ -62,7 +62,7 @@ KVN/
 |----------|--------|--------|-------------------|
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
 | iOS | Separate process (Network Extension) | iosApp/PacketTunnel/Shoes.xcframework | Network Extension only (17-19 MB linked) |
-| Desktop | Subprocess | desktopApp/resources/shoes[.exe] | desktopApp |
+| Desktop | Subprocess | desktopApp/resources/shoes[.exe] | desktopApp (parked — not in the build) |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension at ~17-19 MB, leaving ~30 MB headroom. Main app communicates via NEVPNManager + App Group IPC.
 
@@ -132,6 +132,9 @@ Follows Apple TN3120: `loadAllFromPreferences` → configure → `saveToPreferen
 
 # App builds
 ./gradlew :androidApp:assembleDebug              # Android APK
+# Desktop is parked: `:desktopApp` is commented out of settings.gradle.kts, so
+# these fail until it is re-included. The sources and desktopMain source sets
+# are still in the tree.
 ./gradlew :desktopApp:run                         # Run desktop app
 ./gradlew :desktopApp:packageDmg                  # macOS .dmg
 
@@ -178,7 +181,7 @@ iOS device and Apple Silicon simulator slices.
 
 - Package: `com.github.kvn.engine` (shared), `com.github.kvn` (sharedUI)
 - JVM target: Java 17
-- Min Android SDK: 23, Compile SDK: 36
+- Min Android SDK: 24, Compile SDK: 37, Target SDK: 36
 - Compose Material 3 theming with Material Kolor
 - ktlint + detekt pre-commit hook
 
@@ -250,20 +253,28 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
 
 ## Dependencies (libs.versions.toml)
 
+`gradle/libs.versions.toml` is the source of truth; this table is a summary
+and goes stale between updates — check the catalog before relying on a number.
+
 | Library | Version | Purpose |
 |---------|---------|---------|
-| Kotlin | 2.4.0-Beta2 | Language (Swift Export) |
-| Compose Multiplatform | 1.10.3 | UI framework |
+| Kotlin | 2.4.10 | Language (Swift Export) |
+| AGP | 9.1.0 | Android build (built-in Kotlin) |
+| Gradle | 9.6.1 | Build tool |
+| Compose Multiplatform | 1.12.0 | UI framework |
+| Material 3 | 1.10.0-alpha05 | Compose Material |
 | kotlinx-serialization | 1.11.0 | JSON serialization |
-| kotlinx-coroutines | 1.11.0-rc02 | Async |
-| kotlinx-datetime | 0.7.1 | Timestamps |
-| Ktor | 3.4.3 | HTTP client |
+| kotlinx-coroutines | 1.11.0 | Async |
+| kotlinx-datetime | 0.8.0 | Timestamps |
+| Ktor | 3.5.2 | HTTP client |
 | Kermit | 2.1.0 | Logging |
 | Multiplatform Settings | 1.3.0 | Key-value storage |
-| Androidx Lifecycle | 2.10.0 | ViewModel/lifecycle |
-| Androidx Navigation3 | 1.1.0 | Navigation |
-| Material Kolor | 4.1.1 | Dynamic theming |
-| KSafe | 2.0.0-RC2 | Secure storage |
+| Androidx Lifecycle | 2.11.0 | ViewModel/lifecycle |
+| Androidx Navigation3 | 1.1.1 | Navigation |
+| Material Kolor | 5.0.0 | Dynamic theming |
+| KSafe | 3.1.0 | Secure storage |
+| detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
+| shoes | 0.2.13 | VPN engine (native artifacts) |
 
 ## Static analysis gate
 
@@ -289,6 +300,15 @@ hook is installed automatically by `./gradlew build` / `check` / `assemble` /
 baseline files at `<module>/config/baselines/`. Only
 `./gradlew regenerateAnalysisBaselines` should regenerate baselines, in a
 deliberate "paying down debt" commit — never silently drift them.
+
+The ktlint baseline keys each suppression by file + line + column, so inserting
+or deleting lines in a baselined file un-anchors every entry below the edit and
+reddens the gate on violations that were already absorbed. That is not new debt.
+Before assuming it is, compare finding counts per rule against the baseline: if
+current ≤ baseline for every rule, regenerate and prove it by diffing the
+baselines with `line=`/`column=` stripped. If a count went up, that is real new
+debt in the new code — fix it rather than letting regeneration absorb it.
+detekt's baseline is ID-based and does not have this failure mode.
 
 ## Server latency display
 
