@@ -57,7 +57,7 @@ dependencies {
     // Gradle plugin used to pick that binding through variant-aware resolution;
     // AGP 9's built-in Kotlin does not, so bare kotlin-test resolves to a variant
     // with no `Test` annotation and the test sources stop compiling.
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit:${libs.versions.kotlin.get()}")
+    testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
