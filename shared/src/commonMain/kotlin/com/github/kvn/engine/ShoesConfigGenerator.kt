@@ -84,6 +84,7 @@ object ShoesConfigGenerator {
             is WireGuardConfig -> appendWireGuardChain(config, indent)
             is AmneziaWgConfig -> appendAmneziaWgChain(config, indent)
             is Hysteria2Config -> appendHysteria2Chain(config, indent)
+            is MieruConfig -> appendMieruChain(config, indent)
         }
     }
 
@@ -149,6 +150,21 @@ object ShoesConfigGenerator {
             appendLine("${indent}port_hopping:")
             appendLine("$indent  ports: \"$it\"")
         }
+    }
+
+    // --- mieru ---
+
+    /**
+     * mieru rides its own TCP transport, so there is no wrapping layer here —
+     * no `transport:` line and no TLS block. shoes rejects both for mieru.
+     */
+    private fun StringBuilder.appendMieruChain(
+        config: MieruConfig,
+        indent: String,
+    ) {
+        appendLine("${indent}type: mieru")
+        appendLine("${indent}username: \"${config.username}\"")
+        appendLine("${indent}password: \"${config.password}\"")
     }
 
     // --- Shared layers ---

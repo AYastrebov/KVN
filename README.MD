@@ -61,11 +61,12 @@ Android runs shoes in-process via JNI inside a foreground `VpnService`. The serv
 | AmneziaWG 2.0 / 3.0 / 3.1 | WireGuard + obfuscation | Full support |
 | Shadowsocks 2022 | Built-in encryption | Full support |
 | NaiveProxy | TLS + HTTP/2 CONNECT | Full support |
+| mieru | XChaCha20-Poly1305, TCP transport | Client, TCP only |
 | WireGuard | None (plaintext handshake) | Full support |
 
 Share link parsing (`vless://`, `hy2://` / `hysteria2://`, `ss://`,
-`naive+https://`, and WireGuard/AmneziaWG `[Interface]` INI) is implemented in
-the `shared` module.
+`naive+https://`, `mierus://`, and WireGuard/AmneziaWG `[Interface]` INI) is
+implemented in the `shared` module.
 
 **Deliberately unsupported.** VMess and Trojan were removed: VLESS supersedes
 VMess outright, and Trojan is identifiable from handshake-phase packet sizes

@@ -2,6 +2,7 @@ package com.github.kvn.component
 
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.Hysteria2Config
+import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
@@ -19,8 +20,8 @@ internal const val DEFAULT_SHADOWSOCKS_PORT = 8388
  *
  * Deliberately smaller than the set KVN supports. WireGuard and AmneziaWG carry
  * twenty-odd parameters that only make sense as a pasted `.conf`, and NaiveProxy
- * has no form fields yet — see [formProtocolOrNull] for what that means when
- * editing.
+ * and mieru have no form fields yet — see [formProtocolOrNull] for what that
+ * means when editing.
  */
 internal enum class FormProtocol(
     val label: String,
@@ -53,7 +54,7 @@ internal fun ServerConfig.formProtocolOrNull(): FormProtocol? =
         is VlessConfig -> FormProtocol.VLESS
         is Hysteria2Config -> FormProtocol.HYSTERIA2
         is ShadowsocksConfig -> FormProtocol.SHADOWSOCKS
-        is NaiveProxyConfig, is WireGuardConfig, is AmneziaWgConfig -> null
+        is NaiveProxyConfig, is WireGuardConfig, is AmneziaWgConfig, is MieruConfig -> null
     }
 
 /** Everything the form collects, in one place so link building stays testable. */
