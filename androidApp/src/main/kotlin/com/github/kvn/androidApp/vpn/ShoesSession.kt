@@ -25,8 +25,13 @@ class ShoesSession(
     /**
      * Hands [pfd] to shoes and starts the engine.
      *
-     * - Detaches [pfd]'s fd (ownership → Rust) and stores [pfd] for later close.
-     * - Calls [yamlFor] with the detached fd to produce config YAML.
+     * - Stores [pfd] and passes its borrowed fd number to shoes. Ownership
+     *   stays here: shoes runs the FFI under `DevicePolicy::BorrowedFd`, whose
+     *   contract is that the host owns the descriptor and closes it, so shoes
+     *   never closes it (`close_fd_on_drop` is false for that policy). Handing
+     *   ownership away with `detachFd()` instead left nobody closing it, and
+     *   the TUN interface outlived the disconnect.
+     * - Calls [yamlFor] with that fd number to produce config YAML.
      * - Calls [ShoesNative.start] with [protect]. shoes parses, validates and
      *   builds its resolvers on the calling thread, so a non-positive return
      *   is a final verdict with the reason behind [ShoesNative.getLastError] —
@@ -42,8 +47,10 @@ class ShoesSession(
         protect: (fd: Int) -> Boolean,
         onTrafficUpdate: (uploadBytes: Long, downloadBytes: Long) -> Unit = { _, _ -> },
     ): Result<Long> = runCatching {
-        val tunFd = pfd.detachFd()
+        // Stored before anything that can throw, so a failure below still
+        // reaches stop() and closes it.
         tunPfd = pfd
+        val tunFd = pfd.fd
         val yaml = yamlFor(tunFd)
         val handle = ShoesNative.start(yaml, protect, onTrafficUpdate)
         require(handle > 0) {
@@ -57,7 +64,13 @@ class ShoesSession(
         stop()                                      // rollback on real failures
     }
 
-    /** Idempotent: stops shoes, releases [tunPfd]. After this, both are zero/null. */
+    /**
+     * Idempotent: stops shoes, then closes the TUN fd. After this, both are
+     * zero/null.
+     *
+     * Order matters — shoes is reading the descriptor until it stops, and the
+     * close is what actually takes the TUN interface down.
+     */
     fun stop() {
         if (shoesHandle != 0L) {
             runCatching { ShoesNative.stop(shoesHandle) }
