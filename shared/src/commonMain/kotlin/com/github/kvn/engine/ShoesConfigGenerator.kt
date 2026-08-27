@@ -251,11 +251,23 @@ object ShoesConfigGenerator {
         appendLine("$indent  s2: ${config.s2}")
         appendLine("$indent  s3: ${config.s3}")
         appendLine("$indent  s4: ${config.s4}")
-        config.h1?.let { appendLine("$indent  h1: \"$it\"") }
-        config.h2?.let { appendLine("$indent  h2: \"$it\"") }
-        config.h3?.let { appendLine("$indent  h3: \"$it\"") }
-        config.h4?.let { appendLine("$indent  h4: \"$it\"") }
+        config.h1.ifSet { appendLine("$indent  h1: \"$it\"") }
+        config.h2.ifSet { appendLine("$indent  h2: \"$it\"") }
+        config.h3.ifSet { appendLine("$indent  h3: \"$it\"") }
+        config.h4.ifSet { appendLine("$indent  h4: \"$it\"") }
         appendAmneziaWg3(config, "$indent  ")
+    }
+
+    /**
+     * Runs [emit] only for a value that is set to something.
+     *
+     * A blank is not a value shoes will take: every optional AmneziaWG field
+     * here is parsed rather than passed through, and the empty string fails
+     * that parse and takes the whole config down with it. [parseWireGuardConfig]
+     * already drops blanks, so this guards the configs built by hand.
+     */
+    private inline fun String?.ifSet(emit: (String) -> Unit) {
+        if (!isNullOrBlank()) emit(this)
     }
 
     /**
@@ -286,7 +298,7 @@ object ShoesConfigGenerator {
             "max_handshake_attempts" to config.maxHandshakeAttempts,
             "persistent_keepalive_interval" to config.persistentKeepaliveInterval,
         ).forEach { (key, value) ->
-            value?.let { appendLine("$indent$key: \"$it\"") }
+            value.ifSet { appendLine("$indent$key: \"$it\"") }
         }
         if (config.randomTrailers) appendLine("${indent}random_trailers: true")
         if (config.disableCookies) appendLine("${indent}disable_cookies: true")

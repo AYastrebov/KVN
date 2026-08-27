@@ -116,7 +116,7 @@ data class AmneziaWgConfig(
         // prefix, so shoes rejects a key when any prefix is too short to carry
         // one. Catching it here turns a tunnel that looks like an unreachable
         // server into a message that says what is wrong.
-        if (headerProtectionKey != null) {
+        if (!headerProtectionKey.isNullOrBlank()) {
             require(listOf(s1, s2, s3, s4).all { it >= MIN_S_FOR_HEADER_PROTECTION }) {
                 "HeaderProtectionKey requires S1-S4 to each be at least " +
                     "$MIN_S_FOR_HEADER_PROTECTION (got s1=$s1, s2=$s2, s3=$s3, s4=$s4)"

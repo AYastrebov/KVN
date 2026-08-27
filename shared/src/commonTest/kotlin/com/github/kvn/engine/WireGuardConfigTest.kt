@@ -439,4 +439,69 @@ class WireGuardConfigTest {
             }
         assertTrue("RandomTrailers" in error.message.orEmpty())
     }
+
+    @Test
+    fun `blank Amnezia parameters are read as unset`() {
+        // amneziawg-tools writes every I-parameter it knows, so a config that
+        // uses only I1 still carries I2-I5 with nothing after the `=`.
+        val config =
+            """
+            [Interface]
+            PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+            Address = 10.13.14.3
+            Jc = 6
+            I1 = <b 0xc3><r 8>
+            I2 = 
+            I3 = 
+            I4 = 
+            I5 = 
+            HeaderProtectionKey = 
+            ContentPaddingAddition = 
+
+            [Peer]
+            PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+            Endpoint = 203.0.113.10:32949
+            AllowedIPs = 0.0.0.0/0
+            PersistentKeepalive = 
+            """.trimIndent()
+
+        val parsed = assertIs<AmneziaWgConfig>(parseWireGuardConfig(config))
+        assertEquals("<b 0xc3><r 8>", parsed.i1)
+        assertNull(parsed.i2)
+        assertNull(parsed.i3)
+        assertNull(parsed.i4)
+        assertNull(parsed.i5)
+        assertNull(parsed.headerProtectionKey)
+        assertNull(parsed.contentPaddingAddition)
+        assertNull(parsed.persistentKeepaliveInterval)
+    }
+
+    @Test
+    fun `blank Amnezia parameters are never emitted`() {
+        // shoes parses each of these rather than passing it through, and
+        // rejects the empty string with "invalid CPS chain: empty chain" --
+        // which fails the whole config, not just the one field.
+        val config =
+            AmneziaWgConfig(
+                privateKey = "AAAAbbbbCCCCdddd1111222233334444555566667777888=",
+                peerPublicKey = "XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=",
+                localAddresses = listOf("10.13.14.3"),
+                i1 = "<b 0xc3><r 8>",
+                i2 = "",
+                i3 = "",
+                h1 = "",
+                headerProtectionKey = "",
+                persistentKeepaliveInterval = "",
+                host = "203.0.113.10",
+                port = 32949,
+            )
+
+        val yaml = ShoesConfigGenerator.generate(config, tunFd = 7)
+        assertTrue("i1: \"<b 0xc3><r 8>\"" in yaml)
+        assertFalse("i2:" in yaml)
+        assertFalse("i3:" in yaml)
+        assertFalse("h1:" in yaml)
+        assertFalse("header_protection_key:" in yaml)
+        assertFalse("persistent_keepalive_interval:" in yaml)
+    }
 }
