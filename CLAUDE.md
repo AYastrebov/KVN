@@ -285,7 +285,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | AGP | 9.1.0 | Android build (built-in Kotlin) |
 | Gradle | 9.6.1 | Build tool |
 | Compose Multiplatform | 1.12.0 | UI framework |
-| Material 3 | 1.10.0-alpha05 | Compose Material |
+| Material 3 | 1.12.0-alpha03 | Compose Material — must track `compose-multiplatform` |
 | kotlinx-serialization | 1.11.0 | JSON serialization |
 | kotlinx-coroutines | 1.11.0 | Async |
 | kotlinx-datetime | 0.8.0 | Timestamps |
