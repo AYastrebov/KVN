@@ -142,7 +142,10 @@ dependencies {
 // tasks only (testAndroidHostTest); the Kotlin/Native iosSimulatorArm64Test
 // task is unaffected, so these tests keep running for real on iOS.
 tasks.withType<Test>().configureEach {
-    filter { excludeTestsMatching("com.github.kvn.ComposeTest") }
+    filter {
+        excludeTestsMatching("com.github.kvn.ComposeTest")
+        excludeTestsMatching("com.github.kvn.component.FormSectionTest")
+    }
 }
 
 buildConfig {
