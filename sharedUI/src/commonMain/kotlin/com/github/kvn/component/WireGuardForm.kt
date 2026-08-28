@@ -139,6 +139,7 @@ private fun KeysAndPeerSection(
             onValueChange = { onChange(input.copy(privateKey = it)) },
             label = stringResource(Res.string.wg_private_key_hint),
             modifier = Modifier.fillMaxWidth(),
+            supporting = errors[WgField.PRIVATE_KEY],
             secret = true,
         )
         FormField(
@@ -146,12 +147,14 @@ private fun KeysAndPeerSection(
             onValueChange = { onChange(input.copy(peerPublicKey = it)) },
             label = stringResource(Res.string.wg_peer_public_key_hint),
             modifier = Modifier.fillMaxWidth(),
+            supporting = errors[WgField.PEER_PUBLIC_KEY],
         )
         FormField(
             value = input.presharedKey,
             onValueChange = { onChange(input.copy(presharedKey = it)) },
             label = stringResource(Res.string.wg_preshared_key_hint),
             modifier = Modifier.fillMaxWidth(),
+            supporting = errors[WgField.PRESHARED_KEY],
             secret = true,
         )
         FormField(

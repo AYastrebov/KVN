@@ -12,6 +12,7 @@ internal enum class WgField {
     PORT,
     PRIVATE_KEY,
     PEER_PUBLIC_KEY,
+    PRESHARED_KEY,
     TUNNEL_ADDRESS,
     MTU,
     KEEPALIVE,
