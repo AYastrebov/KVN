@@ -61,10 +61,10 @@ KVN/
 | Platform | Engine | Binary | Where shoes lives |
 |----------|--------|--------|-------------------|
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
-| iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (~15 MB linked); the app links `ShoesTunnelHost`, which has no engine |
+| iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (device Release: 14.3 MB file, 7.5 MB mapped `__TEXT`+`__DATA`); the app links `ShoesTunnelHost`, which has no engine |
 | Desktop | Subprocess | desktopApp/resources/shoes[.exe] | desktopApp (parked — not in the build) |
 
-**iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension at ~17-19 MB, leaving ~30 MB headroom. Main app communicates via NEVPNManager + App Group IPC.
+**iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension: the device Release executable is 14.3 MB on disk with 7.5 MB of loadable segments (measured with shoes 0.2.16), leaving ample headroom. Main app communicates via NEVPNManager + App Group IPC.
 
 ## iOS Architecture Details
 
@@ -196,7 +196,7 @@ iOS device and Apple Silicon simulator slices.
 
 ## Key Technical Decisions
 
-- **shoes (Rust) as VPN engine** — 17-19 MB linked on iOS (vs 77 MB for libXray), 10 MB AAR on Android
+- **shoes (Rust) as VPN engine** — ~14 MB extension executable on iOS, 7.5 MB mapped (vs 77 MB for libXray), 11 MB AAR on Android
 - **No engine code in shared KMP** — shoes integrates at app level. `shared` generates YAML config strings only
 - **iOS: pure Swift Network Extension** — no Kotlin/Compose in the NE (memory budget)
 - **Swift Export** (Kotlin 2.4) — closure-based factory for iOS bridge (no ObjC interop)
