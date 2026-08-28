@@ -25,8 +25,8 @@ class WireGuardFormModelTest {
         name = "Peer 2",
         serverAddress = "45.153.48.240",
         port = "32949",
-        privateKey = "AAAAbbbbCCCCdddd1111222233334444555566667777888=",
-        peerPublicKey = "XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=",
+        privateKey = "OzYg+3Fv4lZs/0IaJgb94FpDQb2g0dQq6Rsfu+rtues=",
+        peerPublicKey = "+coY5OJUFVal0OoQNw7ZR+XZMrBxl0MRAtoPr6KbKiA=",
         tunnelAddress = "10.13.14.3",
         allowedIps = "0.0.0.0/0",
         mtu = "1280",
@@ -53,6 +53,19 @@ class WireGuardFormModelTest {
         assertNotNull(errors[WgField.NAME])
         assertNotNull(errors[WgField.PRIVATE_KEY])
         assertNotNull(errors[WgField.TUNNEL_ADDRESS])
+    }
+
+    @Test
+    fun `a key that does not decode to 32 bytes is rejected at the field`() {
+        // shoes refuses these at load: "key must be 32 bytes, got 35".
+        val errors =
+            input()
+                .copy(privateKey = "AAAAbbbbCCCCdddd1111222233334444555566667777888=", presharedKey = "nope")
+                .validate()
+
+        assertNotNull(errors[WgField.PRIVATE_KEY])
+        assertNotNull(errors[WgField.PRESHARED_KEY])
+        assertNull(errors[WgField.PEER_PUBLIC_KEY])
     }
 
     @Test
@@ -117,7 +130,7 @@ class WireGuardFormModelTest {
             """
             [Interface]
             Address = 10.13.14.3
-            PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+            PrivateKey = OzYg+3Fv4lZs/0IaJgb94FpDQb2g0dQq6Rsfu+rtues=
             Jc = 6
             Jmin = 76
             Jmax = 236
@@ -141,8 +154,8 @@ class WireGuardFormModelTest {
             MaxHandshakeAttempts = 14-20
 
             [Peer]
-            PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
-            PresharedKey = PPPPqqqRRRRssss0000111122223333444455556666777=
+            PublicKey = +coY5OJUFVal0OoQNw7ZR+XZMrBxl0MRAtoPr6KbKiA=
+            PresharedKey = bscDIZExrI7+VJK0Ay8Wc1023bckBJ28bMhOfOBQXUo=
             Endpoint = 45.153.48.240:32949
             AllowedIPs = 0.0.0.0/0
             """.trimIndent()

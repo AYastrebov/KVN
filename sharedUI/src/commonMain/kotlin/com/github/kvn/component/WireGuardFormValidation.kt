@@ -1,11 +1,17 @@
 package com.github.kvn.component
 
 import com.github.kvn.engine.AmneziaWgConfig
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** ChaCha20 nonce length; a padding prefix must be able to hold one. */
 private const val MIN_S_FOR_HEADER_PROTECTION = AmneziaWgConfig.MIN_S_FOR_HEADER_PROTECTION
 
 private const val MAX_PORT = 65535
+
+/** Curve25519 keys and the preshared key are all 32 bytes. */
+private const val WG_KEY_BYTES = 32
+private const val KEY_ERROR = "Must be a 32-byte base64 key"
 
 /**
  * Field errors, empty when the input is ready to save.
@@ -20,8 +26,11 @@ private fun WireGuardFormInput.identityErrors(): Map<WgField, String> =
     buildMap {
         if (name.isBlank()) put(WgField.NAME, "Required")
         if (serverAddress.isBlank()) put(WgField.SERVER_ADDRESS, "Required")
-        if (privateKey.isBlank()) put(WgField.PRIVATE_KEY, "Required")
-        if (peerPublicKey.isBlank()) put(WgField.PEER_PUBLIC_KEY, "Required")
+        // shoes checks the decoded length at load time; catching it here turns
+        // a tunnel that fails to start into a message at the field.
+        keyError(privateKey, required = true)?.let { put(WgField.PRIVATE_KEY, it) }
+        keyError(peerPublicKey, required = true)?.let { put(WgField.PEER_PUBLIC_KEY, it) }
+        keyError(presharedKey, required = false)?.let { put(WgField.PRESHARED_KEY, it) }
         if (tunnelAddress.isBlank()) put(WgField.TUNNEL_ADDRESS, "Required")
         if (port.toIntOrNull() !in 1..MAX_PORT) put(WgField.PORT, "1-$MAX_PORT")
         if (mtu.isNotBlank() && mtu.toIntOrNull() == null) put(WgField.MTU, "Must be a number")
@@ -91,3 +100,16 @@ private fun isNumberOrRange(value: String): Boolean {
         else -> false
     }
 }
+
+private fun keyError(
+    key: String,
+    required: Boolean,
+): String? =
+    when {
+        key.isBlank() -> "Required".takeIf { required }
+        key.isWgKey() -> null
+        else -> KEY_ERROR
+    }
+
+@OptIn(ExperimentalEncodingApi::class)
+private fun String.isWgKey(): Boolean = runCatching { Base64.decode(trim()).size == WG_KEY_BYTES }.getOrDefault(false)

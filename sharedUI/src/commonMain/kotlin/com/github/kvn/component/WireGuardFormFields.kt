@@ -67,6 +67,7 @@ internal fun WireGuardFormInput.setAwgField(
         WgField.PORT,
         WgField.PRIVATE_KEY,
         WgField.PEER_PUBLIC_KEY,
+        WgField.PRESHARED_KEY,
         WgField.TUNNEL_ADDRESS,
         WgField.MTU,
         WgField.KEEPALIVE,
@@ -105,6 +106,7 @@ internal fun WireGuardFormInput.awgField(field: WgField): String =
         WgField.PORT -> port
         WgField.PRIVATE_KEY -> privateKey
         WgField.PEER_PUBLIC_KEY -> peerPublicKey
+        WgField.PRESHARED_KEY -> presharedKey
         WgField.TUNNEL_ADDRESS -> tunnelAddress
         WgField.MTU -> mtu
         WgField.KEEPALIVE -> keepalive
