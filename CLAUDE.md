@@ -218,11 +218,20 @@ iOS device and Apple Silicon simulator slices.
 ## shoes FFI API
 
 ```c
-// iOS C API (shoes.h)
+// iOS C API (shoes.h) — KVN does not call it directly; ShoesEngine in the
+// ShoesTunnel package does. Listed so a header diff can be read against it.
 int shoes_init(const char *log_level);
-long shoes_start(const char *config_yaml,
+long shoes_start(const char *config_yaml,              // device_fd from the YAML; no stopped callback
                  ProtectSocketCallback protect_callback,
                  ShoesTrafficCallback traffic_callback);
+long shoes_start_with_fd(const char *config_yaml,      // since 0.2.15; the package's entry point
+                         int device_fd,                // overrides/fills the YAML's device_fd
+                         ProtectSocketCallback protect_callback,
+                         ShoesTrafficCallback traffic_callback,
+                         ShoesStoppedCallback stopped_callback);  // since 0.2.16; may be NULL
+// ShoesStoppedCallback(const char *reason): once, from a worker thread, when the
+// engine stops without shoes_stop — reason or NULL; never for a requested stop or
+// a failed start; shoes_is_running() is already false; must not block.
 void shoes_stop(long handle);
 bool shoes_is_running(void);
 const char *shoes_get_version(void);
