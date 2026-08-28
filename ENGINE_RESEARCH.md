@@ -1,6 +1,6 @@
 # KVN — VPN Engine Research
 
-Research into proxy engines and open-source client architectures. Updated August 2026 to reflect current shoes capabilities (shoes 0.2.13, `mobile` branch), xray-core v26.x, and sing-box v1.13+.
+Research into proxy engines and open-source client architectures. Updated August 2026 to reflect current shoes capabilities (shoes 0.2.16, `mobile` branch), xray-core v26.x, and sing-box v1.13+.
 
 ---
 
@@ -11,7 +11,7 @@ Research into proxy engines and open-source client architectures. Updated August
 
 **Why shoes:**
 
-- **iOS memory footprint** — 17-19 MB statically linked in the Network Extension (measured). libXray is 77 MB; sing-box ~70 MB. Both exceed the NE's ~50 MB budget before any extension code runs.
+- **iOS memory footprint** — 14 MB extension executable, ~7.5 MB of loadable segments, statically linked in the Network Extension (measured, device Release, shoes 0.2.16). libXray is 77 MB; sing-box ~70 MB. Both exceed the NE's ~50 MB budget before any extension code runs.
 - **Android size** — 10 MB AAR vs libXray ~15-20 MB, libbox ~30-50 MB.
 - **Simple FFI** — C API for iOS, JNI for Android. One YAML config format across all platforms.
 - **No GC** — Rust with Tokio async runtime. No Go garbage collector pauses.
@@ -20,7 +20,7 @@ Research into proxy engines and open-source client architectures. Updated August
 
 ---
 
-## shoes Current Capabilities (shoes 0.2.13)
+## shoes Current Capabilities (shoes 0.2.16)
 
 ### Protocols
 
@@ -104,7 +104,7 @@ Sizes measured from actual build artifacts. Feature lists verified against sourc
 |---|---|---|---|
 | **Language** | Rust | Go | Go |
 | **License** | MIT | MPL-2.0 | GPL-3.0 |
-| **iOS linked size** | **17-19 MB** (static) | 77 MB (dynamic) | ~70 MB (runtime) |
+| **iOS linked size** | **14 MB** file / 7.5 MB mapped (static) | 77 MB (dynamic) | ~70 MB (runtime) |
 | **Android AAR** | **10 MB** | ~15-20 MB | ~30-50 MB |
 | **Fits iOS NE budget** | **Yes** (~30 MB headroom) | **No** | **No** |
 | **Memory model** | Tokio async, no GC | Go GC + goroutines | Go GC + goroutines |
@@ -301,7 +301,7 @@ REALITY users are already protected (custom ClientHello). The fingerprinting gap
 ### Open questions
 
 1. **BoringSSL cross-compilation** — does `boring` crate build cleanly for Android NDK (arm64-v8a, armeabi-v7a) and iOS (arm64, arm64-simulator)? Needs validation.
-2. **Binary size on iOS** — shoes is currently 17-19 MB. Adding BoringSSL (+2-3 MB) brings it to ~20-22 MB. Still within the ~50 MB NE budget, but should be measured.
+2. **Binary size on iOS** — the extension executable is currently 14 MB (7.5 MB mapped). Adding BoringSSL (+2-3 MB) brings it to ~17 MB. Still within the ~50 MB NE budget, but should be measured.
 3. **Profile maintenance** — Chrome/Firefox update their ClientHello roughly quarterly. Browser profiles need periodic updates. rquest maintains 100+ profiles we could reference.
 4. **ShadowTLS interaction** — ShadowTLS uses rustls for its handshake. If fingerprinting ShadowTLS connections matters, Approach B wouldn't cover it (Approach A would).
 
@@ -340,13 +340,17 @@ multi-port `hysteria2://` authority); mieru client (KVN, via `mierus://`).
 
 ## shoes FFI API (current)
 
-### iOS — C functions via `shoes.h`
+### iOS — C functions via `shoes.h` (wrapped by `ShoesEngine` in the Swift package)
 
 ```c
 int shoes_init(const char *log_level);
 long shoes_start(const char *config_yaml,
                  ProtectSocketCallback protect_callback,
                  ShoesTrafficCallback traffic_callback);
+long shoes_start_with_fd(const char *config_yaml, int device_fd,   // 0.2.15
+                         ProtectSocketCallback protect_callback,
+                         ShoesTrafficCallback traffic_callback,
+                         ShoesStoppedCallback stopped_callback);   // 0.2.16, may be NULL
 void shoes_stop(long handle);
 bool shoes_is_running(void);
 const char *shoes_get_version(void);
@@ -478,12 +482,12 @@ Key patterns:
 
 ### Network Extension (PacketTunnelProvider)
 
-Pure Swift + shoes C FFI. Hardened with:
+Pure Swift; `PacketTunnelProvider` subclasses `ShoesPacketTunnelProvider` from the `ShoesTunnel` package (shoes ≥ 0.2.16) and overrides only config loading, network settings, and the two report hooks. Inherited from the package:
 - 14s timeout guard on `startTunnel`
-- Non-blocking `stopTunnel` (async `shoes_stop`)
-- `defaultPath` KVO with debounce → `rebindTunnel` (nil+reapply settings, restart shoes)
-- `wake()` → debounced rebind
-- Health check every 30s (`shoes_is_running()` + `cancelTunnelWithError`)
+- `stopTunnel` awaits `shoes_stop` off the main actor
+- `NWPathMonitor` → `shoes_network_changed()`; debounced full rebind (nil+reapply settings, restart shoes) only when nothing rebound in place
+- `wake()` → same recovery
+- Engine death pushed via `shoes_start_with_fd`'s stopped callback → `report(error:)` + `cancelTunnelWithError` (no health-check poll)
 - Failed rebind → `cancelTunnelWithError` (no zombie tunnels)
 - `shoes_get_last_error()` on all failure paths
 - Traffic stats → `traffic-stats.json` in App Group
