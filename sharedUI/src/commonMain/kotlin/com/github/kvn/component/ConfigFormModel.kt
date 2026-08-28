@@ -18,10 +18,10 @@ internal const val DEFAULT_SHADOWSOCKS_PORT = 8388
 /**
  * The protocols the manual form can express.
  *
- * Deliberately smaller than the set KVN supports. WireGuard and AmneziaWG carry
- * twenty-odd parameters that only make sense as a pasted `.conf`, and NaiveProxy
- * and mieru have no form fields yet — see [formProtocolOrNull] for what that
- * means when editing.
+ * Deliberately smaller than the set KVN supports: NaiveProxy and mieru have no
+ * form fields yet — see [formProtocolOrNull] for what that means when editing.
+ * The two tunnel protocols are served by [WireGuardForm] rather than
+ * [FormInput], because they serialise to `.conf` text rather than a share link.
  */
 internal enum class FormProtocol(
     val label: String,
@@ -30,6 +30,8 @@ internal enum class FormProtocol(
     VLESS("VLESS", DEFAULT_TLS_PORT),
     HYSTERIA2("Hysteria2", DEFAULT_TLS_PORT),
     SHADOWSOCKS("Shadowsocks", DEFAULT_SHADOWSOCKS_PORT),
+    WIREGUARD("WireGuard", DEFAULT_WG_PORT),
+    AMNEZIAWG("AmneziaWG", DEFAULT_WG_PORT),
 }
 
 /** How the outer layer of a VLESS connection is secured. */
@@ -54,7 +56,9 @@ internal fun ServerConfig.formProtocolOrNull(): FormProtocol? =
         is VlessConfig -> FormProtocol.VLESS
         is Hysteria2Config -> FormProtocol.HYSTERIA2
         is ShadowsocksConfig -> FormProtocol.SHADOWSOCKS
-        is NaiveProxyConfig, is WireGuardConfig, is AmneziaWgConfig, is MieruConfig -> null
+        is WireGuardConfig -> FormProtocol.WIREGUARD
+        is AmneziaWgConfig -> FormProtocol.AMNEZIAWG
+        is NaiveProxyConfig, is MieruConfig -> null
     }
 
 /** Everything the form collects, in one place so link building stays testable. */
@@ -95,6 +99,8 @@ internal fun FormInput.isComplete(): Boolean {
                 )
         FormProtocol.HYSTERIA2 -> password.isNotBlank()
         FormProtocol.SHADOWSOCKS -> ssPassword.isNotBlank() && ssMethod.isNotBlank()
+        // Served by WireGuardFormInput; this input never carries their fields.
+        FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> false
     }
 }
 
@@ -152,6 +158,8 @@ internal fun FormInput.toShareLink(): String {
                     .encode(userInfo.encodeToByteArray())
             "ss://$encoded@$authority#$tag"
         }
+        FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG ->
+            error("Tunnel configs serialise through WireGuardFormInput.toConfText()")
     }
 }
 

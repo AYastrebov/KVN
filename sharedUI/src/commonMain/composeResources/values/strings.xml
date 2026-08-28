@@ -67,4 +67,28 @@
     <string name="notification_disconnect">Disconnect</string>
     <string name="notification_channel_name">VPN status</string>
     <string name="notification_channel_description">Persistent status of the KVN VPN tunnel</string>
+
+    <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
+    <string name="wg_section_keys">Keys &amp; peer</string>
+    <string name="wg_section_awg20">AmneziaWG 2.0</string>
+    <string name="wg_section_awg30">AmneziaWG 3.0</string>
+    <string name="wg_section_awg31">AmneziaWG 3.1</string>
+    <string name="wg_private_key_hint">Private key</string>
+    <string name="wg_peer_public_key_hint">Peer public key</string>
+    <string name="wg_preshared_key_hint">Preshared key</string>
+    <string name="wg_tunnel_address_hint">Tunnel address</string>
+    <string name="wg_tunnel_address_supporting">This peer\'s address inside the tunnel, e.g. 10.13.14.3</string>
+    <string name="wg_allowed_ips_hint">AllowedIPs</string>
+    <string name="wg_mtu_hint">MTU</string>
+    <string name="wg_keepalive_hint">PersistentKeepalive</string>
+    <string name="wg_keepalive_supporting">Seconds, or a low-high range</string>
+    <string name="wg_header_protection_hint">HeaderProtectionKey</string>
+    <string name="wg_content_padding_hint">ContentPaddingAddition</string>
+    <string name="wg_rekey_after_time_hint">RekeyAfterTime</string>
+    <string name="wg_rekey_timeout_hint">RekeyTimeout</string>
+    <string name="wg_reject_after_time_hint">RejectAfterTime</string>
+    <string name="wg_keepalive_timeout_hint">KeepaliveTimeout</string>
+    <string name="wg_max_handshake_attempts_hint">MaxHandshakeAttempts</string>
+    <string name="wg_random_trailers_label">RandomTrailers</string>
+    <string name="wg_disable_cookies_label">DisableCookies</string>
 </resources>

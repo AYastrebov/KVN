@@ -36,7 +36,12 @@ class ConfigFormModelTest {
         // The form must not open these: falling back to VLESS would rewrite the
         // saved config as a VLESS server on save, losing the original entirely.
         assertNull(NaiveProxyConfig("u", "p", "h", 1).formProtocolOrNull())
-        assertNull(
+    }
+
+    @Test
+    fun tunnelProtocolsMapToTheTunnelForm() {
+        assertEquals(
+            FormProtocol.WIREGUARD,
             WireGuardConfig(
                 privateKey = "priv",
                 peerPublicKey = "pub",
@@ -45,7 +50,8 @@ class ConfigFormModelTest {
                 port = 1,
             ).formProtocolOrNull(),
         )
-        assertNull(
+        assertEquals(
+            FormProtocol.AMNEZIAWG,
             AmneziaWgConfig(
                 privateKey = "priv",
                 peerPublicKey = "pub",

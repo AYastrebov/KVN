@@ -1,0 +1,150 @@
+package com.github.kvn.component
+
+import com.github.kvn.engine.AmneziaWgConfig
+import com.github.kvn.engine.WireGuardConfig
+import com.github.kvn.engine.parseShareLink
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WireGuardFormModelTest {
+    @Suppress("LongParameterList")
+    private fun input(
+        s1: String = "",
+        s2: String = "",
+        s3: String = "",
+        s4: String = "",
+        jc: String = "",
+        h1: String = "",
+        headerProtectionKey: String = "",
+        randomTrailers: Boolean = false,
+    ) = WireGuardFormInput(
+        name = "Peer 2",
+        serverAddress = "45.153.48.240",
+        port = "32949",
+        privateKey = "AAAAbbbbCCCCdddd1111222233334444555566667777888=",
+        peerPublicKey = "XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=",
+        tunnelAddress = "10.13.14.3",
+        allowedIps = "0.0.0.0/0",
+        mtu = "1280",
+        keepalive = "25",
+        jc = jc,
+        s1 = s1,
+        s2 = s2,
+        s3 = s3,
+        s4 = s4,
+        h1 = h1,
+        headerProtectionKey = headerProtectionKey,
+        randomTrailers = randomTrailers,
+    )
+
+    @Test
+    fun `a complete input validates`() {
+        assertTrue(input().validate().isEmpty())
+    }
+
+    @Test
+    fun `required fields are reported`() {
+        val errors = input().copy(name = "", privateKey = "", tunnelAddress = "").validate()
+
+        assertNotNull(errors[WgField.NAME])
+        assertNotNull(errors[WgField.PRIVATE_KEY])
+        assertNotNull(errors[WgField.TUNNEL_ADDRESS])
+    }
+
+    @Test
+    fun `header protection requires every padding size to hold a nonce`() {
+        // AmneziaWgConfig's init throws on this; the form must catch it first
+        // or Save crashes instead of showing the user what is wrong.
+        val errors = input(s1 = "8", s2 = "20", s3 = "20", s4 = "20", headerProtectionKey = "key").validate()
+
+        assertNotNull(errors[WgField.S1])
+        assertNull(errors[WgField.S2])
+    }
+
+    @Test
+    fun `a range is accepted where a range is allowed and rubbish is not`() {
+        assertTrue(input(h1 = "205127846-255127846").validate().isEmpty())
+        assertTrue(input(h1 = "1000").validate().isEmpty())
+        assertNotNull(input(h1 = "not-a-range").validate()[WgField.H1])
+    }
+
+    @Test
+    fun `an input with obfuscation serialises to an AmneziaWG config`() {
+        val text = input(jc = "6", s1 = "49", h1 = "205127846-255127846", randomTrailers = true).toConfText()
+
+        val parsed = assertIs<AmneziaWgConfig>(parseShareLink(text))
+        assertEquals(6, parsed.jc)
+        assertEquals("205127846-255127846", parsed.h1)
+        assertTrue(parsed.randomTrailers)
+    }
+
+    @Test
+    fun `an input with no obfuscation serialises to plain WireGuard`() {
+        val parsed = assertIs<WireGuardConfig>(parseShareLink(input().toConfText()))
+
+        assertEquals(listOf("10.13.14.3"), parsed.localAddresses)
+        assertEquals(32949, parsed.port)
+    }
+
+    @Test
+    fun `an existing config round-trips through the form untouched`() {
+        val original = assertIs<AmneziaWgConfig>(parseShareLink(SCANNED_CONF))
+
+        val reparsed =
+            assertIs<AmneziaWgConfig>(
+                parseShareLink(assertNotNull(original.toWireGuardInput()).copy(name = "Peer 2").toConfText()),
+            )
+
+        assertEquals(original, reparsed)
+    }
+
+    @Test
+    fun `a non-tunnel config has no form input`() {
+        assertNull(parseShareLink("vless://u@h.example.com:443?security=none#x").toWireGuardInput())
+    }
+
+    private companion object {
+        /**
+         * A real AmneziaWG 3.1 peer shape: ranged H1-H4, an I1 chain, header
+         * protection, both 3.1 toggles, and blank I2-I3 — what failed to
+         * connect before d7549f6. Keys are placeholders.
+         */
+        val SCANNED_CONF =
+            """
+            [Interface]
+            Address = 10.13.14.3
+            PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+            Jc = 6
+            Jmin = 76
+            Jmax = 236
+            S1 = 49
+            S2 = 57
+            S3 = 37
+            S4 = 27
+            H1 = 205127846-255127846
+            H2 = 592243917-642243917
+            H3 = 1526611121-1576611121
+            H4 = 1669322812-1719322812
+            RandomTrailers = on
+            DisableCookies = on
+            I1 = <b 0xc3><b 0x08><r 8>
+            I2 = 
+            I3 = 
+            HeaderProtectionKey = wBOw8TsjgJrfoWZHTzUDPpvKZx9gzcn/NSmYLetgR64=
+            ContentPaddingAddition = 30-114
+            RekeyAfterTime = 107-121
+            KeepaliveTimeout = 9-14
+            MaxHandshakeAttempts = 14-20
+
+            [Peer]
+            PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+            PresharedKey = PPPPqqqRRRRssss0000111122223333444455556666777=
+            Endpoint = 45.153.48.240:32949
+            AllowedIPs = 0.0.0.0/0
+            """.trimIndent()
+    }
+}
