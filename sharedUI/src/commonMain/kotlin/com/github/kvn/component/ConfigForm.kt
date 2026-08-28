@@ -14,7 +14,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -52,12 +55,14 @@ import kotlin.uuid.Uuid
  * Server config form used by both Add (initial = null) and Edit (initial = existing).
  *
  * Expresses the protocols in [FormProtocol]. Handed a saved config it cannot
- * represent — an AmneziaWG `.conf`, a NaiveProxy link, or a link for a protocol
- * KVN has dropped — it refuses to edit rather than coercing it, and explains
- * why. See [NotEditableCard].
+ * represent — a NaiveProxy link, or a link for a protocol KVN has dropped — it
+ * refuses to edit rather than coercing it, and explains why. See
+ * [NotEditableCard].
  *
- * On save it builds the share link and emits a [SavedConfig]; the link is the
- * storage format, so [FormInput.toShareLink] is where field loss would happen.
+ * On save it emits a [SavedConfig] whose `shareLink` is the storage format: a
+ * share link built by [FormInput.toShareLink] for the URL protocols, or the
+ * `.conf` text built by [WireGuardFormInput.toConfText] for the tunnel ones.
+ * Those two functions are where field loss would happen.
  */
 @Composable
 fun ConfigForm(
@@ -77,27 +82,55 @@ fun ConfigForm(
 
     val state =
         rememberConfigFormState(initial, initialConfig, initialProtocol ?: FormProtocol.VLESS)
+    // Lives here rather than in the tunnel fields so what the user typed
+    // survives switching the dropdown away and back.
+    var tunnelInput by
+        remember(initial) {
+            mutableStateOf(
+                initialConfig?.toWireGuardInput()?.copy(name = initial?.displayName.orEmpty())
+                    ?: WireGuardFormInput(name = state.name),
+            )
+        }
 
     FormCard(modifier) {
-        IdentityFields(state)
+        ProtocolDropdown(state)
         when (state.protocol) {
-            FormProtocol.VLESS -> VlessFields(state)
-            FormProtocol.HYSTERIA2 -> Hysteria2Fields(state)
-            FormProtocol.SHADOWSOCKS -> ShadowsocksFields(state)
+            FormProtocol.VLESS, FormProtocol.HYSTERIA2, FormProtocol.SHADOWSOCKS -> {
+                IdentityFields(state)
+                when (state.protocol) {
+                    FormProtocol.VLESS -> VlessFields(state)
+                    FormProtocol.HYSTERIA2 -> Hysteria2Fields(state)
+                    else -> ShadowsocksFields(state)
+                }
+                SaveButton(saveLabel, state, initial, onSave)
+            }
+            // The tunnel protocols serialise to `.conf` text, not a share
+            // link, so they bypass ConfigFormState entirely.
+            FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG ->
+                WireGuardFields(
+                    input = tunnelInput,
+                    onInputChange = { tunnelInput = it },
+                    saveLabel = saveLabel,
+                    initial = initial,
+                    onSave = onSave,
+                )
         }
-        SaveButton(saveLabel, state, initial, onSave)
     }
 }
 
-/** Protocol, name, address, port and the protocol's primary credential. */
 @Composable
-private fun IdentityFields(state: ConfigFormState) {
+private fun ProtocolDropdown(state: ConfigFormState) {
     LabelledDropdown(
         label = stringResource(Res.string.protocol_hint),
         value = state.protocol.label,
         options = FormProtocol.entries.map { it to it.label },
         onSelect = state::selectProtocol,
     )
+}
+
+/** Name, address, port and the protocol's primary credential. */
+@Composable
+private fun IdentityFields(state: ConfigFormState) {
     FormField(
         value = state.name,
         onValueChange = { state.name = it },
@@ -155,6 +188,7 @@ private fun RowScope.CredentialField(state: ConfigFormState) {
                 modifier = fieldModifier,
                 secret = true,
             )
+        FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> error("tunnel protocols use WireGuardFields")
     }
 }
 
