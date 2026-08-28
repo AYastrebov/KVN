@@ -254,6 +254,15 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   received packets dropped with Amnezia's own generator ranges), and a production `I1`
   chain padded to a TLS record's size was rejected at config load by an invented 1000-byte
   cap. KVN passes `I1`-`I5` through as opaque strings, so neither needed a client change.
+- WireGuard and AmneziaWG configs are stored as their `.conf` text in
+  `SavedConfig.shareLink` and edited through `WireGuardFields` (the protocol
+  dropdown offers both), not the share-link form. `writeWireGuardConfig` is
+  the mirror of `parseWireGuardConfig` and the third place the
+  write-by-omission rule applies, after the parser and `ShoesConfigGenerator`.
+  A config with every obfuscation field at its default writes plain WireGuard
+  — that is how one form serves both protocols with no version selector. The
+  form validates what shoes would otherwise reject at load: 32-byte keys,
+  `S1`–`S4` ≥ 12 under `HeaderProtectionKey`, and number-or-range shapes.
 - mieru is TCP-only in shoes — its UDP transport, session multiplexing, low-entropy
   encoding, port ranges and 0-RTT handshake are refused rather than ignored. KVN reads
   the `mierus://` simple link (the `mieru://` standard link is base64 protobuf and is
