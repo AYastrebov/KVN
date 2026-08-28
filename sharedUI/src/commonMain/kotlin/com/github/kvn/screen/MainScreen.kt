@@ -75,10 +75,12 @@ import com.composeunstyled.UnstyledModalBottomSheet
 import com.composeunstyled.rememberModalBottomSheetState
 import com.github.kvn.component.LatencyBadge
 import com.github.kvn.component.NodeSelector
+import com.github.kvn.component.PingLine
 import com.github.kvn.component.PowerButton
 import com.github.kvn.component.TrafficDirection
 import com.github.kvn.component.TrafficLine
 import com.github.kvn.component.rememberTrafficRates
+import com.github.kvn.component.rememberTunnelPing
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
@@ -362,8 +364,10 @@ fun MainScreen(
             // disconnect animation.
             val isConnectedOrDisconnecting =
                 vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting
+            // 120dp of timer/IP/country, then three monospace lines — two
+            // traffic rows and the tunnel ping — at ~22dp each.
             Box(
-                modifier = Modifier.height(180.dp).fillMaxWidth(),
+                modifier = Modifier.height(204.dp).fillMaxWidth(),
             ) {
                 // Each section is its own one-child Column pinned to TopCenter
                 // at a fixed top offset, so visibility transitions on one
@@ -451,6 +455,7 @@ fun MainScreen(
                         exit = fadeOut() + slideOutVertically { it / 2 },
                     ) {
                         val rates = rememberTrafficRates(vpnState)
+                        val tunnelPing by rememberTunnelPing(phase)
                         val connected = vpnState as? VpnState.Connected
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -466,6 +471,7 @@ fun MainScreen(
                                 rateBytesPerSec = rates.downloadBytesPerSec,
                                 cumulativeBytes = connected?.downloadBytes ?: 0L,
                             )
+                            PingLine(result = tunnelPing)
                         }
                     }
                 }
@@ -855,7 +861,7 @@ private fun formatTime(totalSeconds: Long): String {
  * re-ran the public-IP lookup once a second and left the connection timer's
  * `delay(1.seconds)` permanently cancelled before it could complete.
  */
-private enum class ConnectionPhase {
+internal enum class ConnectionPhase {
     Disconnected,
     Connecting,
     Connected,
@@ -863,7 +869,7 @@ private enum class ConnectionPhase {
     Failed,
 }
 
-private val VpnState.phase: ConnectionPhase
+internal val VpnState.phase: ConnectionPhase
     get() =
         when (this) {
             VpnState.Disconnected -> ConnectionPhase.Disconnected
