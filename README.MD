@@ -112,7 +112,8 @@ toolchain needed.
 The version is pinned by `shoes` in `gradle/libs.versions.toml`. Downloads are
 cached per release tag and checksum-verified, and Android builds fetch the AAR
 automatically. iOS needs nothing from Gradle: the Xcode project depends on the
-[`ShoesTunnel` Swift package](https://github.com/AYastrebov/shoes/blob/main/swift/README.md)
+[`ShoesTunnel` Swift package](https://github.com/AYastrebov/shoes/blob/mobile/swift/README.md)
+(`ShoesTunnel` for the extension, `ShoesTunnelHost` for the app)
 from the same repository, pinned to the same release, and SwiftPM downloads the
 XCFramework when the project is opened or built.
 

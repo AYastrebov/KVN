@@ -60,7 +60,7 @@
 
 ### iOS
 - Two-process architecture: main app (SwiftUI + Compose via Swift Export) + Network Extension (pure Swift + shoes)
-- The extension (and its tests) depend on the `ShoesTunnel` Swift package from the shoes repo (exact version, equal to `shoes` in the version catalog). The app does not: the package is one product and linking it pulls the whole engine (~15 MB) into the app binary even in Release.
+- The extension (and its tests) link the `ShoesTunnel` product of the shoes Swift package; the app links `ShoesTunnelHost` (no engine). Never link `ShoesTunnel` into the app: it pulls the whole engine (~15 MB) into the app binary even in Release. The package pin in the Xcode project must name the same release as `shoes` in the version catalog.
 - `PacketTunnelProvider` subclasses `ShoesPacketTunnelProvider` and overrides only its four hooks
   (`loadConfiguration`, `makeNetworkSettings`, `report(error:)`, `report(upload:download:)`); the package owns:
   - 14s timeout guard on startTunnel
@@ -69,7 +69,7 @@
   - Health check every 30s (shoes_is_running + cancelTunnelWithError)
   - Failed rebind → cancelTunnelWithError (no zombie tunnels)
   - Typed app messages (`ShoesAppMessage` / `ShoesAppReply`)
-- `VPNManagerBridge` — Apple TN3120 sequence (load → configure → save → load → start), its own code, not `ShoesTunnelManager`
+- `VPNManagerBridge` — wraps `ShoesTunnelManager` (Apple TN3120: load → configure → save → load → start)
   - `includeAllNetworks`, `excludeLocalNetworks`, `excludeAPNs`, `excludeCellularServices`
 - IPC: App Group files (config, errors, traffic stats, logs) + Darwin notifications + sendProviderMessage
 - Swift Export bridge: `createIosVpnBridge()` closure-based factory — Swift can't implement Kotlin interfaces

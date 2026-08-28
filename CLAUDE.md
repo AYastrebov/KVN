@@ -61,7 +61,7 @@ KVN/
 | Platform | Engine | Binary | Where shoes lives |
 |----------|--------|--------|-------------------|
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
-| iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (~15 MB linked; the app target does not link the package) |
+| iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (~15 MB linked); the app links `ShoesTunnelHost`, which has no engine |
 | Desktop | Subprocess | desktopApp/resources/shoes[.exe] | desktopApp (parked — not in the build) |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension at ~17-19 MB, leaving ~30 MB headroom. Main app communicates via NEVPNManager + App Group IPC.
@@ -99,17 +99,24 @@ let vc = MainViewController(vpnBridge: bridge)
 
 The Swift that drives shoes in a packet tunnel provider ships from the shoes
 repository as the `ShoesTunnel` SwiftPM package (`Package.swift` at the repo
-root, sources under `swift/`; see `swift/README.md` there). The Xcode project
-depends on it as a remote package pinned to an **exact** version, from the
-extension and test targets (not the app — see below). Its binary target pulls
-`Shoes.xcframework.zip` from the release its `Package.swift` names, with a
-checksum — nothing is downloaded by Gradle for iOS any more, and there is no
-bridging header: `import ShoesTunnel` (or `import ShoesFFI` for the raw C
-functions). Swift 6 package; the KVN targets stay in Swift 5 mode.
+root, sources under `swift/`; see `swift/README.md` there). It has two
+products: `ShoesTunnel` (the provider base class over the engine) for the
+extension and tests, and `ShoesTunnelHost` (`ShoesTunnelManager`, no engine
+dependency) for the app; both re-export the shared `ShoesTunnelCore` wire
+types. Linking `ShoesTunnel` into the app is what the split exists to avoid —
+it kept every `shoes_*` symbol in the app binary (~15 MB) even in Release, so
+never do that. The binary target pulls `Shoes.xcframework.zip` from the
+release its `Package.swift` names, with a checksum — nothing is downloaded by
+Gradle for iOS any more, and there is no bridging header: `import ShoesTunnel`
+in the extension, `import ShoesTunnelHost` in the app (`import ShoesFFI` for
+the raw C functions). Swift 6 package; the KVN targets stay in Swift 5 mode.
 
 Bumping shoes means two edits that must agree: `shoes` in
-`gradle/libs.versions.toml` (the AAR) and the package version in
-`iosApp/iosApp.xcodeproj/project.pbxproj` (the XCFramework).
+`gradle/libs.versions.toml` (the AAR) and the package pin in
+`iosApp/iosApp.xcodeproj/project.pbxproj` (the XCFramework). The pin is
+normally `exactVersion`; it is a `revision` on the shoes `mobile` branch only
+while the split is unreleased (the XCFramework it names is still v0.2.15's),
+and goes back to an exact version with the next shoes release.
 
 ### Network Extension (PacketTunnelProvider)
 
@@ -135,14 +142,7 @@ which overrides it.
 
 ### VPNManagerBridge (main app)
 
-Follows Apple TN3120: `loadAllFromPreferences` → configure → `saveToPreferences` → `loadFromPreferences` → `startVPNTunnel`. Sets `includeAllNetworks`, `excludeLocalNetworks`, `excludeAPNs`, `excludeCellularServices` per Apple routing docs.
-
-The app target deliberately does **not** link `ShoesTunnel`, although the
-package README suggests it for `ShoesTunnelManager`: the package is one
-product, so linking it pulls the whole engine into the app binary — measured
-in Release, every `shoes_*` symbol survives dead stripping (~15 MB, the size
-of the extension). That would duplicate the engine and break "shoes lives in
-the Network Extension only", so the app keeps its own NEVPNManager code.
+Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loadAllFromPreferences` → configure → `saveToPreferences` → `loadFromPreferences` → `startVPNTunnel`, and exposes status as an `AsyncStream`. The bridge sets `includeAllNetworks`, `excludeLocalNetworks`, `excludeAPNs`, `excludeCellularServices` per Apple routing docs, and keeps the App Group files the Kotlin side reads. It is `@MainActor`; the Kotlin closures enter through `MainActor.assumeIsolated`. `ShoesTunnelManager.send(_:)` is the typed `sendProviderMessage` path (stats, log level) when KVN wants one.
 
 ### IPC channels
 

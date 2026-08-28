@@ -15,6 +15,7 @@
 		BD089A002FB0000000000002 /* VPNManagerBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD089A002FB0000000000001 /* VPNManagerBridge.swift */; };
 		BD5A0E5A2FB1000000000C02 /* ShoesTunnel in Frameworks */ = {isa = PBXBuildFile; productRef = BD5A0E5A2FB1000000000B02 /* ShoesTunnel */; };
 		BD5A0E5A2FB1000000000C03 /* ShoesTunnel in Frameworks */ = {isa = PBXBuildFile; productRef = BD5A0E5A2FB1000000000B03 /* ShoesTunnel */; };
+		BD5A0E5A2FB1000000000C04 /* ShoesTunnelHost in Frameworks */ = {isa = PBXBuildFile; productRef = BD5A0E5A2FB1000000000B04 /* ShoesTunnelHost */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -94,6 +95,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BD5A0E5A2FB1000000000C04 /* ShoesTunnelHost in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -186,6 +188,9 @@
 				BD088FCD2FA0C92C002579E9 /* PBXTargetDependency */,
 			);
 			name = iosApp;
+			packageProductDependencies = (
+				BD5A0E5A2FB1000000000B04 /* ShoesTunnelHost */,
+			);
 			productName = iosApp;
 			productReference = A93A953729CC810C00F8E227 /* KVN.app */;
 			productType = "com.apple.product-type.application";
@@ -727,8 +732,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/AYastrebov/shoes.git";
 			requirement = {
-				kind = exactVersion;
-				version = 0.2.15;
+				kind = revision;
+				revision = 9892385a9c82fe2c942bda5e113c5fe7c2df4d1e;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -743,6 +748,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = BD5A0E5A2FB1000000000A01 /* XCRemoteSwiftPackageReference "shoes" */;
 			productName = ShoesTunnel;
+		};
+		BD5A0E5A2FB1000000000B04 /* ShoesTunnelHost */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BD5A0E5A2FB1000000000A01 /* XCRemoteSwiftPackageReference "shoes" */;
+			productName = ShoesTunnelHost;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
