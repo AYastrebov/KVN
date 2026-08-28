@@ -95,7 +95,7 @@ let bridge = createIosVpnBridge(
 let vc = MainViewController(vpnBridge: bridge)
 ```
 
-### The ShoesTunnel Swift package (shoes ≥ 0.2.15)
+### The ShoesTunnel Swift package (shoes ≥ 0.2.16)
 
 The Swift that drives shoes in a packet tunnel provider ships from the shoes
 repository as the `ShoesTunnel` SwiftPM package (`Package.swift` at the repo
@@ -113,10 +113,7 @@ the raw C functions). Swift 6 package; the KVN targets stay in Swift 5 mode.
 
 Bumping shoes means two edits that must agree: `shoes` in
 `gradle/libs.versions.toml` (the AAR) and the package pin in
-`iosApp/iosApp.xcodeproj/project.pbxproj` (the XCFramework). The pin is
-normally `exactVersion`; it is a `revision` on the shoes `mobile` branch only
-while the split is unreleased (the XCFramework it names is still v0.2.15's),
-and goes back to an exact version with the next shoes release.
+`iosApp/iosApp.xcodeproj/project.pbxproj` (the XCFramework), both `exactVersion`.
 
 ### Network Extension (PacketTunnelProvider)
 
@@ -132,9 +129,11 @@ inherited from the package:
 - **Network change handling** — `NWPathMonitor` → `shoes_network_changed()` first; a debounced full
   rebind (nil+reapply settings, restart shoes) only when the engine reports zero endpoints rebound
 - **Sleep/wake** — `wake()` runs the same recovery
-- **Health check** — `shoes_is_running()` every 30s with `cancelTunnelWithError`
+- **Engine death is pushed, not polled** — `shoes_start_with_fd` takes a stopped callback; the provider
+  gets `ShoesError.engineStopped(reason)` the instant the service task ends, calls `report(error:)` and
+  `cancelTunnelWithError`. Never fires for a requested stop. (The 30 s health check is gone.)
 - **Failed rebind** → `cancelTunnelWithError` (no zombie tunnels)
-- **Typed app messages** — `ShoesAppMessage` (version / status / stats / setLogLevel) answered as `ShoesAppReply`
+- **Typed app messages** — `ShoesAppMessage` (version / status / stats / setLogLevel / lastError) answered as `ShoesAppReply`
 
 The TUN descriptor is no longer patched into the YAML: the config carries
 `device_fd: 0` and the provider hands the real fd to `shoes_start_with_fd`,
@@ -150,7 +149,7 @@ Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loa
 |---------|-----------|---------|
 | App Group files | App → NE | `config.yaml` |
 | App Group files | NE → App | `tunnel-error.txt`, `traffic-stats.json`, `shoes-tunnel.log` |
-| `sendProviderMessage` | App → NE | `ShoesAppMessage` JSON: version, status, stats, setLogLevel (`ShoesTunnelManager.send`; no KVN caller yet) |
+| `sendProviderMessage` | App → NE | `ShoesAppMessage` JSON: version, status, stats, setLogLevel, lastError (`ShoesTunnelManager.send`; no KVN caller yet). `lastError` answers only while the extension is alive — after an engine death the process is gone, which is why fatal reasons still go through `tunnel-error.txt` |
 | Darwin notifications | NE → App | error signals |
 | NEVPNStatus | System → App | connection state changes |
 
@@ -337,7 +336,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | Material Kolor | 5.0.0 | Dynamic theming |
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
-| shoes | 0.2.15 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
+| shoes | 0.2.16 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
 
 ## Static analysis gate
 
