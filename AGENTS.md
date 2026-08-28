@@ -60,13 +60,16 @@
 
 ### iOS
 - Two-process architecture: main app (SwiftUI + Compose via Swift Export) + Network Extension (pure Swift + shoes)
-- `PacketTunnelProvider` — hardened NEPacketTunnelProvider with:
+- The extension (and its tests) depend on the `ShoesTunnel` Swift package from the shoes repo (exact version, equal to `shoes` in the version catalog). The app does not: the package is one product and linking it pulls the whole engine (~15 MB) into the app binary even in Release.
+- `PacketTunnelProvider` subclasses `ShoesPacketTunnelProvider` and overrides only its four hooks
+  (`loadConfiguration`, `makeNetworkSettings`, `report(error:)`, `report(upload:download:)`); the package owns:
   - 14s timeout guard on startTunnel
-  - Non-blocking stopTunnel (async shoes_stop)
-  - defaultPath KVO with 0.5s debounce → rebindTunnel
+  - stopTunnel that awaits shoes_stop off the main actor
+  - NWPathMonitor → shoes_network_changed first, 0.5s-debounced full rebind only when nothing rebound
   - Health check every 30s (shoes_is_running + cancelTunnelWithError)
   - Failed rebind → cancelTunnelWithError (no zombie tunnels)
-- `VPNManagerBridge` — Apple TN3120 sequence (load → configure → save → load → start)
+  - Typed app messages (`ShoesAppMessage` / `ShoesAppReply`)
+- `VPNManagerBridge` — Apple TN3120 sequence (load → configure → save → load → start), its own code, not `ShoesTunnelManager`
   - `includeAllNetworks`, `excludeLocalNetworks`, `excludeAPNs`, `excludeCellularServices`
 - IPC: App Group files (config, errors, traffic stats, logs) + Darwin notifications + sendProviderMessage
 - Swift Export bridge: `createIosVpnBridge()` closure-based factory — Swift can't implement Kotlin interfaces
@@ -78,7 +81,7 @@
 **Rules:**
 1. On Android, pass `protect` + `trafficCallback` lambdas to `ShoesNative.start()`.
 2. On iOS, the Network Extension is pure Swift — no Kotlin/Native, no SharedUI.
-3. On iOS, main app writes config YAML (with `__TUN_FD__` placeholder) to App Group, extension injects the real fd.
+3. On iOS, main app writes config YAML (`device_fd: 0`) to App Group; the extension passes the real fd to `shoes_start_with_fd`, which overrides it.
 4. Never open a localhost SOCKS/HTTP listener.
 5. Handle VPN lifecycle: prepare → connect → monitor → disconnect → cleanup.
 6. Use `pfd.detachFd()` on Android — transfers fd ownership to Rust.
@@ -99,13 +102,11 @@
 - Version pinned by `shoes` in `gradle/libs.versions.toml`
 - Android output: `androidApp/libs/shoes-release.aar` (asset `shoes-release.aar`),
   ABIs `arm64-v8a`, `armeabi-v7a`, `x86_64` — no 32-bit x86 slice
-- iOS output: `iosApp/PacketTunnel/Shoes.xcframework` (asset `Shoes.xcframework.zip`)
+- iOS is not Gradle's: the Xcode project's `ShoesTunnel` package dependency pulls `Shoes.xcframework.zip` itself
 - Toolchain: JDK only
 
 **Gradle tasks:**
-- `./gradlew downloadShoesAll` — Android + iOS
-- `./gradlew downloadShoesAndroid` — AAR only
-- `./gradlew downloadShoesIos` — XCFramework only
+- `./gradlew downloadShoesAndroid` — AAR
 
 **Configuration** (root `build.gradle.kts`, only when overriding the catalog):
 ```kotlin
@@ -120,7 +121,7 @@ shoesBinary {
 2. Downloads are cached per release tag under the Gradle user home; a `clean` does not re-fetch.
 3. The published SHA-256 is verified on download; a mismatch fails the build.
 4. All artifacts are gitignored — fetched locally or in CI, never committed.
-5. `:androidApp:preBuild` depends on `downloadShoesAndroid`; iOS needs a manual `downloadShoesIos` before Xcode.
+5. `:androidApp:preBuild` depends on `downloadShoesAndroid`; Xcode resolves the iOS package on its own. Bump the package version in `iosApp/iosApp.xcodeproj` together with the catalog entry.
 6. To change what shoes itself does, work in the shoes repo and cut a release.
 
 **Use when:** Updating the shoes version, fixing artifact-fetch issues, setting up CI/CD.

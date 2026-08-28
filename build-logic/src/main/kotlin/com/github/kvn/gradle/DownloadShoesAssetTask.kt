@@ -192,8 +192,9 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
         }
 
         // Release zips wrap the payload in a top-level directory; publish that
-        // directory rather than the staging root so the installed layout matches
-        // what Xcode references (iosApp/PacketTunnel/Shoes.xcframework).
+        // directory rather than the staging root so the installed layout is
+        // `<installDir>/<payload>`. No registered task unpacks today — the iOS
+        // XCFramework comes through SwiftPM — but the asset shape is the same.
         val payload =
             staging.listFiles()?.singleOrNull()?.takeIf { it.isDirectory }
                 ?: error("Expected a single top-level directory in ${archive.name}")

@@ -382,12 +382,12 @@ object ShoesNative {
 
 ## shoes YAML Config (what KVN generates)
 
-The `shared` module generates YAML from `ServerConfig` Kotlin data classes. TUN fd placeholder is `__TUN_FD__` — the iOS Network Extension replaces it with the real fd at startup.
+The `shared` module generates YAML from `ServerConfig` Kotlin data classes. On iOS the YAML carries `device_fd: 0`; the Network Extension passes the real fd to `shoes_start_with_fd`, which overrides it.
 
 ### VLESS + TLS + Vision
 
 ```yaml
-- device_fd: __TUN_FD__
+- device_fd: 0   # iOS: overridden by shoes_start_with_fd
   address: "10.0.0.2"
   netmask: "255.255.255.0"
   mtu: 9000
@@ -493,9 +493,9 @@ Pure Swift + shoes C FFI. Hardened with:
 
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
-| App Group files | App → NE | `config.yaml` (with `__TUN_FD__` placeholder) |
+| App Group files | App → NE | `config.yaml` (`device_fd: 0`) |
 | App Group files | NE → App | `tunnel-error.txt`, `traffic-stats.json`, `shoes-tunnel.log` |
-| `sendProviderMessage` | App → NE | ping, version, status queries |
+| `sendProviderMessage` | App → NE | `ShoesAppMessage`: version, status, stats, setLogLevel |
 | Darwin notifications | NE → App | error signals |
 | NEVPNStatus | System → App | connection state changes |
 

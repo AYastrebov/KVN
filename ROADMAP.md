@@ -27,10 +27,10 @@
 
 ### iOS Network Extension
 - [x] `PacketTunnelProvider` — hardened `NEPacketTunnelProvider` in pure Swift
-- [x] Link `Shoes.xcframework` in extension target
+- [x] `ShoesTunnel` Swift package (shoes ≥ 0.2.15) — `ShoesPacketTunnelProvider` subclass, XCFramework via SwiftPM binary target
 - [x] shoes C FFI: `shoes_start(yaml, protect, traffic)`, `shoes_stop`, `shoes_is_running`, `shoes_get_last_error`
 - [x] TUN fd via `packetFlow.value(forKeyPath: "socket.fileDescriptor")`
-- [x] Config from App Group (`config.yaml` with `__TUN_FD__` placeholder)
+- [x] Config from App Group (`config.yaml` with `device_fd: 0`; the fd goes to `shoes_start_with_fd`)
 - [x] Timeout guard (14s) on `startTunnel`
 - [x] Non-blocking `stopTunnel` (async shoes_stop)
 - [x] Network change handling: `defaultPath` KVO → debounced `rebindTunnel` (nil+reapply settings, restart shoes)
@@ -62,7 +62,6 @@
 ### Build tooling
 - [x] Gradle convention plugin (`build-logic/`) for shoes native artifacts
 - [x] `downloadShoesAndroid` → AAR (arm64-v8a + armeabi-v7a + x86_64) from GitHub releases
-- [x] `downloadShoesIos` → XCFramework (arm64 + arm64-simulator) from GitHub releases
 - [x] Xcode build phase: `./gradlew :sharedUI:embedSwiftExportForXcode`
 - [x] ktlint + detekt pre-commit hook with baselines
 

@@ -24,12 +24,6 @@ import kotlinx.coroutines.launch
 
 private val log = Logger.withTag("KVN/iOS")
 
-/**
- * Sentinel value embedded in the YAML config. The Network Extension replaces
- * it with the real TUN file descriptor at startup.
- */
-private const val TUN_FD_PLACEHOLDER = "__TUN_FD__"
-
 /** How often we poll the App Group's traffic-stats.json while Connected. */
 private const val TRAFFIC_POLL_INTERVAL_MS = 1_000L
 
@@ -82,9 +76,9 @@ class IosVpnController(
         try {
             val config = parseShareLink(shareLink)
             requirePortHoppingHasLiteralIp(config)
-            // Use a dedicated sentinel for the TUN fd — the NE replaces it at startup
+            // `device_fd: 0` is a stand-in: the Network Extension passes the real
+            // descriptor to `shoes_start_with_fd`, which overrides it.
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns)
-                .replace("device_fd: 0", "device_fd: $TUN_FD_PLACEHOLDER")
             bridge.writeConfig(yaml)
             bridge.startTunnel()
             log.i { "Tunnel start requested for ${config.host}:${config.port}" }

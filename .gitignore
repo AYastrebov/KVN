@@ -25,4 +25,3 @@ Pods/
 androidApp/libs/*.aar
 desktopApp/resources/shoes
 desktopApp/resources/shoes.exe
-iosApp/PacketTunnel/Shoes.xcframework/

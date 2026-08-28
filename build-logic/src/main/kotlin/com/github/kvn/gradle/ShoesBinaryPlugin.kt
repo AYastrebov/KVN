@@ -7,10 +7,15 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
 /**
  * Downloads prebuilt shoes native artifacts from GitHub releases.
  *
- * Apply this plugin to the **root** project. It registers:
- * - `downloadShoesAndroid` → androidApp/libs/shoes-release.aar
- * - `downloadShoesIos`     → iosApp/PacketTunnel/Shoes.xcframework
- * - `downloadShoesAll`     → both of the above
+ * Apply this plugin to the **root** project. It registers
+ * `downloadShoesAndroid` → androidApp/libs/shoes-release.aar.
+ *
+ * iOS is not downloaded here: the Xcode project depends on the `ShoesTunnel`
+ * Swift package from the same repository, whose binary target pulls
+ * `Shoes.xcframework.zip` from the release its `Package.swift` names. Keep
+ * the package version pinned in `iosApp/iosApp.xcodeproj` equal to the
+ * `shoes` entry in `gradle/libs.versions.toml` — the AAR and the XCFramework
+ * must be the same release.
  *
  * The version comes from the `shoes` entry in `gradle/libs.versions.toml`.
  * Desktop is not wired up — `:desktopApp` is not in the build right now.
@@ -42,34 +47,15 @@ class ShoesBinaryPlugin : Plugin<Project> {
         // Cached outside the project tree so `clean` does not force a re-download.
         val downloadCache = project.gradle.gradleUserHomeDir.resolve("caches/kvn-shoes")
 
-        val android =
-            project.tasks.register("downloadShoesAndroid", DownloadShoesAssetTask::class.java) {
-                group = "shoes"
-                description = "Download the shoes AAR from GitHub releases → androidApp/libs/"
-                repo.set(ext.repo)
-                version.set(ext.shoesVersion)
-                assetName.set("shoes-release.aar")
-                unpack.set(false)
-                cacheDir.set(downloadCache)
-                installDir.set(rootDir.resolve("androidApp/libs"))
-            }
-
-        val ios =
-            project.tasks.register("downloadShoesIos", DownloadShoesAssetTask::class.java) {
-                group = "shoes"
-                description = "Download Shoes.xcframework from GitHub releases → iosApp/PacketTunnel/"
-                repo.set(ext.repo)
-                version.set(ext.shoesVersion)
-                assetName.set("Shoes.xcframework.zip")
-                unpack.set(true)
-                cacheDir.set(downloadCache)
-                installDir.set(rootDir.resolve("iosApp/PacketTunnel"))
-            }
-
-        project.tasks.register("downloadShoesAll") {
+        project.tasks.register("downloadShoesAndroid", DownloadShoesAssetTask::class.java) {
             group = "shoes"
-            description = "Download all shoes native artifacts (Android + iOS)"
-            dependsOn(android, ios)
+            description = "Download the shoes AAR from GitHub releases → androidApp/libs/"
+            repo.set(ext.repo)
+            version.set(ext.shoesVersion)
+            assetName.set("shoes-release.aar")
+            unpack.set(false)
+            cacheDir.set(downloadCache)
+            installDir.set(rootDir.resolve("androidApp/libs"))
         }
     }
 }
