@@ -66,7 +66,7 @@
   - 14s timeout guard on startTunnel
   - stopTunnel that awaits shoes_stop off the main actor
   - NWPathMonitor → shoes_network_changed first, 0.5s-debounced full rebind only when nothing rebound
-  - Health check every 30s (shoes_is_running + cancelTunnelWithError)
+  - Engine death pushed through shoes_start_with_fd's stopped callback → report(error:) + cancelTunnelWithError at once (no health-check poll)
   - Failed rebind → cancelTunnelWithError (no zombie tunnels)
   - Typed app messages (`ShoesAppMessage` / `ShoesAppReply`)
 - `VPNManagerBridge` — wraps `ShoesTunnelManager` (Apple TN3120: load → configure → save → load → start)

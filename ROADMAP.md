@@ -27,15 +27,15 @@
 
 ### iOS Network Extension
 - [x] `PacketTunnelProvider` — hardened `NEPacketTunnelProvider` in pure Swift
-- [x] `ShoesTunnel` Swift package (shoes ≥ 0.2.15) — `ShoesPacketTunnelProvider` subclass, XCFramework via SwiftPM binary target
-- [x] shoes C FFI: `shoes_start(yaml, protect, traffic)`, `shoes_stop`, `shoes_is_running`, `shoes_get_last_error`
+- [x] `ShoesTunnel` Swift package (shoes ≥ 0.2.16) — `ShoesPacketTunnelProvider` subclass in the extension, `ShoesTunnelHost` in the app, XCFramework via SwiftPM binary target
+- [x] shoes C FFI behind `ShoesEngine`: `shoes_start_with_fd(yaml, fd, protect, traffic, stopped)`, `shoes_stop`, `shoes_is_running`, `shoes_get_last_error`
 - [x] TUN fd via `packetFlow.value(forKeyPath: "socket.fileDescriptor")`
 - [x] Config from App Group (`config.yaml` with `device_fd: 0`; the fd goes to `shoes_start_with_fd`)
 - [x] Timeout guard (14s) on `startTunnel`
-- [x] Non-blocking `stopTunnel` (async shoes_stop)
-- [x] Network change handling: `defaultPath` KVO → debounced `rebindTunnel` (nil+reapply settings, restart shoes)
-- [x] Sleep/wake: `wake()` → debounced rebind
-- [x] Health check: periodic `shoes_is_running()` every 30s with `cancelTunnelWithError`
+- [x] `stopTunnel` awaits `shoes_stop` off the main actor
+- [x] Network change handling: `NWPathMonitor` → `shoes_network_changed()`; debounced full rebind only when nothing rebound in place
+- [x] Sleep/wake: `wake()` → same recovery
+- [x] Engine death pushed via the stopped callback → `report(error:)` + `cancelTunnelWithError` (replaced the 30 s health check)
 - [x] Failed rebind → `cancelTunnelWithError` (no zombie tunnels)
 - [x] Error reporting: `shoes_get_last_error()` → `tunnel-error.txt` in App Group → Darwin notification
 - [x] Traffic stats: `traffic-stats.json` in App Group from shoes callback

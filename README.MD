@@ -39,7 +39,7 @@ iOS runs the VPN engine in a **Network Extension** (separate process) because Ap
 - **NEVPNManager** — start/stop control, status observation
 - **Darwin notifications** — lightweight IPC signals
 
-The extension links shoes statically (~17-19 MB) and runs pure Swift — no Kotlin runtime, no Compose. This stays well within the Network Extension's ~50 MB memory limit.
+The extension links shoes statically (device Release: 14 MB executable, ~7.5 MB mapped) and runs pure Swift — no Kotlin runtime, no Compose. This stays well within the Network Extension's ~50 MB memory limit. The app links only `ShoesTunnelHost`, which carries no engine code.
 
 The main app uses **Swift Export** (Kotlin 2.4) to bridge Compose UI with Swift's `NEVPNManager` via a closure-based factory pattern (`createIosVpnBridge`).
 

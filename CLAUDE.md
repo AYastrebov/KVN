@@ -20,7 +20,7 @@ KVN/
 │   ├── src/desktopMain/  # Desktop-specific (compose.desktop.currentOs)
 │   └── src/iosMain/      # iOS entry point (MainViewController), VPN bridge
 ├── androidApp/           # Android app (Activity + VpnService + shoes AAR)
-│   └── libs/             # shoes-release.aar (gitignored, built from source)
+│   └── libs/             # shoes-release.aar (gitignored, fetched by downloadShoesAndroid)
 ├── desktopApp/           # Desktop app (Compose for Desktop, JVM window)
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
@@ -54,7 +54,7 @@ KVN/
                     ┌────────▼────────┐
                     │ KVNTunnel       │
                     │ (Pure Swift)    │
-                    │ Shoes.xcfw      │
+                    │ ShoesTunnel pkg │
                     └─────────────────┘
 ```
 
