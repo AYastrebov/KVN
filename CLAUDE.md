@@ -24,12 +24,12 @@ KVN/
 ├── desktopApp/           # Desktop app (Compose for Desktop, JVM window)
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
-│   └── KVNTunnel/        # Network Extension (pure Swift + Shoes.xcframework)
-├── build-logic/          # Gradle convention plugin for fetching native binaries
+│   └── KVNTunnel/        # Network Extension (pure Swift, subclasses ShoesPacketTunnelProvider)
+├── build-logic/          # Gradle convention plugin for fetching the Android AAR
 │   └── src/main/kotlin/com/github/kvn/gradle/
-│       ├── ShoesBinaryPlugin.kt        # Registers the download tasks
+│       ├── ShoesBinaryPlugin.kt        # Registers downloadShoesAndroid
 │       ├── ShoesBinaryExtension.kt     # Configurable repo and release version
-│       └── DownloadShoesAssetTask.kt   # Release asset → AAR / XCFramework
+│       └── DownloadShoesAssetTask.kt   # Release asset → AAR
 ```
 
 ## Platform Architecture
@@ -61,7 +61,7 @@ KVN/
 | Platform | Engine | Binary | Where shoes lives |
 |----------|--------|--------|-------------------|
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
-| iOS | Separate process (Network Extension) | iosApp/PacketTunnel/Shoes.xcframework | Network Extension only (17-19 MB linked) |
+| iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (~15 MB linked; the app target does not link the package) |
 | Desktop | Subprocess | desktopApp/resources/shoes[.exe] | desktopApp (parked — not in the build) |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension at ~17-19 MB, leaving ~30 MB headroom. Main app communicates via NEVPNManager + App Group IPC.
@@ -95,22 +95,54 @@ let bridge = createIosVpnBridge(
 let vc = MainViewController(vpnBridge: bridge)
 ```
 
+### The ShoesTunnel Swift package (shoes ≥ 0.2.15)
+
+The Swift that drives shoes in a packet tunnel provider ships from the shoes
+repository as the `ShoesTunnel` SwiftPM package (`Package.swift` at the repo
+root, sources under `swift/`; see `swift/README.md` there). The Xcode project
+depends on it as a remote package pinned to an **exact** version, from the
+extension and test targets (not the app — see below). Its binary target pulls
+`Shoes.xcframework.zip` from the release its `Package.swift` names, with a
+checksum — nothing is downloaded by Gradle for iOS any more, and there is no
+bridging header: `import ShoesTunnel` (or `import ShoesFFI` for the raw C
+functions). Swift 6 package; the KVN targets stay in Swift 5 mode.
+
+Bumping shoes means two edits that must agree: `shoes` in
+`gradle/libs.versions.toml` (the AAR) and the package version in
+`iosApp/iosApp.xcodeproj/project.pbxproj` (the XCFramework).
+
 ### Network Extension (PacketTunnelProvider)
 
-The NE is hardened with production patterns:
-- **Timeout guard** (14s) on `startTunnel`
-- **Non-blocking `stopTunnel`** — `shoes_stop` dispatched async
-- **Network change handling** — `defaultPath` KVO → `shoes_network_changed()` immediately; a debounced
-  `rebindTunnel` (nil+reapply settings, restart shoes) only for chains shoes cannot rebind in place
-- **Sleep/wake** — `wake()` notifies shoes, then rebinds if the chain needs it
-- **Health check** — periodic `shoes_is_running()` every 30s with `cancelTunnelWithError`
+`PacketTunnelProvider` subclasses `ShoesPacketTunnelProvider` and overrides
+only the four hooks — `loadConfiguration()` (reads `config.yaml` from the App
+Group, sets the log file, clears the previous session's error and stats),
+`makeNetworkSettings()` (10.0.0.2/24, default route, DNS 1.1.1.1/1.0.0.1, MTU
+9000), `report(error:)` (writes `tunnel-error.txt` + Darwin notification) and
+`report(upload:download:)` (writes `traffic-stats.json`). Everything else is
+inherited from the package:
+- **Timeout guard** (14s) on `startTunnel`, raced by continuation
+- **`stopTunnel` awaits `shoes_stop`** off the main actor, so the descriptor is released before the system reclaims it
+- **Network change handling** — `NWPathMonitor` → `shoes_network_changed()` first; a debounced full
+  rebind (nil+reapply settings, restart shoes) only when the engine reports zero endpoints rebound
+- **Sleep/wake** — `wake()` runs the same recovery
+- **Health check** — `shoes_is_running()` every 30s with `cancelTunnelWithError`
 - **Failed rebind** → `cancelTunnelWithError` (no zombie tunnels)
-- **Error reporting** — `shoes_get_last_error()`, writes to App Group for main app
-- **Traffic stats** — writes JSON to App Group from shoes callback
+- **Typed app messages** — `ShoesAppMessage` (version / status / stats / setLogLevel) answered as `ShoesAppReply`
+
+The TUN descriptor is no longer patched into the YAML: the config carries
+`device_fd: 0` and the provider hands the real fd to `shoes_start_with_fd`,
+which overrides it.
 
 ### VPNManagerBridge (main app)
 
 Follows Apple TN3120: `loadAllFromPreferences` → configure → `saveToPreferences` → `loadFromPreferences` → `startVPNTunnel`. Sets `includeAllNetworks`, `excludeLocalNetworks`, `excludeAPNs`, `excludeCellularServices` per Apple routing docs.
+
+The app target deliberately does **not** link `ShoesTunnel`, although the
+package README suggests it for `ShoesTunnelManager`: the package is one
+product, so linking it pulls the whole engine into the app binary — measured
+in Release, every `shoes_*` symbol survives dead stripping (~15 MB, the size
+of the extension). That would duplicate the engine and break "shoes lives in
+the Network Extension only", so the app keeps its own NEVPNManager code.
 
 ### IPC channels
 
@@ -118,17 +150,16 @@ Follows Apple TN3120: `loadAllFromPreferences` → configure → `saveToPreferen
 |---------|-----------|---------|
 | App Group files | App → NE | `config.yaml` |
 | App Group files | NE → App | `tunnel-error.txt`, `traffic-stats.json`, `shoes-tunnel.log` |
-| `sendProviderMessage` | App → NE | ping, version, status, `loglevel:<level>` (NE side only — no app-side sender yet) |
+| `sendProviderMessage` | App → NE | `ShoesAppMessage` JSON: version, status, stats, setLogLevel (`ShoesTunnelManager.send`; no KVN caller yet) |
 | Darwin notifications | NE → App | error signals |
 | NEVPNStatus | System → App | connection state changes |
 
 ## Build Commands
 
 ```bash
-# Fetch prebuilt native artifacts from GitHub releases (Gradle convention plugin)
-./gradlew downloadShoesAll                        # Android + iOS
+# Fetch the prebuilt Android AAR from GitHub releases (Gradle convention plugin)
 ./gradlew downloadShoesAndroid                    # → androidApp/libs/shoes-release.aar
-./gradlew downloadShoesIos                        # → iosApp/PacketTunnel/Shoes.xcframework
+# iOS: nothing to fetch — Xcode resolves the ShoesTunnel package (and its XCFramework)
 
 # App builds
 ./gradlew :androidApp:assembleDebug              # Android APK
@@ -306,7 +337,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | Material Kolor | 5.0.0 | Dynamic theming |
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
-| shoes | 0.2.13 | VPN engine (native artifacts) |
+| shoes | 0.2.15 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
 
 ## Static analysis gate
 

@@ -1,0 +1,15 @@
+{
+  "originHash" : "0d22b061f9430e9607bb6310ce76864c6118a74d298e864e8260385c54e83b50",
+  "pins" : [
+    {
+      "identity" : "shoes",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/AYastrebov/shoes.git",
+      "state" : {
+        "revision" : "9cacb3177fc2d527f366a56e87c5227b04a146b7",
+        "version" : "0.2.15"
+      }
+    }
+  ],
+  "version" : 3
+}

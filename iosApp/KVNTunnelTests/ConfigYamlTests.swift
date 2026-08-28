@@ -4,17 +4,7 @@ import XCTest
 /// Pure Swift — no shoes library or network needed.
 final class ConfigYamlTests: XCTestCase {
 
-    // MARK: - TUN fd injection
-
-    func testTunFdPlaceholderIsReplaced() {
-        let template = """
-            - device_fd: $TUN_FD
-              address: "10.0.0.2"
-            """
-        let result = template.replacingOccurrences(of: "$TUN_FD", with: "42")
-        XCTAssertTrue(result.contains("device_fd: 42"))
-        XCTAssertFalse(result.contains("$TUN_FD"))
-    }
+    // MARK: - Config shape
 
     func testMinimalVlessConfig() {
         let config = makeVlessConfig(

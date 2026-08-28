@@ -28,7 +28,7 @@ shoes AAR  Network   shoes
 | Platform | Integration | Binary | Process model |
 |----------|-------------|--------|---------------|
 | **Android** | `ShoesNative` JNI (`libshoes.so`) | `androidApp/libs/shoes-release.aar` | In-process, inside `VpnService` |
-| **iOS** | C FFI via `shoes.h` | `iosApp/PacketTunnel/Shoes.xcframework` | Separate process (`NEPacketTunnelProvider`) |
+| **iOS** | `ShoesTunnel` Swift package (`ShoesPacketTunnelProvider` over the C FFI) | SwiftPM binary target → `Shoes.xcframework` | Separate process (`NEPacketTunnelProvider`) |
 | **Desktop** | Subprocess | `desktopApp/resources/shoes` | Child process via `ProcessBuilder` |
 
 ### iOS two-process architecture
@@ -86,9 +86,9 @@ KVN/
 ├── androidApp/         Android app (Activity + VpnService + shoes AAR)
 ├── iosApp/
 │   ├── iosApp/         Main app (SwiftUI + Compose via Swift Export)
-│   └── KVNTunnel/      Network Extension (pure Swift + Shoes.xcframework)
+│   └── KVNTunnel/      Network Extension (pure Swift, subclasses ShoesPacketTunnelProvider)
 ├── desktopApp/         Desktop app (Compose for Desktop, JVM)
-└── build-logic/        Gradle convention plugin for building shoes from source
+└── build-logic/        Gradle convention plugin for fetching the shoes AAR
 ```
 
 ## Prerequisites
@@ -106,16 +106,15 @@ Prebuilt artifacts are downloaded from the
 toolchain needed.
 
 ```bash
-./gradlew downloadShoesAll           # Android + iOS
-
-# Or individually:
 ./gradlew downloadShoesAndroid       # → androidApp/libs/shoes-release.aar
-./gradlew downloadShoesIos           # → iosApp/PacketTunnel/Shoes.xcframework
 ```
 
 The version is pinned by `shoes` in `gradle/libs.versions.toml`. Downloads are
-cached per release tag and checksum-verified. Android builds fetch the AAR
-automatically; run `downloadShoesIos` before opening the Xcode project.
+cached per release tag and checksum-verified, and Android builds fetch the AAR
+automatically. iOS needs nothing from Gradle: the Xcode project depends on the
+[`ShoesTunnel` Swift package](https://github.com/AYastrebov/shoes/blob/main/swift/README.md)
+from the same repository, pinned to the same release, and SwiftPM downloads the
+XCFramework when the project is opened or built.
 
 ### 2. Run
 

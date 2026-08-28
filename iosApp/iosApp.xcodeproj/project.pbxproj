@@ -12,9 +12,9 @@
 		A93A954229CC810D00F8E227 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A93A954129CC810D00F8E227 /* Preview Assets.xcassets */; };
 		BD088FC62FA0C92C002579E9 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FC52FA0C92C002579E9 /* NetworkExtension.framework */; };
 		BD088FCE2FA0C92C002579E9 /* KVNTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		BD088FD52FA0C94C002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
-		BD088FEA2FA0D7DD002579E9 /* Shoes.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD088FD42FA0C94C002579E9 /* Shoes.xcframework */; };
 		BD089A002FB0000000000002 /* VPNManagerBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD089A002FB0000000000001 /* VPNManagerBridge.swift */; };
+		BD5A0E5A2FB1000000000C02 /* ShoesTunnel in Frameworks */ = {isa = PBXBuildFile; productRef = BD5A0E5A2FB1000000000B02 /* ShoesTunnel */; };
+		BD5A0E5A2FB1000000000C03 /* ShoesTunnel in Frameworks */ = {isa = PBXBuildFile; productRef = BD5A0E5A2FB1000000000B03 /* ShoesTunnel */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -68,7 +68,6 @@
 		A93A954129CC810D00F8E227 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KVNTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD088FC52FA0C92C002579E9 /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
-		BD088FD42FA0C94C002579E9 /* Shoes.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Shoes.xcframework; path = PacketTunnel/Shoes.xcframework; sourceTree = "<group>"; };
 		BD088FD92FA0D4F2002579E9 /* iosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosApp.entitlements; sourceTree = "<group>"; };
 		BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KVNTunnelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD089A002FB0000000000001 /* VPNManagerBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VPNManagerBridge.swift; sourceTree = "<group>"; };
@@ -102,7 +101,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BD088FD52FA0C94C002579E9 /* Shoes.xcframework in Frameworks */,
+				BD5A0E5A2FB1000000000C02 /* ShoesTunnel in Frameworks */,
 				BD088FC62FA0C92C002579E9 /* NetworkExtension.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -111,7 +110,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BD088FEA2FA0D7DD002579E9 /* Shoes.xcframework in Frameworks */,
+				BD5A0E5A2FB1000000000C03 /* ShoesTunnel in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -163,7 +162,6 @@
 		C4127409AE3703430489E7BC /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				BD088FD42FA0C94C002579E9 /* Shoes.xcframework */,
 				BD088FC52FA0C92C002579E9 /* NetworkExtension.framework */,
 			);
 			name = Frameworks;
@@ -210,6 +208,7 @@
 			);
 			name = KVNTunnel;
 			packageProductDependencies = (
+				BD5A0E5A2FB1000000000B02 /* ShoesTunnel */,
 			);
 			productName = KVNTunnel;
 			productReference = BD088FC42FA0C92C002579E9 /* KVNTunnel.appex */;
@@ -233,6 +232,7 @@
 			);
 			name = KVNTunnelTests;
 			packageProductDependencies = (
+				BD5A0E5A2FB1000000000B03 /* ShoesTunnel */,
 			);
 			productName = KVNTunnelTests;
 			productReference = BD088FDE2FA0D7C6002579E9 /* KVNTunnelTests.xctest */;
@@ -267,6 +267,9 @@
 				Base,
 			);
 			mainGroup = A93A952E29CC810C00F8E227;
+			packageReferences = (
+				BD5A0E5A2FB1000000000A01 /* XCRemoteSwiftPackageReference "shoes" */,
+			);
 			productRefGroup = A93A953829CC810C00F8E227 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -578,7 +581,6 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "KVNTunnel/KVNTunnel-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -616,7 +618,6 @@
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "KVNTunnel/KVNTunnel-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -645,7 +646,6 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_OBJC_BRIDGING_HEADER = "KVNTunnelTests/KVNTunnelTests-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -673,7 +673,6 @@
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_OBJC_BRIDGING_HEADER = "KVNTunnelTests/KVNTunnelTests-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -723,6 +722,29 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+/* Begin XCRemoteSwiftPackageReference section */
+		BD5A0E5A2FB1000000000A01 /* XCRemoteSwiftPackageReference "shoes" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/AYastrebov/shoes.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.2.15;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		BD5A0E5A2FB1000000000B02 /* ShoesTunnel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BD5A0E5A2FB1000000000A01 /* XCRemoteSwiftPackageReference "shoes" */;
+			productName = ShoesTunnel;
+		};
+		BD5A0E5A2FB1000000000B03 /* ShoesTunnel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BD5A0E5A2FB1000000000A01 /* XCRemoteSwiftPackageReference "shoes" */;
+			productName = ShoesTunnel;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A93A952F29CC810C00F8E227 /* Project object */;
 }
