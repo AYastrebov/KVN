@@ -1,0 +1,153 @@
+# shoes — issues to fix upstream
+
+Findings from KVN debugging that belong in the shoes repo, not here. Written
+2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
+
+Peer for reproduction: `docker-amneziawg` (`ghcr.io/ayastrebov/docker-amneziawg`,
+`AWG_VERSION=3.1`, kernel module datapath), UDP endpoint on a public host,
+client on a Pixel 10 over WiFi.
+
+---
+
+## 1. `EMSGSIZE` permanently kills the AmneziaWG receive path
+
+**Severity: high.** One oversized inbound datagram silently disables the tunnel
+for the rest of the session. The engine keeps claiming to run.
+
+### What happens
+
+Six seconds after a successful connect, with the tunnel already carrying
+traffic:
+
+```
+20:55:39.245 E shoes: AmneziaWG UDP recv error, stopping decapsulate loop: Message too long (os error 90)
+```
+
+`os error 90` is `EMSGSIZE`. After this line, **no inbound packet is ever
+processed again**. The send path keeps working, so the failure is invisible
+from the outside:
+
+```
+20:56:17.818 W shoes: HANDSHAKE(REKEY_TIMEOUT)      ← then every ~5s, forever
+20:57:09.678 E shoes: CONNECTION_EXPIRED(REKEY_ATTEMPT_TIME)
+20:57:24.036 W shoes: AmneziaWG: no handshake after 221 packets; retrying with random trailers off.
+20:57:39.045 W shoes: AmneziaWG: no handshake after 224 packets; retrying with random trailers on.
+```
+
+Client-side byte counters over the following 41 seconds — upload climbs,
+download is frozen at the byte it stopped on:
+
+| t | up | down |
+|---|---|---|
+| 0:06 | 2.26 KB | 3.52 KB |
+| 0:47 | 7.92 KB | 3.52 KB |
+
+### The peer's view confirms it is one-directional, not a network drop
+
+Sampled `awg show wg0 dump` on the server across 30 s while the client was in
+this state:
+
+```
+peer=+d5PG3CI5HIN endpoint=... last_hs=1788029739 rx=91475002 tx=1138122318
+peer=+d5PG3CI5HIN endpoint=... last_hs=1788029739 rx=91475446 tx=1138124477
+peer=+d5PG3CI5HIN endpoint=... last_hs=1788029739 rx=91475742 tx=1138126307
+```
+
+- `rx` climbing — the server **is** receiving the client's handshake initiations.
+- `tx` climbing — the server **is** sending responses back.
+- `last_hs` frozen — no handshake ever completes, because the client never
+  reads the responses.
+
+`last_hs = 1788029739` is `18:55:39Z` = `20:55:39` local — **the same second as
+the `EMSGSIZE` line**. The last successful handshake is the moment the receive
+loop died. Nothing recovers it; only tearing the tunnel down and reconnecting
+does, which is what eventually fixed it (`last_hs` then advanced normally).
+
+### Why the datagram was oversized (probable, not confirmed)
+
+The client is configured `mtu: 1280`; the server's `wg0.conf [Interface]` sets
+no `MTU`, so it transmits at the AmneziaWG default of 1420. If the receive
+buffer is sized from the *local* configured MTU, a normal 1420-byte packet from
+a correctly-configured peer overflows it.
+
+This is worth stating as a protocol invariant regardless of the specific cause:
+**a peer's MTU is not under the local endpoint's control.** A WireGuard-family
+implementation has to accept any UDP datagram the peer chooses to send, up to
+the 65535 limit. Sizing the receive buffer from local config makes the client
+fail on a peer that is doing nothing wrong.
+
+### Suggested fixes, in order of value
+
+1. **Size the receive buffer independently of the configured MTU** — large
+   enough for any legal UDP datagram. This is the actual fix.
+2. **Never let a single `recv` error terminate the loop.** Log, drop the
+   packet, continue. A transient `EMSGSIZE`/`ECONNREFUSED` on a UDP socket is
+   not a fatal condition.
+3. **If the loop does terminate, the engine must stop** — see issue 2.
+
+---
+
+## 2. The engine reports healthy while it is deaf
+
+**Severity: high**, and independent of issue 1's root cause.
+
+When the decapsulate loop stopped:
+
+- `shoes_is_running()` kept returning **true**.
+- The `ShoesStoppedCallback` registered via `shoes_start_with_fd` (0.2.16)
+  **never fired**.
+
+From the embedder's side the tunnel is indistinguishable from a working one, so
+KVN displayed "Connected" over a dead tunnel for nine minutes. The pushed
+stopped-callback added in 0.2.16 is exactly the mechanism that should cover
+this and does not, because the engine considers itself running.
+
+**Suggested fix:** treat loss of the receive path as engine death. Either
+recover it, or tear the session down and invoke the stopped callback with a
+reason (`"amneziawg receive loop terminated: <err>"`). A half-dead engine is
+worse than a stopped one — the embedder can react to a stop, but cannot detect
+this.
+
+---
+
+## 3. `random_trailers` auto-flip misattributes the failure
+
+**Severity: low** (diagnostic quality).
+
+The recovery documented in `CLAUDE.md` — flipping `random_trailers` after 15 s
+without a handshake — fired repeatedly here:
+
+```
+AmneziaWG: no handshake after 221 packets; retrying with random trailers off.
+If this is what fixes the tunnel, set random_trailers to match the peer.
+```
+
+Both ends were verified identical (`random trailers: on`, `disable cookies: on`
+in server `awg show`; the client `.conf` is byte-for-byte the server's generated
+`peer1.conf`). The message sent debugging down a false path for a while.
+
+**Suggested fix:** the heuristic can't distinguish "peer rejects our trailers"
+from "we are not reading any packets at all". Suppress the suggestion — or word
+it conditionally — when nothing has been successfully decapsulated for the
+lifetime of the session, since in that case the trailer setting is unfalsifiable.
+
+---
+
+## Follow-ups on the KVN side
+
+Independent of upstream; worth doing because a client cannot assume the engine
+is honest about its own health.
+
+- **Surface a degraded state.** `TunnelPing` was timing out for the entire nine
+  minutes while the UI said "Connected". Sustained ping failure is the signal
+  that would have caught this — no engine cooperation required.
+- **Stop showing a stale ping.** `TunnelPingProducer` deliberately refuses to
+  overwrite a `Healthy` value with a `Dead` one, so the UI kept displaying the
+  last good `21 ms` throughout the outage. It should decay to `—` after a
+  couple of consecutive failures.
+- **Consider an explicit server-side `MTU`.** Neither `wg0.conf` nor the
+  generated peer configs set one; `docker-amneziawg`'s own docs warn the 1420
+  default is "insufficient for S4 overhead" and recommend 1280. Setting it to
+  match the client's 1280 would likely avoid triggering issue 1 at all — but it
+  is a workaround, not the fix, and it requires a container restart that drops
+  the other peers.
