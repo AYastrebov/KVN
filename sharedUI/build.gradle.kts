@@ -13,20 +13,41 @@ plugins {
     alias(libs.plugins.buildConfig)
 }
 
+/** True on a macOS host — the only place an Xcode toolchain can exist. */
+val isMacOsHost: Boolean =
+    providers
+        .systemProperty("os.name")
+        .map { it.startsWith("Mac") }
+        .getOrElse(false)
+
 /**
- * The active Xcode's Developer directory, from `xcode-select -p`.
+ * The active Xcode's Developer directory, from `xcode-select -p`, or absent
+ * when there is no Xcode to ask.
  *
  * Read through a provider so the configuration cache tracks it rather than
  * baking one machine's answer into a cached configuration.
+ *
+ * The host check is not an optimisation. `xcode-select` exists only on macOS,
+ * and `providers.exec` throws when a process cannot be started at all — so
+ * evaluating this on Linux or Windows fails configuration of the whole project
+ * ("A problem occurred starting process 'command 'xcode-select''") rather than
+ * merely leaving the Apple targets unbuildable, which is what a non-Mac host
+ * should get. `isIgnoreExitValue` covers the other case: a Mac whose
+ * `xcode-select` answers but has no active developer directory.
  */
-val developerDir: String by lazy {
-    providers
-        .exec { commandLine("xcode-select", "-p") }
-        .standardOutput
-        .asText
-        .get()
-        .trim()
-}
+val developerDir: Provider<String> =
+    if (!isMacOsHost) {
+        provider { null }
+    } else {
+        providers
+            .exec {
+                commandLine("xcode-select", "-p")
+                isIgnoreExitValue = true
+            }.standardOutput
+            .asText
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
 
 kotlin {
     compilerOptions {
@@ -125,8 +146,10 @@ kotlin {
             // the stale one degrades to a warning.
             val swiftPlatform =
                 if (konanTarget.name.contains("simulator")) "iphonesimulator" else "iphoneos"
-            binaries.all {
-                linkerOpts("-L$developerDir/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$swiftPlatform")
+            developerDir.orNull?.let { dir ->
+                binaries.all {
+                    linkerOpts("-L$dir/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$swiftPlatform")
+                }
             }
         }
 }
