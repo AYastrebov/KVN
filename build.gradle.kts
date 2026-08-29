@@ -92,7 +92,13 @@ subprojects {
 // build's cache when reached via gradle.includedBuild().
 val regenerateBuildLogicBaselines by tasks.registering(Exec::class) {
     workingDir = file("build-logic")
-    commandLine("../gradlew", "ktlintGenerateBaseline", "detektBaseline")
+    // Windows has no executable `gradlew`; the wrapper there is the .bat.
+    val wrapper =
+        providers
+            .systemProperty("os.name")
+            .map { if (it.startsWith("Windows")) "../gradlew.bat" else "../gradlew" }
+            .get()
+    commandLine(wrapper, "ktlintGenerateBaseline", "detektBaseline")
 }
 
 tasks.register("regenerateAnalysisBaselines") {
