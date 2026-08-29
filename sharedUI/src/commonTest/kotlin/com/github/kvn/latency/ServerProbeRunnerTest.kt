@@ -40,6 +40,49 @@ class ServerProbeRunnerTest {
         shareLink = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@$host:$port#$id",
     )
 
+    /** AmneziaWG — UDP, so it must never reach the probe. */
+    private fun udpCfg(id: String) =
+        SavedConfig(
+            id = id,
+            displayName = id,
+            shareLink =
+                """
+                [Interface]
+                PrivateKey = QFNOSI83RD9luNkZwr0ASqUbPtEDK6av42bgUrUZ+l0=
+                Address = 10.13.14.2/32
+                Jc = 6
+                Jmin = 76
+                Jmax = 236
+                [Peer]
+                PublicKey = GLi3Az9hKTEm2GT4Jlktzy3t0nB6Abb4Svf9JlxS4Q4=
+                Endpoint = example.com:51820
+                AllowedIPs = 0.0.0.0/0
+                """.trimIndent(),
+        )
+
+    // A TCP connect to a UDP endpoint always times out, which reported a
+    // perfectly healthy tunnel as unreachable and sank it to the bottom of the
+    // latency sort. Declining to probe is NotMeasured, never Dead.
+    @Test
+    fun `udp transports are never probed and stay unmeasured`() =
+        runTest {
+            val probed = mutableListOf<String>()
+            val runner =
+                ServerProbeRunner(
+                    scope = this,
+                    probeFn = { host, _, _ ->
+                        probed += host
+                        LatencyResult.Healthy(10)
+                    },
+                )
+
+            runner.runProbeRound(listOf(cfg("tcp", host = "tcp.example"), udpCfg("udp")))
+
+            val results = runner.results.first { it["tcp"] is LatencyResult.Healthy }
+            assertEquals(listOf("tcp.example"), probed, "only the TCP config may be probed")
+            assertEquals(LatencyResult.NotMeasured, results["udp"] ?: LatencyResult.NotMeasured)
+        }
+
     @Test
     fun `runProbeRound seeds Measuring then resolves to Healthy`() =
         runTest {

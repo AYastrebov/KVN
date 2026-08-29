@@ -25,6 +25,26 @@ sealed interface ServerConfig {
 }
 
 /**
+ * Whether this protocol reaches its server over UDP rather than TCP.
+ *
+ * Exists because a TCP-connect probe against a UDP endpoint is not a slow
+ * measurement, it is a meaningless one: nothing listens on TCP at that port, so
+ * the connect always times out and the server is reported unreachable while it
+ * is happily carrying traffic. Callers that speak TCP must skip these.
+ *
+ * Exhaustive on purpose — a protocol added to [ServerConfig] has to declare
+ * which side it falls on rather than defaulting to "probe it and hope".
+ */
+val ServerConfig.isUdpTransport: Boolean
+    get() =
+        when (this) {
+            is WireGuardConfig, is AmneziaWgConfig -> true
+            // QUIC. shoes rejects transport:/tcp_settings: for it entirely.
+            is Hysteria2Config -> true
+            is VlessConfig, is ShadowsocksConfig, is NaiveProxyConfig, is MieruConfig -> false
+        }
+
+/**
  * WireGuard tunnel profile.
  *
  * Standard WireGuard — no obfuscation. Uses X25519 key exchange.
