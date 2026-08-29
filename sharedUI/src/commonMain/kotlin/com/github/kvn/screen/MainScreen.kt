@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +85,7 @@ import com.github.kvn.component.rememberTunnelPing
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.maskAddress
 import com.github.kvn.latency.sortedByLatency
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
@@ -93,6 +95,7 @@ import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.configOrNull
+import com.github.kvn.viewmodel.displayNameMasked
 import com.github.kvn.viewmodel.removedProtocolReason
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
@@ -113,16 +116,20 @@ import kvn.sharedui.generated.resources.dns_hint
 import kvn.sharedui.generated.resources.doh_label
 import kvn.sharedui.generated.resources.edit
 import kvn.sharedui.generated.resources.error
+import kvn.sharedui.generated.resources.hide_addresses
 import kvn.sharedui.generated.resources.ic_check
 import kvn.sharedui.generated.resources.ic_delete
 import kvn.sharedui.generated.resources.ic_edit
 import kvn.sharedui.generated.resources.ic_refresh
 import kvn.sharedui.generated.resources.ic_swap_vert
+import kvn.sharedui.generated.resources.ic_visibility
+import kvn.sharedui.generated.resources.ic_visibility_off
 import kvn.sharedui.generated.resources.no_servers
 import kvn.sharedui.generated.resources.notification_permission_denied
 import kvn.sharedui.generated.resources.refresh_latency
 import kvn.sharedui.generated.resources.select_server
 import kvn.sharedui.generated.resources.select_server_first
+import kvn.sharedui.generated.resources.show_addresses
 import kvn.sharedui.generated.resources.sort_by_latency
 import kvn.sharedui.generated.resources.switch_action
 import kvn.sharedui.generated.resources.switch_to_config
@@ -131,6 +138,15 @@ import kvn.sharedui.generated.resources.vpn_error
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Backoff for the exit-IP lookup, doubling from the first to the second on
+ * each failure. The floor is short because the common case is a tunnel that
+ * needs a second or two more; the ceiling keeps a tunnel that never carries
+ * traffic from polling ipwho.is into a rate limit.
+ */
+private val IP_LOOKUP_INITIAL_BACKOFF = 3.seconds
+private val IP_LOOKUP_MAX_BACKOFF = 30.seconds
 
 @Composable
 fun MainScreen(
@@ -145,6 +161,7 @@ fun MainScreen(
     val dnsProvider by viewModel.dnsProvider.collectAsState()
     val latencyByConfigId by viewModel.latencyByConfigId.collectAsState()
     val sortByLatency by viewModel.sortByLatency.collectAsState()
+    val hideAddresses by viewModel.hideAddresses.collectAsState()
     val displayedConfigs =
         remember(configs, latencyByConfigId, sortByLatency) {
             if (sortByLatency) configs.sortedByLatency(latencyByConfigId) else configs
@@ -176,6 +193,10 @@ fun MainScreen(
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     var nodeSelectorHeightDp by remember { mutableStateOf(0.dp) }
+    // Resolved here rather than at the call site: stringResource is composable
+    // and the Text sits inside a lambda where reading it each pass is wasteful.
+    val revealLabel =
+        stringResource(if (hideAddresses) Res.string.show_addresses else Res.string.hide_addresses)
     val noConfigMessage = stringResource(Res.string.select_server_first)
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
@@ -227,10 +248,29 @@ fun MainScreen(
 
     // Public IP / country, refreshed every time the tunnel comes up. Cleared on
     // teardown so a stale exit IP doesn't linger after disconnect.
+    //
+    // Retried with backoff rather than fetched once. The engine reports
+    // Connected as soon as the tunnel is configured, which is before the first
+    // packet completes a round trip — and an AmneziaWG handshake can take 15s+
+    // to settle when random_trailers has to be renegotiated. A single attempt
+    // at t=0 with a 5s timeout lost that race, and because PublicIpInfoFetcher
+    // folds every failure into null, the field then stayed blank for the whole
+    // session even once the tunnel came good.
     var ipInfo by remember { mutableStateOf<PublicIpInfo?>(null) }
     LaunchedEffect(phase) {
         when (phase) {
-            ConnectionPhase.Connected -> ipInfo = PublicIpInfoFetcher.fetch()
+            ConnectionPhase.Connected -> {
+                var backoff = IP_LOOKUP_INITIAL_BACKOFF
+                while (true) {
+                    val info = PublicIpInfoFetcher.fetch()
+                    if (info != null) {
+                        ipInfo = info
+                        break
+                    }
+                    delay(backoff)
+                    backoff = (backoff * 2).coerceAtMost(IP_LOOKUP_MAX_BACKOFF)
+                }
+            }
             ConnectionPhase.Disconnected -> ipInfo = null
             else -> { /* keep last value during Connecting / Disconnecting / Error */ }
         }
@@ -364,10 +404,11 @@ fun MainScreen(
             // disconnect animation.
             val isConnectedOrDisconnecting =
                 vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting
-            // 120dp of timer/IP/country, then three monospace lines — two
-            // traffic rows and the tunnel ping — at ~22dp each.
+            // 120dp of timer/IP/country, then two monospace traffic rows at
+            // ~22dp each. The tunnel ping shares the timer's line rather than
+            // claiming a third row of its own.
             Box(
-                modifier = Modifier.height(204.dp).fillMaxWidth(),
+                modifier = Modifier.height(180.dp).fillMaxWidth(),
             ) {
                 // Each section is its own one-child Column pinned to TopCenter
                 // at a fixed top offset, so visibility transitions on one
@@ -375,7 +416,9 @@ fun MainScreen(
                 // single shared Column, which caused traffic to jump as
                 // IP/country loaded.
 
-                // Timer — anchored at the top.
+                // Timer — anchored at the top, trailed by the tunnel ping.
+                // Baseline-aligned so the smaller ping sits on the clock's
+                // baseline instead of centring against its taller line box.
                 Column(
                     modifier = Modifier.align(Alignment.TopCenter),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -385,13 +428,26 @@ fun MainScreen(
                         enter = fadeIn() + slideInVertically { it / 2 },
                         exit = fadeOut() + slideOutVertically { it / 2 },
                     ) {
-                        Text(
-                            text = formatTime(connectionSeconds),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
+                        val tunnelPing by rememberTunnelPing(phase)
+                        Row(
+                            // Tighter than it looks: PingLine leads with its own
+                            // middot separator, so this gap is only the space
+                            // before the dot, not the whole visual gutter.
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = formatTime(connectionSeconds),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.alignByBaseline(),
+                            )
+                            PingLine(
+                                result = tunnelPing,
+                                modifier = Modifier.alignByBaseline(),
+                            )
+                        }
                     }
                 }
 
@@ -411,12 +467,27 @@ fun MainScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                // Tapping the value toggles the same persisted
+                                // setting the sheet's eye button drives, rather
+                                // than a separate temporary peek — one piece of
+                                // state, two ways to reach it.
                                 Text(
-                                    text = info.ip,
+                                    text = if (hideAddresses) maskAddress(info.ip) else info.ip,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(
+                                                onClickLabel = revealLabel,
+                                                role = Role.Button,
+                                                onClick = { viewModel.toggleHideAddresses() },
+                                            )
+                                            // Widens the tap target past the
+                                            // glyph box without moving the text.
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
                                 )
                                 info.country?.let { country ->
                                     Row(
@@ -455,7 +526,6 @@ fun MainScreen(
                         exit = fadeOut() + slideOutVertically { it / 2 },
                     ) {
                         val rates = rememberTrafficRates(vpnState)
-                        val tunnelPing by rememberTunnelPing(phase)
                         val connected = vpnState as? VpnState.Connected
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -471,7 +541,6 @@ fun MainScreen(
                                 rateBytesPerSec = rates.downloadBytesPerSec,
                                 cumulativeBytes = connected?.downloadBytes ?: 0L,
                             )
-                            PingLine(result = tunnelPing)
                         }
                     }
                 }
@@ -504,6 +573,7 @@ fun MainScreen(
         NodeSelector(
             selectedConfig = selectedConfig,
             vpnState = vpnState,
+            hideAddresses = hideAddresses,
             onNodeClick = { sheetState.targetDetent = SheetDetent.FullyExpanded },
             onAddClick = onAddConfig,
             modifier =
@@ -572,6 +642,32 @@ fun MainScreen(
                                 contentDescription = stringResource(Res.string.refresh_latency),
                             )
                         }
+                        IconButton(onClick = { viewModel.toggleHideAddresses() }) {
+                            Icon(
+                                imageVector =
+                                    vectorResource(
+                                        if (hideAddresses) {
+                                            Res.drawable.ic_visibility_off
+                                        } else {
+                                            Res.drawable.ic_visibility
+                                        },
+                                    ),
+                                contentDescription =
+                                    stringResource(
+                                        if (hideAddresses) {
+                                            Res.string.show_addresses
+                                        } else {
+                                            Res.string.hide_addresses
+                                        },
+                                    ),
+                                tint =
+                                    if (hideAddresses) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                            )
+                        }
                         IconButton(onClick = { viewModel.toggleSortByLatency() }) {
                             Icon(
                                 imageVector = vectorResource(Res.drawable.ic_swap_vert),
@@ -610,16 +706,20 @@ fun MainScreen(
                                 ConfigListItem(
                                     config = config,
                                     isSelected = config.id == selectedConfig?.id,
+                                    hideAddresses = hideAddresses,
                                     latency = latencyByConfigId[config.id] ?: LatencyResult.NotMeasured,
-                                    onSelect = {
-                                        viewModel.selectConfig(config.id)
-                                        sheetState.targetDetent = SheetDetent.Hidden
-                                    },
-                                    onEdit = {
-                                        sheetState.targetDetent = SheetDetent.Hidden
-                                        onEditConfig(config.id)
-                                    },
-                                    onDelete = { viewModel.deleteConfig(config.id) },
+                                    actions =
+                                        ConfigRowActions(
+                                            onSelect = {
+                                                viewModel.selectConfig(config.id)
+                                                sheetState.targetDetent = SheetDetent.Hidden
+                                            },
+                                            onEdit = {
+                                                sheetState.targetDetent = SheetDetent.Hidden
+                                                onEditConfig(config.id)
+                                            },
+                                            onDelete = { viewModel.deleteConfig(config.id) },
+                                        ),
                                 )
                             }
                         }
@@ -711,95 +811,59 @@ private fun DnsProviderSelector(
     }
 }
 
+/** The three row actions, bundled so the row keeps a readable signature. */
+private data class ConfigRowActions(
+    val onSelect: () -> Unit,
+    val onEdit: () -> Unit,
+    val onDelete: () -> Unit,
+)
+
 @Composable
 private fun ConfigListItem(
     config: SavedConfig,
     isSelected: Boolean,
+    hideAddresses: Boolean,
     latency: LatencyResult,
-    onSelect: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    actions: ConfigRowActions,
 ) {
     // parseShareLink does real work — base64, regex, string splitting. Left
     // unremembered it ran for every visible row on every recomposition of the
     // list, which includes every latency update and every selection change.
     val subtitle =
-        remember(config.shareLink) {
-            config.configOrNull()?.let { "${it.host}:${it.port}" }
+        remember(config.shareLink, hideAddresses) {
+            config.configOrNull()?.let {
+                val endpoint = "${it.host}:${it.port}"
+                if (hideAddresses) maskAddress(endpoint) else endpoint
+            }
                 ?: config.removedProtocolReason()
-                ?: config.shareLink
+                // The raw link is the last resort for an unparseable entry, and
+                // it embeds credentials as well as the host — never show it
+                // while addresses are meant to be hidden.
+                ?: if (hideAddresses) maskAddress(config.shareLink) else config.shareLink
         }
+    val name = remember(config, hideAddresses) { config.displayNameMasked(hideAddresses) }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onSelect)
+                .clickable(onClick = actions.onSelect)
                 .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Selection indicator
-        AnimatedVisibility(
-            visible = isSelected,
-            enter = scaleIn(spring(dampingRatio = 0.6f)) + fadeIn(),
-            exit = scaleOut() + fadeOut(),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(24.dp)
-                        .background(VpnOrange, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = vectorResource(Res.drawable.ic_check),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
+        SelectionIndicator(isSelected = isSelected)
 
-        AnimatedVisibility(
-            visible = !isSelected,
-            enter = scaleIn() + fadeIn(),
-            exit = scaleOut() + fadeOut(),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-            )
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Box {
-                // Reserves width of the bold variant so selection toggle doesn't reflow the row.
-                Text(
-                    text = config.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.alpha(0f),
-                )
-                Text(
-                    text = config.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                )
-            }
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        ConfigLabels(
+            name = name,
+            subtitle = subtitle,
+            isSelected = isSelected,
+            modifier = Modifier.weight(1f),
+        )
 
         LatencyBadge(result = latency)
 
-        IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = actions.onEdit, modifier = Modifier.size(32.dp)) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_edit),
                 contentDescription = stringResource(Res.string.edit),
@@ -808,7 +872,7 @@ private fun ConfigListItem(
             )
         }
 
-        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = actions.onDelete, modifier = Modifier.size(32.dp)) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_delete),
                 contentDescription = stringResource(Res.string.delete),
@@ -878,3 +942,73 @@ internal val VpnState.phase: ConnectionPhase
             VpnState.Disconnecting -> ConnectionPhase.Disconnecting
             is VpnState.Error -> ConnectionPhase.Failed
         }
+
+/** Orange check when selected, a neutral dot otherwise; the two cross-fade. */
+@Composable
+private fun SelectionIndicator(isSelected: Boolean) {
+    AnimatedVisibility(
+        visible = isSelected,
+        enter = scaleIn(spring(dampingRatio = 0.6f)) + fadeIn(),
+        exit = scaleOut() + fadeOut(),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(24.dp)
+                    .background(VpnOrange, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_check),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible = !isSelected,
+        enter = scaleIn() + fadeIn(),
+        exit = scaleOut() + fadeOut(),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+        )
+    }
+}
+
+/** Node name over its endpoint; the name bolds when the row is selected. */
+@Composable
+private fun ConfigLabels(
+    name: String,
+    subtitle: String,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Box {
+            // Reserves width of the bold variant so selection toggle doesn't reflow the row.
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.alpha(0f),
+            )
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            )
+        }
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
