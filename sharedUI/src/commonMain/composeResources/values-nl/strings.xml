@@ -70,4 +70,6 @@
     <string name="wg_max_handshake_attempts_hint">MaxHandshakeAttempts</string>
     <string name="wg_random_trailers_label">RandomTrailers</string>
     <string name="wg_disable_cookies_label">DisableCookies</string>
+    <string name="hide_addresses">Serveradressen verbergen</string>
+    <string name="show_addresses">Serveradressen tonen</string>
 </resources>

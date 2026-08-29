@@ -7,19 +7,26 @@ import kotlin.test.assertEquals
 class PingLineTest {
     @Test
     fun healthyShowsMilliseconds() {
-        assertEquals("⌁    38 ms", formatPingLine(LatencyResult.Healthy(38)))
+        assertEquals("· 38 ms", formatPingLine(LatencyResult.Healthy(38)))
     }
 
     @Test
     fun unmeasuredStatesShowPlaceholders() {
-        assertEquals("⌁     … ms", formatPingLine(LatencyResult.Measuring))
-        assertEquals("⌁     … ms", formatPingLine(LatencyResult.NotMeasured))
-        assertEquals("⌁     — ms", formatPingLine(LatencyResult.Dead("timeout")))
+        assertEquals("· … ms", formatPingLine(LatencyResult.Measuring))
+        assertEquals("· … ms", formatPingLine(LatencyResult.NotMeasured))
+        assertEquals("· — ms", formatPingLine(LatencyResult.Dead("timeout")))
     }
 
+    // The line trails the timer rather than sitting in its own fixed-width row,
+    // so it is no longer padded to a constant width. What still has to hold is
+    // that a placeholder occupies the same space as a value of the same digit
+    // count — otherwise the centred timer would jump on the first probe.
     @Test
-    fun widthIsStableAcrossValues() {
-        val widths = listOf(1L, 38L, 999L, 12345L).map { formatPingLine(LatencyResult.Healthy(it)).length }.toSet()
-        assertEquals(1, widths.size, "line width must not change as the value changes: $widths")
+    fun placeholderMatchesTwoDigitValueWidth() {
+        assertEquals(
+            formatPingLine(LatencyResult.Healthy(38)).length - 1,
+            formatPingLine(LatencyResult.Measuring).length,
+            "placeholder must not be wider than the values it stands in for",
+        )
     }
 }

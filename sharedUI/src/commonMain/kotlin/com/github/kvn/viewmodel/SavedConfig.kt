@@ -1,8 +1,15 @@
 package com.github.kvn.viewmodel
 
+import com.github.kvn.engine.AmneziaWgConfig
+import com.github.kvn.engine.Hysteria2Config
+import com.github.kvn.engine.MieruConfig
+import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.RemovedProtocolException
 import com.github.kvn.engine.ServerConfig
+import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.VlessConfig
+import com.github.kvn.engine.WireGuardConfig
+import com.github.kvn.engine.maskAddress
 import com.github.kvn.engine.parseShareLink
 import kotlinx.serialization.Serializable
 
@@ -38,6 +45,37 @@ fun SavedConfig.removedProtocolReason(): String? =
         ?.message
 
 /**
+ * Human-readable protocol name for the node bar — null when the link doesn't
+ * parse, including the removed protocols, so the caller simply omits the line.
+ *
+ * A qualifier is appended only where it is parsed fact. VLESS carries its
+ * security as a typed field, so `· REALITY` / `· TLS` is exact; Shadowsocks
+ * names the 2022 edition off the cipher string. AmneziaWG deliberately gets no
+ * generation number: `RandomTrailers` and `DisableCookies` default to off and
+ * are written by omission, so a 3.1 config with them off is byte-identical to a
+ * 3.0 one and any version shown would be a guess.
+ */
+fun SavedConfig.protocolLabel(): String? =
+    when (val config = configOrNull()) {
+        null -> null
+        is VlessConfig ->
+            when (config.security) {
+                is ServerConfig.Security.Reality -> "VLESS · REALITY"
+                ServerConfig.Security.Tls -> "VLESS · TLS"
+                ServerConfig.Security.None -> "VLESS"
+            }
+        is ShadowsocksConfig ->
+            if (config.method.startsWith("2022-")) "Shadowsocks 2022" else "Shadowsocks"
+        is AmneziaWgConfig -> "AmneziaWG"
+        is WireGuardConfig -> "WireGuard"
+        is Hysteria2Config -> "Hysteria2"
+        is NaiveProxyConfig -> "NaiveProxy"
+        is MieruConfig -> "mieru"
+        // Deliberately exhaustive rather than `else -> null`: a protocol added
+        // to ServerConfig should fail to compile here, not ship unlabelled.
+    }
+
+/**
  * Two configs point at the same server when their credentials + host + port match.
  * For VLESS, includes the UUID, so two accounts on one server stay distinct.
  * Falls back to trimmed-URL equality if the URL doesn't parse.
@@ -63,4 +101,25 @@ data class ConfigSnapshot(
     val selectedId: String? = null,
     val dnsProvider: String = "System",
     val sortByLatency: Boolean = false,
+    /**
+     * Mask every server address shown in the UI. Defaults to off so an existing
+     * install's screen doesn't silently change; the toggle lives in the server
+     * sheet's header.
+     */
+    val hideAddresses: Boolean = false,
 )
+
+/**
+ * The address shown for this config, masked when [hide] is set.
+ *
+ * Also covers [SavedConfig.displayName], but only when the user never renamed
+ * the entry — an imported config is named `host:port` by default, so leaving
+ * the name alone would defeat the whole setting, while masking a name the user
+ * actually chose ("Example") would destroy the list for no privacy gain.
+ */
+fun SavedConfig.displayNameMasked(hide: Boolean): String =
+    if (hide && displayName == configOrNull()?.let { "${it.host}:${it.port}" }) {
+        maskAddress(displayName)
+    } else {
+        displayName
+    }

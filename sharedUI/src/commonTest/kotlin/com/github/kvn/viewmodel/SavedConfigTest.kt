@@ -1,7 +1,11 @@
 package com.github.kvn.viewmodel
 
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SavedConfigTest {
@@ -54,8 +58,74 @@ class SavedConfigTest {
         assertFalse(a.isSameServerAs(b))
     }
 
+    // --- protocolLabel ---
+
+    @Test
+    fun vlessQualifierReflectsParsedSecurity() {
+        assertEquals("VLESS", saved(vless("")).protocolLabel())
+        assertEquals("VLESS · TLS", saved(vless("?security=tls&sni=example.com")).protocolLabel())
+        assertEquals(
+            "VLESS · REALITY",
+            saved(vless("?security=reality&pbk=$REALITY_PBK&sid=abcd")).protocolLabel(),
+        )
+    }
+
+    @Test
+    fun shadowsocksQualifierNamesThe2022Edition() {
+        val link = "ss://" + base64("2022-blake3-aes-256-gcm:$SS_PSK") + "@example.com:8388#tag"
+        assertEquals("Shadowsocks 2022", saved(link).protocolLabel())
+    }
+
+    @Test
+    fun wireGuardAndAmneziaWgAreDistinguished() {
+        assertEquals("WireGuard", saved(wgConf()).protocolLabel())
+        assertEquals("AmneziaWG", saved(wgConf("Jc = 6", "Jmin = 76", "Jmax = 236")).protocolLabel())
+    }
+
+    // A 3.1 config whose RandomTrailers is off is byte-identical to a 3.0 one —
+    // the flag defaults to off and is written by omission. So the label must
+    // never claim a generation; guessing one would be wrong half the time.
+    @Test
+    fun amneziaWgLabelCarriesNoGenerationNumber() {
+        val conf = wgConf("Jc = 6", "Jmin = 76", "Jmax = 236", "RandomTrailers = on")
+        assertEquals("AmneziaWG", saved(conf).protocolLabel())
+    }
+
+    @Test
+    fun unparseableAndRemovedProtocolsHaveNoLabel() {
+        assertNull(saved("foo").protocolLabel())
+        assertNull(saved("vmess://whatever").protocolLabel())
+    }
+
+    private fun vless(query: String) = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443$query#tag"
+
     private fun saved(
         url: String,
         id: String = url,
     ) = SavedConfig(id = id, displayName = "label", shareLink = url)
+
+    private companion object {
+        const val REALITY_PBK = "H1eNgTcfWCPyJmDbHwPHUXHu1lEHDcJtHM1BhYRfPFI"
+        const val SS_PSK = "1234567890123456789012345678901234567890123="
+
+        /**
+         * [interfaceLines] land inside `[Interface]` — appending them after the
+         * `[Peer]` header instead makes them peer keys, and the config parses
+         * back as plain WireGuard.
+         */
+        fun wgConf(vararg interfaceLines: String) =
+            buildString {
+                appendLine("[Interface]")
+                appendLine("PrivateKey = a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXIta2V5LTAwMDM=")
+                appendLine("Address = 10.13.14.2/32")
+                interfaceLines.forEach { appendLine(it) }
+                appendLine("[Peer]")
+                appendLine("PublicKey = a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXIta2V5LTAwMDI=")
+                appendLine("Endpoint = example.com:51820")
+                appendLine("AllowedIPs = 0.0.0.0/0")
+            }
+
+        @OptIn(ExperimentalEncodingApi::class)
+        fun base64(value: String): String = Base64.UrlSafe.encode(value.encodeToByteArray()).trimEnd('=')
+    }
 }
