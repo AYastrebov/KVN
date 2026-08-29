@@ -59,6 +59,10 @@ class VpnViewModel(
     val sortByLatency: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
+    /** Mask every server address on screen. Persisted; see [ConfigSnapshot.hideAddresses]. */
+    val hideAddresses: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
     private val probeRunner: ServerProbeRunner = ServerProbeRunner(viewModelScope)
 
     val latencyByConfigId: StateFlow<Map<String, LatencyResult>> = probeRunner.results
@@ -72,6 +76,7 @@ class VpnViewModel(
             dnsProvider.value = DnsProvider.entries.firstOrNull { it.name == snapshot.dnsProvider }
                 ?: DnsProvider.System
             sortByLatency.value = snapshot.sortByLatency
+            hideAddresses.value = snapshot.hideAddresses
             isLoaded.value = true
             // Trigger 1 — app launch: probe round if disconnected with configs.
             if (vpnController.state.value is VpnState.Disconnected && configs.value.isNotEmpty()) {
@@ -231,6 +236,11 @@ class VpnViewModel(
         persist()
     }
 
+    fun toggleHideAddresses() {
+        hideAddresses.value = !hideAddresses.value
+        persist()
+    }
+
     private companion object {
         const val DISCONNECT_DEBOUNCE_MS = 500L
         const val FRESH_RESULT_WINDOW_MS = 30_000L
@@ -255,6 +265,7 @@ class VpnViewModel(
                     selectedId = selectedConfig.value?.id,
                     dnsProvider = dnsProvider.value.name,
                     sortByLatency = sortByLatency.value,
+                    hideAddresses = hideAddresses.value,
                 ),
             )
         }
