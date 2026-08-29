@@ -8,21 +8,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.LatencyResult
 import kvn.sharedui.generated.resources.Res
-import kvn.sharedui.generated.resources.ic_close
 import kvn.sharedui.generated.resources.server_unreachable
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.vectorResource
 
 private const val FAST_THRESHOLD_MS = 100L
 private const val GOOD_THRESHOLD_MS = 300L
@@ -48,38 +47,62 @@ fun LatencyBadge(
     ) {
         when (result) {
             is LatencyResult.Healthy ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(6.dp)
-                                .background(latencyColour(result.latencyMs), CircleShape),
-                    )
-                    Text(
-                        text = "${result.latencyMs} ms",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                DotAndValue(
+                    colour = latencyColour(result.latencyMs),
+                    value = "${result.latencyMs} ms",
+                )
             LatencyResult.Measuring ->
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 )
+            // Same dot-and-value shape as Healthy rather than an icon. A glyph
+            // at icon size in error red, inline with the edit and delete
+            // buttons, reads as a third — destructive — action; this is a
+            // passive status with no tap behaviour of its own.
             is LatencyResult.Dead ->
-                Icon(
-                    imageVector = vectorResource(Res.drawable.ic_close),
-                    contentDescription = stringResource(Res.string.server_unreachable),
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(16.dp),
+                DotAndValue(
+                    colour = BAD_RED,
+                    value = "—",
+                    description = stringResource(Res.string.server_unreachable),
                 )
             LatencyResult.NotMeasured -> Unit
         }
+    }
+}
+
+/** The badge's one visual form: a state-coloured dot and a monospace value. */
+@Composable
+private fun DotAndValue(
+    colour: Color,
+    value: String,
+    description: String? = null,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // "—" alone tells a screen reader nothing, so the states that need
+        // words carry them here instead of in the visible label.
+        modifier =
+            if (description == null) {
+                Modifier
+            } else {
+                Modifier.semantics { contentDescription = description }
+            },
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(6.dp)
+                    .background(colour, CircleShape),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

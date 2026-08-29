@@ -2,6 +2,7 @@ package com.github.kvn.latency
 
 import com.github.kvn.engine.LatencyProbe
 import com.github.kvn.engine.LatencyResult
+import com.github.kvn.engine.isUdpTransport
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.configOrNull
 import kotlinx.coroutines.CoroutineScope
@@ -60,8 +61,13 @@ class ServerProbeRunner(
             mutableLastRoundCompletedAt.value = Clock.System.now().toEpochMilliseconds()
             return
         }
+        // UDP-transport configs are never probed (see [isUdpTransport]), so they
+        // must not flash a spinner on the way to staying blank.
         mutableResults.update { prev ->
-            prev + configs.associate { it.id to LatencyResult.Measuring }
+            prev +
+                configs
+                    .filterNot { it.configOrNull()?.isUdpTransport == true }
+                    .associate { it.id to LatencyResult.Measuring }
         }
         currentRound =
             scope.launch {
@@ -75,7 +81,15 @@ class ServerProbeRunner(
                             semaphore.withPermit {
                                 val result =
                                     cfg.configOrNull()?.let { parsed ->
-                                        probeFn(parsed.host, parsed.port, timeoutMs)
+                                        // NotMeasured, not Dead: we declined to
+                                        // ask, which is not the same as asking
+                                        // and getting no answer. It also keeps
+                                        // these out of the Dead sort bucket.
+                                        if (parsed.isUdpTransport) {
+                                            LatencyResult.NotMeasured
+                                        } else {
+                                            probeFn(parsed.host, parsed.port, timeoutMs)
+                                        }
                                     } ?: LatencyResult.Dead("invalid url")
                                 // When the last probe finishes, publish the
                                 // round-completion timestamp BEFORE the final
