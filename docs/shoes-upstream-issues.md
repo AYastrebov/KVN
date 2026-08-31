@@ -22,6 +22,17 @@ client on a Pixel 10 over WiFi.
 **Severity: medium** (a documented privacy feature silently does nothing).
 Found 2026-08-31 by code reading against shoes 0.2.17; not a device repro.
 
+> **Resolved upstream in shoes 0.2.18** (2026-08-31). The TUN session now
+> resolves through its `dns:` block — client-chain hostnames, UDP
+> destinations, and the WireGuard/AmneziaWG endpoint's re-resolution on
+> tunnel rebuilds (a rebind reuses the already-resolved address). Both
+> constraints below were honoured: DNS upstream sockets go through the
+> socket protector, and a hostname DNS URL without `bootstrap_url` is
+> rejected at validation in TUN configs while IP-address URLs need no
+> bootstrap. The KVN-side iOS gap (hardcoded 1.1.1.1 in
+> `makeNetworkSettings` instead of the dropdown's `ip`/`secondaryIp`)
+> remains ours.
+
 A TUN entry accepts a `dns:` block — it parses, validates, and
 `prepare_from_config` even builds the resolvers into the `DnsRegistry`. But
 no TUN datapath ever uses them:

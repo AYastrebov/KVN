@@ -1,6 +1,6 @@
 # KVN — VPN Engine Research
 
-Research into proxy engines and open-source client architectures. Updated August 2026 to reflect current shoes capabilities (shoes 0.2.17, `mobile` branch), xray-core v26.x, and sing-box v1.13+.
+Research into proxy engines and open-source client architectures. Updated August 2026 to reflect current shoes capabilities (shoes 0.2.18, `mobile` branch), xray-core v26.x, and sing-box v1.13+.
 
 ---
 
@@ -20,7 +20,7 @@ Research into proxy engines and open-source client architectures. Updated August
 
 ---
 
-## shoes Current Capabilities (shoes 0.2.17)
+## shoes Current Capabilities (shoes 0.2.18)
 
 ### Protocols
 
@@ -351,7 +351,7 @@ long shoes_start_with_fd(const char *config_yaml, int device_fd,   // 0.2.15
                          ProtectSocketCallback protect_callback,
                          ShoesTrafficCallback traffic_callback,
                          ShoesStoppedCallback stopped_callback);   // 0.2.16, may be NULL
-void shoes_stop(long handle);
+int shoes_stop(long handle);   // 0.2.18: 1 = fd released, 0 = timed out (leak, don't close)
 bool shoes_is_running(void);
 const char *shoes_get_version(void);
 int shoes_set_log_file(const char *path);
@@ -372,7 +372,7 @@ object ShoesNative {
     external fun start(configYaml: String,
                        protectCallback: SocketProtector,
                        trafficCallback: TrafficListener): Long
-    external fun stop(handle: Long)
+    external fun stop(handle: Long): Boolean  // 0.2.18: false = fd not yet released
     external fun isRunning(): Boolean
     external fun getVersion(): String
     external fun getLastError(): String?

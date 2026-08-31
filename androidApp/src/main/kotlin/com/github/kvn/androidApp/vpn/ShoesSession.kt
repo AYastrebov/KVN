@@ -70,15 +70,29 @@ class ShoesSession(
      *
      * Order matters — shoes is reading the descriptor until it stops, and the
      * close is what actually takes the TUN interface down.
+     *
+     * Since shoes 0.2.18, [ShoesNative.stop] reports whether the engine
+     * confirmed the stop within its 5 s bound. On `false` the engine may
+     * still be reading the descriptor, so closing it would hand the fd
+     * number to the next socket this process opens while shoes still reads
+     * it — the descriptor is deliberately leaked instead (the TUN interface
+     * then stays up until the process exits, which is the lesser failure).
      */
     fun stop() {
+        var released = true
         if (shoesHandle != 0L) {
-            runCatching { ShoesNative.stop(shoesHandle) }
-                .onFailure { log.e(it) { "ShoesNative.stop threw" } }
+            released =
+                runCatching { ShoesNative.stop(shoesHandle) }
+                    .onFailure { log.e(it) { "ShoesNative.stop threw" } }
+                    .getOrDefault(false)
             shoesHandle = 0L
         }
-        runCatching { tunPfd?.close() }
-            .onFailure { log.e(it) { "tunPfd.close threw" } }
+        if (released) {
+            runCatching { tunPfd?.close() }
+                .onFailure { log.e(it) { "tunPfd.close threw" } }
+        } else {
+            log.e { "shoes did not release the TUN fd in time; leaking it instead of closing" }
+        }
         tunPfd = null
     }
 }
