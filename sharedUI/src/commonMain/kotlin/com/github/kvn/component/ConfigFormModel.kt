@@ -20,10 +20,9 @@ internal const val DEFAULT_SHADOWSOCKS_PORT = 8388
 /**
  * The protocols the manual form can express.
  *
- * Deliberately smaller than the set KVN supports: NaiveProxy and mieru have no
- * form fields yet — see [formProtocolOrNull] for what that means when editing.
- * The two tunnel protocols are served by [WireGuardForm] rather than
- * [FormInput], because they serialise to `.conf` text rather than a share link.
+ * Covers every protocol KVN supports. The two tunnel protocols are served by
+ * [WireGuardForm] rather than [FormInput], because they serialise to `.conf`
+ * text rather than a share link.
  */
 internal enum class FormProtocol(
     val label: String,
@@ -34,6 +33,8 @@ internal enum class FormProtocol(
     SHADOWSOCKS("Shadowsocks", DEFAULT_SHADOWSOCKS_PORT),
     WIREGUARD("WireGuard", DEFAULT_WG_PORT),
     AMNEZIAWG("AmneziaWG", DEFAULT_WG_PORT),
+    NAIVEPROXY("NaiveProxy", DEFAULT_TLS_PORT),
+    MIERU("mieru", DEFAULT_TLS_PORT),
 }
 
 /** How the outer layer of a VLESS connection is secured. */
@@ -60,7 +61,8 @@ internal fun ServerConfig.formProtocolOrNull(): FormProtocol? =
         is ShadowsocksConfig -> FormProtocol.SHADOWSOCKS
         is WireGuardConfig -> FormProtocol.WIREGUARD
         is AmneziaWgConfig -> FormProtocol.AMNEZIAWG
-        is NaiveProxyConfig, is MieruConfig -> null
+        is NaiveProxyConfig -> FormProtocol.NAIVEPROXY
+        is MieruConfig -> FormProtocol.MIERU
     }
 
 /** Everything the form collects, in one place so link building stays testable. */
@@ -83,6 +85,8 @@ internal data class FormInput(
     val portHopping: String = "",
     /** Hysteria2: skip certificate verification. Maps to `verify = !insecure`. */
     val insecure: Boolean = false,
+    /** NaiveProxy / mieru account name; both are username:password protocols. */
+    val username: String = "",
 )
 
 /**
@@ -97,20 +101,24 @@ internal data class FormInput(
 internal fun FormInput.isComplete(): Boolean {
     if (name.isBlank() || host.isBlank()) return false
     return when (protocol) {
-        FormProtocol.VLESS ->
-            uuid.isNotBlank() &&
-                (
-                    vlessSecurity != VlessSecurity.REALITY ||
-                        (realityPublicKey.isNotBlank() && realityShortId.isNotBlank())
-                )
+        FormProtocol.VLESS -> vlessComplete()
         FormProtocol.HYSTERIA2 ->
             password.isNotBlank() &&
                 (portHopping.isBlank() || isValidPortSpec(portHopping.trim()))
         FormProtocol.SHADOWSOCKS -> ssPassword.isNotBlank() && ssMethod.isNotBlank()
+        FormProtocol.NAIVEPROXY, FormProtocol.MIERU ->
+            username.isNotBlank() && password.isNotBlank()
         // Served by WireGuardFormInput; this input never carries their fields.
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> false
     }
 }
+
+private fun FormInput.vlessComplete(): Boolean =
+    uuid.isNotBlank() &&
+        (
+            vlessSecurity != VlessSecurity.REALITY ||
+                (realityPublicKey.isNotBlank() && realityShortId.isNotBlank())
+        )
 
 /**
  * Renders the form input as the share link KVN persists.
@@ -153,6 +161,18 @@ internal fun FormInput.toShareLink(): String {
                     .encode(userInfo.encodeToByteArray())
             "ss://$encoded@$authority#$tag"
         }
+        FormProtocol.NAIVEPROXY ->
+            // The parser splits userinfo on its first ':' and the link on its
+            // first '@', so both credentials must be encoded. SNI is derived
+            // from the host on parse; the link cannot carry one.
+            "naive+https://${percentEncode(username.trim())}:${percentEncode(password.trim())}" +
+                "@$authority#$tag"
+        FormProtocol.MIERU ->
+            // mieru's grammar puts the port in the query, paired with its
+            // transport; the authority carries the bare host. parseMieruUrl
+            // rejects an authority port.
+            "mierus://${percentEncode(username.trim())}:${percentEncode(password.trim())}" +
+                "@${host.trim()}?port=$port&protocol=TCP#$tag"
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG ->
             error("Tunnel configs serialise through WireGuardFormInput.toConfText()")
     }

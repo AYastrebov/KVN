@@ -31,6 +31,8 @@ import com.github.kvn.viewmodel.removedProtocolReason
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.address_hint
 import kvn.sharedui.generated.resources.cipher_hint
+import kvn.sharedui.generated.resources.mieru_username_supporting
+import kvn.sharedui.generated.resources.naive_username_supporting
 import kvn.sharedui.generated.resources.name_hint
 import kvn.sharedui.generated.resources.not_editable_body
 import kvn.sharedui.generated.resources.not_editable_link_label
@@ -48,6 +50,7 @@ import kvn.sharedui.generated.resources.reality_sid_hint
 import kvn.sharedui.generated.resources.security_hint
 import kvn.sharedui.generated.resources.sni_hint
 import kvn.sharedui.generated.resources.sni_supporting
+import kvn.sharedui.generated.resources.username_hint
 import kvn.sharedui.generated.resources.uuid_hint
 import kvn.sharedui.generated.resources.verify_cert_label
 import kvn.sharedui.generated.resources.verify_cert_supporting
@@ -97,14 +100,25 @@ fun ConfigForm(
         }
 
     FormCard(modifier) {
-        ProtocolDropdown(state)
+        LabelledDropdown(
+            label = stringResource(Res.string.protocol_hint),
+            value = state.protocol.label,
+            options = FormProtocol.entries.map { it to it.label },
+            onSelect = state::selectProtocol,
+        )
         when (state.protocol) {
-            FormProtocol.VLESS, FormProtocol.HYSTERIA2, FormProtocol.SHADOWSOCKS -> {
+            FormProtocol.VLESS, FormProtocol.HYSTERIA2, FormProtocol.SHADOWSOCKS,
+            FormProtocol.NAIVEPROXY, FormProtocol.MIERU,
+            -> {
                 IdentityFields(state)
                 when (state.protocol) {
-                    FormProtocol.VLESS -> VlessFields(state)
                     FormProtocol.HYSTERIA2 -> Hysteria2Fields(state)
-                    else -> ShadowsocksFields(state)
+                    FormProtocol.SHADOWSOCKS -> ShadowsocksFields(state)
+                    FormProtocol.NAIVEPROXY ->
+                        UsernameField(state, stringResource(Res.string.naive_username_supporting))
+                    FormProtocol.MIERU ->
+                        UsernameField(state, stringResource(Res.string.mieru_username_supporting))
+                    else -> VlessFields(state)
                 }
                 SaveButton(saveLabel, state, initial, onSave)
             }
@@ -120,16 +134,6 @@ fun ConfigForm(
                 )
         }
     }
-}
-
-@Composable
-private fun ProtocolDropdown(state: ConfigFormState) {
-    LabelledDropdown(
-        label = stringResource(Res.string.protocol_hint),
-        value = state.protocol.label,
-        options = FormProtocol.entries.map { it to it.label },
-        onSelect = state::selectProtocol,
-    )
 }
 
 /** Name, address, port and the protocol's primary credential. */
@@ -176,7 +180,7 @@ private fun RowScope.CredentialField(state: ConfigFormState) {
                 label = stringResource(Res.string.uuid_hint),
                 modifier = fieldModifier,
             )
-        FormProtocol.HYSTERIA2 ->
+        FormProtocol.HYSTERIA2, FormProtocol.NAIVEPROXY, FormProtocol.MIERU ->
             FormField(
                 value = state.password,
                 onValueChange = { state.password = it },
@@ -284,6 +288,29 @@ private fun ShadowsocksFields(state: ConfigFormState) {
         value = state.ssMethod,
         options = ShadowsocksConfig.SUPPORTED_CIPHERS.map { it to it },
         onSelect = { state.ssMethod = it },
+    )
+}
+
+/**
+ * The one protocol-specific field NaiveProxy and mieru have: the username.
+ *
+ * The supporting text differs — NaiveProxy names HTTP Basic Auth so the user
+ * knows which credential pair their provider means; mieru carries the
+ * clock-skew warning, its signature support question (the key derives from
+ * password, username and the clock rounded to two minutes, so skew presents
+ * as "unreachable").
+ */
+@Composable
+private fun UsernameField(
+    state: ConfigFormState,
+    supporting: String,
+) {
+    FormField(
+        value = state.username,
+        onValueChange = { state.username = it },
+        label = stringResource(Res.string.username_hint),
+        modifier = Modifier.fillMaxWidth(),
+        supporting = supporting,
     )
 }
 

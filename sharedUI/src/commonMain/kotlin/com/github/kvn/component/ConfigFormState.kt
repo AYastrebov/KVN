@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.github.kvn.engine.Hysteria2Config
+import com.github.kvn.engine.MieruConfig
+import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.VlessConfig
@@ -39,6 +41,8 @@ internal class ConfigFormState(
     private val vless = config as? VlessConfig
     private val hysteria2 = config as? Hysteria2Config
     private val shadowsocks = config as? ShadowsocksConfig
+    private val naive = config as? NaiveProxyConfig
+    private val mieru = config as? MieruConfig
     private val reality = vless?.security as? ServerConfig.Security.Reality
 
     var uuid by mutableStateOf(vless?.uuid.orEmpty())
@@ -58,7 +62,8 @@ internal class ConfigFormState(
     var vision by mutableStateOf(vless?.flow?.let { it == VISION_FLOW } ?: true)
 
     var sni by mutableStateOf(vless?.sni ?: hysteria2?.sni ?: "")
-    var password by mutableStateOf(hysteria2?.password.orEmpty())
+    var password by mutableStateOf(hysteria2?.password ?: naive?.password ?: mieru?.password ?: "")
+    var username by mutableStateOf(naive?.username ?: mieru?.username ?: "")
     var obfsPassword by mutableStateOf(hysteria2?.obfsPassword.orEmpty())
     var portHopping by mutableStateOf(hysteria2?.portHopping.orEmpty())
     var insecure by mutableStateOf(hysteria2?.verify == false)
@@ -90,6 +95,7 @@ internal class ConfigFormState(
             obfsPassword = obfsPassword,
             portHopping = portHopping,
             insecure = insecure,
+            username = username,
             ssMethod = ssMethod,
             ssPassword = ssPassword,
         )
