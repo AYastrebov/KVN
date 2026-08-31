@@ -37,7 +37,7 @@
     <string name="verify_cert_supporting">Turn off only for a self-signed test server.</string>
     <string name="username_hint">Username</string>
     <string name="naive_username_supporting">HTTP Basic Auth credentials from your provider.</string>
-    <string name="mieru_username_supporting">Part of the encryption key. Clocks more than ~4 minutes off the server\'s cannot connect.</string>
+    <string name="mieru_username_supporting">Part of the encryption key. Clocks more than ~4 minutes off the server's cannot connect.</string>
     <string name="not_editable_title">Can't edit this server here</string>
     <string name="not_editable_body">This protocol is imported as a config file or link and has settings this form can't show. Delete it and add it again to change it.</string>
     <string name="not_editable_link_label">Saved config</string>
