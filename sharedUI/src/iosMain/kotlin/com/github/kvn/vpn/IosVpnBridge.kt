@@ -17,7 +17,20 @@ data class TrafficStatsSnapshot(
  * backed by Swift closures.
  */
 interface IosVpnBridge {
-    fun writeConfig(yaml: String)
+    /**
+     * Persists the tunnel config for the Network Extension to pick up.
+     *
+     * [dnsServers] is the comma-joined list of DNS server IPs the extension
+     * must advertise as the tunnel's resolvers (`NEDNSSettings`), e.g.
+     * `"1.1.1.1,1.0.0.1"` — the selected [com.github.kvn.engine.DnsProvider]'s
+     * `ip`/`secondaryIp`, matching what Android hands to `addDnsServer`. A
+     * comma-joined string rather than a list because the value crosses Swift
+     * Export, where a String round-trips without ceremony.
+     */
+    fun writeConfig(
+        yaml: String,
+        dnsServers: String,
+    )
 
     fun startTunnel()
 
@@ -44,7 +57,7 @@ interface IosVpnBridge {
 /** Implementation backed by Swift closures. Use [createIosVpnBridge] to create. */
 @Suppress("LongParameterList") // 7 closures mirror the IosVpnBridge interface
 class IosVpnBridgeImpl internal constructor(
-    private val doWriteConfig: (String) -> Unit,
+    private val doWriteConfig: (String, String) -> Unit,
     private val doStartTunnel: () -> Unit,
     private val doStopTunnel: () -> Unit,
     private val doCurrentStatus: () -> Int,
@@ -52,7 +65,10 @@ class IosVpnBridgeImpl internal constructor(
     private val doLastError: () -> String?,
     private val doCurrentTrafficStats: () -> TrafficStatsSnapshot?,
 ) : IosVpnBridge {
-    override fun writeConfig(yaml: String) = doWriteConfig(yaml)
+    override fun writeConfig(
+        yaml: String,
+        dnsServers: String,
+    ) = doWriteConfig(yaml, dnsServers)
 
     override fun startTunnel() = doStartTunnel()
 
@@ -73,7 +89,7 @@ class IosVpnBridgeImpl internal constructor(
  * Usage from Swift:
  * ```swift
  * let bridge = createIosVpnBridge(
- *     writeConfig: { yaml in ... },
+ *     writeConfig: { yaml, dnsServers in ... },
  *     startTunnel: { ... },
  *     stopTunnel: { ... },
  *     currentStatus: { return Int32(status.rawValue) },
@@ -85,7 +101,7 @@ class IosVpnBridgeImpl internal constructor(
  */
 @Suppress("LongParameterList") // 7 closures mirror the IosVpnBridge interface
 fun createIosVpnBridge(
-    writeConfig: (String) -> Unit,
+    writeConfig: (String, String) -> Unit,
     startTunnel: () -> Unit,
     stopTunnel: () -> Unit,
     currentStatus: () -> Int,

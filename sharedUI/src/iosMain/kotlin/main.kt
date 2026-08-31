@@ -39,7 +39,10 @@ fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
 
 /** No-op bridge for previews and simulators where NEVPNManager is unavailable. */
 private class StubVpnBridge : IosVpnBridge {
-    override fun writeConfig(yaml: String) {}
+    override fun writeConfig(
+        yaml: String,
+        dnsServers: String,
+    ) {}
 
     override fun startTunnel() {}
 

@@ -56,9 +56,30 @@ final class PacketTunnelProvider: ShoesPacketTunnelProvider, @unchecked Sendable
 
         // The system resolver goes into the tunnel; shoes answers it from the
         // DoH provider the config names (or forwards it, when none is set).
-        settings.dnsSettings = NEDNSSettings(servers: ["1.1.1.1", "1.0.0.1"])
+        // The app writes the selected provider's IPs beside the config;
+        // Cloudflare is the fallback for a missing or empty file.
+        settings.dnsSettings = NEDNSSettings(servers: dnsServers())
         settings.mtu = NSNumber(value: 9000)
         return settings
+    }
+
+    /// The resolver IPs the app selected, from `dns-servers.txt` — written by
+    /// `VPNManagerBridge` with every config. Comma-joined IP literals; parsed
+    /// defensively because the tunnel must come up even if the file is stale
+    /// garbage from an interrupted write.
+    private func dnsServers() -> [String] {
+        let fallback = ["1.1.1.1", "1.0.0.1"]
+        guard let container = containerURL,
+              let text = try? String(
+                  contentsOf: container.appendingPathComponent("dns-servers.txt"),
+                  encoding: .utf8
+              )
+        else { return fallback }
+        let servers = text
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.allSatisfy { c in c.isHexDigit || c == "." || c == ":" } }
+        return servers.isEmpty ? fallback : servers
     }
 
     /// A failed start, a failed rebind, or an engine that stopped on its
