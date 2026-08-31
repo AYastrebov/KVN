@@ -3,6 +3,14 @@
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
 
+> **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
+> fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
+> additionally shrinks the trailer window); a socket producing nothing but
+> errors for ~5 s stops the engine with a reason (stopped callback on
+> iOS/macOS, `shoes_get_last_error` on Android) instead of playing dead-but-
+> healthy; and the trailer-flip hint is suppressed when nothing was received
+> at all. The KVN-side follow-ups at the bottom remain open.
+
 Peer for reproduction: `docker-amneziawg` (`ghcr.io/ayastrebov/docker-amneziawg`,
 `AWG_VERSION=3.1`, kernel module datapath), UDP endpoint on a public host,
 client on a Pixel 10 over WiFi.
