@@ -66,7 +66,9 @@ Android runs shoes in-process via JNI inside a foreground `VpnService`. The serv
 
 Share link parsing (`vless://`, `hy2://` / `hysteria2://`, `ss://`,
 `naive+https://`, `mierus://`, and WireGuard/AmneziaWG `[Interface]` INI) is
-implemented in the `shared` module.
+implemented in the `shared` module, and every protocol can also be entered or
+edited through the manual form — editing round-trips a saved config without
+losing fields.
 
 **Deliberately unsupported.** VMess and Trojan were removed: VLESS supersedes
 VMess outright, and Trojan is identifiable from handshake-phase packet sizes

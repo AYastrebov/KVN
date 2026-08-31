@@ -72,6 +72,11 @@
 - [x] Public IP info display (before/after VPN)
 - [x] Dark/light theme with Material Kolor
 - [x] Android debug panel (permission flows, IP check)
+- [x] Form editors for every protocol — NaiveProxy and mieru joined the flat
+      `FormInput` model; the Hysteria2 form carries `portHopping` and `verify`
+      instead of dropping them on save; `formProtocol()` is total, so
+      `NotEditableCard` shows only for links that do not parse (removed
+      protocols, corrupt text)
 
 ---
 
@@ -80,11 +85,13 @@
 **Goal:** Server management, subscription support, UI polish.
 
 ### Server management
-- [ ] Server list screen (saved profiles)
-- [ ] Add/edit/delete server profiles
-- [ ] Persist server list (Multiplatform Settings or JSON)
+- [x] Server list screen (saved profiles, bottom sheet)
+- [x] Add/edit/delete server profiles (clipboard, QR, manual form for every protocol)
+- [x] Persist server list (KSafe `ConfigSnapshot` blob)
 - [x] Latency test (TCP connect RTT to host:port)
 - [x] Sort servers by latency
+- [ ] Custom DNS resolver (Plain/DoT/DoH) — spec and plan in
+      `docs/superpowers/` (2026-08-31), not yet implemented
 
 ### Subscription support
 - [ ] Fetch subscription URL → decode base64 → parse share links
@@ -92,8 +99,9 @@
 - [ ] Subscription URL management (add/edit/delete)
 
 ### QR code import
-- [ ] Scan QR code → parse share link → add server
-- [ ] Camera permission handling (Android + iOS)
+- [x] Scan QR code → parse share link → add server (`rememberQrScanner`
+      expect/actual: ML Kit on Android, native scanner on iOS)
+- [x] Camera permission handling (Android + iOS)
 
 ### Desktop app
 - [ ] shoes subprocess lifecycle (`ProcessBuilder`)
@@ -102,7 +110,7 @@
 
 ### UI improvements
 - [ ] Navigation: server list → connect → settings → logs
-- [ ] Connection statistics display (upload/download speed, data used)
+- [x] Connection statistics display (live up/down rates via `rememberTrafficRates` + cumulative bytes while Connected)
 - [ ] Connection log viewer
 
 ---
