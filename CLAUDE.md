@@ -293,6 +293,13 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   received packets dropped with Amnezia's own generator ranges), and a production `I1`
   chain padded to a TLS record's size was rejected at config load by an invented 1000-byte
   cap. KVN passes `I1`-`I5` through as opaque strings, so neither needed a client change.
+- Since shoes 0.2.17 the AmneziaWG receive path survives recv errors (an `EMSGSIZE`
+  echo of an oversized send is logged, shrinks the trailer window and the loop
+  continues), and a receive path that produces nothing but errors for ~5 s stops the
+  engine with a reason — the iOS stopped callback fires, Android sees
+  `shoes_is_running()` go false with the reason in `shoes_get_last_error`. Before
+  0.2.17 that failure left the engine claiming healthy over a deaf tunnel
+  (`docs/shoes-upstream-issues.md`).
 - WireGuard and AmneziaWG configs are stored as their `.conf` text in
   `SavedConfig.shareLink` and edited through `WireGuardFields` (the protocol
   dropdown offers both), not the share-link form. `writeWireGuardConfig` is
@@ -345,7 +352,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | Material Kolor | 5.0.0 | Dynamic theming |
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
-| shoes | 0.2.16 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
+| shoes | 0.2.17 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
 
 ## Static analysis gate
 
