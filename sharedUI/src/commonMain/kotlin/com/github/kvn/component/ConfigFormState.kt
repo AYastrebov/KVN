@@ -60,6 +60,8 @@ internal class ConfigFormState(
     var sni by mutableStateOf(vless?.sni ?: hysteria2?.sni ?: "")
     var password by mutableStateOf(hysteria2?.password.orEmpty())
     var obfsPassword by mutableStateOf(hysteria2?.obfsPassword.orEmpty())
+    var portHopping by mutableStateOf(hysteria2?.portHopping.orEmpty())
+    var insecure by mutableStateOf(hysteria2?.verify == false)
 
     var ssMethod by mutableStateOf(shadowsocks?.method ?: DEFAULT_SHADOWSOCKS_CIPHER)
     var ssPassword by mutableStateOf(shadowsocks?.password.orEmpty())
@@ -86,6 +88,8 @@ internal class ConfigFormState(
             sni = sni,
             password = password,
             obfsPassword = obfsPassword,
+            portHopping = portHopping,
+            insecure = insecure,
             ssMethod = ssMethod,
             ssPassword = ssPassword,
         )

@@ -47,6 +47,11 @@
     <string name="notification_channel_name">VPN-status</string>
     <string name="notification_channel_description">Permanente status van de KVN VPN-tunnel</string>
 
+    <string name="port_hopping_hint">Port hopping</string>
+    <string name="port_hopping_supporting">Optioneel, bijv. 20000-50000 of 1234,5000-6000. Vervangt de poort. Op iOS moet het serveradres een IP zijn.</string>
+    <string name="verify_cert_label">Servercertificaat verifiëren</string>
+    <string name="verify_cert_supporting">Alleen uitschakelen voor een testserver met zelfondertekend certificaat.</string>
+
     <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
     <string name="wg_section_keys">Sleutels &amp; peer</string>
     <string name="wg_section_awg20">AmneziaWG 2.0</string>

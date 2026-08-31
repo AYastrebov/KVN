@@ -8,6 +8,8 @@ import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
+import com.github.kvn.engine.isValidPortSpec
+import com.github.kvn.engine.percentEncode
 
 /** Conventional HTTPS port; VLESS and Hysteria2 both hide behind it. */
 internal const val DEFAULT_TLS_PORT = 443
@@ -77,6 +79,10 @@ internal data class FormInput(
     val obfsPassword: String = "",
     val ssMethod: String = "",
     val ssPassword: String = "",
+    /** Hysteria2 multi-port spec, e.g. "20000-50000". Blank means no hopping. */
+    val portHopping: String = "",
+    /** Hysteria2: skip certificate verification. Maps to `verify = !insecure`. */
+    val insecure: Boolean = false,
 )
 
 /**
@@ -97,7 +103,9 @@ internal fun FormInput.isComplete(): Boolean {
                     vlessSecurity != VlessSecurity.REALITY ||
                         (realityPublicKey.isNotBlank() && realityShortId.isNotBlank())
                 )
-        FormProtocol.HYSTERIA2 -> password.isNotBlank()
+        FormProtocol.HYSTERIA2 ->
+            password.isNotBlank() &&
+                (portHopping.isBlank() || isValidPortSpec(portHopping.trim()))
         FormProtocol.SHADOWSOCKS -> ssPassword.isNotBlank() && ssMethod.isNotBlank()
         // Served by WireGuardFormInput; this input never carries their fields.
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> false
@@ -137,20 +145,7 @@ internal fun FormInput.toShareLink(): String {
                 }
             "vless://${uuid.trim()}@$authority?${params.toQuery()}#$tag"
         }
-        FormProtocol.HYSTERIA2 -> {
-            val params =
-                buildList {
-                    if (sni.isNotBlank()) add("sni" to sni.trim())
-                    if (obfsPassword.isNotBlank()) {
-                        // shoes implements Salamander only, and the parser rejects
-                        // anything else rather than ignoring it.
-                        add("obfs" to "salamander")
-                        add("obfs-password" to obfsPassword.trim())
-                    }
-                }
-            val query = if (params.isEmpty()) "" else "?${params.toQuery()}"
-            "hy2://${password.trim()}@$authority$query#$tag"
-        }
+        FormProtocol.HYSTERIA2 -> hysteria2Link(tag)
         FormProtocol.SHADOWSOCKS -> {
             val userInfo = "$ssMethod:${ssPassword.trim()}"
             val encoded =
@@ -161,6 +156,26 @@ internal fun FormInput.toShareLink(): String {
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG ->
             error("Tunnel configs serialise through WireGuardFormInput.toConfText()")
     }
+}
+
+private fun FormInput.hysteria2Link(tag: String): String {
+    val params =
+        buildList {
+            if (sni.isNotBlank()) add("sni" to sni.trim())
+            if (obfsPassword.isNotBlank()) {
+                // shoes implements Salamander only, and the parser rejects
+                // anything else rather than ignoring it.
+                add("obfs" to "salamander")
+                add("obfs-password" to obfsPassword.trim())
+            }
+            if (insecure) add("insecure" to "1")
+        }
+    // The multi-port form puts the spec where the port goes; shoes then never
+    // dials the single port. parseHysteria2Authority reads this shape back,
+    // deriving `port` as the spec's first value.
+    val authority = "${host.trim()}:${portHopping.trim().ifBlank { port.toString() }}"
+    val query = if (params.isEmpty()) "" else "?${params.toQuery()}"
+    return "hy2://${percentEncode(password.trim())}@$authority$query#$tag"
 }
 
 private fun List<Pair<String, String>>.toQuery(): String = joinToString("&") { (key, value) -> "$key=$value" }

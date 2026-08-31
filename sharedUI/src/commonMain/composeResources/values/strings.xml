@@ -31,6 +31,10 @@
     <string name="vision_label">XTLS Vision</string>
     <string name="obfs_password_hint">Salamander password</string>
     <string name="obfs_password_supporting">Optional. Must match the server exactly.</string>
+    <string name="port_hopping_hint">Port hopping</string>
+    <string name="port_hopping_supporting">Optional, e.g. 20000-50000 or 1234,5000-6000. Replaces the port. On iOS the server address must be an IP.</string>
+    <string name="verify_cert_label">Verify server certificate</string>
+    <string name="verify_cert_supporting">Turn off only for a self-signed test server.</string>
     <string name="not_editable_title">Can't edit this server here</string>
     <string name="not_editable_body">This protocol is imported as a config file or link and has settings this form can't show. Delete it and add it again to change it.</string>
     <string name="not_editable_link_label">Saved config</string>

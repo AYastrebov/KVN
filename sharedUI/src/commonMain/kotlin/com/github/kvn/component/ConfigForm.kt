@@ -39,6 +39,8 @@ import kvn.sharedui.generated.resources.obfs_password_hint
 import kvn.sharedui.generated.resources.obfs_password_supporting
 import kvn.sharedui.generated.resources.password_hint
 import kvn.sharedui.generated.resources.port_hint
+import kvn.sharedui.generated.resources.port_hopping_hint
+import kvn.sharedui.generated.resources.port_hopping_supporting
 import kvn.sharedui.generated.resources.protocol_hint
 import kvn.sharedui.generated.resources.reality_pbk_hint
 import kvn.sharedui.generated.resources.reality_required
@@ -47,6 +49,8 @@ import kvn.sharedui.generated.resources.security_hint
 import kvn.sharedui.generated.resources.sni_hint
 import kvn.sharedui.generated.resources.sni_supporting
 import kvn.sharedui.generated.resources.uuid_hint
+import kvn.sharedui.generated.resources.verify_cert_label
+import kvn.sharedui.generated.resources.verify_cert_supporting
 import kvn.sharedui.generated.resources.vision_label
 import org.jetbrains.compose.resources.stringResource
 import kotlin.uuid.Uuid
@@ -245,6 +249,31 @@ private fun Hysteria2Fields(state: ConfigFormState) {
         modifier = Modifier.fillMaxWidth(),
         supporting = stringResource(Res.string.obfs_password_supporting),
         secret = true,
+    )
+    FormField(
+        value = state.portHopping,
+        onValueChange = { state.portHopping = it },
+        label = stringResource(Res.string.port_hopping_hint),
+        modifier = Modifier.fillMaxWidth(),
+        supporting = stringResource(Res.string.port_hopping_supporting),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(Res.string.verify_cert_label),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        // The switch shows verify (on = safe default); the model stores the
+        // link's spelling, insecure.
+        Switch(checked = !state.insecure, onCheckedChange = { state.insecure = !it })
+    }
+    Text(
+        text = stringResource(Res.string.verify_cert_supporting),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
