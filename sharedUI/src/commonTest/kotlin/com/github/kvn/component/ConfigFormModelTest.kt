@@ -2,6 +2,7 @@ package com.github.kvn.component
 
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.Hysteria2Config
+import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
@@ -32,10 +33,12 @@ class ConfigFormModelTest {
     }
 
     @Test
-    fun protocolsTheFormCannotExpressRefuseToMap() {
-        // The form must not open these: falling back to VLESS would rewrite the
-        // saved config as a VLESS server on save, losing the original entirely.
-        assertNull(NaiveProxyConfig("u", "p", "h", 1).formProtocolOrNull())
+    fun formerlyReadOnlyProtocolsNowMap() {
+        // These two used to return null, which showed NotEditableCard. Now
+        // every parseable config has a form; NotEditableCard remains only for
+        // links that do not parse at all (removed protocols).
+        assertEquals(FormProtocol.NAIVEPROXY, NaiveProxyConfig("u", "p", "h", 1).formProtocolOrNull())
+        assertEquals(FormProtocol.MIERU, MieruConfig("u", "p", "h", 1).formProtocolOrNull())
     }
 
     @Test
@@ -286,6 +289,66 @@ class ConfigFormModelTest {
         assertTrue(input.copy(portHopping = "20000-50000").isComplete())
         assertFalse(input.copy(portHopping = "not-ports").isComplete())
         assertFalse(input.copy(portHopping = "50000-20000").isComplete())
+    }
+
+    @Test
+    fun naiveProxySurvivesTheRoundTrip() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.NAIVEPROXY,
+                host = "example.com",
+                port = 443,
+                name = "Naive",
+                username = "alice",
+                password = "p@ss:w#rd",
+            )
+        val parsed = assertIs<NaiveProxyConfig>(parseShareLink(input.toShareLink()))
+
+        assertEquals("alice", parsed.username)
+        assertEquals("p@ss:w#rd", parsed.password)
+        assertEquals("example.com", parsed.host)
+        assertEquals(443, parsed.port)
+        // The parser always derives SNI from the host; the link cannot carry
+        // a divergent one, which is why the form shows no SNI field.
+        assertEquals("example.com", parsed.sni)
+        assertEquals("Naive", parsed.tag)
+    }
+
+    @Test
+    fun mieruSurvivesTheRoundTrip() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.MIERU,
+                host = "example.com",
+                port = 2027,
+                name = "Mieru",
+                username = "bob@example.com",
+                password = "s3:cr@t",
+            )
+        val link = input.toShareLink()
+
+        // mieru's grammar: the port rides in the query, paired with its
+        // transport; the authority is the bare host.
+        assertTrue("?port=2027&protocol=TCP" in link, link)
+        val parsed = assertIs<MieruConfig>(parseShareLink(link))
+        assertEquals("bob@example.com", parsed.username)
+        assertEquals("s3:cr@t", parsed.password)
+        assertEquals("example.com", parsed.host)
+        assertEquals(2027, parsed.port)
+        assertEquals("Mieru", parsed.tag)
+    }
+
+    @Test
+    fun naiveProxyAndMieruRequireBothCredentials() {
+        val naive = FormInput(FormProtocol.NAIVEPROXY, "h", 443, "N")
+        assertFalse(naive.isComplete())
+        assertFalse(naive.copy(username = "u").isComplete())
+        assertTrue(naive.copy(username = "u", password = "p").isComplete())
+
+        val mieru = FormInput(FormProtocol.MIERU, "h", 443, "M")
+        assertFalse(mieru.isComplete())
+        assertFalse(mieru.copy(password = "p").isComplete())
+        assertTrue(mieru.copy(username = "u", password = "p").isComplete())
     }
 
     @Test

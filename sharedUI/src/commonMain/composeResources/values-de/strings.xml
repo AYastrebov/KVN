@@ -51,6 +51,9 @@
     <string name="port_hopping_supporting">Optional, z. B. 20000-50000 oder 1234,5000-6000. Ersetzt den Port. Unter iOS muss die Serveradresse eine IP sein.</string>
     <string name="verify_cert_label">Serverzertifikat überprüfen</string>
     <string name="verify_cert_supporting">Nur für einen Testserver mit selbstsigniertem Zertifikat deaktivieren.</string>
+    <string name="username_hint">Benutzername</string>
+    <string name="naive_username_supporting">HTTP-Basic-Auth-Zugangsdaten Ihres Anbieters.</string>
+    <string name="mieru_username_supporting">Teil des Verschlüsselungsschlüssels. Weicht die Uhr mehr als ~4 Minuten vom Server ab, ist keine Verbindung möglich.</string>
 
     <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
     <string name="wg_section_keys">Schlüssel &amp; Peer</string>

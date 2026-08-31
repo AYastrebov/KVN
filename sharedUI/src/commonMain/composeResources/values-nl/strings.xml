@@ -51,6 +51,9 @@
     <string name="port_hopping_supporting">Optioneel, bijv. 20000-50000 of 1234,5000-6000. Vervangt de poort. Op iOS moet het serveradres een IP zijn.</string>
     <string name="verify_cert_label">Servercertificaat verifiëren</string>
     <string name="verify_cert_supporting">Alleen uitschakelen voor een testserver met zelfondertekend certificaat.</string>
+    <string name="username_hint">Gebruikersnaam</string>
+    <string name="naive_username_supporting">HTTP Basic Auth-gegevens van je provider.</string>
+    <string name="mieru_username_supporting">Onderdeel van de encryptiesleutel. Bij meer dan ~4 minuten klokverschil met de server is verbinden onmogelijk.</string>
 
     <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
     <string name="wg_section_keys">Sleutels &amp; peer</string>

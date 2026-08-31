@@ -51,6 +51,9 @@
     <string name="port_hopping_supporting">Необязательно, напр. 20000-50000 или 1234,5000-6000. Заменяет порт. На iOS адрес сервера должен быть IP.</string>
     <string name="verify_cert_label">Проверять сертификат сервера</string>
     <string name="verify_cert_supporting">Отключайте только для тестового сервера с самоподписанным сертификатом.</string>
+    <string name="username_hint">Имя пользователя</string>
+    <string name="naive_username_supporting">Учётные данные HTTP Basic Auth от вашего провайдера.</string>
+    <string name="mieru_username_supporting">Участвует в выводе ключа шифрования. При расхождении часов с сервером более ~4 минут подключение невозможно.</string>
 
     <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
     <string name="wg_section_keys">Ключи и пир</string>
