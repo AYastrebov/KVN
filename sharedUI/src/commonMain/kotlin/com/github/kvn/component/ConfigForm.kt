@@ -61,10 +61,10 @@ import kotlin.uuid.Uuid
 /**
  * Server config form used by both Add (initial = null) and Edit (initial = existing).
  *
- * Expresses the protocols in [FormProtocol]. Handed a saved config it cannot
- * represent — a NaiveProxy link, or a link for a protocol KVN has dropped — it
- * refuses to edit rather than coercing it, and explains why. See
- * [NotEditableCard].
+ * Expresses the protocols in [FormProtocol]. Handed a saved link it cannot
+ * parse — a removed protocol, or corrupt text — it refuses to edit rather
+ * than coercing it, and explains why. See [NotEditableCard]. Every parseable
+ * config has a form.
  *
  * On save it emits a [SavedConfig] whose `shareLink` is the storage format: a
  * share link built by [FormInput.toShareLink] for the URL protocols, or the
@@ -79,13 +79,15 @@ fun ConfigForm(
     initial: SavedConfig? = null,
 ) {
     val initialConfig = remember(initial) { initial?.configOrNull() }
-    val initialProtocol = remember(initialConfig) { initialConfig?.formProtocolOrNull() }
 
-    // Editing something the form cannot express would rewrite it on save.
-    if (initial != null && initialProtocol == null) {
+    // A saved link that does not parse — a removed protocol, or corrupt text —
+    // cannot be edited without rewriting it as something else.
+    if (initial != null && initialConfig == null) {
         NotEditableCard(initial, modifier)
         return
     }
+
+    val initialProtocol = remember(initialConfig) { initialConfig?.formProtocol() }
 
     val state =
         rememberConfigFormState(initial, initialConfig, initialProtocol ?: FormProtocol.VLESS)
