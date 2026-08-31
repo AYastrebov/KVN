@@ -17,6 +17,43 @@ client on a Pixel 10 over WiFi.
 
 ---
 
+## 4. The TUN path ignores its `dns:` config entirely
+
+**Severity: medium** (a documented privacy feature silently does nothing).
+Found 2026-08-31 by code reading against shoes 0.2.17; not a device repro.
+
+A TUN entry accepts a `dns:` block — it parses, validates, and
+`prepare_from_config` even builds the resolvers into the `DnsRegistry`. But
+no TUN datapath ever uses them:
+
+- `control::run_prepared` calls `run_tun_from_config(tun_config, …)` without
+  consulting the registry (`dns_registry.get_for_server` feeds only the
+  TCP/QUIC listeners loop above it).
+- `tun::start_tun_server(config, _resolver)` declares the resolver parameter
+  unused (`src/tun/mod.rs:478`).
+- `run_tun_from_config` hardcodes `Arc::new(NativeResolver::new())`
+  (`src/tun/mod.rs:568`).
+
+So a mobile client that configures DoH so the proxy or WireGuard endpoint
+hostname does not leak over plaintext UDP:53 gets the system resolver anyway,
+on every platform. For WireGuard/AmneziaWG the leak repeats mid-session: the
+endpoint is re-resolved on the rebind after a network change, not only at
+start.
+
+**Suggested fix:** thread the per-server resolver into the TUN path — the
+plumbing exists and stops one call short. Two constraints:
+
+1. **DNS upstream sockets must go through the socket-protector path** the
+   proxy connection uses. An embedder excludes the *proxy* IP from the TUN
+   routes; the DoH server's IP is not excluded, so an unprotected DoH socket
+   routes into the TUN the engine is serving and resolution deadlocks. This
+   is the part that makes the fix real rather than mechanical.
+2. IP-based DoH URLs (`https://1.1.1.1/dns-query`) must keep working without
+   any bootstrap resolution — they are what a client emits to avoid the
+   chicken-and-egg.
+
+---
+
 ## 1. `EMSGSIZE` permanently kills the AmneziaWG receive path
 
 **Severity: high.** One oversized inbound datagram silently disables the tunnel
