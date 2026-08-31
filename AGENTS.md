@@ -71,7 +71,7 @@
   - Typed app messages (`ShoesAppMessage` / `ShoesAppReply`)
 - `VPNManagerBridge` — wraps `ShoesTunnelManager` (Apple TN3120: load → configure → save → load → start)
   - `includeAllNetworks`, `excludeLocalNetworks`, `excludeAPNs`, `excludeCellularServices`
-- IPC: App Group files (config, errors, traffic stats, logs) + Darwin notifications + sendProviderMessage
+- IPC: App Group files (config, advertised DNS servers, errors, traffic stats, logs) + Darwin notifications + sendProviderMessage
 - Swift Export bridge: `createIosVpnBridge()` closure-based factory — Swift can't implement Kotlin interfaces
 
 ### Desktop

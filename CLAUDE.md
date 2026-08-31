@@ -120,7 +120,8 @@ Bumping shoes means two edits that must agree: `shoes` in
 `PacketTunnelProvider` subclasses `ShoesPacketTunnelProvider` and overrides
 only the four hooks — `loadConfiguration()` (reads `config.yaml` from the App
 Group, sets the log file, clears the previous session's error and stats),
-`makeNetworkSettings()` (10.0.0.2/24, default route, DNS 1.1.1.1/1.0.0.1, MTU
+`makeNetworkSettings()` (10.0.0.2/24, default route, DNS from the App Group's
+`dns-servers.txt` — the selected `DnsProvider`'s IPs, Cloudflare fallback, MTU
 9000), `report(error:)` (writes `tunnel-error.txt` + Darwin notification) and
 `report(upload:download:)` (writes `traffic-stats.json`). Everything else is
 inherited from the package:
@@ -147,7 +148,7 @@ Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loa
 
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
-| App Group files | App → NE | `config.yaml` |
+| App Group files | App → NE | `config.yaml`, `dns-servers.txt` (advertised tunnel resolvers) |
 | App Group files | NE → App | `tunnel-error.txt`, `traffic-stats.json`, `shoes-tunnel.log` |
 | `sendProviderMessage` | App → NE | `ShoesAppMessage` JSON: version, status, stats, setLogLevel, lastError (`ShoesTunnelManager.send`; no KVN caller yet). `lastError` answers only while the extension is alive — after an engine death the process is gone, which is why fatal reasons still go through `tunnel-error.txt` |
 | Darwin notifications | NE → App | error signals |
@@ -201,7 +202,7 @@ iOS device and Apple Silicon simulator slices.
 - **iOS: pure Swift Network Extension** — no Kotlin/Compose in the NE (memory budget)
 - **Swift Export** (Kotlin 2.4) — closure-based factory for iOS bridge (no ObjC interop)
 - **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
-- **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) via `DnsProvider` enum; emitted in shoes YAML `dns:` section. Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` issue 4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. Still open on the KVN side: iOS `makeNetworkSettings` hardcodes 1.1.1.1/1.0.0.1 instead of the selected provider's `ip`/`secondaryIp`
+- **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) via `DnsProvider` enum; emitted in shoes YAML `dns:` section. Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` issue 4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. On iOS the selected provider's `ip`/`secondaryIp` travel to the extension in the App Group's `dns-servers.txt` (written beside `config.yaml` by `writeConfig`), which `makeNetworkSettings` advertises as the tunnel's `NEDNSSettings` — Cloudflare when the file is missing; Android advertises the same value via `addDnsServer`
 - **Routing is server-side** — client blocks private IPs and routes everything else to proxy
 - **One engine, one config format** — shoes on all three platforms
 - **Kermit** for multiplatform logging

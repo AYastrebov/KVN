@@ -29,8 +29,8 @@ final class VPNManagerBridge {
     /// The Kotlin bridge object passed to `MainViewController`.
     private(set) lazy var bridge: any vpn.IosVpnBridge = {
         vpn.createIosVpnBridge(
-            writeConfig: { [weak self] yaml in
-                MainActor.assumeIsolated { self?.writeConfig(yaml: yaml) }
+            writeConfig: { [weak self] yaml, dnsServers in
+                MainActor.assumeIsolated { self?.writeConfig(yaml: yaml, dnsServers: dnsServers) }
             },
             startTunnel: { [weak self] in
                 MainActor.assumeIsolated { self?.startTunnel() }
@@ -73,13 +73,22 @@ final class VPNManagerBridge {
 
     // MARK: - Bridge methods
 
-    private func writeConfig(yaml: String) {
+    private func writeConfig(yaml: String, dnsServers: String) {
         guard let containerURL else {
             NSLog("[VPNBridge] App Group container not found: \(appGroupID)")
             return
         }
         do {
             try yaml.write(to: containerURL.appendingPathComponent("config.yaml"), atomically: true, encoding: .utf8)
+            // The comma-joined resolver IPs the extension advertises in its
+            // NEDNSSettings — written beside the config so one connect writes
+            // one consistent pair. The extension falls back to Cloudflare
+            // when the file is missing (an app older than the extension).
+            try dnsServers.write(
+                to: containerURL.appendingPathComponent("dns-servers.txt"),
+                atomically: true,
+                encoding: .utf8
+            )
         } catch {
             NSLog("[VPNBridge] Failed to write config: \(error)")
         }

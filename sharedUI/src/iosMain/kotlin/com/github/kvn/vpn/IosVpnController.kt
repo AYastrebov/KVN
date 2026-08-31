@@ -79,7 +79,14 @@ class IosVpnController(
             // `device_fd: 0` is a stand-in: the Network Extension passes the real
             // descriptor to `shoes_start_with_fd`, which overrides it.
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns)
-            bridge.writeConfig(yaml)
+            // The IPs the extension advertises as the tunnel's resolvers —
+            // the same values Android hands to addDnsServer. shoes answers
+            // them from the DoH provider when one is configured.
+            val dnsServers =
+                listOf(dns.ip, dns.secondaryIp)
+                    .filter { it.isNotBlank() }
+                    .joinToString(",")
+            bridge.writeConfig(yaml, dnsServers)
             bridge.startTunnel()
             log.i { "Tunnel start requested for ${config.host}:${config.port}" }
         } catch (e: Exception) {

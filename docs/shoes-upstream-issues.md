@@ -30,8 +30,9 @@ Found 2026-08-31 by code reading against shoes 0.2.17; not a device repro.
 > socket protector, and a hostname DNS URL without `bootstrap_url` is
 > rejected at validation in TUN configs while IP-address URLs need no
 > bootstrap. The KVN-side iOS gap (hardcoded 1.1.1.1 in
-> `makeNetworkSettings` instead of the dropdown's `ip`/`secondaryIp`)
-> remains ours.
+> `makeNetworkSettings` instead of the dropdown's `ip`/`secondaryIp`) was
+> closed the same day: the app writes `dns-servers.txt` beside the config
+> and the extension advertises it.
 
 A TUN entry accepts a `dns:` block — it parses, validates, and
 `prepare_from_config` even builds the resolvers into the `DnsRegistry`. But
