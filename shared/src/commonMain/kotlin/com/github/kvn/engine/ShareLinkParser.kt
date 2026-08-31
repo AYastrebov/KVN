@@ -467,3 +467,38 @@ private fun padBase64(s: String): String {
     val pad = (4 - s.length % 4) % 4
     return s + "=".repeat(pad)
 }
+
+/** The characters [percentEncode] escapes: everything that breaks link structure. */
+private const val RESERVED_LINK_CHARS = "%:@#?&=+/ "
+
+private const val HEX_RADIX = 16
+private const val HEX_WIDTH = 2
+
+/**
+ * Minimal percent-encoding for the link writers — the inverse of [percentDecode].
+ *
+ * Public because the writer, `FormInput.toShareLink` in `sharedUI`, is in
+ * another module. Escapes only the ASCII characters that would mis-split a
+ * link (`:` and `@` in userinfo, `#` before the fragment, `?`/`&`/`=` in the
+ * query, `%` itself, and `+`/space which that decoder maps to space).
+ *
+ * Deliberately not UTF-8: [percentDecode] turns each `%XX` into one char with
+ * no byte grouping, so multi-byte encoding would not round-trip. Non-ASCII
+ * passes through verbatim, which that decoder also leaves alone.
+ */
+fun percentEncode(s: String): String =
+    buildString {
+        for (c in s) {
+            if (c in RESERVED_LINK_CHARS) {
+                append('%')
+                append(
+                    c.code
+                        .toString(HEX_RADIX)
+                        .uppercase()
+                        .padStart(HEX_WIDTH, '0'),
+                )
+            } else {
+                append(c)
+            }
+        }
+    }
