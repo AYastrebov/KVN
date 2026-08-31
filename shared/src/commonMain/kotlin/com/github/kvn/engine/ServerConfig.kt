@@ -220,8 +220,10 @@ data class Hysteria2Config(
  * Shared by the parser and the config's own guard so a spec cannot reach shoes
  * by a route that skipped the check — shoes rejects a bad one at config load,
  * which on a phone surfaces as a tunnel that never starts.
+ * Public because the Hysteria2 form in `sharedUI` gates its Save button on
+ * the same predicate.
  */
-internal fun isValidPortSpec(spec: String): Boolean {
+fun isValidPortSpec(spec: String): Boolean {
     if (spec.isBlank()) return false
     return spec.split(',').all { part ->
         val bounds = part.split('-')

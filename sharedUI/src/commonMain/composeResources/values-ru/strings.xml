@@ -47,6 +47,11 @@
     <string name="notification_channel_name">Статус VPN</string>
     <string name="notification_channel_description">Постоянный статус VPN-туннеля KVN</string>
 
+    <string name="port_hopping_hint">Смена портов</string>
+    <string name="port_hopping_supporting">Необязательно, напр. 20000-50000 или 1234,5000-6000. Заменяет порт. На iOS адрес сервера должен быть IP.</string>
+    <string name="verify_cert_label">Проверять сертификат сервера</string>
+    <string name="verify_cert_supporting">Отключайте только для тестового сервера с самоподписанным сертификатом.</string>
+
     <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
     <string name="wg_section_keys">Ключи и пир</string>
     <string name="wg_section_awg20">AmneziaWG 2.0</string>

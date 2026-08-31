@@ -216,6 +216,79 @@ class ConfigFormModelTest {
     }
 
     @Test
+    fun hysteria2PortHoppingAndInsecureSurviveTheRoundTrip() {
+        // The field-loss bug this task fixes: both settings were silently
+        // stripped by an edit that touched neither.
+        val input =
+            FormInput(
+                protocol = FormProtocol.HYSTERIA2,
+                host = "203.0.113.7",
+                port = 20000,
+                name = "HY2",
+                password = "s3cret",
+                portHopping = "20000-50000",
+                insecure = true,
+            )
+        val link = input.toShareLink()
+
+        assertTrue(":20000-50000" in link, link)
+        val parsed = assertIs<Hysteria2Config>(parseShareLink(link))
+        assertEquals("20000-50000", parsed.portHopping)
+        assertEquals(20000, parsed.port)
+        assertFalse(parsed.verify)
+    }
+
+    @Test
+    fun hysteria2WithoutHoppingStillWritesASinglePortAuthority() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.HYSTERIA2,
+                host = "example.com",
+                port = 443,
+                name = "HY2",
+                password = "s3cret",
+            )
+        val parsed = assertIs<Hysteria2Config>(parseShareLink(input.toShareLink()))
+
+        assertEquals(443, parsed.port)
+        assertNull(parsed.portHopping)
+        assertTrue(parsed.verify)
+    }
+
+    @Test
+    fun hysteria2HostilePasswordRoundTrips() {
+        // The parser percent-decodes the password; the writer must encode it
+        // or a password containing @ or # mis-splits the link.
+        val input =
+            FormInput(
+                protocol = FormProtocol.HYSTERIA2,
+                host = "example.com",
+                port = 443,
+                name = "HY2",
+                password = "p@ss:w#rd",
+            )
+        val parsed = assertIs<Hysteria2Config>(parseShareLink(input.toShareLink()))
+
+        assertEquals("p@ss:w#rd", parsed.password)
+    }
+
+    @Test
+    fun hysteria2InvalidPortHoppingIsIncomplete() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.HYSTERIA2,
+                host = "203.0.113.7",
+                port = 443,
+                name = "HY2",
+                password = "p",
+            )
+        assertTrue(input.isComplete())
+        assertTrue(input.copy(portHopping = "20000-50000").isComplete())
+        assertFalse(input.copy(portHopping = "not-ports").isComplete())
+        assertFalse(input.copy(portHopping = "50000-20000").isComplete())
+    }
+
+    @Test
     fun nameAndHostAreAlwaysRequired() {
         val complete = FormInput(FormProtocol.HYSTERIA2, "h", 443, "S", password = "p")
         assertTrue(complete.isComplete())
