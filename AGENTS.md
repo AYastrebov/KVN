@@ -84,7 +84,11 @@
 3. On iOS, main app writes config YAML (`device_fd: 0`) to App Group; the extension passes the real fd to `shoes_start_with_fd`, which overrides it.
 4. Never open a localhost SOCKS/HTTP listener.
 5. Handle VPN lifecycle: prepare → connect → monitor → disconnect → cleanup.
-6. Use `pfd.detachFd()` on Android — transfers fd ownership to Rust.
+6. On Android the host keeps TUN fd ownership (`ShoesSession` stores the
+   `ParcelFileDescriptor`; shoes runs under `DevicePolicy::BorrowedFd` and never
+   closes it). Close it only after `ShoesNative.stop` returns `true` — `false`
+   (since shoes 0.2.18) means the engine may still be reading the descriptor,
+   and the fd is deliberately leaked rather than closed.
 7. On iOS, always set `reasserting = true` during network rebind — prevents disconnect UI flash.
 
 **Use when:** Implementing VpnService (Android), PacketTunnelProvider (iOS), desktop process management.
