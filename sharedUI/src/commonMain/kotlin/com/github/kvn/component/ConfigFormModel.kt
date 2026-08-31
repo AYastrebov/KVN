@@ -47,14 +47,18 @@ internal enum class VlessSecurity(
 }
 
 /**
- * The [FormProtocol] that can round-trip this config, or null when the form
- * would lose fields by opening it.
+ * The [FormProtocol] that round-trips this config.
  *
- * Returning null is what stops the edit screen from silently rewriting a
- * config it cannot represent: every protocol the form does not model would
- * otherwise fall through to VLESS and be saved back as one.
+ * Total: every parseable config has a form. The `NotEditableCard` path in
+ * [ConfigForm] now triggers only for a saved link that does not parse at all
+ * — a removed protocol (VMess, Trojan) or corrupt text.
+ *
+ * Two VLESS fields are deliberately lost on edit: `fp` (parsed-only — shoes
+ * uses rustls and has no uTLS equivalent, so it changes nothing KVN does) and
+ * any non-vision `flow` value (vision is the only flow shoes honours; the
+ * form's switch writes `xtls-rprx-vision` or nothing).
  */
-internal fun ServerConfig.formProtocolOrNull(): FormProtocol? =
+internal fun ServerConfig.formProtocol(): FormProtocol =
     when (this) {
         is VlessConfig -> FormProtocol.VLESS
         is Hysteria2Config -> FormProtocol.HYSTERIA2

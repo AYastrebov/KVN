@@ -23,12 +23,12 @@ class ConfigFormModelTest {
     fun protocolsTheFormModelsRoundTripToThemselves() {
         assertEquals(
             FormProtocol.VLESS,
-            VlessConfig("u", "h", 1, ServerConfig.Security.None).formProtocolOrNull(),
+            VlessConfig("u", "h", 1, ServerConfig.Security.None).formProtocol(),
         )
-        assertEquals(FormProtocol.HYSTERIA2, Hysteria2Config("p", "h", 1).formProtocolOrNull())
+        assertEquals(FormProtocol.HYSTERIA2, Hysteria2Config("p", "h", 1).formProtocol())
         assertEquals(
             FormProtocol.SHADOWSOCKS,
-            ShadowsocksConfig("2022-blake3-aes-256-gcm", "p", "h", 1).formProtocolOrNull(),
+            ShadowsocksConfig("2022-blake3-aes-256-gcm", "p", "h", 1).formProtocol(),
         )
     }
 
@@ -37,8 +37,8 @@ class ConfigFormModelTest {
         // These two used to return null, which showed NotEditableCard. Now
         // every parseable config has a form; NotEditableCard remains only for
         // links that do not parse at all (removed protocols).
-        assertEquals(FormProtocol.NAIVEPROXY, NaiveProxyConfig("u", "p", "h", 1).formProtocolOrNull())
-        assertEquals(FormProtocol.MIERU, MieruConfig("u", "p", "h", 1).formProtocolOrNull())
+        assertEquals(FormProtocol.NAIVEPROXY, NaiveProxyConfig("u", "p", "h", 1).formProtocol())
+        assertEquals(FormProtocol.MIERU, MieruConfig("u", "p", "h", 1).formProtocol())
     }
 
     @Test
@@ -51,7 +51,7 @@ class ConfigFormModelTest {
                 localAddresses = listOf("10.8.0.2/32"),
                 host = "h",
                 port = 1,
-            ).formProtocolOrNull(),
+            ).formProtocol(),
         )
         assertEquals(
             FormProtocol.AMNEZIAWG,
@@ -62,7 +62,7 @@ class ConfigFormModelTest {
                 jc = 4,
                 host = "h",
                 port = 1,
-            ).formProtocolOrNull(),
+            ).formProtocol(),
         )
     }
 
