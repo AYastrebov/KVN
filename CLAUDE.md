@@ -201,7 +201,7 @@ iOS device and Apple Silicon simulator slices.
 - **iOS: pure Swift Network Extension** — no Kotlin/Compose in the NE (memory budget)
 - **Swift Export** (Kotlin 2.4) — closure-based factory for iOS bridge (no ObjC interop)
 - **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
-- **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) via `DnsProvider` enum; emitted in shoes YAML `dns:` section
+- **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) via `DnsProvider` enum; emitted in shoes YAML `dns:` section. Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` issue 4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. Still open on the KVN side: iOS `makeNetworkSettings` hardcodes 1.1.1.1/1.0.0.1 instead of the selected provider's `ip`/`secondaryIp`
 - **Routing is server-side** — client blocks private IPs and routes everything else to proxy
 - **One engine, one config format** — shoes on all three platforms
 - **Kermit** for multiplatform logging
@@ -232,7 +232,8 @@ long shoes_start_with_fd(const char *config_yaml,      // since 0.2.15; the pack
 // ShoesStoppedCallback(const char *reason): once, from a worker thread, when the
 // engine stops without shoes_stop — reason or NULL; never for a requested stop or
 // a failed start; shoes_is_running() is already false; must not block.
-void shoes_stop(long handle);
+int shoes_stop(long handle);                      // since 0.2.18: 1 = descriptor released,
+                                                  // 0 = timed out — prefer leaking the fd to closing it
 bool shoes_is_running(void);
 const char *shoes_get_version(void);
 int shoes_set_log_file(const char *path);
@@ -250,7 +251,8 @@ object ShoesNative {
     external fun start(configYaml: String,
                        protectCallback: SocketProtector,
                        trafficCallback: TrafficListener): Long
-    external fun stop(handle: Long)
+    external fun stop(handle: Long): Boolean   // since 0.2.18: false = engine may still
+                                               // read the TUN fd — leak it, don't close it
     external fun isRunning(): Boolean
     external fun getVersion(): String
     external fun getLastError(): String?
@@ -352,7 +354,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | Material Kolor | 5.0.0 | Dynamic theming |
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
-| shoes | 0.2.17 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
+| shoes | 0.2.18 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
 
 ## Static analysis gate
 
