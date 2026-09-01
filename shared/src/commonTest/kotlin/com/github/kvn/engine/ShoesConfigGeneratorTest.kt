@@ -2,10 +2,10 @@ package com.github.kvn.engine
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ShoesConfigGeneratorTest {
-
     private val tlsConfig = VlessConfig(
         uuid = "11111111-2222-3333-4444-555555555555",
         host = "srv.example.com",
@@ -162,5 +162,41 @@ class ShoesConfigGeneratorTest {
     fun `DNS config omitted by default`() {
         val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1)
         assertTrue("dns:" !in yaml, "Default (no dns param) should not emit dns section")
+    }
+
+    @Test
+    fun customDotEmitsTlsUrlAndServerName() {
+        val yaml =
+            ShoesConfigGenerator.generate(
+                plainConfig,
+                tunFd = 1,
+                dns = DnsChoice.Custom(CustomDnsType.DOT, "9.9.9.9", tlsName = "dns.quad9.net"),
+            )
+        assertTrue("\"tls://9.9.9.9:853\"" in yaml, yaml)
+        assertTrue("server_name: \"dns.quad9.net\"" in yaml, yaml)
+        assertTrue("ip_strategy: ipv4_then_ipv6" in yaml, yaml)
+    }
+
+    @Test
+    fun customPlainEmitsUdpUrlAndNoServerName() {
+        val yaml =
+            ShoesConfigGenerator.generate(
+                plainConfig,
+                tunFd = 1,
+                dns = DnsChoice.Custom(CustomDnsType.PLAIN, "10.0.0.53"),
+            )
+        assertTrue("\"udp://10.0.0.53:53\"" in yaml, yaml)
+        assertFalse("server_name" in yaml, yaml)
+    }
+
+    @Test
+    fun presetSystemViaChoiceEmitsNoDnsBlock() {
+        val yaml =
+            ShoesConfigGenerator.generate(
+                plainConfig,
+                tunFd = 1,
+                dns = DnsChoice.Preset(DnsProvider.System),
+            )
+        assertFalse("dns:" in yaml, yaml)
     }
 }
