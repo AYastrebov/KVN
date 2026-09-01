@@ -771,6 +771,20 @@ private fun DnsChoiceSelector(
         }
     var customMode by remember { mutableStateOf(current is DnsChoice.Custom) }
 
+    // External-Custom → draft only: when `current` becomes a Custom choice
+    // the draft doesn't already reflect (e.g. restored from storage after
+    // this composable's own state was reset), resync the draft to it. Never
+    // fires the other direction — a draft that doesn't yet validate while a
+    // Preset is still active is the normal mid-edit state and must not be
+    // clobbered.
+    LaunchedEffect(current) {
+        val custom = current as? DnsChoice.Custom
+        if (custom != null && custom != customInput.toCustomOrNull()) {
+            customInput = CustomDnsInput.fromCustom(custom)
+            customMode = true
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 12.dp),

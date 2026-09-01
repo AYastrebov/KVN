@@ -29,6 +29,17 @@ import kotlinx.coroutines.flow.asSharedFlow
 private val log = Logger.withTag("KVN")
 
 /**
+ * Non-identifying form of a [DnsChoice] for logcat — a preset's name, or
+ * `Custom(<type>)` with no IP/TLS name, which are the user's own resolver
+ * details and must not be logged.
+ */
+private fun DnsChoice.logLabel(): String =
+    when (this) {
+        is DnsChoice.Preset -> provider.name
+        is DnsChoice.Custom -> "Custom($type)"
+    }
+
+/**
  * Real Android [VpnController] — drives [KVNVpnService] over `startService`
  * intents and reads back state from [VpnStateHolder].
  *
@@ -59,7 +70,9 @@ class AndroidVpnController internal constructor(
     override val warnings: SharedFlow<VpnWarning> = warningsEmitter.asSharedFlow()
 
     override fun start(shareLink: String, dns: DnsChoice) {
-        log.i { "start() — current state ${VpnStateHolder.state.value::class.simpleName}, dns=$dns" }
+        log.i {
+            "start() — current state ${VpnStateHolder.state.value::class.simpleName}, dns=${dns.logLabel()}"
+        }
         ensureNotificationPermission()
         val prep = VpnService.prepare(context)
         if (prep == null) {

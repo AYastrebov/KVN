@@ -65,6 +65,22 @@ class CustomDnsModelTest {
     }
 
     @Test
+    fun tlsNameWithYamlHostileCharactersIsRejected() {
+        val base = CustomDnsInput(type = CustomDnsType.DOT, ip = "9.9.9.9")
+        assertNull(base.copy(tlsName = "dns.quad9.net\"").toCustomOrNull())
+        assertNull(base.copy(tlsName = "dns\\quad9.net").toCustomOrNull())
+        assertNull(base.copy(tlsName = "dns quad9.net").toCustomOrNull())
+    }
+
+    @Test
+    fun dohPathWithYamlHostileCharactersIsRejected() {
+        val base = CustomDnsInput(type = CustomDnsType.DOH, ip = "1.1.1.1")
+        assertNull(base.copy(dohPath = "/dns\"query").toCustomOrNull())
+        assertNull(base.copy(dohPath = "/dns\\query").toCustomOrNull())
+        assertNull(base.copy(dohPath = "/dns query").toCustomOrNull())
+    }
+
+    @Test
     fun inputRoundTripsFromAnExistingCustom() {
         val custom = DnsChoice.Custom(CustomDnsType.DOH, "1.1.1.1", port = 8443, dohPath = "/dns")
         assertEquals(custom, CustomDnsInput.fromCustom(custom).toCustomOrNull())

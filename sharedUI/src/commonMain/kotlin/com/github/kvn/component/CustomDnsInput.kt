@@ -19,6 +19,13 @@ private fun parsePort(raw: String): PortParseResult {
 }
 
 /**
+ * True when [value] carries a character that would break out of the
+ * double-quoted YAML scalar `tlsName`/`dohPath` are interpolated into —
+ * shoes rejects such a config at load rather than treating it literally.
+ */
+private fun hasYamlHostileChars(value: String): Boolean = value.any { it == '"' || it == '\\' || it.isWhitespace() }
+
+/**
  * The custom-resolver fields as the user types them. [toCustomOrNull] is the
  * single validity gate: null means the entry is incomplete or invalid and the
  * previously active [DnsChoice] stays selected — a custom entry never
@@ -31,17 +38,22 @@ internal data class CustomDnsInput(
     val tlsName: String = "",
     val dohPath: String = "/dns-query",
 ) {
+    private fun isDohPathValid(): Boolean =
+        type != CustomDnsType.DOH || (dohPath.startsWith("/") && !hasYamlHostileChars(dohPath.trim()))
+
     fun toCustomOrNull(): DnsChoice.Custom? {
         val trimmedIp = ip.trim()
+        val trimmedTlsName = tlsName.trim()
         val portResult = parsePort(port)
-        val dohPathValid = type != CustomDnsType.DOH || dohPath.startsWith("/")
-        return if (isStrictIpLiteral(trimmedIp) && portResult.valid && dohPathValid) {
+        val fieldsValid = isStrictIpLiteral(trimmedIp) && portResult.valid
+        val textValid = !hasYamlHostileChars(trimmedTlsName) && isDohPathValid()
+        return if (fieldsValid && textValid) {
             DnsChoice.Custom(
                 type = type,
                 ip = trimmedIp,
                 port = portResult.port,
                 // TLS fields belong to the TLS transports only.
-                tlsName = tlsName.trim().takeIf { it.isNotEmpty() && type != CustomDnsType.PLAIN },
+                tlsName = trimmedTlsName.takeIf { it.isNotEmpty() && type != CustomDnsType.PLAIN },
                 dohPath = if (type == CustomDnsType.DOH) dohPath else "/dns-query",
             )
         } else {
