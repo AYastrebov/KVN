@@ -56,4 +56,31 @@ class StrictIpLiteralTest {
     fun ipv6WithMultipleDoubleColonsIsRejected() {
         assertFalse(isStrictIpLiteral("2620:fe::fe::1"))
     }
+
+    @Test
+    fun uncompressedIpv6MustSpellOutAllEightGroups() {
+        assertTrue(isStrictIpLiteral("1:2:3:4:5:6:7:8"))
+        assertFalse(isStrictIpLiteral("1:2:3"))
+        assertFalse(isStrictIpLiteral("1:2:3:4:5:6:7"))
+        assertFalse(isStrictIpLiteral("1:2:3:4:5:6:7:8:9"))
+    }
+
+    @Test
+    fun compressionMustStandForAtLeastOneGroup() {
+        assertFalse(isStrictIpLiteral("1:2:3:4:5:6:7:8::"))
+        assertFalse(isStrictIpLiteral("::1:2:3:4:5:6:7:8"))
+        assertTrue(isStrictIpLiteral("1:2:3:4:5:6:7::"))
+        assertTrue(isStrictIpLiteral("::1:2:3:4:5:6:7"))
+    }
+
+    @Test
+    fun uncompressedV4MappedTailCountsAsTwoGroups() {
+        assertTrue(isStrictIpLiteral("1:2:3:4:5:6:7.7.7.7"))
+        assertFalse(isStrictIpLiteral("1:2:3:4:5:6:7:7.7.7.7"))
+    }
+
+    @Test
+    fun dottedGroupMustBeTheLastGroup() {
+        assertFalse(isStrictIpLiteral("::7.7.7.7:ffff"))
+    }
 }

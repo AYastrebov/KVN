@@ -299,8 +299,25 @@ private fun isStrictIpv6(host: String): Boolean {
     return hasIpv6Charset &&
         hasEnoughColons &&
         groups != null &&
-        groups.size <= IPV6_GROUP_COUNT &&
-        groups.all { isValidIpv6Group(it) }
+        groups.all { isValidIpv6Group(it) } &&
+        hasValidIpv6GroupCount(groups, compressed = sections.size == 2)
+}
+
+/**
+ * `::` stands for at least one zero group, so a compressed address spells out
+ * at most 7 of the 8 groups; without it all 8 must be present. A dotted
+ * v4-mapped tail is one section but two 16-bit groups, and must come last.
+ */
+private fun hasValidIpv6GroupCount(
+    groups: List<String>,
+    compressed: Boolean,
+): Boolean {
+    val dotted = groups.count { '.' in it }
+    val dottedIsLast = dotted == 0 || (dotted == 1 && '.' in groups.last())
+    val effective = groups.size + dotted
+    val countFits =
+        if (compressed) effective < IPV6_GROUP_COUNT else effective == IPV6_GROUP_COUNT
+    return dottedIsLast && countFits
 }
 
 /** Splits the head/tail either side of an optional `::` into address groups, or null if malformed. */
