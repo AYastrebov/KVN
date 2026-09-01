@@ -26,13 +26,20 @@ object ShoesConfigGenerator {
         config: VlessConfig,
         tunFd: Int,
         dns: DnsProvider = DnsProvider.System,
-    ): String = generate(config as ServerConfig, tunFd, dns)
+    ): String = generate(config as ServerConfig, tunFd, DnsChoice.Preset(dns))
+
+    /** Compatibility overload; Task 3 migrates the platforms and removes it. */
+    fun generate(
+        config: ServerConfig,
+        tunFd: Int,
+        dns: DnsProvider = DnsProvider.System,
+    ): String = generate(config, tunFd, DnsChoice.Preset(dns))
 
     /** Generate shoes YAML for any supported protocol. */
     fun generate(
         config: ServerConfig,
         tunFd: Int,
-        dns: DnsProvider = DnsProvider.System,
+        dns: DnsChoice,
     ): String =
         buildString {
             appendLine("- device_fd: $tunFd")
@@ -41,7 +48,7 @@ object ShoesConfigGenerator {
             appendLine("  mtu: 9000")
             appendLine("  tcp_enabled: true")
             appendLine("  udp_enabled: true")
-            if (dns != DnsProvider.System) {
+            if (dns !is DnsChoice.Preset || dns.provider != DnsProvider.System) {
                 appendDnsConfig(dns)
             }
             appendLine("  rules:")
@@ -328,10 +335,21 @@ object ShoesConfigGenerator {
 
     // --- DNS ---
 
-    private fun StringBuilder.appendDnsConfig(dns: DnsProvider) {
+    private fun StringBuilder.appendDnsConfig(dns: DnsChoice) {
+        val url =
+            when (dns) {
+                is DnsChoice.Preset -> dns.provider.dohUrl
+                is DnsChoice.Custom -> dns.shoesDnsUrl()
+            }
         appendLine("  dns:")
         appendLine("    servers:")
-        appendLine("      - url: \"${dns.dohUrl}\"")
+        appendLine("      - url: \"$url\"")
+        // server_name: TLS SNI when the certificate is not issued to the IP.
+        // Documented DnsServerSpec field; presets never need it (their certs
+        // cover their IPs).
+        if (dns is DnsChoice.Custom) {
+            dns.tlsName?.let { appendLine("        server_name: \"$it\"") }
+        }
         appendLine("        ip_strategy: ipv4_then_ipv6")
         appendLine("        timeout_secs: 5")
     }
