@@ -28,6 +28,16 @@ class CustomDnsModelTest {
     }
 
     @Test
+    fun ipWithPortPastedIntoTheIpFieldIsRejected() {
+        assertNull(CustomDnsInput(type = CustomDnsType.DOT, ip = "9.9.9.9:853").toCustomOrNull())
+    }
+
+    @Test
+    fun hostnameWithPortPastedIntoTheIpFieldIsRejected() {
+        assertNull(CustomDnsInput(type = CustomDnsType.DOT, ip = "dns.quad9.net:853").toCustomOrNull())
+    }
+
+    @Test
     fun portMustBeInRange() {
         val base = CustomDnsInput(type = CustomDnsType.PLAIN, ip = "10.0.0.53")
         assertEquals(5353, base.copy(port = "5353").toCustomOrNull()?.port)
