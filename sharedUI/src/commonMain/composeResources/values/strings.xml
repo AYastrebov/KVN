@@ -47,6 +47,15 @@
     <string name="server_unreachable">Server unreachable</string>
     <string name="dns_hint">DNS</string>
     <string name="doh_label">DoH</string>
+    <string name="dns_custom_label">Custom</string>
+    <string name="dns_type_hint">Type</string>
+    <string name="dns_ip_hint">Resolver IP</string>
+    <string name="dns_ip_supporting">Must be an IP address. Device queries use plain DNS on port 53 against it; the encrypted transport covers the app’s own lookups.</string>
+    <string name="dns_port_hint">Port</string>
+    <string name="dns_port_supporting">Default %1$s</string>
+    <string name="dns_tls_name_hint">TLS hostname</string>
+    <string name="dns_tls_name_supporting">Needed when the certificate is not issued to the IP.</string>
+    <string name="dns_doh_path_hint">Path</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
