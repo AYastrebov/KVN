@@ -265,6 +265,61 @@ fun isIpLiteral(host: String): Boolean {
     return octets.size == IPV4_OCTETS && octets.all { it.toIntOrNull() in OCTET_RANGE }
 }
 
+/** IPv6 group count and the max hex digits within a single group. */
+private const val IPV6_GROUP_COUNT = 8
+private const val IPV6_GROUP_MAX_HEX_DIGITS = 4
+
+/** An IPv6 literal needs at least this many colons, whether spelled out or via `::`. */
+private const val IPV6_MIN_COLONS = 2
+
+private val HEX_DIGITS = ('0'..'9') + ('a'..'f') + ('A'..'F')
+
+/**
+ * True when [host] is a strict IPv4 dotted-quad or IPv6 literal — unlike
+ * [isIpLiteral], which treats any colon-bearing string as an IPv6 address.
+ *
+ * This is the gate for user-entered DNS resolver addresses: a free-text
+ * field that must reject `host:port` pastes and hostnames outright rather
+ * than let them half-apply and fail opaquely at connect. [isIpLiteral]
+ * itself is left untouched — its looseness is load-bearing for Hysteria2
+ * port-hopping authorities.
+ */
+fun isStrictIpLiteral(host: String): Boolean = isStrictIpv4(host) || isStrictIpv6(host)
+
+private fun isStrictIpv4(host: String): Boolean {
+    val octets = host.split('.')
+    return octets.size == IPV4_OCTETS && octets.all { it.toIntOrNull() in OCTET_RANGE }
+}
+
+private fun isStrictIpv6(host: String): Boolean {
+    val hasIpv6Charset = ':' in host && host.all { it in HEX_DIGITS || it == ':' || it == '.' }
+    val hasEnoughColons = host.count { it == ':' } >= IPV6_MIN_COLONS
+    val sections = host.split("::")
+    val groups = if (sections.size <= 2) ipv6Groups(sections) else null
+    return hasIpv6Charset &&
+        hasEnoughColons &&
+        groups != null &&
+        groups.size <= IPV6_GROUP_COUNT &&
+        groups.all { isValidIpv6Group(it) }
+}
+
+/** Splits the head/tail either side of an optional `::` into address groups, or null if malformed. */
+private fun ipv6Groups(sections: List<String>): List<String>? {
+    val head = sections[0]
+    val tail = sections.getOrElse(1) { "" }
+    val headGroups = if (head.isEmpty()) emptyList() else head.split(":")
+    val tailGroups = if (tail.isEmpty()) emptyList() else tail.split(":")
+    if (headGroups.any { it.isEmpty() } || tailGroups.any { it.isEmpty() }) return null
+    return headGroups + tailGroups
+}
+
+private fun isValidIpv6Group(group: String): Boolean =
+    if ('.' in group) {
+        isStrictIpv4(group)
+    } else {
+        group.isNotEmpty() && group.length <= IPV6_GROUP_MAX_HEX_DIGITS && group.all { it in HEX_DIGITS }
+    }
+
 /**
  * mieru server profile.
  *

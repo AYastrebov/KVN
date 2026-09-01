@@ -2,7 +2,7 @@ package com.github.kvn.component
 
 import com.github.kvn.engine.CustomDnsType
 import com.github.kvn.engine.DnsChoice
-import com.github.kvn.engine.isIpLiteral
+import com.github.kvn.engine.isStrictIpLiteral
 
 private const val MAX_PORT = 65535
 
@@ -35,7 +35,7 @@ internal data class CustomDnsInput(
         val trimmedIp = ip.trim()
         val portResult = parsePort(port)
         val dohPathValid = type != CustomDnsType.DOH || dohPath.startsWith("/")
-        return if (isIpLiteral(trimmedIp) && portResult.valid && dohPathValid) {
+        return if (isStrictIpLiteral(trimmedIp) && portResult.valid && dohPathValid) {
             DnsChoice.Custom(
                 type = type,
                 ip = trimmedIp,
