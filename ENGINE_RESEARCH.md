@@ -1,6 +1,6 @@
 # KVN — VPN Engine Research
 
-Research into proxy engines and open-source client architectures. Updated August 2026 to reflect current shoes capabilities (shoes 0.2.18, `mobile` branch), xray-core v26.x, and sing-box v1.13+.
+Research into proxy engines and open-source client architectures. Updated August 2026 to reflect current shoes capabilities (shoes 0.2.19, `mobile` branch), xray-core v26.x, and sing-box v1.13+.
 
 ---
 
@@ -20,7 +20,7 @@ Research into proxy engines and open-source client architectures. Updated August
 
 ---
 
-## shoes Current Capabilities (shoes 0.2.18)
+## shoes Current Capabilities (shoes 0.2.19)
 
 ### Protocols
 
