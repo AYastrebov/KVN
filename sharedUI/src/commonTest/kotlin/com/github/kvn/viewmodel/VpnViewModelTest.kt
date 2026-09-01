@@ -1,8 +1,10 @@
 package com.github.kvn.viewmodel
 
-import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.CustomDnsType
+import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.encodeToJson
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -284,6 +287,36 @@ class VpnViewModelTest {
             assertTrue(vm.sortByLatency.value)
         }
 
+    @Test
+    fun customDnsRoundTripsThroughTheSnapshot() =
+        runTest {
+            val custom = DnsChoice.Custom(CustomDnsType.DOT, "9.9.9.9", tlsName = "dns.quad9.net")
+            val store = FakeConfigStore()
+            val vm = VpnViewModel(store, FakeVpnController())
+            advanceUntilIdle()
+
+            vm.setDnsChoice(custom)
+            advanceUntilIdle()
+
+            val saved = store.lastSaved!!
+            assertEquals("Custom", saved.dnsProvider)
+            assertEquals(custom.encodeToJson(), saved.customDns)
+
+            // A fresh view model loading that snapshot restores the same choice.
+            val vm2 = VpnViewModel(FakeConfigStore(initial = saved), FakeVpnController())
+            advanceUntilIdle()
+            assertEquals(custom, vm2.dnsChoice.value)
+        }
+
+    @Test
+    fun customNameWithMissingBlobFallsBackToSystem() =
+        runTest {
+            val snapshot = ConfigSnapshot(dnsProvider = "Custom", customDns = null)
+            val vm = VpnViewModel(FakeConfigStore(initial = snapshot), FakeVpnController())
+            advanceUntilIdle()
+            assertEquals(DnsChoice.Default, vm.dnsChoice.value)
+        }
+
     private fun saved(
         url: String,
         id: String = url,
@@ -296,10 +329,14 @@ private class FakeConfigStore(
     var saveCount: Int = 0
         private set
 
+    var lastSaved: ConfigSnapshot? = null
+        private set
+
     override suspend fun load(): ConfigSnapshot = initial
 
     override suspend fun save(snapshot: ConfigSnapshot) {
         saveCount++
+        lastSaved = snapshot
     }
 }
 
@@ -314,7 +351,7 @@ private class FakeVpnController : VpnController {
 
     override fun start(
         shareLink: String,
-        dns: DnsProvider,
+        dns: DnsChoice,
     ) {}
 
     override fun stop() {}
