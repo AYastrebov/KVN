@@ -303,6 +303,18 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   `shoes_is_running()` go false with the reason in `shoes_get_last_error`. Before
   0.2.17 that failure left the engine claiming healthy over a deaf tunnel
   (`docs/shoes-upstream-issues.md`).
+- shoes 0.2.19 sizes the AmneziaWG receive window apart from the send buffer and
+  per platform, roughly tripling download (47.5 → ~136 Mbit/s at 26 ms RTT). The
+  send buffer stays 256 KiB everywhere — raising both dropped *upload* from 49 to
+  16.6 Mbit/s, because smoltcp does not pace. The window costs real memory: unlike
+  the other buffers it goes fully resident under a sustained transfer. **Android
+  takes 1 MiB** (a `VpnService` has an ordinary heap, no jetsam), which puts the
+  worst case near 330 MiB resident at 256 bulk connections — about 4× before, and
+  low-memory-killer territory on a budget device, where killing the app kills the
+  tunnel. It has no config knob; shoes' own ROADMAP carries measuring it on a
+  low-RAM device. **iOS is unchanged at 256 KiB** — the budget is keyed off a
+  `network-extension` build feature rather than `target_os`, so the macOS
+  extension slice stopped silently taking desktop's 4 MiB.
 - WireGuard and AmneziaWG configs are stored as their `.conf` text in
   `SavedConfig.shareLink` and edited through `WireGuardFields` (the protocol
   dropdown offers both), not the share-link form. `writeWireGuardConfig` is
@@ -355,7 +367,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | Material Kolor | 5.0.0 | Dynamic theming |
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
-| shoes | 0.2.18 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
+| shoes | 0.2.19 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
 
 ## Static analysis gate
 
