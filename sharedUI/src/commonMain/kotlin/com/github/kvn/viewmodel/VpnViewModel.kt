@@ -2,9 +2,13 @@ package com.github.kvn.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
+import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.decodeCustomDnsOrNull
+import com.github.kvn.engine.encodeToJson
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.latency.ServerProbeRunner
 import com.github.kvn.storage.ConfigStore
@@ -41,8 +45,8 @@ class VpnViewModel(
     val selectedConfig: StateFlow<SavedConfig?>
         field = MutableStateFlow<SavedConfig?>(null)
 
-    val dnsProvider: StateFlow<DnsProvider>
-        field = MutableStateFlow(DnsProvider.System)
+    val dnsChoice: StateFlow<DnsChoice>
+        field = MutableStateFlow(DnsChoice.Default)
 
     /** Non-null when the user picked a different config while the tunnel was live. */
     val pendingSwitch: StateFlow<SavedConfig?>
@@ -73,8 +77,15 @@ class VpnViewModel(
             configs.value = snapshot.configs
             selectedConfig.value = snapshot.configs.firstOrNull { it.id == snapshot.selectedId }
                 ?: snapshot.configs.firstOrNull()
-            dnsProvider.value = DnsProvider.entries.firstOrNull { it.name == snapshot.dnsProvider }
-                ?: DnsProvider.System
+            dnsChoice.value =
+                if (snapshot.dnsProvider == DNS_CHOICE_CUSTOM_NAME) {
+                    decodeCustomDnsOrNull(snapshot.customDns) ?: DnsChoice.Default
+                } else {
+                    DnsProvider.entries
+                        .firstOrNull { it.name == snapshot.dnsProvider }
+                        ?.let { DnsChoice.Preset(it) }
+                        ?: DnsChoice.Default
+                }
             sortByLatency.value = snapshot.sortByLatency
             hideAddresses.value = snapshot.hideAddresses
             isLoaded.value = true
@@ -203,7 +214,7 @@ class VpnViewModel(
             }
             selectedConfig.value = target
             persist()
-            vpnController.start(target.shareLink, dnsProvider.value)
+            vpnController.start(target.shareLink, dnsChoice.value)
         }
     }
 
@@ -212,8 +223,8 @@ class VpnViewModel(
         pendingSwitch.value = null
     }
 
-    fun setDnsProvider(provider: DnsProvider) {
-        dnsProvider.value = provider
+    fun setDnsChoice(choice: DnsChoice) {
+        dnsChoice.value = choice
         persist()
     }
 
@@ -263,7 +274,12 @@ class VpnViewModel(
                 ConfigSnapshot(
                     configs = configs.value,
                     selectedId = selectedConfig.value?.id,
-                    dnsProvider = dnsProvider.value.name,
+                    dnsProvider =
+                        when (val c = dnsChoice.value) {
+                            is DnsChoice.Preset -> c.provider.name
+                            is DnsChoice.Custom -> DNS_CHOICE_CUSTOM_NAME
+                        },
+                    customDns = (dnsChoice.value as? DnsChoice.Custom)?.encodeToJson(),
                     sortByLatency = sortByLatency.value,
                     hideAddresses = hideAddresses.value,
                 ),

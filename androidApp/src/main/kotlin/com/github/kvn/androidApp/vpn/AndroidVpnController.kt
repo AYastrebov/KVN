@@ -15,8 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
-import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
+import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.encodeToJson
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -50,14 +52,14 @@ class AndroidVpnController internal constructor(
     // (which is also Compose-scoped) and this controller share one emitter.
     private val warningsEmitter: MutableSharedFlow<VpnWarning>,
     private val ensureNotificationPermission: () -> Unit,
-    private val requestConsent: (shareLink: String, dns: DnsProvider, prepareIntent: Intent) -> Unit,
+    private val requestConsent: (shareLink: String, dns: DnsChoice, prepareIntent: Intent) -> Unit,
 ) : VpnController {
 
     override val state: StateFlow<VpnState> = VpnStateHolder.state
     override val warnings: SharedFlow<VpnWarning> = warningsEmitter.asSharedFlow()
 
-    override fun start(shareLink: String, dns: DnsProvider) {
-        log.i { "start() — current state ${VpnStateHolder.state.value::class.simpleName}, dns=${dns.label}" }
+    override fun start(shareLink: String, dns: DnsChoice) {
+        log.i { "start() — current state ${VpnStateHolder.state.value::class.simpleName}, dns=$dns" }
         ensureNotificationPermission()
         val prep = VpnService.prepare(context)
         if (prep == null) {
@@ -80,13 +82,22 @@ class AndroidVpnController internal constructor(
     }
 
     internal companion object {
-        fun startService(context: Context, shareLink: String, dns: DnsProvider = DnsProvider.System) {
+        fun startService(context: Context, shareLink: String, dns: DnsChoice = DnsChoice.Default) {
             VpnStateHolder.update(VpnState.Connecting)
             context.startService(
                 Intent(context, KVNVpnService::class.java)
                     .setAction(KVNVpnService.ACTION_START)
                     .putExtra(KVNVpnService.EXTRA_SHARE_LINK, shareLink)
-                    .putExtra(KVNVpnService.EXTRA_DNS_PROVIDER, dns.name),
+                    .putExtra(
+                        KVNVpnService.EXTRA_DNS_PROVIDER,
+                        when (dns) {
+                            is DnsChoice.Preset -> dns.provider.name
+                            is DnsChoice.Custom -> DNS_CHOICE_CUSTOM_NAME
+                        },
+                    ).putExtra(
+                        KVNVpnService.EXTRA_DNS_CUSTOM,
+                        (dns as? DnsChoice.Custom)?.encodeToJson(),
+                    ),
             )
         }
     }
@@ -124,7 +135,7 @@ fun rememberAndroidVpnController(): VpnController {
     // Holds the URL and DNS provider the user pressed Start with, while we
     // wait for the system consent dialog. Cleared on result.
     val pendingUrl = remember { mutableStateOf<String?>(null) }
-    val pendingDns = remember { mutableStateOf(DnsProvider.System) }
+    val pendingDns = remember { mutableStateOf<DnsChoice>(DnsChoice.Default) }
 
     val prepareLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),

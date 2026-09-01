@@ -6,6 +6,8 @@ import android.net.VpnService
 import android.os.Build
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.AmneziaWgConfig
+import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
+import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
@@ -18,6 +20,8 @@ import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.advertisedIps
+import com.github.kvn.engine.decodeCustomDnsOrNull
 import com.github.kvn.engine.parseShareLink
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
@@ -60,7 +64,7 @@ class KVNVpnService : VpnService() {
         ratesProvider = { currentRates },
         scope = scope,
     )
-    @Volatile private var activeDns: DnsProvider = DnsProvider.System
+    @Volatile private var activeDns: DnsChoice = DnsChoice.Default
     @Volatile private var serverTag: String? = null
     @Volatile private var connectUrl: String? = null
     @Volatile private var currentRates: TrafficRates = TrafficRates(0L, 0L)
@@ -97,7 +101,16 @@ class KVNVpnService : VpnService() {
                 val url = intent.getStringExtra(EXTRA_SHARE_LINK)
                 if (url.isNullOrBlank()) return stopWithError("Missing VLESS URL")
                 val dnsName = intent.getStringExtra(EXTRA_DNS_PROVIDER)
-                activeDns = DnsProvider.entries.firstOrNull { it.name == dnsName } ?: DnsProvider.System
+                activeDns =
+                    if (dnsName == DNS_CHOICE_CUSTOM_NAME) {
+                        decodeCustomDnsOrNull(intent.getStringExtra(EXTRA_DNS_CUSTOM))
+                            ?: DnsChoice.Default
+                    } else {
+                        DnsProvider.entries
+                            .firstOrNull { it.name == dnsName }
+                            ?.let { DnsChoice.Preset(it) }
+                            ?: DnsChoice.Default
+                    }
                 foreground.enter()
                 scope.launch {
                     // Load localized notification strings (suspend, CMP resources)
@@ -168,7 +181,7 @@ class KVNVpnService : VpnService() {
             val builder = Builder()
                 .addAddress(TUN_ADDRESS, TUN_PREFIX_LENGTH)
                 .addRoute(TUN_DEFAULT_ROUTE, TUN_DEFAULT_ROUTE_PREFIX)
-                .addDnsServer(activeDns.ip)
+                .apply { activeDns.advertisedIps().forEach(::addDnsServer) }
                 .setMtu(TUN_MTU)
                 .setBlocking(false)
 
@@ -354,6 +367,7 @@ class KVNVpnService : VpnService() {
         const val ACTION_STOP       = "com.github.kvn.action.STOP"
         const val EXTRA_SHARE_LINK   = "com.github.kvn.extra.VLESS_URL"
         const val EXTRA_DNS_PROVIDER = "com.github.kvn.extra.DNS_PROVIDER"
+        const val EXTRA_DNS_CUSTOM = "com.github.kvn.extra.DNS_CUSTOM"
 
         private const val TUN_ADDRESS              = "10.0.0.2"
         private const val TUN_PREFIX_LENGTH        = 24

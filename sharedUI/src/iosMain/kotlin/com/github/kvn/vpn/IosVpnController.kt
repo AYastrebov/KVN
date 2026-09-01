@@ -1,11 +1,12 @@
 package com.github.kvn.vpn
 
 import co.touchlab.kermit.Logger
-import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.isIpLiteral
 import com.github.kvn.engine.parseShareLink
 import kotlinx.coroutines.CoroutineScope
@@ -71,7 +72,10 @@ class IosVpnController(
         updateTrafficPolling(initial)
     }
 
-    override fun start(shareLink: String, dns: DnsProvider) {
+    override fun start(
+        shareLink: String,
+        dns: DnsChoice,
+    ) {
         _state.value = VpnState.Connecting
         try {
             val config = parseShareLink(shareLink)
@@ -82,10 +86,7 @@ class IosVpnController(
             // The IPs the extension advertises as the tunnel's resolvers —
             // the same values Android hands to addDnsServer. shoes answers
             // them from the DoH provider when one is configured.
-            val dnsServers =
-                listOf(dns.ip, dns.secondaryIp)
-                    .filter { it.isNotBlank() }
-                    .joinToString(",")
+            val dnsServers = dns.advertisedIps().joinToString(",")
             bridge.writeConfig(yaml, dnsServers)
             bridge.startTunnel()
             log.i { "Tunnel start requested for ${config.host}:${config.port}" }

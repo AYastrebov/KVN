@@ -28,18 +28,11 @@ object ShoesConfigGenerator {
         dns: DnsProvider = DnsProvider.System,
     ): String = generate(config as ServerConfig, tunFd, DnsChoice.Preset(dns))
 
-    /** Compatibility overload; Task 3 migrates the platforms and removes it. */
-    fun generate(
-        config: ServerConfig,
-        tunFd: Int,
-        dns: DnsProvider = DnsProvider.System,
-    ): String = generate(config, tunFd, DnsChoice.Preset(dns))
-
     /** Generate shoes YAML for any supported protocol. */
     fun generate(
         config: ServerConfig,
         tunFd: Int,
-        dns: DnsChoice,
+        dns: DnsChoice = DnsChoice.Default,
     ): String =
         buildString {
             appendLine("- device_fd: $tunFd")

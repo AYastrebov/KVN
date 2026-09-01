@@ -100,6 +100,11 @@ data class ConfigSnapshot(
     val configs: List<SavedConfig> = emptyList(),
     val selectedId: String? = null,
     val dnsProvider: String = "System",
+    /**
+     * JSON of [com.github.kvn.engine.DnsChoice.Custom] when [dnsProvider] is
+     * `"Custom"`; null otherwise. Old snapshots deserialize with null.
+     */
+    val customDns: String? = null,
     val sortByLatency: Boolean = false,
     /**
      * Mask every server address shown in the UI. Defaults to off so an existing

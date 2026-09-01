@@ -82,6 +82,8 @@ import com.github.kvn.component.TrafficDirection
 import com.github.kvn.component.TrafficLine
 import com.github.kvn.component.rememberTrafficRates
 import com.github.kvn.component.rememberTunnelPing
+import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
+import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
@@ -158,7 +160,7 @@ fun MainScreen(
     val vpnState by vpnController.state.collectAsState()
     val selectedConfig by viewModel.selectedConfig.collectAsState()
     val configs by viewModel.configs.collectAsState()
-    val dnsProvider by viewModel.dnsProvider.collectAsState()
+    val dnsChoice by viewModel.dnsChoice.collectAsState()
     val latencyByConfigId by viewModel.latencyByConfigId.collectAsState()
     val sortByLatency by viewModel.sortByLatency.collectAsState()
     val hideAddresses by viewModel.hideAddresses.collectAsState()
@@ -382,7 +384,7 @@ fun MainScreen(
                             if (current == null) {
                                 coroutineScope.launch { snackbarHostState.showSnackbar(noConfigMessage) }
                             } else {
-                                vpnController.start(current.shareLink, dnsProvider)
+                                vpnController.start(current.shareLink, dnsChoice)
                             }
                         }
                         is VpnState.Connected -> vpnController.stop()
@@ -727,8 +729,8 @@ fun MainScreen(
 
                     // DNS provider selector
                     DnsProviderSelector(
-                        current = dnsProvider,
-                        onSelect = { viewModel.setDnsProvider(it) },
+                        current = dnsChoice,
+                        onSelect = { viewModel.setDnsChoice(it) },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
 
@@ -742,8 +744,8 @@ fun MainScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DnsProviderSelector(
-    current: DnsProvider,
-    onSelect: (DnsProvider) -> Unit,
+    current: DnsChoice,
+    onSelect: (DnsChoice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -759,7 +761,11 @@ private fun DnsProviderSelector(
             onExpandedChange = { expanded = it },
         ) {
             OutlinedTextField(
-                value = current.label,
+                value =
+                    when (current) {
+                        is DnsChoice.Preset -> current.provider.label
+                        is DnsChoice.Custom -> DNS_CHOICE_CUSTOM_NAME
+                    },
                 onValueChange = {},
                 readOnly = true,
                 label = { Text(stringResource(Res.string.dns_hint)) },
@@ -775,40 +781,53 @@ private fun DnsProviderSelector(
                 onDismissRequest = { expanded = false },
             ) {
                 DnsProvider.entries.forEach { provider ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(provider.label)
-                                if (provider.dohUrl.isNotEmpty()) {
-                                    Text(
-                                        text = stringResource(Res.string.doh_label),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        },
+                    DnsProviderMenuItem(
+                        provider = provider,
+                        selected = current == DnsChoice.Preset(provider),
                         onClick = {
-                            onSelect(provider)
+                            onSelect(DnsChoice.Preset(provider))
                             expanded = false
                         },
-                        trailingIcon =
-                            if (provider == current) {
-                                {
-                                    Icon(
-                                        imageVector = vectorResource(Res.drawable.ic_check),
-                                        contentDescription = null,
-                                        tint = VpnOrange,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DnsProviderMenuItem(
+    provider: DnsProvider,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(provider.label)
+                if (provider.dohUrl.isNotEmpty()) {
+                    Text(
+                        text = stringResource(Res.string.doh_label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        onClick = onClick,
+        trailingIcon =
+            if (selected) {
+                {
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_check),
+                        contentDescription = null,
+                        tint = VpnOrange,
+                    )
+                }
+            } else {
+                null
+            },
+    )
 }
 
 /** The three row actions, bundled so the row keeps a readable signature. */
