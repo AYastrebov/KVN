@@ -17,6 +17,102 @@ client on a Pixel 10 over WiFi.
 
 ---
 
+## 5. Per-connection throughput caps far below the configured windows
+
+> **Diagnosed 2026-09-01 with upstream instrumentation** (`ab0371a`, CI run
+> 33508291008). The loss is shoes' own, on the **outbound** queue: a 4-stream
+> download at 84.8 Mbps dropped `out=6947/130842` (5.31%, and 10.9% in the
+> worst 5 s window) at `netstack.rs:380`'s `try_send` into the 256-slot
+> `ip_to_tunnel` channel, while idle baseline was `out=0/260`. On a download
+> those packets are ACKs. Two doors closed at the same time: the receive
+> window is *not* the lever (`peak_recv_queue=977520`, 93% of the 1 MiB — the
+> reader is behind, not the window small), and the send buffer is not either
+> (`peak_send_queue=40788`, 16% of 256 KiB). Follow-up brief:
+> `docs/shoes-agent-prompt-awg-outbound-drops.md`.
+>
+> **Drain timing measured 2026-09-01** with `58f84d1`'s counters. `lock_us` is
+> closed (2.8 µs/pkt, 3.2% of wall). The loop is not starved: `drain` runs at
+> 11,410/s against 11,885/s offered — 96% — and the ~475/s deficit equals the
+> ~506/s drop rate, so the drops are the shortfall packet for packet. At one
+> stream `drain` matches offered exactly and nothing is dropped. `send_us` is
+> the largest measured cost at 31.4 µs/pkt under load (44.3 single-stream)
+> against 15.0 µs on loopback, but at an 84 µs/pkt budget it leaves ~40 µs
+> unaccounted, so a scheduling residue remains. Readings:
+> `docs/shoes-agent-reply-drain-timing-readings.md`.
+>
+> **`e7819ea` counters, 2026-09-01.** The residue was `recv_us` (59% of loop at
+> load, 92% single-stream); `unscheduled_us` is 1.1 µs/pkt, so the loop is not
+> descheduled, and `encap_us` at 5.9–7.2 µs/pkt is *cheaper* than the 8.9 µs
+> benchmark. `send_us` at 28.7–34.1 µs/pkt against a 6.1 µs loopback syscall is
+> the remaining anomaly. **Separately, on an emulator the drain loop stops
+> permanently under a 4-stream load** — every drain-side counter frozen while
+> `out=` climbs and each new packet is dropped 1:1, the tunnel carrying zero
+> bytes, and the app still reporting Connected. Reproduced twice; does not
+> self-recover. Readings:
+> `docs/shoes-agent-reply-unscheduled-readings.md`.
+>
+> **Next measurement:** the per-flow ceiling is *not* explained by the outbound
+> drops — at single stream those are exactly zero and throughput is still
+> 35.9 Mbps. With the 1 MiB receive window 93% full, the reader is behind, and
+> the unexamined link is the 32 KiB `ctrl.recv_buf` ring between smoltcp and
+> the async reader (`netstack.rs:474/584/754`). Brief:
+> `docs/shoes-agent-prompt-receive-ring.md`.
+>
+> **Stall localised 2026-09-01** with `71f956b`. `turns`/`sends` put the park in
+> the **send**, not the receive: `sends` one ahead of `drain`, `send_us` growing
+> at wall-clock rate (87% of loop), `recv_us` frozen. The new 5 s UDP-send
+> timeout converts the indefinite park into a counted error and the loop resumes
+> at one packet per 5 s, and the flush-timeout line is visible in release. What
+> is still missing is escalation: 6.5 minutes into a tunnel carrying zero bytes,
+> with sends timing out every 5 s and handshakes failing, nothing stopped the
+> engine and the app still showed Connected. Emulator only; never reproduced on
+> the Pixel. Readings:
+> `docs/shoes-agent-reply-stall-localised.md`.
+
+**Severity: high** (a 345 Mbit/s link delivers 62/49 through the tunnel).
+Measured 2026-09-01 on shoes **0.2.19**, Pixel 10 / Android 17 / arm64-v8a,
+AmneziaWG 3.1 peer in Denmark, 26 ms to the endpoint.
+
+The tunnel is **not** slow in aggregate — the limit is per connection, and the
+two directions are limited by different things.
+
+| streams → `mirrors.dotsrc.org` (DK, short leg from the exit) | throughput |
+|---|---|
+| 1 | 55.8 – 58.3 Mbit/s |
+| 2 | 110.6 Mbit/s |
+| 4 | 113.3 Mbit/s (one run 147.2) |
+
+Per-flow download scales inversely with distance from the exit — 55.8 (DK),
+28.1 (Hetzner NBG), 26.0 (Hetzner HEL) — so it is a `window / RTT` limit, not
+a fixed pipeline cap. But the implied effective window is only ~150–210 KiB
+where Android is compiled for 1 MiB, which at ~30 ms should permit far more.
+Sampling `/proc/net/dev` every 500 ms shows the flow oscillating between 17
+and 46 Mbit/s (loss-driven congestion control), while the direct path to the
+same server is a flat 117 Mbit/s.
+
+Upload is the simpler half: 256 KiB ÷ 44 ms = 47.7 Mbit/s against 49 measured
+— the send buffer, exactly the figure `buffer_sizing.rs` already records, and
+which that module says is not known to be well-sized.
+
+**Ruled out by measurement:** CPU (never above 1.14 of 8 cores; busiest thread
+`shoes-smoltcp-d` at 12.7% of one core); a global or shared cap (aggregate
+reaches 113–147 Mbit/s); build misconfiguration (`network-extension` is not a
+default feature and `build-android.sh` sets only `control-stats`, so the 1 MiB
+window is genuinely compiled in); and the exit VPS as the per-flow cause (the
+same VPS carries the 113–147 Mbit/s aggregate).
+
+**Prime suspect:** the `assembler-max-segment-count-32` ceiling that
+`default_remote_rx_window_size` already documents as unmeasured on a lossy
+path. A 1 MiB window holds ~900 segments in flight; past 32 holes smoltcp
+drops the arriving segment without a duplicate ACK, so recovery waits out an
+RTO. ROADMAP.md lists exactly this benchmark as missing — this is a real
+mobile path that appears to hit it.
+
+Full brief for an agent working in the shoes repo:
+`docs/shoes-agent-prompt-awg-throughput.md`.
+
+---
+
 ## 4. The TUN path ignores its `dns:` config entirely
 
 **Severity: medium** (a documented privacy feature silently does nothing).
