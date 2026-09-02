@@ -38,7 +38,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * The server list with its header controls and the DNS selector. Hosted in the
+ * The server list with its header controls. Hosted in the
  * modal bottom sheet at compact width and as a permanent pane at wide width;
  * the panel itself does not know which.
  *
@@ -101,12 +101,6 @@ fun ServerListPanel(
                 }
             }
         }
-
-        DnsChoiceSelector(
-            current = state.dnsChoice,
-            onSelect = controls.onSetDnsChoice,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
     }
 }
 
