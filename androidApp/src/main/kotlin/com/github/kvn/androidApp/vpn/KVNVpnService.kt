@@ -57,6 +57,8 @@ class KVNVpnService : VpnService() {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val shoesSession = ShoesSession()
     private val trafficRateTracker = TrafficRateTracker()
+
+    @Volatile private var lastLogRotationCheckMs: Long = 0L
     private val foreground = ForegroundController(
         service = this,
         state = VpnStateHolder.state,
@@ -217,6 +219,12 @@ class KVNVpnService : VpnService() {
                     currentRates = trafficRateTracker.update(upload, download)
                     foreground.refreshNotification()
                 }
+
+                val now = System.currentTimeMillis()
+                if (now - lastLogRotationCheckMs > LOG_ROTATION_CHECK_INTERVAL_MS) {
+                    lastLogRotationCheckMs = now
+                    AndroidLogFiles.rotateIfNeeded(this@KVNVpnService)
+                }
             },
         ).fold(
             onSuccess = { handle ->
@@ -374,5 +382,7 @@ class KVNVpnService : VpnService() {
         private const val TUN_DEFAULT_ROUTE        = "0.0.0.0"
         private const val TUN_DEFAULT_ROUTE_PREFIX = 0
         private const val TUN_MTU                  = 9000
+
+        private const val LOG_ROTATION_CHECK_INTERVAL_MS = 30_000L
     }
 }

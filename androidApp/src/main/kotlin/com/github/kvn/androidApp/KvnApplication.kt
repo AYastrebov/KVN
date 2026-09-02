@@ -2,6 +2,7 @@ package com.github.kvn.androidApp
 
 import android.app.Application
 import android.content.Context
+import com.github.kvn.androidApp.vpn.AndroidLogFiles
 import com.github.kvn.androidApp.vpn.VpnNotification
 import com.shoesproxy.ShoesNative
 import eu.anifantakis.lib.ksafe.KSafe
@@ -25,6 +26,7 @@ class KvnApplication : Application() {
         super.onCreate()
         kSafe = KSafe(this)
         ShoesNative.init("info") // error / warn / info / debug / trace
+        AndroidLogFiles.attachEngine(this)
         VpnNotification.ensureChannel(this)
     }
 
