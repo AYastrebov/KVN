@@ -23,12 +23,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kvn.component.BackTopBar
 import com.github.kvn.diagnostics.DiagnosticsLog
+import com.github.kvn.layout.contentWidth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
@@ -85,22 +87,28 @@ fun LogsScreen(
                         .padding(horizontal = 16.dp),
             )
 
-            Text(
-                text = stringResource(Res.string.logs_share_caution),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            // Only the actions are capped: a wrapped log line is harder to read
+            // than a wide one, so the text above keeps the full width.
+            Column(
+                modifier = Modifier.contentWidth().align(Alignment.CenterHorizontally),
+            ) {
+                Text(
+                    text = stringResource(Res.string.logs_share_caution),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
 
-            LogActions(
-                onShare = { scope.launch { diagnosticsLog.share() } },
-                onClear = {
-                    scope.launch {
-                        diagnosticsLog.clear()
-                        text = diagnosticsLog.tail(VIEWER_TAIL_BYTES)
-                    }
-                },
-            )
+                LogActions(
+                    onShare = { scope.launch { diagnosticsLog.share() } },
+                    onClear = {
+                        scope.launch {
+                            diagnosticsLog.clear()
+                            text = diagnosticsLog.tail(VIEWER_TAIL_BYTES)
+                        }
+                    },
+                )
+            }
         }
     }
 }
