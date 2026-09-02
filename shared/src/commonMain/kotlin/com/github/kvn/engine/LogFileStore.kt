@@ -29,8 +29,15 @@ class LogFileStore(
 
     private fun sizeOf(path: Path): Long = SystemFileSystem.metadataOrNull(path)?.size ?: 0L
 
-    /** Existing segments, newest first. */
-    fun segments(): List<Path> = listOf(currentPath(), previousPath()).filter { SystemFileSystem.exists(it) }
+    /**
+     * Segments worth reading, newest first.
+     *
+     * Empty ones are excluded rather than merely missing ones: both
+     * [rotateIfNeeded] and [clear] leave a zero-length current segment
+     * behind, and attaching that to an export gives whoever receives it an
+     * empty file to puzzle over.
+     */
+    fun segments(): List<Path> = listOf(currentPath(), previousPath()).filter { sizeOf(it) > 0L }
 
     /**
      * Rotates when the current segment has outgrown [segmentBytes], replacing
@@ -63,16 +70,30 @@ class LogFileStore(
      * The last [maxBytes] of the current segment, decoded as UTF-8. Reads the
      * newest segment only — the viewer shows recent lines, while export ships
      * whole files.
+     *
+     * Seeks rather than reads-then-slices: the caller polls this every couple
+     * of seconds, and the segment runs to [segmentBytes] between rotations, so
+     * decoding the whole file to keep its last quarter is work paid over and
+     * over. The bound is bytes, as the name says; a slice by string length
+     * would return twice the bytes asked for on a log full of two-byte
+     * characters.
+     *
+     * A seek can land mid-sequence, which costs at most one replacement
+     * character at the very start of the returned text.
      */
     fun tail(maxBytes: Int = DEFAULT_TAIL_BYTES): String {
         val path = currentPath()
-        val text =
-            if (SystemFileSystem.exists(path)) {
-                SystemFileSystem.source(path).buffered().use { it.readString() }
-            } else {
-                ""
+        val size = sizeOf(path)
+        if (size == 0L) return ""
+        // The engine may rotate this file between the size read and the open.
+        // A viewer that loses that race shows nothing for one tick, rather
+        // than taking the app down with it.
+        return runCatching {
+            SystemFileSystem.source(path).buffered().use { source ->
+                source.skip((size - maxBytes).coerceAtLeast(0L))
+                source.readString()
             }
-        return if (text.length <= maxBytes) text else text.substring(text.length - maxBytes)
+        }.getOrDefault("")
     }
 
     companion object {

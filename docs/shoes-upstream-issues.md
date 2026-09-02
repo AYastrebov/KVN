@@ -17,6 +17,42 @@ client on a Pixel 10 over WiFi.
 
 ---
 
+## 6. Planned FFI log rotation will collide with the host's
+
+**Severity: medium**, and not yet real — this is a heads-up before the change
+lands, not a bug in a shipped release.
+
+shoes' FFI log sink appends without bound: `setup_log_file`
+(`src/ffi/common.rs:103`) is `OpenOptions::new().create(true).append(true)`,
+and the 32 MiB `FileLogWriter` rotation in `src/logging.rs` serves only the
+CLI `-l` path. So the host has to cap the file, and KVN now does — two 1 MiB
+segments, `shoes.log` renamed to `shoes.log.1` and the engine re-pointed with
+`shoes_set_log_file`.
+
+ROADMAP.md ("Open") proposes moving that rotation into Rust: *"on iOS an App
+Group log outlives the process… Size-capped rotation in Rust, one `.1` kept,
+is small"*. If that ships as described, both sides rotate the same file, and
+**the planned `.1` suffix is the exact name KVN already uses** — shoes would
+rename `shoes.log` → `shoes.log.1` over a segment KVN wrote, and KVN's next
+rotation would delete the one shoes just produced.
+
+**What would help, in order of preference:**
+
+1. Leave rotation to the host and say so in `MOBILE.md`. The host knows its
+   own storage budget and is the only side that can present or export the
+   result; shoes capping it as well is two mechanisms for one job.
+2. If it does land in Rust, make it opt-in — a size argument to
+   `shoes_set_log_file`, zero meaning "never rotate" — so a host that already
+   rotates can decline.
+3. Failing both, pick a suffix that is not `.1` (`.old`, as the CLI path
+   already uses) and announce it in the changelog. That turns a silent
+   double-rotation into a name KVN can simply stop colliding with.
+
+There is no rush: KVN is correct against 0.2.20 and will stay correct until
+this lands.
+
+---
+
 ## 5. Per-connection throughput caps far below the configured windows
 
 > **Diagnosed 2026-09-01 with upstream instrumentation** (`ab0371a`, CI run

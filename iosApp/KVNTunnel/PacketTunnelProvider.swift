@@ -34,13 +34,15 @@ final class PacketTunnelProvider: ShoesPacketTunnelProvider, @unchecked Sendable
         // read as this session's, and stale counters as its traffic.
         remove("tunnel-error.txt")
         remove("traffic-stats.json")
+        // Retired in favour of shoes.log. Installs from before the rename
+        // still carry one, uncapped and now written by nothing.
+        remove("shoes-tunnel.log")
 
         // Before the engine starts, so the start itself is in the file.
         // `shoes_set_log_file` needs no `shoes_init`; a failure only costs
-        // the file, not the tunnel. The name must match LogFileStore's
-        // CURRENT constant on the Kotlin side, which reads this file from
-        // the app.
-        try? ShoesEngine.shared.setLogFile(container.appendingPathComponent("shoes.log").path)
+        // the file, not the tunnel.
+        try? ShoesEngine.shared.setLogFile(container.appendingPathComponent(Self.logName).path)
+        startLogRotation()
 
         let configURL = container.appendingPathComponent("config.yaml")
         guard FileManager.default.fileExists(atPath: configURL.path) else {
@@ -93,31 +95,52 @@ final class PacketTunnelProvider: ShoesPacketTunnelProvider, @unchecked Sendable
     }
 
     override func report(upload: UInt64, download: UInt64) {
-        rotateLogIfNeeded()
         write("{\"upload\":\(upload),\"download\":\(download)}", to: "traffic-stats.json")
     }
 
     // MARK: - Log rotation
 
-    private var lastLogRotationCheck = Date.distantPast
+    /// Matches `LogFileStore.CURRENT` / `PREVIOUS` / `DEFAULT_SEGMENT_BYTES`
+    /// on the Kotlin side, which reads and exports these same files. A rename
+    /// here without one there silently drops a segment from the export.
+    private static let logName = "shoes.log"
+    private static let previousLogName = "shoes.log.1"
     private static let logSegmentBytes: UInt64 = 1 << 20
+    private static let logRotationInterval: Duration = .seconds(30)
+
+    private var logRotationTask: Task<Void, Never>?
+
+    /// Caps the engine log for the life of this process.
+    ///
+    /// A timer rather than a hook on `report(upload:download:)`: shoes skips
+    /// that callback when neither counter moved, so an idle tunnel would never
+    /// rotate — and an idle tunnel is the one writing fastest, since a peer
+    /// that never completes a handshake retries and logs while moving no
+    /// bytes. `Task.sleep` is also its own clock, immune to an NTP step that
+    /// would stall a `Date`-difference throttle.
+    private func startLogRotation() {
+        guard logRotationTask == nil else { return }
+        logRotationTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.logRotationInterval)
+                self?.rotateLogIfNeeded()
+            }
+        }
+    }
 
     /// shoes appends without bound, so the host caps it. Rename-then-reopen:
     /// the engine's open handle follows the inode, so lines written between
     /// the two steps land in the previous segment rather than vanishing.
     private func rotateLogIfNeeded() {
-        guard Date().timeIntervalSince(lastLogRotationCheck) > 30 else { return }
-        lastLogRotationCheck = Date()
-
         guard let container = containerURL else { return }
-        let current = container.appendingPathComponent("shoes.log")
-        let previous = container.appendingPathComponent("shoes.log.1")
+        let current = container.appendingPathComponent(Self.logName)
+        let previous = container.appendingPathComponent(Self.previousLogName)
         let fm = FileManager.default
 
         guard let size = try? fm.attributesOfItem(atPath: current.path)[.size] as? UInt64,
               size > Self.logSegmentBytes else { return }
 
-        try? fm.removeItem(at: previous)
+        remove(Self.previousLogName)
         try? fm.moveItem(at: current, to: previous)
         try? ShoesEngine.shared.setLogFile(current.path)
     }
