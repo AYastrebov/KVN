@@ -37,10 +37,14 @@
 
 - [ ] **Step 1: Add the dependency**
 
-`shared` already uses kotlinx-io transitively through `ktor.network`; make it explicit. In `shared/build.gradle.kts`, in the `commonMain.dependencies` block next to `implementation(libs.kermit)`:
+`LogFileStore`'s constructor takes a `kotlinx.io.files.Path`, which makes the
+type part of `shared`'s public surface — `api`, not `implementation`, or every
+downstream module (`androidApp` included) fails to resolve `Path` on its own
+classpath. In `shared/build.gradle.kts`, in the `commonMain.dependencies` block
+next to `implementation(libs.kermit)`:
 
 ```kotlin
-implementation(libs.kotlinx.io.core)
+api(libs.kotlinx.io.core)
 ```
 
 - [ ] **Step 2: Write the failing tests**
