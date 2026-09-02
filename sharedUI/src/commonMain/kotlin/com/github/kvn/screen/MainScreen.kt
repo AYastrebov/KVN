@@ -26,11 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -66,18 +62,18 @@ import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.UnstyledModalBottomSheet
 import com.composeunstyled.rememberModalBottomSheetState
-import com.github.kvn.component.ConfigListItem
-import com.github.kvn.component.ConfigRowActions
-import com.github.kvn.component.DnsChoiceSelector
 import com.github.kvn.component.LogsButton
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.PingLine
 import com.github.kvn.component.PowerButton
+import com.github.kvn.component.ServerListActions
+import com.github.kvn.component.ServerListControls
+import com.github.kvn.component.ServerListPanel
+import com.github.kvn.component.ServerListState
 import com.github.kvn.component.TrafficDirection
 import com.github.kvn.component.TrafficLine
 import com.github.kvn.component.rememberTrafficRates
 import com.github.kvn.component.rememberTunnelPing
-import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.maskAddress
 import com.github.kvn.latency.sortedByLatency
@@ -102,23 +98,14 @@ import kvn.sharedui.generated.resources.disconnected
 import kvn.sharedui.generated.resources.disconnecting
 import kvn.sharedui.generated.resources.error
 import kvn.sharedui.generated.resources.hide_addresses
-import kvn.sharedui.generated.resources.ic_refresh
-import kvn.sharedui.generated.resources.ic_swap_vert
-import kvn.sharedui.generated.resources.ic_visibility
-import kvn.sharedui.generated.resources.ic_visibility_off
-import kvn.sharedui.generated.resources.no_servers
 import kvn.sharedui.generated.resources.notification_permission_denied
-import kvn.sharedui.generated.resources.refresh_latency
-import kvn.sharedui.generated.resources.select_server
 import kvn.sharedui.generated.resources.select_server_first
 import kvn.sharedui.generated.resources.show_addresses
-import kvn.sharedui.generated.resources.sort_by_latency
 import kvn.sharedui.generated.resources.switch_action
 import kvn.sharedui.generated.resources.switch_to_config
 import kvn.sharedui.generated.resources.tap_to_connect
 import kvn.sharedui.generated.resources.vpn_error
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.vectorResource
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -150,6 +137,24 @@ fun MainScreen(
             if (sortByLatency) configs.sortedByLatency(latencyByConfigId) else configs
         }
     val canRefreshLatency = vpnState is VpnState.Disconnected || vpnState is VpnState.Error
+    val serverListState =
+        ServerListState(
+            configs = displayedConfigs,
+            selectedConfigId = selectedConfig?.id,
+            latencyByConfigId = latencyByConfigId,
+            hideAddresses = hideAddresses,
+            sortByLatency = sortByLatency,
+            canRefreshLatency = canRefreshLatency,
+            dnsChoice = dnsChoice,
+        )
+    val serverListControls =
+        ServerListControls(
+            onAdd = onAddConfig,
+            onRefreshLatency = viewModel::refreshLatency,
+            onToggleHideAddresses = viewModel::toggleHideAddresses,
+            onToggleSortByLatency = viewModel::toggleSortByLatency,
+            onSetDnsChoice = viewModel::setDnsChoice,
+        )
 
     // VpnState.Connected carries cumulative byte counters that the engine
     // refreshes about once a second, so the state object itself is a moving
@@ -605,119 +610,23 @@ fun MainScreen(
 
                     Spacer(Modifier.height(16.dp))
 
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.select_server),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        )
-                        IconButton(
-                            onClick = { viewModel.refreshLatency() },
-                            enabled = canRefreshLatency,
-                        ) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_refresh),
-                                contentDescription = stringResource(Res.string.refresh_latency),
-                            )
-                        }
-                        IconButton(onClick = { viewModel.toggleHideAddresses() }) {
-                            Icon(
-                                imageVector =
-                                    vectorResource(
-                                        if (hideAddresses) {
-                                            Res.drawable.ic_visibility_off
-                                        } else {
-                                            Res.drawable.ic_visibility
-                                        },
-                                    ),
-                                contentDescription =
-                                    stringResource(
-                                        if (hideAddresses) {
-                                            Res.string.show_addresses
-                                        } else {
-                                            Res.string.hide_addresses
-                                        },
-                                    ),
-                                tint =
-                                    if (hideAddresses) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            )
-                        }
-                        IconButton(onClick = { viewModel.toggleSortByLatency() }) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_swap_vert),
-                                contentDescription = stringResource(Res.string.sort_by_latency),
-                                tint =
-                                    if (sortByLatency) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    if (configs.isEmpty()) {
-                        Text(
-                            text = stringResource(Res.string.no_servers),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier =
-                                Modifier
-                                    .padding(horizontal = 24.dp, vertical = 32.dp)
-                                    .fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        ) {
-                            itemsIndexed(
-                                items = displayedConfigs,
-                                key = { _, config -> config.id },
-                            ) { _, config ->
-                                ConfigListItem(
-                                    config = config,
-                                    isSelected = config.id == selectedConfig?.id,
-                                    hideAddresses = hideAddresses,
-                                    latency = latencyByConfigId[config.id] ?: LatencyResult.NotMeasured,
-                                    actions =
-                                        ConfigRowActions(
-                                            onSelect = {
-                                                viewModel.selectConfig(config.id)
-                                                sheetState.targetDetent = SheetDetent.Hidden
-                                            },
-                                            onEdit = {
-                                                sheetState.targetDetent = SheetDetent.Hidden
-                                                onEditConfig(config.id)
-                                            },
-                                            onDelete = { viewModel.deleteConfig(config.id) },
-                                        ),
-                                )
-                            }
-                        }
-                    }
-
-                    // DNS provider selector
-                    DnsChoiceSelector(
-                        current = dnsChoice,
-                        onSelect = { viewModel.setDnsChoice(it) },
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ServerListPanel(
+                        state = serverListState,
+                        actions =
+                            ServerListActions(
+                                onSelect = { id ->
+                                    viewModel.selectConfig(id)
+                                    sheetState.targetDetent = SheetDetent.Hidden
+                                },
+                                onEdit = { id ->
+                                    sheetState.targetDetent = SheetDetent.Hidden
+                                    onEditConfig(id)
+                                },
+                                onDelete = viewModel::deleteConfig,
+                            ),
+                        controls = serverListControls,
+                        showAddButton = false,
                     )
-
-                    Spacer(Modifier.height(24.dp))
                 }
             }
         }
