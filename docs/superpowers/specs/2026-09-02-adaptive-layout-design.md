@@ -31,6 +31,9 @@ In scope:
   screen is a tall phone, so it takes the existing compact layout in
   portrait and the wide/short layout in landscape.
 - Width-capping the secondary screens.
+- A Settings screen. It was not in the original scope; it arrived during
+  implementation when the DNS selector and the engine log both turned out
+  to be main-screen clutter that the wide pane could not afford.
 
 Out of scope:
 
@@ -117,40 +120,59 @@ is not tuned.
 
 ### Extraction: `ServerListPanel`
 
-The sheet body — the header row (title, refresh, hide-addresses, sort), the
-`LazyColumn` of `ConfigListItem`s or the empty-state text, and
-`DnsChoiceSelector` — moves out of `MainScreen` into
+The sheet body — the header row (title, refresh, hide-addresses, sort) and
+the `LazyColumn` of `ConfigListItem`s or the empty-state text — moves out of
+`MainScreen` into
 `sharedUI/src/commonMain/kotlin/com/github/kvn/component/ServerListPanel.kt`.
-`ConfigListItem`, `SelectionIndicator`, `ConfigLabels` and the DNS
-composables move with it (or into sibling files in `component/`), since
-nothing else in `MainScreen` uses them.
+`ConfigListItem`, `ConfigRowActions`, `SelectionIndicator` and `ConfigLabels`
+move into sibling files in `component/`, since nothing else in `MainScreen`
+uses them. `DnsChoiceSelector` moves too, but to the Settings screen rather
+than into the panel — see **Settings screen** below.
+
+Ten loose parameters trip detekt's `LongParameterList` (threshold 6 for
+functions, 7 for constructors), so the panel's inputs travel as three
+bundles, split where each group is used: the row, the header, and what is
+merely drawn.
 
 ```kotlin
 @Composable
 fun ServerListPanel(
-    configs: List<SavedConfig>,          // already sorted for display
-    selectedConfigId: String?,
-    latencyByConfigId: Map<String, LatencyResult>,
-    hideAddresses: Boolean,
-    sortByLatency: Boolean,
-    canRefreshLatency: Boolean,
-    dnsChoice: DnsChoice,
+    state: ServerListState,
     actions: ServerListActions,
+    controls: ServerListControls,
     showAddButton: Boolean,              // true only in the wide pane
     modifier: Modifier = Modifier,
 )
 
+/** What the panel draws. */
+data class ServerListState(
+    val configs: List<SavedConfig>,      // already sorted for display
+    val selectedConfigId: String?,
+    val latencyByConfigId: Map<String, LatencyResult>,
+    val hideAddresses: Boolean,
+    val sortByLatency: Boolean,
+    val canRefreshLatency: Boolean,
+)
+
+/** What a row can do to its server. */
 class ServerListActions(
     val onSelect: (String) -> Unit,
     val onEdit: (String) -> Unit,
     val onDelete: (String) -> Unit,
+)
+
+/** The panel's own header controls. */
+class ServerListControls(
     val onAdd: () -> Unit,
     val onRefreshLatency: () -> Unit,
     val onToggleHideAddresses: () -> Unit,
     val onToggleSortByLatency: () -> Unit,
-    val onSetDnsChoice: (DnsChoice) -> Unit,
 )
 ```
+
+The list keeps `weight(1f, fill = false)`: with `fill = true` it claims the
+modal sheet's whole height and the sheet opens full-screen over the status
+bar.
 
 The panel does not know whether it is in a sheet or a pane. Dismissal is
 the caller's business: the compact shell wraps `onSelect`/`onEdit` to also
@@ -161,7 +183,10 @@ set the sheet detent to `Hidden`; the wide shell passes them through.
 The status content — phase label, `PowerButton`, and the fixed-offset slot
 holding timer + ping, IP/country, traffic rows and `DisconnectedHint` —
 moves into `sharedUI/src/commonMain/kotlin/com/github/kvn/component/StatusPane.kt`,
-taking `HeightMode`.
+taking `HeightMode`. Its five read-out inputs travel as a `StatusReadout`
+bundle, and the slot's timer, exit-IP and traffic sections become their own
+`BoxScope` composables: detekt's `LongParameterList` and `LongMethod` both
+fire on the block as moved.
 
 - **Regular:** the current Column, unchanged: 60 dp top spacer, label,
   weighted spacer, power button, 24 dp gap, 180 dp slot.
@@ -170,24 +195,38 @@ taking `HeightMode`.
   fixed-offset trick (each section its own one-child Column pinned at a
   fixed top offset) stays inside that Column so IP and traffic loading does
   not shift the timer. The 220 dp button fits the ~380 dp of usable height,
-  so the pane never scrolls.
+  so the pane never scrolls. The phase label drops from `headlineLarge` to
+  `titleLarge` here: the read-out column is only about 200 dp wide on a
+  landscape phone, and "Disconnected" at 32 sp wraps in it.
 
 ### Two shells
 
 `MainScreen` reads `rememberLayoutMode()` once and composes one of:
 
-- **Compact width** (today's layout): background, `LogsButton` top-right,
+- **Compact width** (today's layout): background, `SettingsButton`,
   `StatusPane`, `SnackbarHost` above the bar, `NodeSelector` bar,
   `UnstyledModalBottomSheet` with the haze scrim around `ServerListPanel`.
-- **Wide width:** background, `LogsButton` top-right, then a `Row` inside
-  the safe-drawing insets. Left pane, `weight(1f)`: `StatusPane`. Right
-  pane: `ServerListPanel(showAddButton = true)` on a surface with the
-  sheet's `surfaceContainerLow` colour and 24 dp rounded corners, width
-  360 dp but never more than 40 % of the window. `SnackbarHost` sits at
-  the bottom of the left pane. `NodeSelector`, the sheet, the sheet state
-  and the haze scrim are **not composed**. The selected server is shown by
-  the list's selection indicator, which is why the bar is redundant; the
-  bar's one non-redundant control, **+ add**, moves into the panel header.
+- **Wide width:** background, then a `Row` inside the safe-drawing insets.
+  Left pane, `weight(1f)`: `SettingsButton` and `StatusPane`. Right pane:
+  `ServerListPanel(showAddButton = true)` on a surface with the sheet's
+  `surfaceContainerLow` colour and 24 dp rounded corners. `SnackbarHost`
+  sits at the bottom of the left pane. `NodeSelector`, the sheet, the sheet
+  state and the haze scrim are **not composed**. The selected server is
+  shown by the list's selection indicator, which is why the bar is
+  redundant; the bar's one non-redundant control, **+ add**, moves into the
+  panel header.
+
+The pane is **420 dp wide, reduced only by what the status pane needs**:
+`min(420.dp, maxWidth - 280.dp)`, measured with `BoxWithConstraints`. This
+is a component-relative decision, which is what `BoxWithConstraints` is for;
+the window size class still chooses the shell. A plain fraction was tried
+first and gave a 700 dp foldable a 350 dp pane, narrow enough to ellipsize
+the header title and wrap server names mid-word. 420 dp is what the header
+needs to fit its title beside four icon buttons.
+
+The `SettingsButton` sits at the window's **top-left** in both shells. At the
+top right it lands on the server pane in the wide shell, costing it 40 dp of
+list height, and on the node bar's add button in the compact one.
 
 State that both shells share (`ipInfo`, snackbar, warnings collection,
 latency refresh) stays in `MainScreen` above the shell switch, so a
@@ -200,10 +239,32 @@ When the mode becomes Wide the sheet detent is reset to `Hidden` in a
 before rotating would reappear expanded on rotating back, over a screen
 whose list is already a pane.
 
+## Settings screen
+
+`SettingsScreen` is new, reached from the main screen's corner icon, and
+holds two things that used to sit on the main screen: the `DnsChoice`
+selector, which was the last item in the server panel, and the way in to
+`LogsScreen`, which had its own corner icon. Neither is something you reach
+for while connecting, and the wide pane needs its height for servers.
+
+`Screen.Settings` joins the sealed navigation class and its saver. Back from
+Logs returns to Settings rather than Main, so the system back gesture
+follows the way in.
+
+`DnsChoice` stays a single app-wide setting; nothing about the data model
+changes. Alternatives considered and rejected: folding DNS into the Logs
+screen, which makes a diagnostics screen a junk drawer; hiding it behind an
+overflow menu in the panel header, which keeps the clutter and adds a menu;
+and removing the selector outright, which would cost the Google, Quad9 and
+custom-resolver options.
+
 ## Secondary screens
 
-`LogsScreen`, `AddConfigScreen` and `EditConfigScreen` centre their content
-column and cap it with `widthIn(max = 640.dp)`. The top bar keeps full
+`LogsScreen`, `AddConfigScreen`, `EditConfigScreen` and `SettingsScreen`
+centre their content column and cap it with `widthIn(max = 640.dp)`, via
+`Modifier.contentWidth()` in `layout/ContentWidth.kt`. The cap must come
+**before** `fillMaxSize()`: `fillMaxSize` pins the minimum width to the
+parent's, and a later `widthIn` cannot pull it back down. The top bar keeps full
 width. In `LogsScreen` only the actions row and the empty-state text are
 capped; the log text itself keeps the full width, since a wrapped log line
 is harder to read than a wide one.
@@ -223,12 +284,19 @@ the iOS targets as a normal common dependency. Nothing is added to
   wide/regular, compact/short) and both boundaries (599 vs 600 dp width,
   479 vs 480 dp height), constructing `WindowSizeClass(widthDp, heightDp)`
   directly.
-- `MainScreen` loses roughly 350 lines. Its `LongMethod` and
-  `CyclomaticComplexMethod` baseline entries should become unused and be
-  removed by a `regenerateAnalysisBaselines` commit **only if** the
+- `MainScreen` drops from 1179 lines to about 340. Its
+  `CyclomaticComplexMethod` and two `MagicNumber` baseline entries become
+  unused and are removed by a `regenerateAnalysisBaselines` commit; its
+  `LongMethod` entry is re-anchored, because the signature changes and the
+  detekt baseline is keyed by it. Regenerate **only** after proving the
   per-rule counts do not rise anywhere else (see CLAUDE.md, "Static
-  analysis gate"). The extractions relieve `TooManyFunctions`.
-- The new composables must not introduce new baseline entries.
+  analysis gate"). `MainScreen` stays over the 60-line `LongMethod`
+  threshold: the remaining body is state collection plus one shell switch,
+  and cutting it further would mean inventing bundles that cost more
+  readability than they buy.
+- The new composables must not introduce new baseline entries. `ktlintFormat`
+  is project-wide, so if it is used to fix indentation, revert every file it
+  touches outside this change before committing.
 
 ## Verification matrix (Android emulator)
 
@@ -236,7 +304,7 @@ No new AVDs are created. The existing Pixel emulator (411×923 dp) covers
 the compact/regular and wide/short cells by rotation; the wide/regular
 cells are covered by overriding its display with `adb shell wm size` and
 `wm density` to the Pixel Fold inner screen (1840×2208 at 420 dpi, i.e.
-841×701 dp) and the Pixel Tablet (1600×2560 at 320 dpi, i.e. 1280×800 dp),
+700×841 dp) and the Pixel Tablet (1600×2560 at 320 dpi, i.e. 800×1280 dp),
 restarting the app, and rotating. Screenshots for every cell, checked for:
 power button fully visible, all connected-state rows (timer, ping,
 IP/country, traffic) visible without scrolling, no clipped or full-width
@@ -245,10 +313,10 @@ forms, sheet or pane as expected.
 | Display                         | Portrait | Landscape | Expected shells              |
 |---------------------------------|----------|-----------|------------------------------|
 | Pixel, native (411×923 dp)      | ✓        | ✓         | compact/regular → wide/short |
-| `wm size` Fold (841×701 dp)     | ✓        | ✓         | wide/regular both ways       |
-| `wm size` Tablet (1280×800 dp)  | ✓        | ✓         | wide/regular both ways       |
+| `wm size` Fold (700×841 dp)     | ✓        | ✓         | wide/regular both ways       |
+| `wm size` Tablet (800×1280 dp)  | ✓        | ✓         | wide/regular both ways       |
 
-Each cell covers Main (disconnected and connected), Logs, Add and Edit.
+Each cell covers Main (disconnected and connected), Settings, Logs and Add.
 The override is reset afterwards (`wm size reset`, `wm density reset`).
 
 ## Risks
@@ -263,3 +331,6 @@ The override is reset afterwards (`wm size reset`, `wm density reset`).
   connected/idle dot duplicates the power button and phase label beside
   it, so no information is lost; this is a deliberate simplification, not
   an omission.
+- **The pane fits about two server rows on a landscape phone.** That is the
+  honest height budget at 411 dp once the header and the window insets are
+  paid for; the list scrolls. Tablets and open foldables show every row.

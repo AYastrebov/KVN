@@ -10,6 +10,63 @@
 
 **Spec:** `docs/superpowers/specs/2026-09-02-adaptive-layout-design.md`
 
+**Status:** executed, PR https://github.com/AYastrebov/KVN/pull/5. The task
+bodies below are the plan as written before implementation and are left
+intact as that record; **read "Divergences" first** — several tasks were
+carried out differently, and one whole feature was added mid-flight. The
+spec has been rewritten to describe what shipped.
+
+## Divergences
+
+Where the code disagrees with a task below, the code is right.
+
+1. **A Settings screen was added** (`screen/SettingsScreen.kt`, `Screen.Settings`
+   in `App.kt`, `component/SettingsButton.kt`, `drawable/ic_settings.xml`).
+   The DNS selector left the server panel for it, and the engine log moved
+   behind it too, so the main screen has one corner icon instead of one for
+   logs. `ServerListState` therefore carries no `dnsChoice` and
+   `ServerListControls` no `onSetDnsChoice`; Task 3's signatures are stale.
+   Back from Logs returns to Settings.
+2. **The corner icon sits top-left, not top-right,** in both shells. At the
+   top right it lands on the server pane in the wide shell and on the node
+   bar's add button in the compact one.
+3. **The pane is sized from available width, not by a fraction.**
+   `min(420.dp, maxWidth - 280.dp)` under `BoxWithConstraints`, replacing
+   Task 6's `fillMaxWidth(0.4f)` + `widthIn(max = 360.dp)`. The fraction gave
+   a 700 dp foldable a 350 dp pane, which ellipsized the header title and
+   wrapped server names mid-word. `WIDE_PANE_TOP_INSET` no longer exists: it
+   was there to clear the logs button, which has moved.
+4. **Parameter bundles multiplied.** detekt's `LongParameterList` allows 6 for
+   a function and 7 for a constructor, both exclusive. `ServerListPanel` took
+   `ServerListState` + `ServerListActions` + `ServerListControls`;
+   `StatusPane` took `StatusReadout`; the shells took a `MainShell`;
+   `CompactShell` takes the sheet as a slot so it never sees the sheet library.
+   `ConfigRowActions` needed its own file for detekt's
+   `MatchingDeclarationName`.
+5. **`MainScreen` also shed its effects.** `rememberConnectionSeconds`,
+   `rememberExitIpInfo`, `rememberBackgroundBrush` and `MainScreenSnackbars`
+   were extracted, and `App`'s screen dispatch became `ScreenContent`, because
+   the changed `MainScreen` signature un-anchored its detekt baseline entry.
+   It ends at about 137 lines, still over the 60-line threshold and still
+   baselined for `LongMethod`.
+6. **The phase label shrinks at short height** (`titleLarge` instead of
+   `headlineLarge`), which Task 5 did not anticipate: the read-out column is
+   about 200 dp wide on a landscape phone and "Disconnected" wrapped.
+7. **`contentWidth()` must precede `fillMaxSize()`,** not follow it as Task 7's
+   snippet has it. `fillMaxSize` pins the minimum width to the parent's and a
+   later `widthIn` cannot pull it back down. `SettingsScreen` is capped too.
+8. **The list keeps `weight(1f, fill = false)`.** Task 6 changed it to
+   `fill = true`; that let the list claim the modal sheet's whole height and
+   the sheet opened full-screen over the status bar.
+9. **Task 8 was folded into the Settings commit** rather than standing alone,
+   because that commit is what changed `MainScreen`'s signature.
+10. **Task 9's dp figures were transposed.** The Fold override is 700x841 dp
+    and the tablet 800x1280 dp, not the reverse.
+11. **One unrelated fix rides along:** two `LogFileStoreTest` names contained
+    commas, which Kotlin/Native rejects, so `:shared:allTests` never compiled
+    its iOS test target. Pre-existing on master; surfaced by running the
+    documented full suite.
+
 ## Global Constraints
 
 - Only the `adaptive` artifact is added; **not** `adaptive-layout` or `adaptive-navigation`. Version `1.3.0-beta02`, in `gradle/libs.versions.toml`.
@@ -34,12 +91,20 @@
 | `sharedUI/build.gradle.kts` | adds the artifact to `commonMain` |
 | `sharedUI/src/commonMain/kotlin/com/github/kvn/layout/LayoutMode.kt` | **new** — `WidthMode`, `HeightMode`, `LayoutMode`, `layoutModeFor`, `rememberLayoutMode` |
 | `sharedUI/src/commonTest/kotlin/com/github/kvn/layout/LayoutModeTest.kt` | **new** — corner and boundary tests for `layoutModeFor` |
-| `sharedUI/src/commonMain/kotlin/com/github/kvn/component/ServerListPanel.kt` | **new** — header row, config list / empty state, DNS selector; `ServerListActions` |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/component/ServerListPanel.kt` | **new** — header row, config list / empty state |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/component/ServerListState.kt` | **new** — what the panel draws |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/component/ServerListActions.kt` | **new** — `ServerListActions`, `ServerListControls` |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/component/ConfigRowActions.kt` | **new** — its own file for detekt's `MatchingDeclarationName` |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/component/StatusReadout.kt` | **new** — what `StatusPane` draws |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/component/SettingsButton.kt` | **new** — renamed from `LogsButton`, gear icon |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/screen/SettingsScreen.kt` | **new** — DNS selector and the way in to Logs |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/layout/ContentWidth.kt` | **new** — `ContentMaxWidth`, `Modifier.contentWidth()` |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/App.kt` | `Screen.Settings`, `ScreenContent` dispatch |
 | `sharedUI/src/commonMain/kotlin/com/github/kvn/component/ConfigListItem.kt` | **new** — `ConfigListItem`, `ConfigRowActions`, `SelectionIndicator`, `ConfigLabels` moved verbatim from `MainScreen.kt` |
 | `sharedUI/src/commonMain/kotlin/com/github/kvn/component/DnsChoiceSelector.kt` | **new** — `DnsChoiceSelector`, `DnsChoiceMenuState`, `DnsChoiceDropdown`, `DnsProviderMenuItem`, `CustomDnsFields` moved verbatim |
 | `sharedUI/src/commonMain/kotlin/com/github/kvn/component/StatusPane.kt` | **new** — phase label, power button, fixed-offset status slot, `DisconnectedHint`, `formatTime`; Regular and Short arrangements |
 | `sharedUI/src/commonMain/kotlin/com/github/kvn/screen/MainScreen.kt` | state + effects, then one of two shells |
-| `sharedUI/src/commonMain/kotlin/com/github/kvn/screen/LogsScreen.kt`, `AddConfigScreen.kt`, `EditConfigScreen.kt` | content width cap |
+| `sharedUI/src/commonMain/kotlin/com/github/kvn/screen/LogsScreen.kt`, `AddConfigScreen.kt`, `EditConfigScreen.kt`, `SettingsScreen.kt` | content width cap |
 | `CLAUDE.md` | one paragraph on layout modes |
 
 `ConnectionPhase` and `VpnState.phase` stay `internal` in `MainScreen.kt`; `internal` is module-wide, so `component/` sees them.
