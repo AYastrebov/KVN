@@ -35,7 +35,10 @@ kotlin {
             api(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.core)
             implementation(libs.kermit)
-            implementation(libs.kotlinx.io.core)
+            // api, not implementation: LogFileStore's constructor takes a
+            // kotlinx.io Path, so the type is part of this module's public
+            // surface and every consumer needs it resolvable too.
+            api(libs.kotlinx.io.core)
             implementation(libs.ktor.network)
         }
 
