@@ -69,6 +69,29 @@ client on a Pixel 10 over WiFi.
 > the Pixel. Readings:
 > `docs/shoes-agent-reply-stall-localised.md`.
 
+> **Upload half resolved upstream in shoes 0.2.20** (2026-09-02). The outbound
+> drops recorded above were not a symptom of the download problem — they were
+> the upload defect, seen from the other side. smoltcp dumps an opened send
+> window into the 256-slot `ip_to_tunnel` channel in one poll, the channel
+> overflows, and the stack's own dropped segments read back to Cubic as path
+> congestion; the 256 KiB send buffer was pinned precisely *because* raising it
+> measured worse, which is that feedback loop. The fix is backpressure, not a
+> bigger queue: `transmit` refuses tokens past the channel's free slots, the
+> send window scales per platform (512 KiB Android), and the endpoint UDP
+> socket asks for real buffers and rides out transient `ENOBUFS`. Upstream
+> measured single-stream upload 56 → 156 Mbit/s at 24 ms with zero drops at
+> every window size. **Also fixed:** the watchdog blindness this doc's stall
+> note asked for — demand is now counted at the netstack's push site instead of
+> inside the drain loop that can stall, so a stalled loop no longer reads as an
+> idle tunnel. Details: `docs/shoes-agent-reply-upload-window-fix.md`.
+>
+> **Still open: the per-flow download ceiling.** Upstream's desktop client gets
+> line rate on download and does not reproduce it; the receive-ring
+> instrumentation asked for in `docs/shoes-agent-prompt-receive-ring.md` has
+> not been built, and the ~700 lines of Android instrumentation that produced
+> the readings above were removed in 0.2.20. Device measurement on the 0.2.20
+> AAR has not been taken yet.
+
 **Severity: high** (a 345 Mbit/s link delivers 62/49 through the tunnel).
 Measured 2026-09-01 on shoes **0.2.19**, Pixel 10 / Android 17 / arm64-v8a,
 AmneziaWG 3.1 peer in Denmark, 26 ms to the endpoint.

@@ -305,16 +305,49 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   (`docs/shoes-upstream-issues.md`).
 - shoes 0.2.19 sizes the AmneziaWG receive window apart from the send buffer and
   per platform, roughly tripling download (47.5 → ~136 Mbit/s at 26 ms RTT). The
-  send buffer stays 256 KiB everywhere — raising both dropped *upload* from 49 to
-  16.6 Mbit/s, because smoltcp does not pace. The window costs real memory: unlike
-  the other buffers it goes fully resident under a sustained transfer. **Android
-  takes 1 MiB** (a `VpnService` has an ordinary heap, no jetsam), which puts the
-  worst case near 330 MiB resident at 256 bulk connections — about 4× before, and
-  low-memory-killer territory on a budget device, where killing the app kills the
-  tunnel. It has no config knob; shoes' own ROADMAP carries measuring it on a
-  low-RAM device. **iOS is unchanged at 256 KiB** — the budget is keyed off a
+  window is the ceiling on download — `window / RTT`, never auto-tuned — and it
+  costs real memory: unlike the other buffers it goes fully resident under a
+  sustained transfer. **Android takes 1 MiB** (a `VpnService` has an ordinary
+  heap, no jetsam); **iOS stays at 256 KiB** — the budget is keyed off a
   `network-extension` build feature rather than `target_os`, so the macOS
   extension slice stopped silently taking desktop's 4 MiB.
+- shoes 0.2.20 corrects 0.2.19 on the send side: the send buffer is the same
+  `window / RTT` ceiling on *upload*, and what made raising it measure worse
+  (49 → 16.6 Mbit/s) was never pacing in the abstract. smoltcp dumps an opened
+  window into the tunnel's 256-slot outbound channel in one poll, the channel
+  overflowed, and the stack's own dropped segments read back to Cubic as path
+  congestion — the outbound drops KVN measured on the Pixel under aggregate
+  load. The virtual device now refuses transmit tokens past the channel's free
+  slots, so a burst waits in the socket buffer instead of being dropped, and the
+  send window scales per platform like the receive window: **512 KiB on
+  Android**, 1 MiB desktop, 256 KiB in a Network Extension. Single stream at
+  24 ms measured 56 / 102 / 136 / 156 Mbit/s at 256 KiB / 512 KiB / 768 KiB /
+  1 MiB with zero drops at every size. Android's worst case at 256 bulk
+  connections is now 432 MiB allocated — but the send buffer, unlike the receive
+  window, is lazy, resident only to the extent an upload fills it. Neither has a
+  config knob; shoes' ROADMAP carries measuring them on a low-RAM device.
+- A full-size AmneziaWG packet reaches the wire at `mtu + S4 + 60` bytes, and
+  S4 is never clamped against the MTU. Amnezia's generator pairs `MTU = 1420`
+  with `S4` drawn up to 27, so an imported config silently fragments every large
+  packet at S4 ≥ 21. shoes 0.2.20 warns at startup when the sum crosses 1500;
+  KVN's parser passes `MTU` through verbatim (default 1280) and does not, so an
+  imported Amnezia config can cross it without a word from the UI. Keep
+  `mtu ≤ 1440 - S4`. Separately, with `RandomTrailers` on, `S1`–`S4` should be
+  equal *on the server*: unequal values trip a classifier defect in unpatched
+  amneziawg-go peers that drops ~3.5% of transport packets
+  (amnezia-vpn/amneziawg-go#183). shoes is immune in both directions, but only
+  one end of a tunnel is ever shoes.
+- shoes 0.2.20 also stops a stalled AmneziaWG drain loop from reading as an idle
+  tunnel. The liveness watchdog sampled demand from a counter the drain loop
+  itself incremented, so a loop that stopped took the watchdog's evidence with
+  it — the ten-minute emulator stall KVN reproduced, with the app reporting
+  Connected over a tunnel carrying zero bytes. Demand is now counted at the
+  netstack's push site, delivered or dropped. Same release caps UDP sessions
+  (`initiate_udp` had no ceiling, so a QUIC-heavy page could allocate without
+  limit against the extension's ~50 MB kill), stops the UDP send loop
+  discarding datagrams it had already dequeued, and lets the netstack exit when
+  its tunnel is gone rather than polling smoltcp at 100 Hz forever — a wakeup
+  source that never stopped, on a phone.
 - WireGuard and AmneziaWG configs are stored as their `.conf` text in
   `SavedConfig.shareLink` and edited through `WireGuardFields` (the protocol
   dropdown offers both), not the share-link form. `writeWireGuardConfig` is
@@ -367,7 +400,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | Material Kolor | 5.0.0 | Dynamic theming |
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
-| shoes | 0.2.19 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
+| shoes | 0.2.20 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
 
 ## Static analysis gate
 
