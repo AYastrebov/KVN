@@ -1,5 +1,7 @@
 package com.github.kvn.diagnostics
 
+import com.github.kvn.engine.LogFileStore
+
 /**
  * Read access to the engine log, plus the platform's share sheet.
  *
@@ -18,7 +20,8 @@ interface DiagnosticsLog {
     suspend fun share()
 
     companion object {
-        const val DEFAULT_TAIL_BYTES = 256 * 1024
+        /** One definition, in the store that does the reading. */
+        const val DEFAULT_TAIL_BYTES = LogFileStore.DEFAULT_TAIL_BYTES
     }
 }
 

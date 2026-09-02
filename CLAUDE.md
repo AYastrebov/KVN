@@ -123,8 +123,13 @@ Group, sets the log file, clears the previous session's error and stats),
 `makeNetworkSettings()` (10.0.0.2/24, default route, DNS from the App Group's
 `dns-servers.txt` — the selected `DnsProvider`'s IPs, Cloudflare fallback, MTU
 9000), `report(error:)` (writes `tunnel-error.txt` + Darwin notification) and
-`report(upload:download:)` (writes `traffic-stats.json`). Everything else is
-inherited from the package:
+`report(upload:download:)` (writes `traffic-stats.json`). It also caps the
+engine log: `loadConfiguration` points shoes at `shoes.log` in the App Group
+and starts a 30 s timer that renames it to `shoes.log.1` past 1 MiB and
+re-points the engine. A timer, not the traffic callback — shoes suppresses
+that callback when neither counter moved, and an idle tunnel that keeps
+failing handshakes is the one logging fastest. Everything else is inherited
+from the package:
 - **Timeout guard** (14s) on `startTunnel`, raced by continuation
 - **`stopTunnel` awaits `shoes_stop`** off the main actor, so the descriptor is released before the system reclaims it
 - **Network change handling** — `NWPathMonitor` → `shoes_network_changed()` first; a debounced full
@@ -149,7 +154,8 @@ Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loa
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
 | App Group files | App → NE | `config.yaml`, `dns-servers.txt` (advertised tunnel resolvers) |
-| App Group files | NE → App | `tunnel-error.txt`, `traffic-stats.json`, `shoes-tunnel.log` |
+| App Group files | NE → App | `tunnel-error.txt`, `traffic-stats.json`, `shoes.log` (+ `shoes.log.1`, the rotated segment) |
+| App Group files | App → NE | the Logs screen truncates `shoes.log` in place to clear it — never unlinks it, which would leave the extension appending to a dead inode |
 | `sendProviderMessage` | App → NE | `ShoesAppMessage` JSON: version, status, stats, setLogLevel, lastError (`ShoesTunnelManager.send`; no KVN caller yet). `lastError` answers only while the extension is alive — after an engine death the process is gone, which is why fatal reasons still go through `tunnel-error.txt` |
 | Darwin notifications | NE → App | error signals |
 | NEVPNStatus | System → App | connection state changes |
