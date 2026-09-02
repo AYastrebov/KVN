@@ -202,7 +202,7 @@ fun MainScreen(
         // Measured inside the insets: a phone in landscape can spend 90 dp of
         // its width on a cutout and a nav bar, and a split sized from the raw
         // window width would hand the status pane less than it asked for.
-        val twoPane = fitsTwoPane(maxWidth - horizontalInsets(), layoutMode)
+        val twoPane = fitsTwoPane(maxWidth - horizontalInsets(), layoutMode, LocalDensity.current.fontScale)
 
         // A sheet left open before rotating into the two-pane layout would
         // reappear, still expanded, on rotating back — over a screen whose list
@@ -502,7 +502,7 @@ private fun WideShell(
     ) {
         // Measured here rather than passed down: BoxWithConstraints sees the
         // width after the insets, which is the width the two panes divide.
-        val paneWidth = serverPaneWidth(maxWidth, shell.layoutMode)
+        val paneWidth = serverPaneWidth(maxWidth, shell.layoutMode, LocalDensity.current.fontScale)
         Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 // Top-left, not top-right: the right corner belongs to the

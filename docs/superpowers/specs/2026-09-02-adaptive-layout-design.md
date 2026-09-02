@@ -226,19 +226,31 @@ narrow enough to ellipsize the header title and wrap server names mid-word.
 
 What the status pane needs **depends on its height arrangement**, and the
 figure the pane reserves has to match: 268 dp tall (the 220 dp power button
-plus side padding) but 452 dp short, where the read-out sits *beside* the
+plus side padding) but 492 dp short, where the read-out sits *beside* the
 button rather than under it. Reserving the tall figure in a short window
 measured the read-out at zero — a 600 dp landscape window left 232 dp for a
 220 dp button, a 24 dp gap and the timer.
 
-That makes a wide window **not on its own sufficient** for the split.
-`fitsTwoPane(contentWidth, mode)` also demands a pane worth having
-(280 dp), so the short arrangement needs 732 dp of content width; below
-that — a small phone in landscape — the window keeps the node bar and the
-sheet rather than a pane that starves the read-out. Both widths are
-measured **inside the insets**, since a phone in landscape can spend 90 dp
-of its width on a cutout and a nav bar. The rule and the split are pure
-functions in `screen/TwoPaneFit.kt`, covered by `TwoPaneFitTest`.
+It also **depends on the system font scale**, because the read-out's
+content is sp-sized: 200 dp holds a traffic row at scale 1.0 and wraps its
+unit at 1.5, and at 2.0 a column measured for 1.0 wrapped the tunnel ping
+one glyph per line. `statusPaneMinWidth` scales that figure (floored at
+1.0), which is why a landscape phone that splits at the default font stops
+splitting at 2.0.
+
+Together these make a wide window **not on its own sufficient** for the
+split. `fitsTwoPane(contentWidth, mode, fontScale)` also demands a pane
+worth having (280 dp), so the short arrangement needs 772 dp of content
+width at scale 1.0; below that — a small phone in landscape — the window
+keeps the node bar and the sheet rather than a pane that starves the
+read-out. Both widths are measured **inside the insets**, since a phone in
+landscape can spend 90 dp of its width on a cutout and a nav bar. The rule
+and the split are pure functions in `screen/TwoPaneFit.kt`, covered by
+`TwoPaneFitTest`.
+
+Where even the compact shell cannot fit the read-out's four sections — a
+landscape phone at font scale 2.0 — the short arrangement's read-out
+**scrolls** rather than losing its bottom rows behind the node bar.
 
 The `SettingsButton` sits at the window's **top-left** in both shells. At the
 top right it lands on the server pane in the wide shell, costing it 40 dp of
@@ -347,7 +359,8 @@ The override is reset afterwards (`wm size reset`, `wm density reset`).
   connected/idle dot duplicates the power button and phase label beside
   it, so no information is lost; this is a deliberate simplification, not
   an omission. A landscape phone narrower than 732 dp of content keeps the
-  bar: the split does not fit there (see `fitsTwoPane`).
+  bar: the split does not fit there (see `fitsTwoPane`), as does any
+  landscape phone at a large system font scale.
 - **The pane fits about two server rows on a landscape phone.** That is the
   honest height budget at 411 dp once the header and the window insets are
   paid for; the list scrolls. Tablets and open foldables show every row.

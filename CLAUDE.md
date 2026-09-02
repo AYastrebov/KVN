@@ -228,16 +228,20 @@ iOS device and Apple Silicon simulator slices.
   (640 dp) and centre.
 - **A wide window is not on its own enough for the two-pane split** —
   `fitsTwoPane` in `screen/TwoPaneFit.kt` (pure, tested) also demands room for a
-  280 dp pane beside the status pane's minimum, and that minimum depends on the
-  height arrangement: 268 dp tall, but 452 dp short, where the read-out sits
-  beside the power button rather than under it. Both widths are measured
-  *inside* the insets — a phone in landscape can spend 90 dp on a cutout and a
-  nav bar. A landscape window under 732 dp of content keeps the node bar and the
-  sheet; reserving the tall figure there measured the read-out at zero width.
+  280 dp pane beside the status pane's minimum, and that minimum depends on both
+  the height arrangement and the **system font scale**: 268 dp tall, but 492 dp
+  short at scale 1.0 — where the read-out sits beside the power button — and
+  more as the font grows, since that read-out is sp-sized content. Both widths
+  are measured *inside* the insets: a phone in landscape can spend 90 dp on a
+  cutout and a nav bar. A landscape window under 772 dp of content keeps the
+  node bar and the sheet, as does any landscape phone at font scale 2.0;
+  reserving the tall figure there measured the read-out at zero width, and
+  reserving the scale-1.0 figure wrapped the tunnel ping one glyph per line.
   `StatusPane` shrinks the power button (never below 120 dp) rather than let a
-  tight window clip it or starve the read-out, and the tall read-out's fixed
-  offsets are derived from the text's line heights, so they scale with the font
-  instead of overlapping at an accessibility font size.
+  tight window clip it, the short read-out scrolls rather than lose its bottom
+  rows behind the node bar, and the tall read-out's fixed offsets are derived
+  from the text's line heights, so they scale with the font instead of
+  overlapping at an accessibility font size.
 - **DNS and the engine log live in Settings** — the main screen's corner icon
   opens `SettingsScreen`, which holds the `DnsChoice` selector and the way in
   to `LogsScreen`. Back from Logs returns to Settings.
