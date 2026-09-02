@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.github.kvn.clipboard.readPlainText
 import com.github.kvn.component.BackTopBar
 import com.github.kvn.component.ConfigForm
+import com.github.kvn.layout.contentWidth
 import com.github.kvn.qr.rememberQrScanner
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.viewmodel.VpnViewModel
@@ -129,87 +131,95 @@ fun AddConfigScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
     ) { padding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 20.dp)
-                    .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier =
+                    Modifier
+                        // Before fillMaxSize, not after: fillMaxSize pins the
+                        // minimum width to the parent's, and a later widthIn
+                        // cannot pull it back down.
+                        .contentWidth()
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp)
+                        .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Spacer(Modifier.height(8.dp))
 
-            // Paste from clipboard
-            StaggeredCard(visible = revealedCards > 0) {
-                ActionCard(
-                    icon = vectorResource(Res.drawable.ic_content_paste),
-                    title = stringResource(Res.string.paste_clipboard),
-                    subtitle = stringResource(Res.string.paste_clipboard_subtitle),
-                    onClick = {
-                        coroutineScope.launch {
-                            val text = clipboard.readPlainText()?.trim().orEmpty()
-                            if (text.isEmpty()) {
-                                snackbarHostState.showSnackbar(emptyClipboardMessage)
-                            } else {
-                                importFromUrl(text)
-                            }
-                        }
-                    },
-                )
-            }
-
-            // Scan QR code — only rendered on platforms with a native scanner
-            if (qrScanner != null) {
-                StaggeredCard(visible = revealedCards > 1) {
+                // Paste from clipboard
+                StaggeredCard(visible = revealedCards > 0) {
                     ActionCard(
-                        icon = vectorResource(Res.drawable.ic_qr_code_scanner),
-                        title = stringResource(Res.string.scan_qr_code),
-                        subtitle = stringResource(Res.string.scan_qr_subtitle),
+                        icon = vectorResource(Res.drawable.ic_content_paste),
+                        title = stringResource(Res.string.paste_clipboard),
+                        subtitle = stringResource(Res.string.paste_clipboard_subtitle),
                         onClick = {
                             coroutineScope.launch {
-                                val scanned = qrScanner.scan()
-                                if (scanned == null) {
-                                    snackbarHostState.showSnackbar(qrCancelledMessage)
+                                val text = clipboard.readPlainText()?.trim().orEmpty()
+                                if (text.isEmpty()) {
+                                    snackbarHostState.showSnackbar(emptyClipboardMessage)
                                 } else {
-                                    importFromUrl(scanned)
+                                    importFromUrl(text)
                                 }
                             }
                         },
                     )
                 }
-            }
 
-            // Manual entry
-            StaggeredCard(visible = revealedCards > 2) {
-                ActionCard(
-                    icon = vectorResource(Res.drawable.ic_edit),
-                    title = stringResource(Res.string.manual_entry),
-                    subtitle = stringResource(Res.string.manual_entry_subtitle),
-                    onClick = { showManualForm = !showManualForm },
-                )
-            }
+                // Scan QR code — only rendered on platforms with a native scanner
+                if (qrScanner != null) {
+                    StaggeredCard(visible = revealedCards > 1) {
+                        ActionCard(
+                            icon = vectorResource(Res.drawable.ic_qr_code_scanner),
+                            title = stringResource(Res.string.scan_qr_code),
+                            subtitle = stringResource(Res.string.scan_qr_subtitle),
+                            onClick = {
+                                coroutineScope.launch {
+                                    val scanned = qrScanner.scan()
+                                    if (scanned == null) {
+                                        snackbarHostState.showSnackbar(qrCancelledMessage)
+                                    } else {
+                                        importFromUrl(scanned)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
 
-            AnimatedVisibility(
-                visible = showManualForm,
-                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
-            ) {
-                ConfigForm(
-                    saveLabel = stringResource(Res.string.save),
-                    onSave = { config ->
-                        coroutineScope.launch {
-                            if (viewModel.addConfig(config)) {
-                                onBack()
-                            } else {
-                                snackbarHostState.showSnackbar(alreadyAddedMessage)
+                // Manual entry
+                StaggeredCard(visible = revealedCards > 2) {
+                    ActionCard(
+                        icon = vectorResource(Res.drawable.ic_edit),
+                        title = stringResource(Res.string.manual_entry),
+                        subtitle = stringResource(Res.string.manual_entry_subtitle),
+                        onClick = { showManualForm = !showManualForm },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showManualForm,
+                    enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                    exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
+                ) {
+                    ConfigForm(
+                        saveLabel = stringResource(Res.string.save),
+                        onSave = { config ->
+                            coroutineScope.launch {
+                                if (viewModel.addConfig(config)) {
+                                    onBack()
+                                } else {
+                                    snackbarHostState.showSnackbar(alreadyAddedMessage)
+                                }
                             }
-                        }
-                    },
-                )
-            }
+                        },
+                    )
+                }
 
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
