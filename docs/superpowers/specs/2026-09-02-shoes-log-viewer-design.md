@@ -84,20 +84,41 @@ The size check rides on work that already runs — the traffic callback on
 Android, stats reporting in `PacketTunnelProvider` on iOS — throttled to once
 per 30 s, so the steady-state cost is one `stat`.
 
-**Clear takes the same path.** Deleting the log outright while the engine is
-running would leave shoes appending to an unlinked inode: the file would look
-empty, the writes would vanish, and nothing would report an error. So `clear()`
-deletes `.1`, then performs the reopen half of the rotation — delete the
-current segment and call `setLogFile` again — leaving a live, empty log. When
-the engine is not running there is no handle to reopen and the files are simply
-removed; the implementation must handle both, since the screen is reachable
-while disconnected.
+**Rotation has to happen in whichever process owns the engine.**
+`shoes_set_log_file` rebinds a `OnceLock` inside the calling process, so the
+reopen half only works there. On Android that is the app process and the
+rotation is Kotlin. On iOS it is the network extension, so the rotation is
+Swift in `PacketTunnelProvider` — the app can read and clear, but it cannot
+rotate on the extension's behalf.
+
+**Clear truncates; it does not delete.** Unlinking the log while the engine
+holds it open would leave shoes appending to a dead inode — the file would read
+as empty, the writes would vanish, and nothing would report an error. Truncating
+to zero length avoids that without touching the handle at all: `O_APPEND` seeks
+to end-of-file on every write, and after a truncate that end is offset zero, so
+logging simply resumes at the start of the same inode. So `clear()` truncates
+the current segment and deletes `.1`, needs no `setLogFile` call, and works
+identically whether the engine is running or stopped — which matters because the
+screen is reachable while disconnected, and on iOS because the writer is in
+another process entirely.
 
 ### Reading from Compose
 
-A small interface in `sharedUI`, following `VpnController` rather than
-`expect`/`actual`, because iOS cannot reach the App Group from Kotlin except
-through the bridge:
+The file work itself lives in `shared` on kotlinx-io (`0.9.1`, already in the
+catalog and already used by `TunnelPing`), so rotation, tail and clear are one
+implementation compiled for both platforms and unit-tested against a real
+temporary directory rather than a mock:
+
+```kotlin
+class LogFileStore(private val dir: Path, private val segmentBytes: Long = 1L shl 20) {
+    fun tail(maxBytes: Int = 256 * 1024): String
+    fun rotateIfNeeded(): Boolean   // true when a rotation happened
+    fun clear()
+    fun segments(): List<Path>      // newest first, existing only
+}
+```
+
+`sharedUI` gets a thin interface for what remains platform-bound:
 
 ```kotlin
 interface DiagnosticsLog {
@@ -107,10 +128,12 @@ interface DiagnosticsLog {
 }
 ```
 
-Android implements it against `filesDir` directly. iOS adds three closures to
-`IosVpnBridge` and its Swift construction site; under Swift Export those two
-must change together, which is the interface change that made this task
-architectural rather than bounded.
+**No `IosVpnBridge` change is required**, contrary to the first draft of this
+spec. The App Group container is reachable from Kotlin/Native directly —
+`NSFileManager.containerURLForSecurityApplicationGroupIdentifier("group.com.github.kvn")`,
+the same identifier `VPNManagerBridge.swift:23` and `PacketTunnelProvider.swift:25`
+use — and `UIActivityViewController` is equally reachable from `iosMain`. The
+Swift Export surface is untouched.
 
 `tail` reads the end of the newest segment only. The viewer never loads 2 MiB
 into a composable; export sends whole segments.
