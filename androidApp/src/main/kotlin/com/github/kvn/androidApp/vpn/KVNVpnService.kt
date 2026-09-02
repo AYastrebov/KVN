@@ -142,8 +142,12 @@ class KVNVpnService : VpnService() {
         runConnect(url)
         // Register only after the first successful Connected publish.
         // Skipped on Error paths because runConnect already called failWith → stopSelf.
+        // Both belong here and not in runConnect: restart() re-enters runConnect
+        // on every network handover without tearing down, and each pass would
+        // otherwise stack another ticker onto the scope.
         if (VpnStateHolder.state.value is VpnState.Connected) {
             networkObserver.start()
+            AndroidLogFiles.startRotation(scope, this)
         }
     }
 
@@ -226,7 +230,6 @@ class KVNVpnService : VpnService() {
                 // itself as the underlying network, breaking metered behavior.
                 networkObserver.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
                 VpnStateHolder.update(VpnState.Connected())
-                AndroidLogFiles.startRotation(scope, this@KVNVpnService)
                 log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
             },
             onFailure = { e ->
