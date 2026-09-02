@@ -1,6 +1,7 @@
 package com.github.kvn.diagnostics
 
 import com.github.kvn.engine.LogFileStore
+import com.github.kvn.uikit.rootViewController
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +11,6 @@ import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
-import platform.UIKit.UIApplication
 import platform.UIKit.popoverPresentationController
 
 /**
@@ -45,7 +45,7 @@ class IosDiagnosticsLog(
         val files = withContext(Dispatchers.Default) { store()?.segments().orEmpty() }
         if (files.isEmpty()) return
         val urls = files.map { NSURL.fileURLWithPath(it.toString()) }
-        val root = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
+        val root = rootViewController() ?: return
         val controller = UIActivityViewController(activityItems = urls, applicationActivities = null)
 
         // On the iPad idiom UIKit turns this into a popover and throws at
