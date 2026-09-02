@@ -2,10 +2,9 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>CyclomaticComplexMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, onOpenLogs: () -&gt; Unit, )</ID>
     <ID>LongMethod:AddConfigScreen.kt$@Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
     <ID>LongMethod:DeepLinkImportDialog.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun DeepLinkImportDialog( viewModel: VpnViewModel, onImported: () -&gt; Unit, )</ID>
-    <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, onOpenLogs: () -&gt; Unit, )</ID>
+    <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, onOpenSettings: () -&gt; Unit, )</ID>
     <ID>LongMethod:PowerButton.kt$@Composable fun PowerButton( state: VpnState, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>MagicNumber:AddConfigScreen.kt$3</ID>
     <ID>MagicNumber:App.kt$3</ID>
@@ -66,8 +65,6 @@
     <ID>MagicNumber:LatencyBadge.kt$0xFFFF9800</ID>
     <ID>MagicNumber:LatencyBadge.kt$0xFFFFC107</ID>
     <ID>MagicNumber:MainScreen.kt$0xFFB8B5B0</ID>
-    <ID>MagicNumber:MainScreen.kt$3600</ID>
-    <ID>MagicNumber:MainScreen.kt$60</ID>
     <ID>MagicNumber:NodeSelector.kt$0xFF4CAF50</ID>
     <ID>MagicNumber:PowerButton.kt$0.15f</ID>
     <ID>MagicNumber:PowerButton.kt$0.38f</ID>

@@ -1,7 +1,5 @@
 package com.github.kvn.component
 
-import com.github.kvn.engine.DnsChoice
-
 /**
  * What a row in [ServerListPanel] can do to its server.
  *
@@ -14,11 +12,10 @@ class ServerListActions(
     val onDelete: (String) -> Unit,
 )
 
-/** The panel's own controls — its header buttons and the DNS selector below the list. */
+/** The panel's own header controls. */
 class ServerListControls(
     val onAdd: () -> Unit,
     val onRefreshLatency: () -> Unit,
     val onToggleHideAddresses: () -> Unit,
     val onToggleSortByLatency: () -> Unit,
-    val onSetDnsChoice: (DnsChoice) -> Unit,
 )

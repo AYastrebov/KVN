@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,12 +51,12 @@ import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.UnstyledModalBottomSheet
 import com.composeunstyled.rememberModalBottomSheetState
-import com.github.kvn.component.LogsButton
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.ServerListActions
 import com.github.kvn.component.ServerListControls
 import com.github.kvn.component.ServerListPanel
 import com.github.kvn.component.ServerListState
+import com.github.kvn.component.SettingsButton
 import com.github.kvn.component.StatusPane
 import com.github.kvn.component.StatusReadout
 import com.github.kvn.engine.VpnState
@@ -112,7 +113,7 @@ fun MainScreen(
     vpnController: VpnController,
     onAddConfig: () -> Unit,
     onEditConfig: (String) -> Unit,
-    onOpenLogs: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val vpnState by vpnController.state.collectAsState()
     val selectedConfig by viewModel.selectedConfig.collectAsState()
@@ -134,7 +135,6 @@ fun MainScreen(
             hideAddresses = hideAddresses,
             sortByLatency = sortByLatency,
             canRefreshLatency = canRefreshLatency,
-            dnsChoice = dnsChoice,
         )
     val serverListControls =
         ServerListControls(
@@ -142,7 +142,6 @@ fun MainScreen(
             onRefreshLatency = viewModel::refreshLatency,
             onToggleHideAddresses = viewModel::toggleHideAddresses,
             onToggleSortByLatency = viewModel::toggleSortByLatency,
-            onSetDnsChoice = viewModel::setDnsChoice,
         )
 
     // VpnState.Connected carries cumulative byte counters that the engine
@@ -152,118 +151,23 @@ fun MainScreen(
     // whole state used to cost.
     val phase = vpnState.phase
 
-    // Tick once a second while connected; reset when fully disconnected. Held in
-    // Compose state because the VpnController surface only exposes coarse VpnState
-    // — and the timer is presentation-only.
-    val connectionSeconds by produceState(0L, phase) {
-        when (phase) {
-            ConnectionPhase.Connected -> while (true) {
-                delay(1.seconds)
-                value += 1
-            }
-            ConnectionPhase.Disconnected -> value = 0L
-            else -> { /* keep last value during Connecting / Disconnecting / Error */ }
-        }
-    }
+    val connectionSeconds by rememberConnectionSeconds(phase)
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val noConfigMessage = stringResource(Res.string.select_server_first)
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
-    val errorMessage =
-        (vpnState as? VpnState.Error)?.let {
-            stringResource(Res.string.vpn_error, it.reason)
-        }
-    LaunchedEffect(errorMessage) {
-        if (errorMessage != null) snackbarHostState.showSnackbar(errorMessage)
-    }
+    MainScreenSnackbars(
+        viewModel = viewModel,
+        vpnController = vpnController,
+        vpnState = vpnState,
+        snackbarHostState = snackbarHostState,
+    )
 
-    // "Switch to <config>?" snackbar — surfaced by VM when the user picks a
-    // different config in the bottom sheet while the tunnel is live. Action
-    // tap = stop A → switch → start B; dismiss = selection stays on A.
-    val pendingSwitch by viewModel.pendingSwitch.collectAsState()
-    val switchActionLabel = stringResource(Res.string.switch_action)
-    val pending = pendingSwitch
-    val pendingSwitchMessage =
-        if (pending != null) {
-            stringResource(Res.string.switch_to_config, pending.displayName)
-        } else {
-            null
-        }
-    LaunchedEffect(pendingSwitchMessage) {
-        val message = pendingSwitchMessage ?: return@LaunchedEffect
-        val result =
-            snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = switchActionLabel,
-                duration = SnackbarDuration.Short,
-            )
-        when (result) {
-            SnackbarResult.ActionPerformed -> viewModel.confirmSwitch()
-            SnackbarResult.Dismissed -> viewModel.dismissPendingSwitch()
-        }
-    }
+    val ipInfo by rememberExitIpInfo(phase)
 
-    // Non-fatal warnings from the controller — currently just the
-    // POST_NOTIFICATIONS-denied message on Android (iOS never emits).
-    LaunchedEffect(vpnController) {
-        vpnController.warnings.collect { warning ->
-            val message =
-                when (warning) {
-                    VpnWarning.NotificationPermissionDenied -> notificationDeniedMessage
-                }
-            snackbarHostState.showSnackbar(message)
-        }
-    }
-
-    // Public IP / country, refreshed every time the tunnel comes up. Cleared on
-    // teardown so a stale exit IP doesn't linger after disconnect.
-    //
-    // Retried with backoff rather than fetched once. The engine reports
-    // Connected as soon as the tunnel is configured, which is before the first
-    // packet completes a round trip — and an AmneziaWG handshake can take 15s+
-    // to settle when random_trailers has to be renegotiated. A single attempt
-    // at t=0 with a 5s timeout lost that race, and because PublicIpInfoFetcher
-    // folds every failure into null, the field then stayed blank for the whole
-    // session even once the tunnel came good.
-    var ipInfo by remember { mutableStateOf<PublicIpInfo?>(null) }
-    LaunchedEffect(phase) {
-        when (phase) {
-            ConnectionPhase.Connected -> {
-                var backoff = IP_LOOKUP_INITIAL_BACKOFF
-                while (true) {
-                    val info = PublicIpInfoFetcher.fetch()
-                    if (info != null) {
-                        ipInfo = info
-                        break
-                    }
-                    delay(backoff)
-                    backoff = (backoff * 2).coerceAtMost(IP_LOOKUP_MAX_BACKOFF)
-                }
-            }
-            ConnectionPhase.Disconnected -> ipInfo = null
-            else -> { /* keep last value during Connecting / Disconnecting / Error */ }
-        }
-    }
-
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val backgroundBrush =
-        remember(phase, surfaceColor) {
-            Brush.verticalGradient(
-                colors =
-                    listOf(
-                        surfaceColor,
-                        when (phase) {
-                            ConnectionPhase.Connected, ConnectionPhase.Disconnecting ->
-                                VpnGreenGlow.copy(alpha = 0.08f)
-                            ConnectionPhase.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
-                            else -> surfaceColor
-                        },
-                        surfaceColor,
-                    ),
-            )
-        }
+    val backgroundBrush = rememberBackgroundBrush(phase)
 
     val hazeState = remember { HazeState() }
 
@@ -318,7 +222,7 @@ fun MainScreen(
 
         val shell =
             MainShell(
-                onOpenLogs = onOpenLogs,
+                onOpenSettings = onOpenSettings,
                 readout =
                     StatusReadout(
                         vpnState = vpnState,
@@ -380,7 +284,7 @@ fun MainScreen(
  */
 private class MainShell(
     val readout: StatusReadout,
-    val onOpenLogs: () -> Unit,
+    val onOpenSettings: () -> Unit,
     val layoutMode: LayoutMode,
     val snackbarHostState: SnackbarHostState,
     val onPowerClick: () -> Unit,
@@ -402,7 +306,7 @@ private fun BoxScope.CompactShell(
     val density = LocalDensity.current
     var nodeSelectorHeightDp by remember { mutableStateOf(0.dp) }
 
-    LogsButton(onClick = shell.onOpenLogs, modifier = Modifier.align(Alignment.TopStart))
+    SettingsButton(onClick = shell.onOpenSettings, modifier = Modifier.align(Alignment.TopStart))
 
     // Main content — pad away from status bar / nav bar so text and the power
     // button never sit under system UI. The NodeSelector handles its own
@@ -525,7 +429,7 @@ private fun WideShell(
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             // Top-left, not top-right: the right corner belongs to the server
             // pane here, and to the node bar's add button in the compact shell.
-            LogsButton(onClick = shell.onOpenLogs, modifier = Modifier.align(Alignment.TopStart))
+            SettingsButton(onClick = shell.onOpenSettings, modifier = Modifier.align(Alignment.TopStart))
             StatusPane(
                 readout = shell.readout,
                 heightMode = shell.layoutMode.height,
@@ -552,6 +456,140 @@ private fun WideShell(
                     .padding(top = 16.dp),
         ) {
             panel()
+        }
+    }
+}
+
+/**
+ * Seconds since the tunnel came up, ticking once a second while connected and
+ * resetting when it goes fully down.
+ *
+ * Held in Compose state because the VpnController surface only exposes the
+ * coarse VpnState, and the timer is presentation-only.
+ */
+@Composable
+private fun rememberConnectionSeconds(phase: ConnectionPhase): State<Long> =
+    produceState(0L, phase) {
+        when (phase) {
+            ConnectionPhase.Connected -> while (true) {
+                delay(1.seconds)
+                value += 1
+            }
+            ConnectionPhase.Disconnected -> value = 0L
+            else -> { /* keep last value during Connecting / Disconnecting / Error */ }
+        }
+    }
+
+/**
+ * The proxy's exit IP and country, refreshed every time the tunnel comes up and
+ * cleared on teardown so a stale exit IP does not linger after disconnect.
+ *
+ * Retried with backoff rather than fetched once. The engine reports Connected as
+ * soon as the tunnel is configured, which is before the first packet completes a
+ * round trip — and an AmneziaWG handshake can take 15s+ to settle when
+ * random_trailers has to be renegotiated. A single attempt at t=0 with a 5s
+ * timeout lost that race, and because PublicIpInfoFetcher folds every failure
+ * into null, the field then stayed blank for the whole session even once the
+ * tunnel came good.
+ */
+@Composable
+private fun rememberExitIpInfo(phase: ConnectionPhase): State<PublicIpInfo?> =
+    produceState<PublicIpInfo?>(null, phase) {
+        when (phase) {
+            ConnectionPhase.Connected -> {
+                var backoff = IP_LOOKUP_INITIAL_BACKOFF
+                while (true) {
+                    val info = PublicIpInfoFetcher.fetch()
+                    if (info != null) {
+                        value = info
+                        break
+                    }
+                    delay(backoff)
+                    backoff = (backoff * 2).coerceAtMost(IP_LOOKUP_MAX_BACKOFF)
+                }
+            }
+            ConnectionPhase.Disconnected -> value = null
+            else -> { /* keep last value during Connecting / Disconnecting / Error */ }
+        }
+    }
+
+/** The screen's backdrop: a vertical gradient tinted by the tunnel's phase. */
+@Composable
+private fun rememberBackgroundBrush(phase: ConnectionPhase): Brush {
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    return remember(phase, surfaceColor) {
+        Brush.verticalGradient(
+            colors =
+                listOf(
+                    surfaceColor,
+                    when (phase) {
+                        ConnectionPhase.Connected, ConnectionPhase.Disconnecting ->
+                            VpnGreenGlow.copy(alpha = 0.08f)
+                        ConnectionPhase.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
+                        else -> surfaceColor
+                    },
+                    surfaceColor,
+                ),
+        )
+    }
+}
+
+/**
+ * Every message the main screen can raise: a tunnel error, the "switch to
+ * <config>?" confirmation, and the controller's non-fatal warnings.
+ */
+@Composable
+private fun MainScreenSnackbars(
+    viewModel: VpnViewModel,
+    vpnController: VpnController,
+    vpnState: VpnState,
+    snackbarHostState: SnackbarHostState,
+) {
+    val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
+
+    val errorMessage =
+        (vpnState as? VpnState.Error)?.let {
+            stringResource(Res.string.vpn_error, it.reason)
+        }
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) snackbarHostState.showSnackbar(errorMessage)
+    }
+
+    // "Switch to <config>?" snackbar — surfaced by VM when the user picks a
+    // different config in the bottom sheet while the tunnel is live. Action
+    // tap = stop A → switch → start B; dismiss = selection stays on A.
+    val pendingSwitch by viewModel.pendingSwitch.collectAsState()
+    val switchActionLabel = stringResource(Res.string.switch_action)
+    val pending = pendingSwitch
+    val pendingSwitchMessage =
+        if (pending != null) {
+            stringResource(Res.string.switch_to_config, pending.displayName)
+        } else {
+            null
+        }
+    LaunchedEffect(pendingSwitchMessage) {
+        val message = pendingSwitchMessage ?: return@LaunchedEffect
+        val result =
+            snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = switchActionLabel,
+                duration = SnackbarDuration.Short,
+            )
+        when (result) {
+            SnackbarResult.ActionPerformed -> viewModel.confirmSwitch()
+            SnackbarResult.Dismissed -> viewModel.dismissPendingSwitch()
+        }
+    }
+
+    // Non-fatal warnings from the controller — currently just the
+    // POST_NOTIFICATIONS-denied message on Android (iOS never emits).
+    LaunchedEffect(vpnController) {
+        vpnController.warnings.collect { warning ->
+            val message =
+                when (warning) {
+                    VpnWarning.NotificationPermissionDenied -> notificationDeniedMessage
+                }
+            snackbarHostState.showSnackbar(message)
         }
     }
 }
