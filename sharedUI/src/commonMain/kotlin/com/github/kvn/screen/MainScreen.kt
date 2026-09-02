@@ -4,15 +4,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +44,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.DragIndication
+import com.composeunstyled.ModalBottomSheetState
 import com.composeunstyled.Scrim
 import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
@@ -55,11 +60,14 @@ import com.github.kvn.component.StatusPane
 import com.github.kvn.component.StatusReadout
 import com.github.kvn.engine.VpnState
 import com.github.kvn.latency.sortedByLatency
-import com.github.kvn.layout.HeightMode
+import com.github.kvn.layout.LayoutMode
+import com.github.kvn.layout.WidthMode
+import com.github.kvn.layout.rememberLayoutMode
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
 import com.github.kvn.theme.VpnGreenGlow
 import com.github.kvn.theme.VpnOrangeGlow
+import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
@@ -87,6 +95,16 @@ import kotlin.time.Duration.Companion.seconds
  */
 private val IP_LOOKUP_INITIAL_BACKOFF = 3.seconds
 private val IP_LOOKUP_MAX_BACKOFF = 30.seconds
+
+/**
+ * The server pane's width at wide widths, and its ceiling as a share of the
+ * window. 420 dp is what the header needs to fit its title beside four icon
+ * buttons; the fraction keeps the status pane the larger half on a landscape
+ * phone, where the window is only about 920 dp wide.
+ */
+private val WIDE_PANE_WIDTH = 420.dp
+private const val WIDE_PANE_MAX_FRACTION = 0.5f
+private val WIDE_PANE_SHAPE = RoundedCornerShape(24.dp)
 
 @Composable
 fun MainScreen(
@@ -150,8 +168,6 @@ fun MainScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    var nodeSelectorHeightDp by remember { mutableStateOf(0.dp) }
     val noConfigMessage = stringResource(Res.string.select_server_first)
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
@@ -264,6 +280,15 @@ fun MainScreen(
             detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded),
         )
 
+    val layoutMode = rememberLayoutMode()
+
+    // A sheet left open before rotating into the wide layout would reappear,
+    // still expanded, on rotating back — over a screen whose list has since
+    // been a pane. Hide it whenever the pane takes over.
+    LaunchedEffect(layoutMode.width) {
+        if (layoutMode.width == WidthMode.Wide) sheetState.targetDetent = SheetDetent.Hidden
+    }
+
     Box(
         modifier = Modifier.fillMaxSize().hazeSource(hazeState),
     ) {
@@ -276,12 +301,6 @@ fun MainScreen(
                     .background(brush = backgroundBrush),
         )
 
-        LogsButton(onClick = onOpenLogs, modifier = Modifier.align(Alignment.TopEnd))
-
-        // Main content — pad away from status bar / nav bar so text and the
-        // power button never sit under system UI. The NodeSelector handles its
-        // own nav-bar inset internally so it can render its background flush
-        // to the screen bottom.
         val onPowerClick: () -> Unit = {
             when (vpnState) {
                 VpnState.Disconnected, is VpnState.Error -> {
@@ -297,107 +316,242 @@ fun MainScreen(
             }
         }
 
-        StatusPane(
-            readout =
-                StatusReadout(
-                    vpnState = vpnState,
-                    phase = phase,
-                    connectionSeconds = connectionSeconds,
-                    ipInfo = ipInfo,
-                    hideAddresses = hideAddresses,
-                ),
-            heightMode = HeightMode.Regular,
-            onPowerClick = onPowerClick,
-            onToggleHideAddresses = viewModel::toggleHideAddresses,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 24.dp),
-        )
+        val shell =
+            MainShell(
+                onOpenLogs = onOpenLogs,
+                readout =
+                    StatusReadout(
+                        vpnState = vpnState,
+                        phase = phase,
+                        connectionSeconds = connectionSeconds,
+                        ipInfo = ipInfo,
+                        hideAddresses = hideAddresses,
+                    ),
+                layoutMode = layoutMode,
+                snackbarHostState = snackbarHostState,
+                onPowerClick = onPowerClick,
+                onToggleHideAddresses = viewModel::toggleHideAddresses,
+            )
 
-        // Snackbar above the node selector. Lift = node selector's measured
-        // height (which already includes the platform's bottom inset) + 8dp
-        // gap, so the snackbar always clears the home indicator on iOS and
-        // the gesture bar on Android without a hardcoded inset estimate.
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = nodeSelectorHeightDp + 8.dp),
-        )
+        val panel: @Composable () -> Unit = {
+            ServerListPanel(
+                state = serverListState,
+                actions =
+                    ServerListActions(
+                        onSelect = { id ->
+                            viewModel.selectConfig(id)
+                            sheetState.targetDetent = SheetDetent.Hidden
+                        },
+                        onEdit = { id ->
+                            sheetState.targetDetent = SheetDetent.Hidden
+                            onEditConfig(id)
+                        },
+                        onDelete = viewModel::deleteConfig,
+                    ),
+                controls = serverListControls,
+                showAddButton = layoutMode.width == WidthMode.Wide,
+            )
+        }
 
-        // Node selector pinned to bottom — blurred background via haze
-        NodeSelector(
-            selectedConfig = selectedConfig,
-            vpnState = vpnState,
-            hideAddresses = hideAddresses,
-            onNodeClick = { sheetState.targetDetent = SheetDetent.FullyExpanded },
-            onAddClick = onAddConfig,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .onSizeChanged { size ->
-                        nodeSelectorHeightDp = with(density) { size.height.toDp() }
+        when (layoutMode.width) {
+            WidthMode.Compact ->
+                CompactShell(
+                    shell = shell,
+                    selectedConfig = selectedConfig,
+                    onAddConfig = onAddConfig,
+                    onOpenSheet = { sheetState.targetDetent = SheetDetent.FullyExpanded },
+                    sheet = {
+                        ServerSheet(
+                            sheetState = sheetState,
+                            hazeState = hazeState,
+                            scrimHazeStyle = scrimHazeStyle,
+                            panel = panel,
+                        )
                     },
-        )
-
-        // Config list bottom sheet
-        UnstyledModalBottomSheet(
-            state = sheetState,
-            overlay = {
-                Scrim(
-                    modifier = Modifier.hazeEffect(hazeState, style = scrimHazeStyle),
-                    scrimColor = Color.Transparent,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
                 )
-            },
+            WidthMode.Wide -> WideShell(shell = shell, panel = panel)
+        }
+    }
+}
+
+/**
+ * The parts of [MainScreen] both shells draw, bundled so each shell keeps a
+ * readable signature.
+ */
+private class MainShell(
+    val readout: StatusReadout,
+    val onOpenLogs: () -> Unit,
+    val layoutMode: LayoutMode,
+    val snackbarHostState: SnackbarHostState,
+    val onPowerClick: () -> Unit,
+    val onToggleHideAddresses: () -> Unit,
+)
+
+/**
+ * Phone portrait: status column filling the screen, snackbar and node bar
+ * pinned to the bottom, and the server list behind a modal sheet.
+ */
+@Composable
+private fun BoxScope.CompactShell(
+    shell: MainShell,
+    selectedConfig: SavedConfig?,
+    onAddConfig: () -> Unit,
+    onOpenSheet: () -> Unit,
+    sheet: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    var nodeSelectorHeightDp by remember { mutableStateOf(0.dp) }
+
+    LogsButton(onClick = shell.onOpenLogs, modifier = Modifier.align(Alignment.TopStart))
+
+    // Main content — pad away from status bar / nav bar so text and the power
+    // button never sit under system UI. The NodeSelector handles its own
+    // nav-bar inset internally so it can render its background flush to the
+    // screen bottom.
+    StatusPane(
+        readout = shell.readout,
+        heightMode = shell.layoutMode.height,
+        onPowerClick = shell.onPowerClick,
+        onToggleHideAddresses = shell.onToggleHideAddresses,
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 24.dp),
+    )
+
+    // Snackbar above the node selector. Lift = node selector's measured height
+    // (which already includes the platform's bottom inset) + 8dp gap, so the
+    // snackbar always clears the home indicator on iOS and the gesture bar on
+    // Android without a hardcoded inset estimate.
+    SnackbarHost(
+        hostState = shell.snackbarHostState,
+        modifier =
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = nodeSelectorHeightDp + 8.dp),
+    )
+
+    // Node selector pinned to bottom — blurred background via haze
+    NodeSelector(
+        selectedConfig = selectedConfig,
+        vpnState = shell.readout.vpnState,
+        hideAddresses = shell.readout.hideAddresses,
+        onNodeClick = onOpenSheet,
+        onAddClick = onAddConfig,
+        modifier =
+            Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { size ->
+                    nodeSelectorHeightDp = with(density) { size.height.toDp() }
+                },
+    )
+
+    sheet()
+}
+
+/** The compact shell's server list: the panel in a modal bottom sheet. */
+@Composable
+private fun ServerSheet(
+    sheetState: ModalBottomSheetState,
+    hazeState: HazeState,
+    scrimHazeStyle: HazeStyle,
+    panel: @Composable () -> Unit,
+) {
+    UnstyledModalBottomSheet(
+        state = sheetState,
+        overlay = {
+            Scrim(
+                modifier = Modifier.hazeEffect(hazeState, style = scrimHazeStyle),
+                scrimColor = Color.Transparent,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            )
+        },
+    ) {
+        Sheet(
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Sheet(
-                modifier = Modifier.fillMaxWidth(),
+            val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .shadow(elevation = 24.dp, shape = sheetShape, clip = false)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow, sheetShape)
+                        .padding(top = 12.dp),
             ) {
-                val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                Column(
+                // Drag handle
+                DragIndication(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-                            .shadow(elevation = 24.dp, shape = sheetShape, clip = false)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow, sheetShape)
-                            .padding(top = 12.dp),
-                ) {
-                    // Drag handle
-                    DragIndication(
-                        modifier =
-                            Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .size(width = 40.dp, height = 4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)),
-                    )
+                            .align(Alignment.CenterHorizontally)
+                            .size(width = 40.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)),
+                )
 
-                    Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
 
-                    ServerListPanel(
-                        state = serverListState,
-                        actions =
-                            ServerListActions(
-                                onSelect = { id ->
-                                    viewModel.selectConfig(id)
-                                    sheetState.targetDetent = SheetDetent.Hidden
-                                },
-                                onEdit = { id ->
-                                    sheetState.targetDetent = SheetDetent.Hidden
-                                    onEditConfig(id)
-                                },
-                                onDelete = viewModel::deleteConfig,
-                            ),
-                        controls = serverListControls,
-                        showAddButton = false,
-                    )
-                }
+                panel()
+
+                // The host's inset, not the panel's: clears the gesture bar.
+                Spacer(Modifier.height(24.dp))
             }
+        }
+    }
+}
+
+/**
+ * Wide window — landscape phone, tablet, open foldable: the status pane on the
+ * left, the server list as a permanent pane on the right.
+ *
+ * The node bar and the sheet are not composed at all. The bar's server name and
+ * protocol are on the selected list row, and its status dot duplicates the power
+ * button and phase label beside it, so nothing it carried is lost; its add
+ * button moves into the panel header.
+ */
+@Composable
+private fun WideShell(
+    shell: MainShell,
+    panel: @Composable () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            // Top-left, not top-right: the right corner belongs to the server
+            // pane here, and to the node bar's add button in the compact shell.
+            LogsButton(onClick = shell.onOpenLogs, modifier = Modifier.align(Alignment.TopStart))
+            StatusPane(
+                readout = shell.readout,
+                heightMode = shell.layoutMode.height,
+                onPowerClick = shell.onPowerClick,
+                onToggleHideAddresses = shell.onToggleHideAddresses,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            )
+            SnackbarHost(
+                hostState = shell.snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+            )
+        }
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxHeight()
+                    // 360 dp, but never more than 40% of the window: on a
+                    // landscape phone the status pane needs the rest.
+                    .fillMaxWidth(WIDE_PANE_MAX_FRACTION)
+                    .widthIn(max = WIDE_PANE_WIDTH)
+                    .padding(top = 16.dp, end = 16.dp, bottom = 16.dp)
+                    .shadow(elevation = 24.dp, shape = WIDE_PANE_SHAPE, clip = false)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, WIDE_PANE_SHAPE)
+                    .padding(top = 16.dp),
+        ) {
+            panel()
         }
     }
 }
