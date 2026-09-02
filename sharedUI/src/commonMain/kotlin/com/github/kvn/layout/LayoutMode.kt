@@ -1,6 +1,6 @@
 package com.github.kvn.layout
 
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.window.core.layout.WindowSizeClass
 
@@ -42,4 +42,4 @@ fun layoutModeFor(sizeClass: WindowSizeClass): LayoutMode =
 
 /** The current window's [LayoutMode]; recomposes when the window crosses a breakpoint. */
 @Composable
-fun rememberLayoutMode(): LayoutMode = layoutModeFor(currentWindowAdaptiveInfo().windowSizeClass)
+fun rememberLayoutMode(): LayoutMode = layoutModeFor(currentWindowAdaptiveInfoV2().windowSizeClass)
