@@ -175,7 +175,9 @@ private fun KeysAndPeerSection(
             onValueChange = { onChange(input.copy(mtu = it)) },
             label = stringResource(Res.string.wg_mtu_hint),
             modifier = Modifier.fillMaxWidth(),
-            supporting = errors[WgField.MTU],
+            // The fragmentation warning is not an error and does not block Save;
+            // it defers to one when the box does not hold a number at all.
+            supporting = errors[WgField.MTU] ?: input.fragmentationHint(),
         )
         FormField(
             value = input.keepalive,
