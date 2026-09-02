@@ -109,4 +109,10 @@
     <string name="wg_disable_cookies_label">DisableCookies</string>
     <string name="hide_addresses">Hide addresses</string>
     <string name="show_addresses">Show addresses</string>
+    <string name="logs">Logs</string>
+    <string name="logs_open">Open logs</string>
+    <string name="logs_empty">No engine logs yet. Connect the tunnel and they will appear here.</string>
+    <string name="logs_share">Share</string>
+    <string name="logs_clear">Clear</string>
+    <string name="logs_share_caution">The log names your server address and ports.</string>
 </resources>

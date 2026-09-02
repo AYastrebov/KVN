@@ -89,4 +89,10 @@
     <string name="wg_disable_cookies_label">DisableCookies</string>
     <string name="hide_addresses">Adressen verbergen</string>
     <string name="show_addresses">Adressen tonen</string>
+    <string name="logs">Logboek</string>
+    <string name="logs_open">Logboek openen</string>
+    <string name="logs_empty">Nog geen enginelogboek. Maak verbinding, dan verschijnt het hier.</string>
+    <string name="logs_share">Delen</string>
+    <string name="logs_clear">Wissen</string>
+    <string name="logs_share_caution">Het logboek noemt je serveradres en poorten.</string>
 </resources>

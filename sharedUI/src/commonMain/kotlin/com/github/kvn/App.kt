@@ -18,8 +18,11 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.github.kvn.deeplink.DeepLinkImportDialog
+import com.github.kvn.diagnostics.DiagnosticsLog
+import com.github.kvn.diagnostics.NoDiagnosticsLog
 import com.github.kvn.screen.AddConfigScreen
 import com.github.kvn.screen.EditConfigScreen
+import com.github.kvn.screen.LogsScreen
 import com.github.kvn.screen.MainScreen
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.AppTheme
@@ -34,6 +37,8 @@ private sealed class Screen {
     data class EditConfig(
         val id: String,
     ) : Screen()
+
+    data object Logs : Screen()
 }
 
 private val ScreenSaver: Saver<Screen, String> =
@@ -43,6 +48,7 @@ private val ScreenSaver: Saver<Screen, String> =
                 Screen.Main -> "main"
                 Screen.AddConfig -> "add"
                 is Screen.EditConfig -> "edit:${screen.id}"
+                Screen.Logs -> "logs"
             }
         },
         restore = { token ->
@@ -50,6 +56,7 @@ private val ScreenSaver: Saver<Screen, String> =
                 token == "main" -> Screen.Main
                 token == "add" -> Screen.AddConfig
                 token.startsWith("edit:") -> Screen.EditConfig(token.removePrefix("edit:"))
+                token == "logs" -> Screen.Logs
                 else -> Screen.Main
             }
         },
@@ -59,6 +66,7 @@ private val ScreenSaver: Saver<Screen, String> =
 fun App(
     configStore: ConfigStore,
     vpnController: VpnController,
+    diagnosticsLog: DiagnosticsLog = NoDiagnosticsLog,
     onThemeChanged: @Composable (isDark: Boolean) -> Unit = {},
 ) = AppTheme(onThemeChanged) {
     val viewModel = viewModel { VpnViewModel(configStore, vpnController) }
@@ -95,6 +103,7 @@ fun App(
                     vpnController = vpnController,
                     onAddConfig = { currentScreen = Screen.AddConfig },
                     onEditConfig = { id -> currentScreen = Screen.EditConfig(id) },
+                    onOpenLogs = { currentScreen = Screen.Logs },
                 )
             Screen.AddConfig ->
                 AddConfigScreen(
@@ -105,6 +114,11 @@ fun App(
                 EditConfigScreen(
                     viewModel = viewModel,
                     configId = screen.id,
+                    onBack = { currentScreen = Screen.Main },
+                )
+            Screen.Logs ->
+                LogsScreen(
+                    diagnosticsLog = diagnosticsLog,
                     onBack = { currentScreen = Screen.Main },
                 )
         }
