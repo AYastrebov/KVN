@@ -9,6 +9,7 @@ buildConfig = "6.0.10"
 compose-multiplatform = "1.12.0"
 composeHotReload = "1.2.0"
 composeUnstyled = "2.9.0"
+material3Adaptive = "1.3.0-beta02"
 detekt = "1.23.8"
 haze = "1.7.2"
 kermit = "2.1.0"
@@ -48,6 +49,7 @@ compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "
 compose-ui-tooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "compose-multiplatform" }
 compose-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "compose-multiplatform" }
 compose-unstyled = { module = "com.composables:composeunstyled", version.ref = "composeUnstyled" }
+material3-adaptive = { module = "org.jetbrains.compose.material3.adaptive:adaptive", version.ref = "material3Adaptive" }
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 haze-materials = { module = "dev.chrisbanes.haze:haze-materials", version.ref = "haze" }
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }

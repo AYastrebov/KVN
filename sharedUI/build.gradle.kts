@@ -97,6 +97,7 @@ kotlin {
             implementation(libs.kotlinx.datetime)
             implementation(libs.materialKolor)
             implementation(libs.compose.unstyled)
+            implementation(libs.material3.adaptive)
             implementation(libs.haze)
             implementation(libs.haze.materials)
             implementation(libs.ksafe)
