@@ -2,6 +2,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.ComposeUIViewController
 import com.github.kvn.App
+import com.github.kvn.diagnostics.IosDiagnosticsLog
 import com.github.kvn.storage.KSafeConfigStore
 import com.github.kvn.vpn.IosVpnBridge
 import com.github.kvn.vpn.IosVpnController
@@ -32,6 +33,7 @@ fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
         App(
             configStore = configStore,
             vpnController = vpnController,
+            diagnosticsLog = IosDiagnosticsLog(),
             onThemeChanged = { ThemeChanged(it) },
         )
     }
