@@ -76,11 +76,11 @@ fun ServerListPanel(
                 textAlign = TextAlign.Center,
             )
         } else {
-            // weight(fill = false) so a short list stays short in the sheet,
-            // while a long one yields the bottom of the pane to the DNS row
-            // instead of pushing it off-screen.
+            // fill = false so the modal sheet still wraps its content: with
+            // fill = true the list claims the sheet's whole height and the
+            // sheet opens full-screen over the status bar.
             LazyColumn(
-                modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                modifier = Modifier.weight(1f, fill = false).padding(horizontal = 16.dp),
             ) {
                 itemsIndexed(
                     items = state.configs,
