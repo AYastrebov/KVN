@@ -54,6 +54,12 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Height of the status slot: 120 dp of timer / IP / country, then two ~22 dp traffic rows. */
 private val STATUS_SLOT_HEIGHT = 180.dp
+
+/** Clears the status bar and the logs button in the tall arrangement. */
+private val TALL_TOP_SPACE = 60.dp
+
+/** Between the power button and the read-out when they sit side by side. */
+private val SHORT_PANE_GAP = 32.dp
 private val IP_BLOCK_TOP = 44.dp
 private val TRAFFIC_BLOCK_TOP = 120.dp
 private const val SECONDS_PER_MINUTE = 60
@@ -75,12 +81,12 @@ internal fun StatusPane(
     modifier: Modifier = Modifier,
 ) {
     when (heightMode) {
-        HeightMode.Regular, HeightMode.Short ->
+        HeightMode.Regular ->
             Column(
                 modifier = modifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(60.dp))
+                Spacer(Modifier.height(TALL_TOP_SPACE))
 
                 PhaseLabel(readout.phase)
 
@@ -94,6 +100,42 @@ internal fun StatusPane(
 
                 Spacer(Modifier.weight(1f))
             }
+        HeightMode.Short ->
+            ShortStatusPane(
+                readout = readout,
+                onPowerClick = onPowerClick,
+                onToggleHideAddresses = onToggleHideAddresses,
+                modifier = modifier,
+            )
+    }
+}
+
+/**
+ * Landscape phone: the power button on the left, the label and read-out on the
+ * right, both vertically centred. The read-out keeps the same fixed-offset slot
+ * as the tall arrangement, so IP and traffic loading do not move the timer.
+ */
+@Composable
+private fun ShortStatusPane(
+    readout: StatusReadout,
+    onPowerClick: () -> Unit,
+    onToggleHideAddresses: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SHORT_PANE_GAP),
+    ) {
+        PowerButton(state = readout.vpnState, onClick = onPowerClick)
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PhaseLabel(readout.phase)
+            Spacer(Modifier.height(16.dp))
+            StatusSlot(readout = readout, onToggleHideAddresses = onToggleHideAddresses)
+        }
     }
 }
 
