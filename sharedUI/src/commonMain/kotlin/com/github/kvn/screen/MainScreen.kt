@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -98,13 +99,14 @@ private val IP_LOOKUP_INITIAL_BACKOFF = 3.seconds
 private val IP_LOOKUP_MAX_BACKOFF = 30.seconds
 
 /**
- * The server pane's width at wide widths, and its ceiling as a share of the
- * window. 420 dp is what the header needs to fit its title beside four icon
- * buttons; the fraction keeps the status pane the larger half on a landscape
- * phone, where the window is only about 920 dp wide.
+ * The server pane's width at wide widths. 420 dp is what its header needs to
+ * fit the title beside four icon buttons, and what a row needs before the
+ * server name wraps mid-word.
  */
 private val WIDE_PANE_WIDTH = 420.dp
-private const val WIDE_PANE_MAX_FRACTION = 0.5f
+
+/** What the status pane keeps: the 220 dp power button and its side padding. */
+private val STATUS_PANE_MIN_WIDTH = 280.dp
 private val WIDE_PANE_SHAPE = RoundedCornerShape(24.dp)
 
 @Composable
@@ -420,42 +422,50 @@ private fun WideShell(
     shell: MainShell,
     panel: @Composable () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            // Top-left, not top-right: the right corner belongs to the server
-            // pane here, and to the node bar's add button in the compact shell.
-            SettingsButton(onClick = shell.onOpenSettings, modifier = Modifier.align(Alignment.TopStart))
-            StatusPane(
-                readout = shell.readout,
-                heightMode = shell.layoutMode.height,
-                onPowerClick = shell.onPowerClick,
-                onToggleHideAddresses = shell.onToggleHideAddresses,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-            )
-            SnackbarHost(
-                hostState = shell.snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-            )
-        }
-        Column(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // Component-relative, so BoxWithConstraints rather than the window size
+        // class: the pane wants its full 420 dp and yields only what the status
+        // pane needs. A plain fraction gave a 700 dp foldable a 350 dp pane,
+        // narrow enough to wrap server names mid-word.
+        val paneWidth = minOf(WIDE_PANE_WIDTH, maxWidth - STATUS_PANE_MIN_WIDTH)
+        Row(
             modifier =
                 Modifier
-                    .fillMaxHeight()
-                    // 360 dp, but never more than 40% of the window: on a
-                    // landscape phone the status pane needs the rest.
-                    .fillMaxWidth(WIDE_PANE_MAX_FRACTION)
-                    .widthIn(max = WIDE_PANE_WIDTH)
-                    .padding(top = 16.dp, end = 16.dp, bottom = 16.dp)
-                    .shadow(elevation = 24.dp, shape = WIDE_PANE_SHAPE, clip = false)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow, WIDE_PANE_SHAPE)
-                    .padding(top = 16.dp),
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            panel()
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                // Top-left, not top-right: the right corner belongs to the
+                // server pane here, and to the node bar's add button in the
+                // compact shell.
+                SettingsButton(
+                    onClick = shell.onOpenSettings,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
+                StatusPane(
+                    readout = shell.readout,
+                    heightMode = shell.layoutMode.height,
+                    onPowerClick = shell.onPowerClick,
+                    onToggleHideAddresses = shell.onToggleHideAddresses,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                )
+                SnackbarHost(
+                    hostState = shell.snackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                )
+            }
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxHeight()
+                        .width(paneWidth)
+                        .padding(top = 16.dp, end = 16.dp, bottom = 16.dp)
+                        .shadow(elevation = 24.dp, shape = WIDE_PANE_SHAPE, clip = false)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow, WIDE_PANE_SHAPE)
+                        .padding(top = 16.dp),
+            ) {
+                panel()
+            }
         }
     }
 }
