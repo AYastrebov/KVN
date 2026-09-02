@@ -1,6 +1,8 @@
 package com.github.kvn.androidApp.vpn
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
 import com.github.kvn.diagnostics.DiagnosticsLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,5 +20,23 @@ class AndroidDiagnosticsLog(
 
     override suspend fun clear() = withContext(Dispatchers.IO) { AndroidLogFiles.clear(context) }
 
-    override suspend fun share() = Unit // wired in Task 5
+    override suspend fun share() {
+        val uris =
+            withContext(Dispatchers.IO) {
+                AndroidLogFiles.shareableFiles(context).map { file ->
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                }
+            }
+        if (uris.isEmpty()) return
+
+        val send =
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "text/plain"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        // Started from a non-Activity context: the chooser needs its own task.
+        val chooser = Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }
 }
