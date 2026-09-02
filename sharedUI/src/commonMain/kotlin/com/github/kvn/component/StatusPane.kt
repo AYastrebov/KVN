@@ -14,7 +14,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,7 +59,7 @@ private val STATUS_SLOT_HEIGHT = 180.dp
 private val TALL_TOP_SPACE = 60.dp
 
 /** Between the power button and the read-out when they sit side by side. */
-private val SHORT_PANE_GAP = 32.dp
+private val SHORT_PANE_GAP = 24.dp
 private val IP_BLOCK_TOP = 44.dp
 private val TRAFFIC_BLOCK_TOP = 120.dp
 private const val SECONDS_PER_MINUTE = 60
@@ -112,9 +111,14 @@ internal fun StatusPane(
 }
 
 /**
- * Landscape phone: the power button on the left, the label and read-out on the
- * right, both vertically centred. The read-out keeps the same fixed-offset slot
- * as the tall arrangement, so IP and traffic loading do not move the timer.
+ * Landscape phone: the phase label across the top, the power button and the
+ * read-out side by side under it.
+ *
+ * The label spans the full width rather than sharing the read-out's column.
+ * That column is only about 200 dp wide here, and at the 1.15 font scale a
+ * real device reported, "Disconnected" at `headlineLarge` overflowed it and
+ * clipped mid-word. The read-out keeps the same fixed-offset slot as the tall
+ * arrangement, so IP and traffic loading do not move the timer.
  */
 @Composable
 private fun ShortStatusPane(
@@ -123,20 +127,28 @@ private fun ShortStatusPane(
     onToggleHideAddresses: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    Column(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(SHORT_PANE_GAP),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        PowerButton(state = readout.vpnState, onClick = onPowerClick)
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Spacer(Modifier.weight(1f))
+
+        PhaseLabel(readout.phase, MaterialTheme.typography.headlineLarge)
+
+        Spacer(Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SHORT_PANE_GAP),
         ) {
-            PhaseLabel(readout.phase, MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(16.dp))
-            StatusSlot(readout = readout, onToggleHideAddresses = onToggleHideAddresses)
+            PowerButton(state = readout.vpnState, onClick = onPowerClick)
+            Box(modifier = Modifier.weight(1f)) {
+                StatusStack(readout = readout, onToggleHideAddresses = onToggleHideAddresses)
+            }
         }
+
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -202,13 +214,47 @@ private fun StatusSlot(
     Box(
         modifier = Modifier.height(STATUS_SLOT_HEIGHT).fillMaxWidth(),
     ) {
-        TimerBlock(readout)
-        ExitIpBlock(readout, onToggleHideAddresses)
-        TrafficBlock(readout.vpnState)
+        TimerBlock(readout, Modifier.align(Alignment.TopCenter))
+        ExitIpBlock(
+            readout,
+            onToggleHideAddresses,
+            Modifier.align(Alignment.TopCenter).padding(top = IP_BLOCK_TOP),
+        )
+        TrafficBlock(
+            readout.vpnState,
+            Modifier.align(Alignment.TopCenter).padding(top = TRAFFIC_BLOCK_TOP),
+        )
         DisconnectedHint(
             visible = readout.vpnState == VpnState.Disconnected,
             modifier = Modifier.align(Alignment.TopCenter),
         )
+    }
+}
+
+/**
+ * The same read-out as [StatusSlot], stacked normally rather than pinned at
+ * fixed offsets.
+ *
+ * The offsets exist to stop the power button jumping as sections appear; in
+ * the short arrangement the button is beside the read-out, not above it, so
+ * nothing jumps. Pinning here actively hurts: the column is about 200 dp wide,
+ * every line wraps at a large font scale, and sections at fixed offsets then
+ * overlap each other.
+ */
+@Composable
+private fun StatusStack(
+    readout: StatusReadout,
+    onToggleHideAddresses: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TimerBlock(readout)
+        ExitIpBlock(readout, onToggleHideAddresses)
+        TrafficBlock(readout.vpnState)
+        DisconnectedHint(visible = readout.vpnState == VpnState.Disconnected)
     }
 }
 
@@ -218,11 +264,14 @@ private fun StatusSlot(
  * taller line box.
  */
 @Composable
-private fun BoxScope.TimerBlock(readout: StatusReadout) {
+private fun TimerBlock(
+    readout: StatusReadout,
+    modifier: Modifier = Modifier,
+) {
     val isConnectedOrDisconnecting =
         readout.vpnState is VpnState.Connected || readout.vpnState == VpnState.Disconnecting
     Column(
-        modifier = Modifier.align(Alignment.TopCenter),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AnimatedVisibility(
@@ -259,9 +308,10 @@ private fun BoxScope.TimerBlock(readout: StatusReadout) {
 
 /** The proxy's exit IP and country, pinned below the timer; tapping the IP masks it. */
 @Composable
-private fun BoxScope.ExitIpBlock(
+private fun ExitIpBlock(
     readout: StatusReadout,
     onToggleHideAddresses: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isConnectedOrDisconnecting =
         readout.vpnState is VpnState.Connected || readout.vpnState == VpnState.Disconnecting
@@ -270,7 +320,7 @@ private fun BoxScope.ExitIpBlock(
     val revealLabel =
         stringResource(if (readout.hideAddresses) Res.string.show_addresses else Res.string.hide_addresses)
     Column(
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = IP_BLOCK_TOP),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AnimatedVisibility(
@@ -339,9 +389,12 @@ private fun BoxScope.ExitIpBlock(
  * visible. Rates reset to zero in rememberTrafficRates when not Connected.
  */
 @Composable
-private fun BoxScope.TrafficBlock(vpnState: VpnState) {
+private fun TrafficBlock(
+    vpnState: VpnState,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = TRAFFIC_BLOCK_TOP),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AnimatedVisibility(
