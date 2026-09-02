@@ -17,8 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.LatencyResult
+import com.github.kvn.theme.VpnOrange
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.add_server
 import kvn.sharedui.generated.resources.hide_addresses
@@ -78,7 +80,7 @@ fun ServerListPanel(
             // while a long one yields the bottom of the pane to the DNS row
             // instead of pushing it off-screen.
             LazyColumn(
-                modifier = Modifier.weight(1f, fill = false).padding(horizontal = 16.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
             ) {
                 itemsIndexed(
                     items = state.configs,
@@ -105,8 +107,6 @@ fun ServerListPanel(
             onSelect = controls.onSetDnsChoice,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
-
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -132,6 +132,8 @@ private fun PanelHeader(
             text = stringResource(Res.string.select_server),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
         IconButton(onClick = controls.onRefreshLatency, enabled = canRefreshLatency) {
@@ -165,7 +167,9 @@ private fun PanelHeader(
                 Icon(
                     imageVector = vectorResource(Res.drawable.ic_add),
                     contentDescription = stringResource(Res.string.add_server),
-                    tint = accent,
+                    // The bar's add button is orange on every other screen; the
+                    // theme primary would make this one the odd blue out.
+                    tint = VpnOrange,
                 )
             }
         }
