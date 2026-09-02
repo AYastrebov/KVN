@@ -123,9 +123,24 @@ final class PacketTunnelProvider: ShoesPacketTunnelProvider, @unchecked Sendable
         logRotationTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.logRotationInterval)
-                self?.rotateLogIfNeeded()
+                // A deallocated provider has nothing left to rotate; let the
+                // task end rather than wake every 30 s for nothing.
+                guard let self else { return }
+                self.rotateLogIfNeeded()
             }
         }
+    }
+
+    /// The system is stopping the tunnel. Without this the task outlives the
+    /// session, waking on schedule until the extension process is torn down --
+    /// which the system does not promise to do promptly.
+    override func report(stopReason: NEProviderStopReason) {
+        logRotationTask?.cancel()
+        logRotationTask = nil
+    }
+
+    deinit {
+        logRotationTask?.cancel()
     }
 
     /// shoes appends without bound, so the host caps it. Rename-then-reopen:

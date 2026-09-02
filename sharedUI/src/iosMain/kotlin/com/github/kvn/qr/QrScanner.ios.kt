@@ -4,6 +4,7 @@ package com.github.kvn.qr
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.github.kvn.uikit.rootViewController
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCAction
@@ -28,7 +29,6 @@ import platform.AVFoundation.AVMetadataMachineReadableCodeObject
 import platform.AVFoundation.AVMetadataObjectTypeQRCode
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSError
-import platform.UIKit.UIApplication
 import platform.UIKit.UIButton
 import platform.UIKit.UIButtonTypeSystem
 import platform.UIKit.UIColor
@@ -44,8 +44,7 @@ actual fun rememberQrScanner(): QrScanner? = remember { IosQrScanner() }
 
 private class IosQrScanner : QrScanner {
     override suspend fun scan(): String? = withContext(Dispatchers.Main) {
-        val rootController = UIApplication.sharedApplication.keyWindow?.rootViewController
-            ?: return@withContext null
+        val rootController = rootViewController() ?: return@withContext null
         suspendCancellableCoroutine { cont ->
             val controller = QrScannerViewController { result ->
                 if (cont.isActive) cont.resume(result)
