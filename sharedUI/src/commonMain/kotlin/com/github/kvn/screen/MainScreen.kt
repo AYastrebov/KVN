@@ -28,18 +28,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -74,10 +66,9 @@ import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.UnstyledModalBottomSheet
 import com.composeunstyled.rememberModalBottomSheetState
-import com.github.kvn.component.CustomDnsInput
-import com.github.kvn.component.FormField
-import com.github.kvn.component.LabelledDropdown
-import com.github.kvn.component.LatencyBadge
+import com.github.kvn.component.ConfigListItem
+import com.github.kvn.component.ConfigRowActions
+import com.github.kvn.component.DnsChoiceSelector
 import com.github.kvn.component.LogsButton
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.PingLine
@@ -86,9 +77,6 @@ import com.github.kvn.component.TrafficDirection
 import com.github.kvn.component.TrafficLine
 import com.github.kvn.component.rememberTrafficRates
 import com.github.kvn.component.rememberTunnelPing
-import com.github.kvn.engine.CustomDnsType
-import com.github.kvn.engine.DnsChoice
-import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.maskAddress
@@ -96,13 +84,8 @@ import com.github.kvn.latency.sortedByLatency
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
 import com.github.kvn.theme.VpnGreenGlow
-import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
-import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
-import com.github.kvn.viewmodel.configOrNull
-import com.github.kvn.viewmodel.displayNameMasked
-import com.github.kvn.viewmodel.removedProtocolReason
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import dev.chrisbanes.haze.HazeState
@@ -115,26 +98,10 @@ import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.connected
 import kvn.sharedui.generated.resources.connecting
-import kvn.sharedui.generated.resources.delete
 import kvn.sharedui.generated.resources.disconnected
 import kvn.sharedui.generated.resources.disconnecting
-import kvn.sharedui.generated.resources.dns_custom_label
-import kvn.sharedui.generated.resources.dns_doh_path_hint
-import kvn.sharedui.generated.resources.dns_hint
-import kvn.sharedui.generated.resources.dns_ip_hint
-import kvn.sharedui.generated.resources.dns_ip_supporting
-import kvn.sharedui.generated.resources.dns_port_hint
-import kvn.sharedui.generated.resources.dns_port_supporting
-import kvn.sharedui.generated.resources.dns_tls_name_hint
-import kvn.sharedui.generated.resources.dns_tls_name_supporting
-import kvn.sharedui.generated.resources.dns_type_hint
-import kvn.sharedui.generated.resources.doh_label
-import kvn.sharedui.generated.resources.edit
 import kvn.sharedui.generated.resources.error
 import kvn.sharedui.generated.resources.hide_addresses
-import kvn.sharedui.generated.resources.ic_check
-import kvn.sharedui.generated.resources.ic_delete
-import kvn.sharedui.generated.resources.ic_edit
 import kvn.sharedui.generated.resources.ic_refresh
 import kvn.sharedui.generated.resources.ic_swap_vert
 import kvn.sharedui.generated.resources.ic_visibility
@@ -757,297 +724,6 @@ fun MainScreen(
     }
 }
 
-@Composable
-private fun DnsChoiceSelector(
-    current: DnsChoice,
-    onSelect: (DnsChoice) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    // The draft survives invalid intermediate states; `current` only moves
-    // when the draft validates, so the previous choice stays active.
-    var customInput by
-        remember {
-            mutableStateOf(
-                (current as? DnsChoice.Custom)?.let { CustomDnsInput.fromCustom(it) }
-                    ?: CustomDnsInput(),
-            )
-        }
-    var customMode by remember { mutableStateOf(current is DnsChoice.Custom) }
-
-    // External-Custom → draft only: when `current` becomes a Custom choice
-    // the draft doesn't already reflect (e.g. restored from storage after
-    // this composable's own state was reset), resync the draft to it. Never
-    // fires the other direction — a draft that doesn't yet validate while a
-    // Preset is still active is the normal mid-edit state and must not be
-    // clobbered.
-    LaunchedEffect(current) {
-        val custom = current as? DnsChoice.Custom
-        if (custom != null && custom != customInput.toCustomOrNull()) {
-            customInput = CustomDnsInput.fromCustom(custom)
-            customMode = true
-        }
-    }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 12.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        )
-        DnsChoiceDropdown(
-            state = DnsChoiceMenuState(current, customMode),
-            expanded = expanded,
-            onExpandedChange = { expanded = it },
-            onSelectPreset = { provider ->
-                customMode = false
-                onSelect(DnsChoice.Preset(provider))
-                expanded = false
-            },
-            onSelectCustom = {
-                customMode = true
-                // Apply immediately when the draft already validates
-                // (re-selecting a stored custom); otherwise the previous
-                // choice stays active until it does.
-                customInput.toCustomOrNull()?.let(onSelect)
-                expanded = false
-            },
-        )
-        if (customMode) {
-            CustomDnsFields(
-                input = customInput,
-                onInputChange = { next ->
-                    customInput = next
-                    next.toCustomOrNull()?.let(onSelect)
-                },
-            )
-        }
-    }
-}
-
-/** The dropdown's current label + whether the custom entry is the active mode. */
-private data class DnsChoiceMenuState(
-    val current: DnsChoice,
-    val customMode: Boolean,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DnsChoiceDropdown(
-    state: DnsChoiceMenuState,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onSelectPreset: (DnsProvider) -> Unit,
-    onSelectCustom: () -> Unit,
-) {
-    val (current, customMode) = state
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = onExpandedChange,
-    ) {
-        OutlinedTextField(
-            value =
-                when {
-                    customMode -> stringResource(Res.string.dns_custom_label)
-                    current is DnsChoice.Preset -> current.provider.label
-                    else -> stringResource(Res.string.dns_custom_label)
-                },
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(stringResource(Res.string.dns_hint)) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            shape = RoundedCornerShape(12.dp),
-        )
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-        ) {
-            DnsProvider.entries.forEach { provider ->
-                DnsProviderMenuItem(
-                    provider = provider,
-                    selected = !customMode && current == DnsChoice.Preset(provider),
-                    onClick = { onSelectPreset(provider) },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(Res.string.dns_custom_label)) },
-                onClick = onSelectCustom,
-                trailingIcon =
-                    if (customMode) {
-                        {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_check),
-                                contentDescription = null,
-                                tint = VpnOrange,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-            )
-        }
-    }
-}
-
-@Composable
-private fun DnsProviderMenuItem(
-    provider: DnsProvider,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    DropdownMenuItem(
-        text = {
-            Column {
-                Text(provider.label)
-                if (provider.dohUrl.isNotEmpty()) {
-                    Text(
-                        text = stringResource(Res.string.doh_label),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        onClick = onClick,
-        trailingIcon =
-            if (selected) {
-                {
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_check),
-                        contentDescription = null,
-                        tint = VpnOrange,
-                    )
-                }
-            } else {
-                null
-            },
-    )
-}
-
-@Composable
-private fun CustomDnsFields(
-    input: CustomDnsInput,
-    onInputChange: (CustomDnsInput) -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LabelledDropdown(
-            label = stringResource(Res.string.dns_type_hint),
-            value = input.type.label,
-            options = CustomDnsType.entries.map { it to it.label },
-            onSelect = { onInputChange(input.copy(type = it)) },
-        )
-        FormField(
-            value = input.ip,
-            onValueChange = { onInputChange(input.copy(ip = it)) },
-            label = stringResource(Res.string.dns_ip_hint),
-            modifier = Modifier.fillMaxWidth(),
-            supporting = stringResource(Res.string.dns_ip_supporting),
-        )
-        FormField(
-            value = input.port,
-            onValueChange = { next -> onInputChange(input.copy(port = next.filter { it.isDigit() })) },
-            label = stringResource(Res.string.dns_port_hint),
-            modifier = Modifier.fillMaxWidth(),
-            supporting = stringResource(Res.string.dns_port_supporting, input.type.defaultPort.toString()),
-        )
-        if (input.type != CustomDnsType.PLAIN) {
-            FormField(
-                value = input.tlsName,
-                onValueChange = { onInputChange(input.copy(tlsName = it)) },
-                label = stringResource(Res.string.dns_tls_name_hint),
-                modifier = Modifier.fillMaxWidth(),
-                supporting = stringResource(Res.string.dns_tls_name_supporting),
-            )
-        }
-        if (input.type == CustomDnsType.DOH) {
-            FormField(
-                value = input.dohPath,
-                onValueChange = { onInputChange(input.copy(dohPath = it)) },
-                label = stringResource(Res.string.dns_doh_path_hint),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-/** The three row actions, bundled so the row keeps a readable signature. */
-private data class ConfigRowActions(
-    val onSelect: () -> Unit,
-    val onEdit: () -> Unit,
-    val onDelete: () -> Unit,
-)
-
-@Composable
-private fun ConfigListItem(
-    config: SavedConfig,
-    isSelected: Boolean,
-    hideAddresses: Boolean,
-    latency: LatencyResult,
-    actions: ConfigRowActions,
-) {
-    // parseShareLink does real work — base64, regex, string splitting. Left
-    // unremembered it ran for every visible row on every recomposition of the
-    // list, which includes every latency update and every selection change.
-    val subtitle =
-        remember(config.shareLink, hideAddresses) {
-            config.configOrNull()?.let {
-                val endpoint = "${it.host}:${it.port}"
-                if (hideAddresses) maskAddress(endpoint) else endpoint
-            }
-                ?: config.removedProtocolReason()
-                // The raw link is the last resort for an unparseable entry, and
-                // it embeds credentials as well as the host — never show it
-                // while addresses are meant to be hidden.
-                ?: if (hideAddresses) maskAddress(config.shareLink) else config.shareLink
-        }
-    val name = remember(config, hideAddresses) { config.displayNameMasked(hideAddresses) }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = actions.onSelect)
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        SelectionIndicator(isSelected = isSelected)
-
-        ConfigLabels(
-            name = name,
-            subtitle = subtitle,
-            isSelected = isSelected,
-            modifier = Modifier.weight(1f),
-        )
-
-        LatencyBadge(result = latency)
-
-        IconButton(onClick = actions.onEdit, modifier = Modifier.size(32.dp)) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_edit),
-                contentDescription = stringResource(Res.string.edit),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-
-        IconButton(onClick = actions.onDelete, modifier = Modifier.size(32.dp)) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_delete),
-                contentDescription = stringResource(Res.string.delete),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
 // Extracted into its own composable so AnimatedVisibility resolves to the
 // standalone overload — calling it inline inside the Box/Column nest in
 // MainScreen tripped a Kotlin 2.4 overload-resolution edge case that picked
@@ -1107,73 +783,3 @@ internal val VpnState.phase: ConnectionPhase
             VpnState.Disconnecting -> ConnectionPhase.Disconnecting
             is VpnState.Error -> ConnectionPhase.Failed
         }
-
-/** Orange check when selected, a neutral dot otherwise; the two cross-fade. */
-@Composable
-private fun SelectionIndicator(isSelected: Boolean) {
-    AnimatedVisibility(
-        visible = isSelected,
-        enter = scaleIn(spring(dampingRatio = 0.6f)) + fadeIn(),
-        exit = scaleOut() + fadeOut(),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(24.dp)
-                    .background(VpnOrange, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_check),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
-
-    AnimatedVisibility(
-        visible = !isSelected,
-        enter = scaleIn() + fadeIn(),
-        exit = scaleOut() + fadeOut(),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant),
-        )
-    }
-}
-
-/** Node name over its endpoint; the name bolds when the row is selected. */
-@Composable
-private fun ConfigLabels(
-    name: String,
-    subtitle: String,
-    isSelected: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier) {
-        Box {
-            // Reserves width of the bold variant so selection toggle doesn't reflow the row.
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.alpha(0f),
-            )
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-        }
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
