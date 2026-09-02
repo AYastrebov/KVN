@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,7 +89,7 @@ internal fun StatusPane(
             ) {
                 Spacer(Modifier.height(TALL_TOP_SPACE))
 
-                PhaseLabel(readout.phase)
+                PhaseLabel(readout.phase, MaterialTheme.typography.headlineLarge)
 
                 Spacer(Modifier.weight(1f))
 
@@ -132,7 +133,7 @@ private fun ShortStatusPane(
             modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PhaseLabel(readout.phase)
+            PhaseLabel(readout.phase, MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(16.dp))
             StatusSlot(readout = readout, onToggleHideAddresses = onToggleHideAddresses)
         }
@@ -147,7 +148,10 @@ private fun ShortStatusPane(
  * block — and blink the label — on every byte update from the traffic poll.
  */
 @Composable
-private fun PhaseLabel(phase: ConnectionPhase) {
+private fun PhaseLabel(
+    phase: ConnectionPhase,
+    style: TextStyle,
+) {
     AnimatedContent(
         targetState = phase,
         transitionSpec = {
@@ -172,8 +176,9 @@ private fun PhaseLabel(phase: ConnectionPhase) {
                     ConnectionPhase.Disconnecting -> stringResource(Res.string.disconnecting)
                     ConnectionPhase.Failed -> stringResource(Res.string.error)
                 },
-            style = MaterialTheme.typography.headlineLarge,
+            style = style,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
             textAlign = TextAlign.Center,
         )
     }
