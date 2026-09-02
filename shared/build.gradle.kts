@@ -35,6 +35,7 @@ kotlin {
             api(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.core)
             implementation(libs.kermit)
+            implementation(libs.kotlinx.io.core)
             implementation(libs.ktor.network)
         }
 

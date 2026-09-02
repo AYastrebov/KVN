@@ -1,0 +1,116 @@
+package com.github.kvn.engine
+
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.io.readString
+import kotlinx.io.writeString
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class LogFileStoreTest {
+    private val dir =
+        Path(SystemTemporaryDirectory, "kvn-logtest-${Random.nextInt()}").also {
+            SystemFileSystem.createDirectories(it)
+        }
+
+    @AfterTest
+    fun cleanUp() {
+        SystemFileSystem.list(dir).forEach { SystemFileSystem.delete(it, mustExist = false) }
+        SystemFileSystem.delete(dir, mustExist = false)
+    }
+
+    private fun write(
+        path: Path,
+        text: String,
+    ) {
+        SystemFileSystem.sink(path, append = true).buffered().use { it.writeString(text) }
+    }
+
+    @Test
+    fun `a missing log reads as empty rather than throwing`() {
+        assertEquals("", LogFileStore(dir).tail())
+    }
+
+    @Test
+    fun `a log below the cap does not rotate`() {
+        val store = LogFileStore(dir, segmentBytes = 1024)
+        write(store.currentPath(), "x".repeat(100))
+
+        assertFalse(store.rotateIfNeeded())
+        assertEquals(1, store.segments().size)
+    }
+
+    @Test
+    fun `a log above the cap rotates into segment one`() {
+        val store = LogFileStore(dir, segmentBytes = 1024)
+        write(store.currentPath(), "a".repeat(2000))
+
+        assertTrue(store.rotateIfNeeded())
+        assertEquals(0, SystemFileSystem.metadataOrNull(store.currentPath())?.size ?: 0L)
+        assertEquals("a".repeat(2000), readAll(Path(dir, "shoes.log.1")))
+    }
+
+    @Test
+    fun `rotating twice replaces the previous segment rather than accumulating`() {
+        val store = LogFileStore(dir, segmentBytes = 1024)
+        write(store.currentPath(), "old".repeat(1000))
+        store.rotateIfNeeded()
+        write(store.currentPath(), "new".repeat(1000))
+        store.rotateIfNeeded()
+
+        assertTrue(readAll(Path(dir, "shoes.log.1")).startsWith("new"))
+        assertFalse(SystemFileSystem.exists(Path(dir, "shoes.log.2")))
+    }
+
+    @Test
+    fun `a tail smaller than the file returns the end, not the start`() {
+        val store = LogFileStore(dir)
+        write(store.currentPath(), "HEAD" + "-".repeat(500) + "TAIL")
+
+        val tail = store.tail(maxBytes = 100)
+
+        assertTrue(tail.endsWith("TAIL"), tail)
+        assertFalse(tail.contains("HEAD"), tail)
+    }
+
+    @Test
+    fun `a tail larger than the file returns the whole file`() {
+        val store = LogFileStore(dir)
+        write(store.currentPath(), "short")
+
+        assertEquals("short", store.tail(maxBytes = 4096))
+    }
+
+    @Test
+    fun `clear truncates the current segment and drops the previous one`() {
+        val store = LogFileStore(dir, segmentBytes = 1024)
+        write(store.currentPath(), "a".repeat(2000))
+        store.rotateIfNeeded()
+        write(store.currentPath(), "b".repeat(10))
+
+        store.clear()
+
+        // Truncated, not deleted: the engine may hold this inode open.
+        assertTrue(SystemFileSystem.exists(store.currentPath()))
+        assertEquals(0L, SystemFileSystem.metadataOrNull(store.currentPath())?.size)
+        assertFalse(SystemFileSystem.exists(Path(dir, "shoes.log.1")))
+    }
+
+    @Test
+    fun `segments lists newest first and skips what does not exist`() {
+        val store = LogFileStore(dir, segmentBytes = 1024)
+        write(store.currentPath(), "a".repeat(2000))
+        store.rotateIfNeeded()
+        write(store.currentPath(), "b")
+
+        assertEquals(listOf("shoes.log", "shoes.log.1"), store.segments().map { it.name })
+    }
+
+    private fun readAll(path: Path): String = SystemFileSystem.source(path).buffered().use { it.readString() }
+}
