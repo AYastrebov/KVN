@@ -1,22 +1,10 @@
 package com.github.kvn.screen
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +20,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,10 +38,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.DragIndication
 import com.composeunstyled.Scrim
@@ -64,19 +47,15 @@ import com.composeunstyled.UnstyledModalBottomSheet
 import com.composeunstyled.rememberModalBottomSheetState
 import com.github.kvn.component.LogsButton
 import com.github.kvn.component.NodeSelector
-import com.github.kvn.component.PingLine
-import com.github.kvn.component.PowerButton
 import com.github.kvn.component.ServerListActions
 import com.github.kvn.component.ServerListControls
 import com.github.kvn.component.ServerListPanel
 import com.github.kvn.component.ServerListState
-import com.github.kvn.component.TrafficDirection
-import com.github.kvn.component.TrafficLine
-import com.github.kvn.component.rememberTrafficRates
-import com.github.kvn.component.rememberTunnelPing
+import com.github.kvn.component.StatusPane
+import com.github.kvn.component.StatusReadout
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.maskAddress
 import com.github.kvn.latency.sortedByLatency
+import com.github.kvn.layout.HeightMode
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
 import com.github.kvn.theme.VpnGreenGlow
@@ -92,18 +71,10 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
-import kvn.sharedui.generated.resources.connected
-import kvn.sharedui.generated.resources.connecting
-import kvn.sharedui.generated.resources.disconnected
-import kvn.sharedui.generated.resources.disconnecting
-import kvn.sharedui.generated.resources.error
-import kvn.sharedui.generated.resources.hide_addresses
 import kvn.sharedui.generated.resources.notification_permission_denied
 import kvn.sharedui.generated.resources.select_server_first
-import kvn.sharedui.generated.resources.show_addresses
 import kvn.sharedui.generated.resources.switch_action
 import kvn.sharedui.generated.resources.switch_to_config
-import kvn.sharedui.generated.resources.tap_to_connect
 import kvn.sharedui.generated.resources.vpn_error
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.seconds
@@ -181,10 +152,6 @@ fun MainScreen(
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     var nodeSelectorHeightDp by remember { mutableStateOf(0.dp) }
-    // Resolved here rather than at the call site: stringResource is composable
-    // and the Text sits inside a lambda where reading it each pass is wasteful.
-    val revealLabel =
-        stringResource(if (hideAddresses) Res.string.show_addresses else Res.string.hide_addresses)
     val noConfigMessage = stringResource(Res.string.select_server_first)
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
@@ -315,237 +282,39 @@ fun MainScreen(
         // power button never sit under system UI. The NodeSelector handles its
         // own nav-bar inset internally so it can render its background flush
         // to the screen bottom.
-        Column(
+        val onPowerClick: () -> Unit = {
+            when (vpnState) {
+                VpnState.Disconnected, is VpnState.Error -> {
+                    val current = selectedConfig
+                    if (current == null) {
+                        coroutineScope.launch { snackbarHostState.showSnackbar(noConfigMessage) }
+                    } else {
+                        vpnController.start(current.shareLink, dnsChoice)
+                    }
+                }
+                is VpnState.Connected -> vpnController.stop()
+                VpnState.Connecting, VpnState.Disconnecting -> Unit
+            }
+        }
+
+        StatusPane(
+            readout =
+                StatusReadout(
+                    vpnState = vpnState,
+                    phase = phase,
+                    connectionSeconds = connectionSeconds,
+                    ipInfo = ipInfo,
+                    hideAddresses = hideAddresses,
+                ),
+            heightMode = HeightMode.Regular,
+            onPowerClick = onPowerClick,
+            onToggleHideAddresses = viewModel::toggleHideAddresses,
             modifier =
                 Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(60.dp))
-
-            // Status text
-            // Driven by the phase, not the state: the label only ever names the
-            // phase, and VpnState.Connected(N₁,M₁) vs Connected(N₂,M₂) would
-            // otherwise re-run this block — and blink the label — on every byte
-            // update from the traffic poll.
-            AnimatedContent(
-                targetState = phase,
-                transitionSpec = {
-                    (
-                        fadeIn(spring(stiffness = Spring.StiffnessLow)) +
-                            scaleIn(initialScale = 0.92f, animationSpec = spring(stiffness = Spring.StiffnessLow))
-                    ).togetherWith(
-                        fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                            scaleOut(
-                                targetScale = 1.08f,
-                                animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                            ),
-                    )
-                },
-            ) { labelPhase ->
-                Text(
-                    text =
-                        when (labelPhase) {
-                            ConnectionPhase.Connected -> stringResource(Res.string.connected)
-                            ConnectionPhase.Disconnected -> stringResource(Res.string.disconnected)
-                            ConnectionPhase.Connecting -> stringResource(Res.string.connecting)
-                            ConnectionPhase.Disconnecting -> stringResource(Res.string.disconnecting)
-                            ConnectionPhase.Failed -> stringResource(Res.string.error)
-                        },
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            // Power button
-            PowerButton(
-                state = vpnState,
-                onClick = {
-                    when (vpnState) {
-                        VpnState.Disconnected, is VpnState.Error -> {
-                            val current = selectedConfig
-                            if (current == null) {
-                                coroutineScope.launch { snackbarHostState.showSnackbar(noConfigMessage) }
-                            } else {
-                                vpnController.start(current.shareLink, dnsChoice)
-                            }
-                        }
-                        is VpnState.Connected -> vpnController.stop()
-                        VpnState.Connecting, VpnState.Disconnecting -> Unit
-                    }
-                },
-            )
-
-            Spacer(Modifier.height(24.dp))
-
-            // Fixed-height slot for the status block below the power button.
-            // Reserving the space here — instead of letting the AnimatedVisibility
-            // children grow and shrink the column — keeps the power button
-            // from jumping every time the timer/IP/hint appears or disappears.
-            //
-            // The connected-info group (timer + IP) and the disconnected hint
-            // overlay at TopCenter rather than stacking, so the hint doesn't
-            // slide vertically as the timer/IP slots collapse during the
-            // disconnect animation.
-            val isConnectedOrDisconnecting =
-                vpnState is VpnState.Connected || vpnState == VpnState.Disconnecting
-            // 120dp of timer/IP/country, then two monospace traffic rows at
-            // ~22dp each. The tunnel ping shares the timer's line rather than
-            // claiming a third row of its own.
-            Box(
-                modifier = Modifier.height(180.dp).fillMaxWidth(),
-            ) {
-                // Each section is its own one-child Column pinned to TopCenter
-                // at a fixed top offset, so visibility transitions on one
-                // section don't shift the others. Earlier versions used a
-                // single shared Column, which caused traffic to jump as
-                // IP/country loaded.
-
-                // Timer — anchored at the top, trailed by the tunnel ping.
-                // Baseline-aligned so the smaller ping sits on the clock's
-                // baseline instead of centring against its taller line box.
-                Column(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    AnimatedVisibility(
-                        visible = isConnectedOrDisconnecting,
-                        enter = fadeIn() + slideInVertically { it / 2 },
-                        exit = fadeOut() + slideOutVertically { it / 2 },
-                    ) {
-                        val tunnelPing by rememberTunnelPing(phase)
-                        Row(
-                            // Tighter than it looks: PingLine leads with its own
-                            // middot separator, so this gap is only the space
-                            // before the dot, not the whole visual gutter.
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = formatTime(connectionSeconds),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.alignByBaseline(),
-                            )
-                            PingLine(
-                                result = tunnelPing,
-                                modifier = Modifier.alignByBaseline(),
-                            )
-                        }
-                    }
-                }
-
-                // Public IP + country (proxy exit). Pinned ~44dp below the
-                // timer; appears only after the lookup succeeds.
-                Column(
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 44.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    AnimatedVisibility(
-                        visible = ipInfo != null && isConnectedOrDisconnecting,
-                        enter = fadeIn() + slideInVertically { it / 2 },
-                        exit = fadeOut() + slideOutVertically { it / 2 },
-                    ) {
-                        ipInfo?.let { info ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                // Tapping the value toggles the same persisted
-                                // setting the sheet's eye button drives, rather
-                                // than a separate temporary peek — one piece of
-                                // state, two ways to reach it.
-                                Text(
-                                    text = if (hideAddresses) maskAddress(info.ip) else info.ip,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier =
-                                        Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable(
-                                                onClickLabel = revealLabel,
-                                                role = Role.Button,
-                                                onClick = { viewModel.toggleHideAddresses() },
-                                            )
-                                            // Widens the tap target past the
-                                            // glyph box without moving the text.
-                                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                                )
-                                info.country?.let { country ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        info.flagEmoji?.let { flag ->
-                                            Text(
-                                                text = flag,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                        }
-                                        Text(
-                                            text = country,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                            textAlign = TextAlign.Center,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Traffic — pinned at a fixed position regardless of whether
-                // the IP block is visible. Rates reset to zero in
-                // rememberTrafficRates when not Connected.
-                Column(
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 120.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    AnimatedVisibility(
-                        visible = vpnState is VpnState.Connected,
-                        enter = fadeIn() + slideInVertically { it / 2 },
-                        exit = fadeOut() + slideOutVertically { it / 2 },
-                    ) {
-                        val rates = rememberTrafficRates(vpnState)
-                        val connected = vpnState as? VpnState.Connected
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            TrafficLine(
-                                direction = TrafficDirection.Up,
-                                rateBytesPerSec = rates.uploadBytesPerSec,
-                                cumulativeBytes = connected?.uploadBytes ?: 0L,
-                            )
-                            TrafficLine(
-                                direction = TrafficDirection.Down,
-                                rateBytesPerSec = rates.downloadBytesPerSec,
-                                cumulativeBytes = connected?.downloadBytes ?: 0L,
-                            )
-                        }
-                    }
-                }
-
-                // Hint text when disconnected — overlays the connected-info
-                // group at the same TopCenter anchor so it stays put across
-                // state transitions instead of riding the timer/IP collapse.
-                DisconnectedHint(
-                    visible = vpnState == VpnState.Disconnected,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            }
-
-            Spacer(Modifier.weight(1f))
-        }
+        )
 
         // Snackbar above the node selector. Lift = node selector's measured
         // height (which already includes the platform's bottom inset) + 8dp
@@ -631,39 +400,6 @@ fun MainScreen(
             }
         }
     }
-}
-
-// Extracted into its own composable so AnimatedVisibility resolves to the
-// standalone overload — calling it inline inside the Box/Column nest in
-// MainScreen tripped a Kotlin 2.4 overload-resolution edge case that picked
-// ColumnScope.AnimatedVisibility despite the @LayoutScopeMarker DslMarker.
-@Composable
-private fun DisconnectedHint(
-    visible: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        modifier = modifier,
-        enter = fadeIn(),
-        exit = fadeOut(),
-    ) {
-        Text(
-            text = stringResource(Res.string.tap_to_connect),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-private fun formatTime(totalSeconds: Long): String {
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return "${hours.toString().padStart(2, '0')}:" +
-        "${minutes.toString().padStart(2, '0')}:" +
-        seconds.toString().padStart(2, '0')
 }
 
 /**
