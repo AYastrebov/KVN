@@ -1,6 +1,5 @@
 package com.github.kvn.component
 
-import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.viewmodel.SavedConfig
 
@@ -17,5 +16,4 @@ data class ServerListState(
     val hideAddresses: Boolean,
     val sortByLatency: Boolean,
     val canRefreshLatency: Boolean,
-    val dnsChoice: DnsChoice,
 )

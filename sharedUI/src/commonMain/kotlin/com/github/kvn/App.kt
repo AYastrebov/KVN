@@ -24,6 +24,7 @@ import com.github.kvn.screen.AddConfigScreen
 import com.github.kvn.screen.EditConfigScreen
 import com.github.kvn.screen.LogsScreen
 import com.github.kvn.screen.MainScreen
+import com.github.kvn.screen.SettingsScreen
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.VpnViewModel
@@ -38,6 +39,8 @@ private sealed class Screen {
         val id: String,
     ) : Screen()
 
+    data object Settings : Screen()
+
     data object Logs : Screen()
 }
 
@@ -48,6 +51,7 @@ private val ScreenSaver: Saver<Screen, String> =
                 Screen.Main -> "main"
                 Screen.AddConfig -> "add"
                 is Screen.EditConfig -> "edit:${screen.id}"
+                Screen.Settings -> "settings"
                 Screen.Logs -> "logs"
             }
         },
@@ -56,6 +60,7 @@ private val ScreenSaver: Saver<Screen, String> =
                 token == "main" -> Screen.Main
                 token == "add" -> Screen.AddConfig
                 token.startsWith("edit:") -> Screen.EditConfig(token.removePrefix("edit:"))
+                token == "settings" -> Screen.Settings
                 token == "logs" -> Screen.Logs
                 else -> Screen.Main
             }
@@ -78,7 +83,11 @@ fun App(
     NavigationBackHandler(
         state = backState,
         isBackEnabled = currentScreen !is Screen.Main,
-        onBackCompleted = { currentScreen = Screen.Main },
+        // Logs is reached from Settings, so back there returns to Settings;
+        // every other screen is one step from Main.
+        onBackCompleted = {
+            currentScreen = if (currentScreen is Screen.Logs) Screen.Settings else Screen.Main
+        },
     )
 
     AnimatedContent(
@@ -96,36 +105,60 @@ fun App(
             }.using(SizeTransform(clip = false))
         },
     ) { screen ->
-        when (screen) {
-            Screen.Main ->
-                MainScreen(
-                    viewModel = viewModel,
-                    vpnController = vpnController,
-                    onAddConfig = { currentScreen = Screen.AddConfig },
-                    onEditConfig = { id -> currentScreen = Screen.EditConfig(id) },
-                    onOpenLogs = { currentScreen = Screen.Logs },
-                )
-            Screen.AddConfig ->
-                AddConfigScreen(
-                    viewModel = viewModel,
-                    onBack = { currentScreen = Screen.Main },
-                )
-            is Screen.EditConfig ->
-                EditConfigScreen(
-                    viewModel = viewModel,
-                    configId = screen.id,
-                    onBack = { currentScreen = Screen.Main },
-                )
-            Screen.Logs ->
-                LogsScreen(
-                    diagnosticsLog = diagnosticsLog,
-                    onBack = { currentScreen = Screen.Main },
-                )
-        }
+        ScreenContent(
+            screen = screen,
+            viewModel = viewModel,
+            vpnController = vpnController,
+            diagnosticsLog = diagnosticsLog,
+            onNavigate = { currentScreen = it },
+        )
     }
 
     DeepLinkImportDialog(
         viewModel = viewModel,
         onImported = { currentScreen = Screen.Main },
     )
+}
+
+/** One screen per [Screen] value; [onNavigate] is the only way any of them moves. */
+@Composable
+private fun ScreenContent(
+    screen: Screen,
+    viewModel: VpnViewModel,
+    vpnController: VpnController,
+    diagnosticsLog: DiagnosticsLog,
+    onNavigate: (Screen) -> Unit,
+) {
+    when (screen) {
+        Screen.Main ->
+            MainScreen(
+                viewModel = viewModel,
+                vpnController = vpnController,
+                onAddConfig = { onNavigate(Screen.AddConfig) },
+                onEditConfig = { id -> onNavigate(Screen.EditConfig(id)) },
+                onOpenSettings = { onNavigate(Screen.Settings) },
+            )
+        Screen.AddConfig ->
+            AddConfigScreen(
+                viewModel = viewModel,
+                onBack = { onNavigate(Screen.Main) },
+            )
+        is Screen.EditConfig ->
+            EditConfigScreen(
+                viewModel = viewModel,
+                configId = screen.id,
+                onBack = { onNavigate(Screen.Main) },
+            )
+        Screen.Settings ->
+            SettingsScreen(
+                viewModel = viewModel,
+                onOpenLogs = { onNavigate(Screen.Logs) },
+                onBack = { onNavigate(Screen.Main) },
+            )
+        Screen.Logs ->
+            LogsScreen(
+                diagnosticsLog = diagnosticsLog,
+                onBack = { onNavigate(Screen.Settings) },
+            )
+    }
 }
