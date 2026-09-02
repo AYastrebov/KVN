@@ -160,4 +160,56 @@ class WireGuardFormModelTest {
             AllowedIPs = 0.0.0.0/0
             """.trimIndent()
     }
+
+    @Test
+    fun `an mtu that fragments is a hint, not an error that blocks saving`() {
+        // Amnezia's own generator pairs MTU 1420 with S4 up to 27: 1420 + 27 + 60
+        // = 1507, past a 1500-byte path. shoes only warns at startup, because a
+        // jumbo or sub-1500 path is the operator's to know -- so neither do we.
+        val amnezia = input(s4 = "27").copy(mtu = "1420")
+
+        assertTrue(amnezia.validate().isEmpty())
+        assertNotNull(amnezia.fragmentationHint())
+    }
+
+    @Test
+    fun `the hint names the wire size and the mtu that would fit`() {
+        val hint = input(s4 = "27").copy(mtu = "1420").fragmentationHint()
+
+        assertNotNull(hint)
+        assertTrue(hint.contains("1507"), hint)
+        assertTrue(hint.contains("1413"), hint)
+    }
+
+    @Test
+    fun `an mtu that fits the path is silent`() {
+        assertNull(input(s4 = "27").copy(mtu = "1413").fragmentationHint())
+        assertNull(input(s4 = "12").copy(mtu = "1280").fragmentationHint())
+        assertNull(input().copy(mtu = "1420").fragmentationHint())
+    }
+
+    @Test
+    fun `s4 counts toward the wire size, so the same mtu can go either way`() {
+        assertNull(input(s4 = "20").copy(mtu = "1420").fragmentationHint())
+        assertNotNull(input(s4 = "21").copy(mtu = "1420").fragmentationHint())
+    }
+
+    @Test
+    fun `plain WireGuard has the same ceiling with no S4 to spend`() {
+        assertNull(input().copy(mtu = "1440").fragmentationHint())
+        assertNotNull(input().copy(mtu = "1441").fragmentationHint())
+    }
+
+    @Test
+    fun `an unparseable mtu has no hint to give`() {
+        // validate() already flags it at the field; two messages on one box
+        // would be noise, and there is no number to do the arithmetic with.
+        assertNull(input().copy(mtu = "wide").fragmentationHint())
+        assertNull(input(s4 = "-").copy(mtu = "1420").fragmentationHint())
+    }
+
+    @Test
+    fun `a blank mtu is the default, which fits`() {
+        assertNull(input().copy(mtu = "").fragmentationHint())
+    }
 }

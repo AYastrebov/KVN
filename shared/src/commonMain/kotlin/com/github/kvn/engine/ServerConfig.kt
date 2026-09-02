@@ -147,6 +147,32 @@ data class AmneziaWgConfig(
     companion object {
         /** ChaCha20 nonce length; the padding prefix must be able to hold one. */
         const val MIN_S_FOR_HEADER_PROTECTION = 12
+
+        /**
+         * What a full-size packet carries past the MTU and the S4 prefix:
+         * 16 transport header + 16 AEAD tag + 8 UDP + 20 IPv4.
+         */
+        const val WIRE_OVERHEAD = 60
+
+        /** A standard Ethernet path; past it, a full-size packet fragments. */
+        const val STANDARD_PATH_MTU = 1500
+
+        /**
+         * Bytes a full-size packet puts on the wire.
+         *
+         * S4 is the one obfuscation size that is never clamped against the
+         * MTU -- the content padding and the random trailer are -- so it is
+         * the term that can push a working config over the path MTU without
+         * anything rejecting it. shoes warns at load; this is the same
+         * arithmetic, early enough to say so at the field.
+         */
+        fun wireSize(
+            mtu: Int,
+            s4: Int,
+        ): Int = mtu + s4 + WIRE_OVERHEAD
+
+        /** The largest MTU that still fits a standard path at this S4. */
+        fun maxMtuForS4(s4: Int): Int = STANDARD_PATH_MTU - WIRE_OVERHEAD - s4
     }
 }
 

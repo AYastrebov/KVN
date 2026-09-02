@@ -59,6 +59,37 @@ private fun WireGuardFormInput.obfuscationErrors(): Map<WgField, String> =
         }
     }
 
+/**
+ * A warning about a config that will fragment, or null.
+ *
+ * Deliberately not part of [validate]: a full-size packet reaches the wire at
+ * `mtu + S4 + 60`, and whether that fits is a property of the path, not of the
+ * config -- jumbo and sub-1500 paths both exist, and only the operator knows
+ * theirs. shoes made the same call and warns at startup rather than refusing
+ * the config. Blocking Save here would also strand anyone whose imported
+ * tunnel already works, the moment they open it to edit something else.
+ *
+ * It earns its place because the default is a trap: Amnezia's generator pairs
+ * MTU 1420 with S4 drawn up to 27, so a copied config silently fragments every
+ * large packet at S4 >= 21, and the only other sign is a log line.
+ */
+internal fun WireGuardFormInput.fragmentationHint(): String? {
+    // A blank box is the value the config will actually be written with; a box
+    // holding something that is not a number has no arithmetic to offer, and
+    // validate() is already saying so at the field.
+    val mtuValue = (if (mtu.isBlank()) DEFAULT_WG_MTU else mtu.trim().toIntOrNull())?.takeIf { it > 0 }
+    val s4Value = (if (s4.isBlank()) 0 else s4.trim().toIntOrNull())?.takeIf { it >= 0 }
+    if (mtuValue == null || s4Value == null) return null
+
+    val wire = AmneziaWgConfig.wireSize(mtuValue, s4Value)
+    return if (wire <= AmneziaWgConfig.STANDARD_PATH_MTU) {
+        null
+    } else {
+        "$wire bytes on the wire past a ${AmneziaWgConfig.STANDARD_PATH_MTU}-byte path - " +
+            "large packets will fragment. Use ${AmneziaWgConfig.maxMtuForS4(s4Value)} or less."
+    }
+}
+
 /** The AmneziaWG fields that take a single whole number. */
 private fun WireGuardFormInput.countFields(): List<Pair<WgField, String>> =
     listOf(
