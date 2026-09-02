@@ -232,20 +232,24 @@ the iOS targets as a normal common dependency. Nothing is added to
 
 ## Verification matrix (Android emulator)
 
-Screenshots for every cell, via `adb -s <serial> emu rotate` and
-`screencap`. Each cell is checked for: power button fully visible, all
-connected-state rows (timer, ping, IP/country, traffic) visible without
-scrolling, no clipped or full-width forms, sheet or pane as expected.
+No new AVDs are created. The existing Pixel emulator (411×923 dp) covers
+the compact/regular and wide/short cells by rotation; the wide/regular
+cells are covered by overriding its display with `adb shell wm size` and
+`wm density` to the Pixel Fold inner screen (1840×2208 at 420 dpi, i.e.
+841×701 dp) and the Pixel Tablet (1600×2560 at 320 dpi, i.e. 1280×800 dp),
+restarting the app, and rotating. Screenshots for every cell, checked for:
+power button fully visible, all connected-state rows (timer, ping,
+IP/country, traffic) visible without scrolling, no clipped or full-width
+forms, sheet or pane as expected.
 
-| AVD                                   | Portrait | Landscape | Expected shells                      |
-|---------------------------------------|----------|-----------|--------------------------------------|
-| Pixel (existing, 411×923 dp)          | ✓        | ✓         | compact/regular → wide/short         |
-| 7.6" foldable (Pixel Fold profile)    | ✓        | ✓         | wide/regular both ways               |
-| 10" tablet (Pixel Tablet profile)     | ✓        | ✓         | wide/regular both ways               |
+| Display                         | Portrait | Landscape | Expected shells              |
+|---------------------------------|----------|-----------|------------------------------|
+| Pixel, native (411×923 dp)      | ✓        | ✓         | compact/regular → wide/short |
+| `wm size` Fold (841×701 dp)     | ✓        | ✓         | wide/regular both ways       |
+| `wm size` Tablet (1280×800 dp)  | ✓        | ✓         | wide/regular both ways       |
 
-The two new AVDs are created with `avdmanager` from the SDK's device
-profiles; the foldable is tested only with the inner screen open. Each
-matrix cell covers Main (disconnected and connected), Logs, Add and Edit.
+Each cell covers Main (disconnected and connected), Logs, Add and Edit.
+The override is reset afterwards (`wm size reset`, `wm density reset`).
 
 ## Risks
 
