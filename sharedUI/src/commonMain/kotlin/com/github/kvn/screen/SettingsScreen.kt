@@ -1,6 +1,7 @@
 package com.github.kvn.screen
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.github.kvn.component.BackTopBar
 import com.github.kvn.component.DnsChoiceSelector
+import com.github.kvn.layout.contentWidth
 import com.github.kvn.viewmodel.VpnViewModel
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.ic_description
@@ -57,32 +59,40 @@ fun SettingsScreen(
         topBar = { BackTopBar(title = stringResource(Res.string.settings), onBack = onBack) },
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
     ) { padding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 20.dp)
-                    .verticalScroll(rememberScrollState()),
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier =
+                    Modifier
+                        // Before fillMaxSize, not after: fillMaxSize pins the
+                        // minimum width to the parent's, and a later widthIn
+                        // cannot pull it back down.
+                        .contentWidth()
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp)
+                        .verticalScroll(rememberScrollState()),
+            ) {
+                Spacer(Modifier.height(8.dp))
 
-            DnsChoiceSelector(
-                current = dnsChoice,
-                onSelect = viewModel::setDnsChoice,
-            )
+                DnsChoiceSelector(
+                    current = dnsChoice,
+                    onSelect = viewModel::setDnsChoice,
+                )
 
-            Supporting(stringResource(Res.string.settings_dns_supporting))
+                Supporting(stringResource(Res.string.settings_dns_supporting))
 
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
 
-            SettingsRow(
-                title = stringResource(Res.string.logs),
-                supporting = stringResource(Res.string.settings_logs_supporting),
-                onClick = onOpenLogs,
-            )
+                SettingsRow(
+                    title = stringResource(Res.string.logs),
+                    supporting = stringResource(Res.string.settings_logs_supporting),
+                    onClick = onOpenLogs,
+                )
 
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
