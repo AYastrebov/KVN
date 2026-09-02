@@ -112,5 +112,33 @@ class LogFileStoreTest {
         assertEquals(listOf("shoes.log", "shoes.log.1"), store.segments().map { it.name })
     }
 
+    @Test
+    fun `segments omits a segment that exists but is empty`() {
+        val store = LogFileStore(dir, segmentBytes = 1024)
+        write(store.currentPath(), "a".repeat(2000))
+        store.rotateIfNeeded()
+
+        // rotateIfNeeded leaves a zero-length current segment behind. Sharing
+        // it would attach an empty file to the export; the viewer would show
+        // nothing either way.
+        assertEquals(listOf("shoes.log.1"), store.segments().map { it.name })
+
+        store.clear()
+        assertTrue(store.segments().isEmpty())
+    }
+
+    @Test
+    fun `a tail is bounded in bytes, not in characters`() {
+        val store = LogFileStore(dir)
+        // 2 bytes per character in UTF-8, so a char-based slice would return
+        // twice the bytes asked for.
+        write(store.currentPath(), "\u00e4".repeat(500))
+
+        val tail = store.tail(maxBytes = 100)
+
+        assertTrue(tail.encodeToByteArray().size <= 100, "got ${tail.encodeToByteArray().size} bytes")
+        assertTrue(tail.isNotEmpty())
+    }
+
     private fun readAll(path: Path): String = SystemFileSystem.source(path).buffered().use { it.readString() }
 }
