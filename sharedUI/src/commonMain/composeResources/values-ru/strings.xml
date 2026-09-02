@@ -89,4 +89,10 @@
     <string name="wg_disable_cookies_label">DisableCookies</string>
     <string name="hide_addresses">Скрыть адреса</string>
     <string name="show_addresses">Показать адреса</string>
+    <string name="logs">Логи</string>
+    <string name="logs_open">Открыть логи</string>
+    <string name="logs_empty">Логов движка пока нет. Подключитесь, и они появятся здесь.</string>
+    <string name="logs_share">Поделиться</string>
+    <string name="logs_clear">Очистить</string>
+    <string name="logs_share_caution">В логе указаны адрес сервера и порты.</string>
 </resources>
