@@ -212,6 +212,23 @@ iOS device and Apple Silicon simulator slices.
 - **Routing is server-side** — client blocks private IPs and routes everything else to proxy
 - **One engine, one config format** — shoes on all three platforms
 - **Kermit** for multiplatform logging
+- **Adaptive layout by window size class** — `rememberLayoutMode()` in
+  `sharedUI/.../layout/LayoutMode.kt` maps `currentWindowAdaptiveInfoV2()`
+  (`material3-adaptive`, common code, so iOS and a future desktop client get it
+  unchanged) to `WidthMode` (Wide at ≥ 600 dp) × `HeightMode` (Short below
+  480 dp). `MainScreen` composes the node bar plus a modal sheet at compact
+  width and a two-pane status | server-list `Row` at wide width, where the bar
+  and sheet are not composed at all and the add button moves into the panel
+  header; `StatusPane` puts the power button beside the read-out at short
+  height. Never branch on orientation, platform or device type — a tablet in
+  portrait is wide, a flip phone in landscape is a phone. Hinge postures
+  (tabletop, book, cover screens) are out of scope. The server pane is sized
+  from the available width rather than a fraction, so a 700 dp foldable still
+  gets its full 420 dp; forms and the log actions cap at `ContentMaxWidth`
+  (640 dp) and centre.
+- **DNS and the engine log live in Settings** — the main screen's corner icon
+  opens `SettingsScreen`, which holds the `DnsChoice` selector and the way in
+  to `LogsScreen`. Back from Logs returns to Settings.
 - **kotlinx.serialization** for all JSON serialization — no Gson/Moshi
 
 ## Coding Conventions
@@ -406,6 +423,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | Material Kolor | 5.0.0 | Dynamic theming |
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
+| material3-adaptive | 1.3.0-beta02 | Window size class (`currentWindowAdaptiveInfoV2`) |
 | shoes | 0.2.20 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
 
 ## Static analysis gate
