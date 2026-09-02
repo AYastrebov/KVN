@@ -37,8 +37,10 @@ final class PacketTunnelProvider: ShoesPacketTunnelProvider, @unchecked Sendable
 
         // Before the engine starts, so the start itself is in the file.
         // `shoes_set_log_file` needs no `shoes_init`; a failure only costs
-        // the file, not the tunnel.
-        try? ShoesEngine.shared.setLogFile(container.appendingPathComponent("shoes-tunnel.log").path)
+        // the file, not the tunnel. The name must match LogFileStore's
+        // CURRENT constant on the Kotlin side, which reads this file from
+        // the app.
+        try? ShoesEngine.shared.setLogFile(container.appendingPathComponent("shoes.log").path)
 
         let configURL = container.appendingPathComponent("config.yaml")
         guard FileManager.default.fileExists(atPath: configURL.path) else {
@@ -91,7 +93,33 @@ final class PacketTunnelProvider: ShoesPacketTunnelProvider, @unchecked Sendable
     }
 
     override func report(upload: UInt64, download: UInt64) {
+        rotateLogIfNeeded()
         write("{\"upload\":\(upload),\"download\":\(download)}", to: "traffic-stats.json")
+    }
+
+    // MARK: - Log rotation
+
+    private var lastLogRotationCheck = Date.distantPast
+    private static let logSegmentBytes: UInt64 = 1 << 20
+
+    /// shoes appends without bound, so the host caps it. Rename-then-reopen:
+    /// the engine's open handle follows the inode, so lines written between
+    /// the two steps land in the previous segment rather than vanishing.
+    private func rotateLogIfNeeded() {
+        guard Date().timeIntervalSince(lastLogRotationCheck) > 30 else { return }
+        lastLogRotationCheck = Date()
+
+        guard let container = containerURL else { return }
+        let current = container.appendingPathComponent("shoes.log")
+        let previous = container.appendingPathComponent("shoes.log.1")
+        let fm = FileManager.default
+
+        guard let size = try? fm.attributesOfItem(atPath: current.path)[.size] as? UInt64,
+              size > Self.logSegmentBytes else { return }
+
+        try? fm.removeItem(at: previous)
+        try? fm.moveItem(at: current, to: previous)
+        try? ShoesEngine.shared.setLogFile(current.path)
     }
 
     // MARK: - App Group IPC
