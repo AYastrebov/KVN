@@ -29,13 +29,18 @@ private val WIDE_PANE_MIN_WIDTH = 280.dp
  * read-out *beside* the power button, so the status pane needs some 450 dp
  * there, and a small phone in landscape has nothing left over; those windows
  * keep the node bar and the sheet instead of a pane that starves the read-out.
+ *
+ * [fontScale] enters because the read-out's minimum is sp-sized content: a
+ * landscape phone that splits comfortably at scale 1.0 has to give the split up
+ * at 2.0, where the same column wraps the tunnel ping one glyph per line.
  */
 internal fun fitsTwoPane(
     contentWidth: Dp,
     mode: LayoutMode,
+    fontScale: Float,
 ): Boolean =
     mode.width == WidthMode.Wide &&
-        contentWidth >= statusPaneMinWidth(mode.height) + WIDE_PANE_MIN_WIDTH
+        contentWidth >= statusPaneMinWidth(mode.height, fontScale) + WIDE_PANE_MIN_WIDTH
 
 /**
  * What the server pane takes out of [contentWidth]: its full width where there
@@ -48,7 +53,8 @@ internal fun fitsTwoPane(
 internal fun serverPaneWidth(
     contentWidth: Dp,
     mode: LayoutMode,
-): Dp = minOf(WIDE_PANE_WIDTH, contentWidth - statusPaneMinWidth(mode.height))
+    fontScale: Float,
+): Dp = minOf(WIDE_PANE_WIDTH, contentWidth - statusPaneMinWidth(mode.height, fontScale))
 
 /** The window insets' left and right, so a width check measures what a pane can actually use. */
 @Composable
