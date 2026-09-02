@@ -78,6 +78,7 @@ import com.github.kvn.component.CustomDnsInput
 import com.github.kvn.component.FormField
 import com.github.kvn.component.LabelledDropdown
 import com.github.kvn.component.LatencyBadge
+import com.github.kvn.component.LogsButton
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.PingLine
 import com.github.kvn.component.PowerButton
@@ -168,6 +169,7 @@ fun MainScreen(
     vpnController: VpnController,
     onAddConfig: () -> Unit,
     onEditConfig: (String) -> Unit,
+    onOpenLogs: () -> Unit,
 ) {
     val vpnState by vpnController.state.collectAsState()
     val selectedConfig by viewModel.selectedConfig.collectAsState()
@@ -334,6 +336,8 @@ fun MainScreen(
                     .fillMaxSize()
                     .background(brush = backgroundBrush),
         )
+
+        LogsButton(onClick = onOpenLogs, modifier = Modifier.align(Alignment.TopEnd))
 
         // Main content — pad away from status bar / nav bar so text and the
         // power button never sit under system UI. The NodeSelector handles its

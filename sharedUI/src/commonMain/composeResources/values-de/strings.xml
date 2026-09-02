@@ -89,4 +89,10 @@
     <string name="wg_disable_cookies_label">DisableCookies</string>
     <string name="hide_addresses">Adressen ausblenden</string>
     <string name="show_addresses">Adressen anzeigen</string>
+    <string name="logs">Protokolle</string>
+    <string name="logs_open">Protokolle öffnen</string>
+    <string name="logs_empty">Noch keine Engine-Protokolle. Stelle die Verbindung her, dann erscheinen sie hier.</string>
+    <string name="logs_share">Teilen</string>
+    <string name="logs_clear">Leeren</string>
+    <string name="logs_share_caution">Das Protokoll nennt deine Serveradresse und Ports.</string>
 </resources>

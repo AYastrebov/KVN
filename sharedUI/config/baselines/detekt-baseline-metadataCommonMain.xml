@@ -2,10 +2,10 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>CyclomaticComplexMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, onOpenLogs: () -&gt; Unit, )</ID>
     <ID>LongMethod:AddConfigScreen.kt$@Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
     <ID>LongMethod:DeepLinkImportDialog.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun DeepLinkImportDialog( viewModel: VpnViewModel, onImported: () -&gt; Unit, )</ID>
-    <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, )</ID>
+    <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, onOpenLogs: () -&gt; Unit, )</ID>
     <ID>LongMethod:PowerButton.kt$@Composable fun PowerButton( state: VpnState, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>MagicNumber:AddConfigScreen.kt$3</ID>
     <ID>MagicNumber:App.kt$3</ID>
