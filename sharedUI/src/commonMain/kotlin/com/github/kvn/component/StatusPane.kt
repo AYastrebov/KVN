@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,8 +60,23 @@ private val PHASE_LABEL_GAP = 16.dp
  */
 private val STATUS_PANE_H_PADDING = 24.dp
 
-/** The narrowest the read-out may get before the monospace clock wraps mid-number. */
-private val READOUT_MIN_WIDTH = 160.dp
+/**
+ * The narrowest the read-out may get, at font scale 1.0: what a traffic row
+ * ("0 B/s · 4.47 KB", monospace, with its direction arrow) needs before it
+ * wraps its unit onto a second line. The clock fits in less.
+ *
+ * Its content is sized in sp, so the figure is scaled by [readoutMinWidth]
+ * rather than used directly — at scale 2.0 a column measured for 1.0 wrapped
+ * the tunnel ping one glyph per line.
+ */
+private val READOUT_MIN_WIDTH = 200.dp
+
+/**
+ * [READOUT_MIN_WIDTH] at [fontScale]. Floored at 1.0: a user who shrinks the
+ * system font is not asking for a narrower layout, and nothing below the
+ * design figure has been looked at.
+ */
+private fun readoutMinWidth(fontScale: Float): Dp = READOUT_MIN_WIDTH * fontScale.coerceAtLeast(1f)
 
 private const val PHASE_LABEL_MAX_LINES = 2
 
@@ -71,12 +88,20 @@ private const val PHASE_LABEL_MAX_LINES = 2
  * button, the gap and the read-out's own minimum; the tall one puts it
  * underneath, where the button's width is the whole requirement. Reserving the
  * tall figure for a short pane is what left the read-out measured at zero.
+ *
+ * [fontScale] is the system's, because the read-out's content is sp-sized: at
+ * scale 2.0 a column measured for 1.0 wraps the tunnel ping one
+ * glyph per line, so the pane has to ask for more before the split is worth
+ * taking.
  */
-internal fun statusPaneMinWidth(height: HeightMode): Dp =
+internal fun statusPaneMinWidth(
+    height: HeightMode,
+    fontScale: Float,
+): Dp =
     STATUS_PANE_H_PADDING * 2 +
         when (height) {
             HeightMode.Regular -> POWER_BUTTON_SIZE
-            HeightMode.Short -> POWER_BUTTON_SIZE + SHORT_PANE_GAP + READOUT_MIN_WIDTH
+            HeightMode.Short -> POWER_BUTTON_SIZE + SHORT_PANE_GAP + readoutMinWidth(fontScale)
         }
 
 /**
@@ -101,6 +126,7 @@ internal fun StatusPane(
     BoxWithConstraints(modifier = modifier.padding(horizontal = STATUS_PANE_H_PADDING)) {
         val slot = statusSlotMetrics()
         val labelHeight = lineHeightDp(MaterialTheme.typography.headlineLarge)
+        val readoutMin = readoutMinWidth(LocalDensity.current.fontScale)
         when (heightMode) {
             HeightMode.Regular ->
                 TallStatusPane(
@@ -117,7 +143,7 @@ internal fun StatusPane(
                     buttonSize =
                         powerButtonSize(
                             minOf(
-                                maxWidth - SHORT_PANE_GAP - READOUT_MIN_WIDTH,
+                                maxWidth - SHORT_PANE_GAP - readoutMin,
                                 maxHeight - labelHeight - PHASE_LABEL_GAP,
                             ),
                         ),
@@ -196,7 +222,11 @@ private fun ShortStatusPane(
             horizontalArrangement = Arrangement.spacedBy(SHORT_PANE_GAP),
         ) {
             PowerButton(state = readout.vpnState, onClick = onPowerClick, diameter = buttonSize)
-            Box(modifier = Modifier.weight(1f)) {
+            // Scrollable because the row's height is whatever the window has
+            // left, and four sp-sized sections do not fit a landscape phone at
+            // an accessibility font scale — without this the country line and
+            // the traffic rows are simply cut off at the bottom.
+            Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 StatusStack(readout = readout, onToggleHideAddresses = onToggleHideAddresses)
             }
         }
