@@ -10,22 +10,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -37,7 +43,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -63,7 +68,6 @@ import com.github.kvn.component.StatusReadout
 import com.github.kvn.engine.VpnState
 import com.github.kvn.latency.sortedByLatency
 import com.github.kvn.layout.LayoutMode
-import com.github.kvn.layout.WidthMode
 import com.github.kvn.layout.rememberLayoutMode
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
@@ -71,6 +75,7 @@ import com.github.kvn.theme.VpnGreenGlow
 import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
+import com.github.kvn.viewmodel.displayNameMasked
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import dev.chrisbanes.haze.HazeState
@@ -81,6 +86,11 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.cancel
+import kvn.sharedui.generated.resources.delete
+import kvn.sharedui.generated.resources.delete_config_message
+import kvn.sharedui.generated.resources.delete_config_message_connected
+import kvn.sharedui.generated.resources.delete_config_title
 import kvn.sharedui.generated.resources.notification_permission_denied
 import kvn.sharedui.generated.resources.select_server_first
 import kvn.sharedui.generated.resources.switch_action
@@ -98,15 +108,6 @@ import kotlin.time.Duration.Companion.seconds
 private val IP_LOOKUP_INITIAL_BACKOFF = 3.seconds
 private val IP_LOOKUP_MAX_BACKOFF = 30.seconds
 
-/**
- * The server pane's width at wide widths. 420 dp is what its header needs to
- * fit the title beside four icon buttons, and what a row needs before the
- * server name wraps mid-word.
- */
-private val WIDE_PANE_WIDTH = 420.dp
-
-/** What the status pane keeps: the 220 dp power button and its side padding. */
-private val STATUS_PANE_MIN_WIDTH = 280.dp
 private val WIDE_PANE_SHAPE = RoundedCornerShape(24.dp)
 
 @Composable
@@ -138,13 +139,19 @@ fun MainScreen(
             sortByLatency = sortByLatency,
             canRefreshLatency = canRefreshLatency,
         )
+    // Remembered, not rebuilt: the wrapper holds nothing that changes, and a
+    // fresh instance every pass is reference-unequal, which under strong
+    // skipping re-runs the whole panel — header icons and every visible row —
+    // on each of the traffic counters' once-a-second updates.
     val serverListControls =
-        ServerListControls(
-            onAdd = onAddConfig,
-            onRefreshLatency = viewModel::refreshLatency,
-            onToggleHideAddresses = viewModel::toggleHideAddresses,
-            onToggleSortByLatency = viewModel::toggleSortByLatency,
-        )
+        remember(viewModel, onAddConfig) {
+            ServerListControls(
+                onAdd = onAddConfig,
+                onRefreshLatency = viewModel::refreshLatency,
+                onToggleHideAddresses = viewModel::toggleHideAddresses,
+                onToggleSortByLatency = viewModel::toggleSortByLatency,
+            )
+        }
 
     // VpnState.Connected carries cumulative byte counters that the engine
     // refreshes about once a second, so the state object itself is a moving
@@ -158,7 +165,6 @@ fun MainScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val noConfigMessage = stringResource(Res.string.select_server_first)
-    val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
 
     MainScreenSnackbars(
         viewModel = viewModel,
@@ -188,16 +194,23 @@ fun MainScreen(
 
     val layoutMode = rememberLayoutMode()
 
-    // A sheet left open before rotating into the wide layout would reappear,
-    // still expanded, on rotating back — over a screen whose list has since
-    // been a pane. Hide it whenever the pane takes over.
-    LaunchedEffect(layoutMode.width) {
-        if (layoutMode.width == WidthMode.Wide) sheetState.targetDetent = SheetDetent.Hidden
-    }
+    var pendingDelete by remember { mutableStateOf<SavedConfig?>(null) }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize().hazeSource(hazeState),
     ) {
+        // Measured inside the insets: a phone in landscape can spend 90 dp of
+        // its width on a cutout and a nav bar, and a split sized from the raw
+        // window width would hand the status pane less than it asked for.
+        val twoPane = fitsTwoPane(maxWidth - horizontalInsets(), layoutMode)
+
+        // A sheet left open before rotating into the two-pane layout would
+        // reappear, still expanded, on rotating back — over a screen whose list
+        // has since been a pane. Hide it whenever the pane takes over.
+        LaunchedEffect(twoPane) {
+            if (twoPane) sheetState.targetDetent = SheetDetent.Hidden
+        }
+
         // Background with haze source — fills the entire screen, including
         // under the status and nav bars, so the gradient + blur look seamless.
         Box(
@@ -239,51 +252,104 @@ fun MainScreen(
                 onToggleHideAddresses = viewModel::toggleHideAddresses,
             )
 
+        // Remembered for the same reason as the controls above — and the sheet
+        // is dismissed from here in both layouts, since the wide pane has no
+        // sheet to dismiss and hiding a hidden sheet is a no-op.
+        val serverListActions =
+            remember(viewModel, onEditConfig, sheetState) {
+                ServerListActions(
+                    onSelect = { id ->
+                        viewModel.selectConfig(id)
+                        sheetState.targetDetent = SheetDetent.Hidden
+                    },
+                    onEdit = { id ->
+                        sheetState.targetDetent = SheetDetent.Hidden
+                        onEditConfig(id)
+                    },
+                    // Asks first. Deleting the active server also tears down a
+                    // live tunnel, and switching servers already confirms —
+                    // the more destructive of the two should not be the one
+                    // that goes through on a single mis-tap.
+                    onDelete = { id -> pendingDelete = viewModel.configs.value.firstOrNull { it.id == id } },
+                )
+            }
+
         val panel: @Composable () -> Unit = {
             ServerListPanel(
                 state = serverListState,
-                actions =
-                    ServerListActions(
-                        onSelect = { id ->
-                            viewModel.selectConfig(id)
-                            sheetState.targetDetent = SheetDetent.Hidden
-                        },
-                        onEdit = { id ->
-                            sheetState.targetDetent = SheetDetent.Hidden
-                            onEditConfig(id)
-                        },
-                        onDelete = viewModel::deleteConfig,
-                    ),
+                actions = serverListActions,
                 controls = serverListControls,
-                showAddButton = layoutMode.width == WidthMode.Wide,
+                showAddButton = twoPane,
             )
         }
 
-        when (layoutMode.width) {
-            WidthMode.Compact ->
-                CompactShell(
-                    shell = shell,
-                    selectedConfig = selectedConfig,
-                    onAddConfig = onAddConfig,
-                    onOpenSheet = { sheetState.targetDetent = SheetDetent.FullyExpanded },
-                    sheet = {
-                        ServerSheet(
-                            sheetState = sheetState,
-                            hazeState = hazeState,
-                            scrimHazeStyle = scrimHazeStyle,
-                            panel = panel,
-                        )
-                    },
-                )
-            WidthMode.Wide -> WideShell(shell = shell, panel = panel)
+        if (twoPane) {
+            WideShell(shell = shell, panel = panel)
+        } else {
+            CompactShell(
+                shell = shell,
+                selectedConfig = selectedConfig,
+                onAddConfig = onAddConfig,
+                onOpenSheet = { sheetState.targetDetent = SheetDetent.FullyExpanded },
+                sheet = {
+                    ServerSheet(
+                        sheetState = sheetState,
+                        hazeState = hazeState,
+                        scrimHazeStyle = scrimHazeStyle,
+                        panel = panel,
+                    )
+                },
+            )
+        }
+
+        pendingDelete?.let { target ->
+            DeleteConfigDialog(
+                name = target.displayNameMasked(hideAddresses),
+                disconnects = target.id == selectedConfig?.id && phase.isLive,
+                onConfirm = {
+                    viewModel.deleteConfig(target.id)
+                    pendingDelete = null
+                },
+                onDismiss = { pendingDelete = null },
+            )
         }
     }
+}
+
+/** "Delete <name>?" — what the row's always-visible delete button asks before it acts. */
+@Composable
+private fun DeleteConfigDialog(
+    name: String,
+    disconnects: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.delete_config_title)) },
+        text = {
+            Text(
+                if (disconnects) {
+                    stringResource(Res.string.delete_config_message_connected, name)
+                } else {
+                    stringResource(Res.string.delete_config_message, name)
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(Res.string.delete)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
+        },
+    )
 }
 
 /**
  * The parts of [MainScreen] both shells draw, bundled so each shell keeps a
  * readable signature.
  */
+@Immutable
 private class MainShell(
     val readout: StatusReadout,
     val onOpenSettings: () -> Unit,
@@ -313,7 +379,9 @@ private fun BoxScope.CompactShell(
     // Main content — pad away from status bar / nav bar so text and the power
     // button never sit under system UI. The NodeSelector handles its own
     // nav-bar inset internally so it can render its background flush to the
-    // screen bottom.
+    // screen bottom, which is why its measured height is padding here rather
+    // than an inset: the pane must end where the bar begins, or a short window
+    // centres the power button underneath it.
     StatusPane(
         readout = shell.readout,
         heightMode = shell.layoutMode.height,
@@ -322,8 +390,12 @@ private fun BoxScope.CompactShell(
         modifier =
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp),
+                // Top and sides from the insets; the bottom comes from the bar,
+                // whose measured height already contains the platform's bottom
+                // inset — taking both would count the nav bar twice.
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                ).padding(bottom = nodeSelectorHeightDp),
     )
 
     // Snackbar above the node selector. Lift = node selector's measured height
@@ -338,10 +410,12 @@ private fun BoxScope.CompactShell(
                 .padding(bottom = nodeSelectorHeightDp + 8.dp),
     )
 
-    // Node selector pinned to bottom — blurred background via haze
+    // Node selector pinned to the bottom. Given the phase rather than the whole
+    // VpnState: the bar only colours its dot by it, and the state object carries
+    // byte counters that would churn the bar once a second while connected.
     NodeSelector(
         selectedConfig = selectedConfig,
-        vpnState = shell.readout.vpnState,
+        connected = shell.readout.phase == ConnectionPhase.Connected,
         hideAddresses = shell.readout.hideAddresses,
         onNodeClick = onOpenSheet,
         onAddClick = onAddConfig,
@@ -422,18 +496,14 @@ private fun WideShell(
     shell: MainShell,
     panel: @Composable () -> Unit,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Component-relative, so BoxWithConstraints rather than the window size
-        // class: the pane wants its full 420 dp and yields only what the status
-        // pane needs. A plain fraction gave a 700 dp foldable a 350 dp pane,
-        // narrow enough to wrap server names mid-word.
-        val paneWidth = minOf(WIDE_PANE_WIDTH, maxWidth - STATUS_PANE_MIN_WIDTH)
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
+    BoxWithConstraints(
+        // Inside the insets, so maxWidth is width the panes can actually spend.
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        // Measured here rather than passed down: BoxWithConstraints sees the
+        // width after the insets, which is the width the two panes divide.
+        val paneWidth = serverPaneWidth(maxWidth, shell.layoutMode)
+        Row(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 // Top-left, not top-right: the right corner belongs to the
                 // server pane here, and to the node bar's add button in the
@@ -447,7 +517,7 @@ private fun WideShell(
                     heightMode = shell.layoutMode.height,
                     onPowerClick = shell.onPowerClick,
                     onToggleHideAddresses = shell.onToggleHideAddresses,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                    modifier = Modifier.fillMaxSize(),
                 )
                 SnackbarHost(
                     hostState = shell.snackbarHostState,
@@ -462,7 +532,13 @@ private fun WideShell(
                         .padding(top = 16.dp, end = 16.dp, bottom = 16.dp)
                         .shadow(elevation = 24.dp, shape = WIDE_PANE_SHAPE, clip = false)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow, WIDE_PANE_SHAPE)
-                        .padding(top = 16.dp),
+                        // The shadow must not clip — it draws outside the shape
+                        // — but the content must: a full list otherwise runs its
+                        // last row, and its ripple, over the rounded corners.
+                        .clip(WIDE_PANE_SHAPE)
+                        // Bottom to match: the sheet gets the same from the
+                        // spacer its host appends after the panel.
+                        .padding(top = 16.dp, bottom = 16.dp),
             ) {
                 panel()
             }
@@ -620,6 +696,13 @@ internal enum class ConnectionPhase {
     Disconnecting,
     Failed,
 }
+
+/** Up, or on its way up or down: anything a delete would tear down mid-session. */
+internal val ConnectionPhase.isLive: Boolean
+    get() =
+        this == ConnectionPhase.Connecting ||
+            this == ConnectionPhase.Connected ||
+            this == ConnectionPhase.Disconnecting
 
 internal val VpnState.phase: ConnectionPhase
     get() =

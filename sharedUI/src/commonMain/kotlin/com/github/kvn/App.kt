@@ -44,6 +44,19 @@ private sealed class Screen {
     data object Logs : Screen()
 }
 
+/**
+ * How far from [Screen.Main] a screen sits, which is what the transition reads
+ * to tell a push from a pop. Logs is the only second level: it is entered from
+ * Settings and backs out to it.
+ */
+private val Screen.depth: Int
+    get() =
+        when (this) {
+            Screen.Main -> 0
+            Screen.AddConfig, is Screen.EditConfig, Screen.Settings -> 1
+            Screen.Logs -> 2
+        }
+
 private val ScreenSaver: Saver<Screen, String> =
     Saver(
         save = { screen ->
@@ -93,15 +106,16 @@ fun App(
     AnimatedContent(
         targetState = currentScreen,
         transitionSpec = {
-            when (targetState) {
-                is Screen.Main -> {
-                    (slideInHorizontally { -it / 2 } + fadeIn())
-                        .togetherWith(slideOutHorizontally { it / 3 } + fadeOut())
-                }
-                else -> {
-                    (slideInHorizontally { it / 2 } + fadeIn())
-                        .togetherWith(slideOutHorizontally { -it / 3 } + fadeOut())
-                }
+            // Direction from the depths, not from "is it Main": with Logs
+            // reached through Settings, backing out is no longer always a
+            // return to Main, and a pop that plays the push animation reads as
+            // going deeper.
+            if (targetState.depth < initialState.depth) {
+                (slideInHorizontally { -it / 2 } + fadeIn())
+                    .togetherWith(slideOutHorizontally { it / 3 } + fadeOut())
+            } else {
+                (slideInHorizontally { it / 2 } + fadeIn())
+                    .togetherWith(slideOutHorizontally { -it / 3 } + fadeOut())
             }.using(SizeTransform(clip = false))
         },
     ) { screen ->

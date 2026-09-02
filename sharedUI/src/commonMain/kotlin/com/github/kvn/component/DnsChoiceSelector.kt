@@ -10,7 +10,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -22,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.CustomDnsType
 import com.github.kvn.engine.DnsChoice
@@ -77,12 +75,8 @@ internal fun DnsChoiceSelector(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 12.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        )
         DnsChoiceDropdown(
-            state = DnsChoiceMenuState(current, customMode),
+            current = current,
             expanded = expanded,
             onExpandedChange = { expanded = it },
             onSelectPreset = { provider ->
@@ -111,32 +105,29 @@ internal fun DnsChoiceSelector(
     }
 }
 
-/** The dropdown's current label + whether the custom entry is the active mode. */
-private data class DnsChoiceMenuState(
-    val current: DnsChoice,
-    val customMode: Boolean,
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DnsChoiceDropdown(
-    state: DnsChoiceMenuState,
+    current: DnsChoice,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onSelectPreset: (DnsProvider) -> Unit,
     onSelectCustom: () -> Unit,
 ) {
-    val (current, customMode) = state
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
     ) {
         OutlinedTextField(
+            // The applied choice, never the draft: a half-typed custom resolver
+            // leaves the previous preset carrying the traffic, and a field
+            // reading "Custom" while Cloudflare answers the queries is a lie
+            // the user cannot see through. The fields below say what is being
+            // edited; this says what is in force.
             value =
-                when {
-                    customMode -> stringResource(Res.string.dns_custom_label)
-                    current is DnsChoice.Preset -> current.provider.label
-                    else -> stringResource(Res.string.dns_custom_label)
+                when (current) {
+                    is DnsChoice.Preset -> current.provider.label
+                    is DnsChoice.Custom -> stringResource(Res.string.dns_custom_label)
                 },
             onValueChange = {},
             readOnly = true,
@@ -155,15 +146,17 @@ private fun DnsChoiceDropdown(
             DnsProvider.entries.forEach { provider ->
                 DnsProviderMenuItem(
                     provider = provider,
-                    selected = !customMode && current == DnsChoice.Preset(provider),
+                    selected = current == DnsChoice.Preset(provider),
                     onClick = { onSelectPreset(provider) },
                 )
             }
             DropdownMenuItem(
                 text = { Text(stringResource(Res.string.dns_custom_label)) },
                 onClick = onSelectCustom,
+                // Checked by what is applied, like the presets above it —
+                // customMode only decides whether the draft fields are shown.
                 trailingIcon =
-                    if (customMode) {
+                    if (current is DnsChoice.Custom) {
                         {
                             Icon(
                                 imageVector = vectorResource(Res.drawable.ic_check),
