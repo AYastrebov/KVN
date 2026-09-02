@@ -217,12 +217,28 @@ fire on the block as moved.
   panel header.
 
 The pane is **420 dp wide, reduced only by what the status pane needs**:
-`min(420.dp, maxWidth - 280.dp)`, measured with `BoxWithConstraints`. This
-is a component-relative decision, which is what `BoxWithConstraints` is for;
-the window size class still chooses the shell. A plain fraction was tried
-first and gave a 700 dp foldable a 350 dp pane, narrow enough to ellipsize
-the header title and wrap server names mid-word. 420 dp is what the header
-needs to fit its title beside four icon buttons.
+`min(420.dp, contentWidth - statusPaneMinWidth(height))`, measured with
+`BoxWithConstraints`. This is a component-relative decision, which is what
+`BoxWithConstraints` is for; the window size class still chooses the shell.
+A plain fraction was tried first and gave a 700 dp foldable a 350 dp pane,
+narrow enough to ellipsize the header title and wrap server names mid-word.
+420 dp is what the header needs to fit its title beside four icon buttons.
+
+What the status pane needs **depends on its height arrangement**, and the
+figure the pane reserves has to match: 268 dp tall (the 220 dp power button
+plus side padding) but 452 dp short, where the read-out sits *beside* the
+button rather than under it. Reserving the tall figure in a short window
+measured the read-out at zero — a 600 dp landscape window left 232 dp for a
+220 dp button, a 24 dp gap and the timer.
+
+That makes a wide window **not on its own sufficient** for the split.
+`fitsTwoPane(contentWidth, mode)` also demands a pane worth having
+(280 dp), so the short arrangement needs 732 dp of content width; below
+that — a small phone in landscape — the window keeps the node bar and the
+sheet rather than a pane that starves the read-out. Both widths are
+measured **inside the insets**, since a phone in landscape can spend 90 dp
+of its width on a cutout and a nav bar. The rule and the split are pure
+functions in `screen/TwoPaneFit.kt`, covered by `TwoPaneFitTest`.
 
 The `SettingsButton` sits at the window's **top-left** in both shells. At the
 top right it lands on the server pane in the wide shell, costing it 40 dp of
@@ -234,10 +250,10 @@ rotation does not reset it.
 
 ### Rotation with the sheet open
 
-When the mode becomes Wide the sheet detent is reset to `Hidden` in a
-`LaunchedEffect(layoutMode.width)`. Otherwise a sheet left `FullyExpanded`
-before rotating would reappear expanded on rotating back, over a screen
-whose list is already a pane.
+When the two-pane layout takes over the sheet detent is reset to `Hidden` in
+a `LaunchedEffect(twoPane)`. Otherwise a sheet left `FullyExpanded` before
+rotating would reappear expanded on rotating back, over a screen whose list
+is already a pane.
 
 ## Settings screen
 
@@ -330,7 +346,8 @@ The override is reset afterwards (`wm size reset`, `wm density reset`).
   server name and protocol are on the selected list row, and its
   connected/idle dot duplicates the power button and phase label beside
   it, so no information is lost; this is a deliberate simplification, not
-  an omission.
+  an omission. A landscape phone narrower than 732 dp of content keeps the
+  bar: the split does not fit there (see `fitsTwoPane`).
 - **The pane fits about two server rows on a landscape phone.** That is the
   honest height budget at 411 dp once the header and the window insets are
   paid for; the list scrolls. Tablets and open foldables show every row.

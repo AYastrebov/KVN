@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.VpnState
 import com.github.kvn.theme.VpnGray
@@ -39,11 +40,21 @@ import com.github.kvn.theme.VpnOrange
 import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.theme.VpnOrangeLight
 
+/** The button at its design size; [PowerButton] shrinks below this only when the window makes it. */
+val POWER_BUTTON_SIZE = 220.dp
+
+/** Below this the power icon stops reading as one; a window this tight scrolls rather than shrinks further. */
+val POWER_BUTTON_MIN_SIZE = 120.dp
+
+/** The lit face inside the glow, as a fraction of the whole. */
+private const val FACE_RATIO = 180f / 220f
+
 @Composable
 fun PowerButton(
     state: VpnState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    diameter: Dp = POWER_BUTTON_SIZE,
 ) {
     val isActive = state is VpnState.Connected || state == VpnState.Disconnecting
     val isConnecting = state == VpnState.Connecting
@@ -97,7 +108,7 @@ fun PowerButton(
         contentAlignment = Alignment.Center,
         modifier =
             modifier
-                .size(220.dp)
+                .size(diameter)
                 .graphicsLayer {
                     scaleX = pressScale * effectiveScale
                     scaleY = pressScale * effectiveScale
@@ -108,92 +119,116 @@ fun PowerButton(
                     onClick = onClick,
                 ),
     ) {
-        // Glow layer
-        Canvas(modifier = Modifier.size(220.dp)) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val outerRadius = size.minDimension / 2f
+        PowerGlow(diameter = diameter, accentColor = accentColor, glowAlpha = effectiveGlowAlpha)
+        PowerFace(
+            diameter = diameter * FACE_RATIO,
+            accentColor = accentColor,
+            ringColor = ringColor,
+            surfaceColor = surfaceColor,
+            glowColor = glowColor,
+        )
+    }
+}
 
-            // Outer glow
-            drawCircle(
-                brush =
-                    Brush.radialGradient(
-                        colors =
-                            listOf(
-                                accentColor.copy(alpha = effectiveGlowAlpha * 0.4f),
-                                accentColor.copy(alpha = effectiveGlowAlpha * 0.15f),
-                                Color.Transparent,
-                            ),
-                        center = center,
-                        radius = outerRadius,
-                    ),
-                radius = outerRadius,
-                center = center,
-            )
-        }
+/** The soft halo behind the button, lit while the tunnel is up or coming up. */
+@Composable
+private fun PowerGlow(
+    diameter: Dp,
+    accentColor: Color,
+    glowAlpha: Float,
+) {
+    Canvas(modifier = Modifier.size(diameter)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val outerRadius = size.minDimension / 2f
 
-        // Ring + inner circle + power icon
-        Canvas(modifier = Modifier.size(180.dp)) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val outerRadius = size.minDimension / 2f
-            val innerRadius = outerRadius - 12.dp.toPx()
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colors =
+                        listOf(
+                            accentColor.copy(alpha = glowAlpha * 0.4f),
+                            accentColor.copy(alpha = glowAlpha * 0.15f),
+                            Color.Transparent,
+                        ),
+                    center = center,
+                    radius = outerRadius,
+                ),
+            radius = outerRadius,
+            center = center,
+        )
+    }
+}
 
-            // Outer ring
-            drawCircle(
-                color = ringColor,
-                radius = outerRadius,
-                center = center,
-            )
+/** The ring, the filled disc and the power glyph — everything drawn at full opacity. */
+@Composable
+private fun PowerFace(
+    diameter: Dp,
+    accentColor: Color,
+    ringColor: Color,
+    surfaceColor: Color,
+    glowColor: Color,
+) {
+    Canvas(modifier = Modifier.size(diameter)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val outerRadius = size.minDimension / 2f
+        val innerRadius = outerRadius - 12.dp.toPx()
 
-            // Ring stroke
-            drawCircle(
-                color = accentColor.copy(alpha = 0.25f),
-                radius = outerRadius,
-                center = center,
-                style = Stroke(width = 2.dp.toPx()),
-            )
+        // Outer ring
+        drawCircle(
+            color = ringColor,
+            radius = outerRadius,
+            center = center,
+        )
 
-            // Inner filled circle
-            drawCircle(
-                brush =
-                    Brush.radialGradient(
-                        colors =
-                            listOf(
-                                surfaceColor,
-                                surfaceColor.copy(alpha = 0.95f),
-                                glowColor.copy(alpha = 0.1f),
-                            ),
-                        center = center,
-                        radius = innerRadius,
-                    ),
-                radius = innerRadius,
-                center = center,
-            )
+        // Ring stroke
+        drawCircle(
+            color = accentColor.copy(alpha = 0.25f),
+            radius = outerRadius,
+            center = center,
+            style = Stroke(width = 2.dp.toPx()),
+        )
 
-            // Power icon - arc (300 degrees, gap at top)
-            val iconRadius = innerRadius * 0.38f
-            val iconStrokeWidth = 4.5.dp.toPx()
-            drawArc(
-                color = accentColor,
-                startAngle = -60f, // start 60deg from top-right
-                sweepAngle = 300f, // sweep 300 degrees (leaving 60deg gap at top)
-                useCenter = false,
-                topLeft = Offset(center.x - iconRadius, center.y - iconRadius),
-                size =
-                    androidx.compose.ui.geometry
-                        .Size(iconRadius * 2, iconRadius * 2),
-                style = Stroke(width = iconStrokeWidth, cap = StrokeCap.Round),
-            )
+        // Inner filled circle
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colors =
+                        listOf(
+                            surfaceColor,
+                            surfaceColor.copy(alpha = 0.95f),
+                            glowColor.copy(alpha = 0.1f),
+                        ),
+                    center = center,
+                    radius = innerRadius,
+                ),
+            radius = innerRadius,
+            center = center,
+        )
 
-            // Power icon - vertical line at top
-            val lineHalfHeight = iconRadius * 0.55f
-            drawLine(
-                color = accentColor,
-                start = Offset(center.x, center.y - lineHalfHeight - iconRadius * 0.15f),
-                end = Offset(center.x, center.y + lineHalfHeight * 0.3f),
-                strokeWidth = iconStrokeWidth,
-                cap = StrokeCap.Round,
-            )
-        }
+        // Power icon - arc (300 degrees, gap at top)
+        val iconRadius = innerRadius * 0.38f
+        val iconStrokeWidth = 4.5.dp.toPx()
+        drawArc(
+            color = accentColor,
+            startAngle = -60f, // start 60deg from top-right
+            sweepAngle = 300f, // sweep 300 degrees (leaving 60deg gap at top)
+            useCenter = false,
+            topLeft = Offset(center.x - iconRadius, center.y - iconRadius),
+            size =
+                androidx.compose.ui.geometry
+                    .Size(iconRadius * 2, iconRadius * 2),
+            style = Stroke(width = iconStrokeWidth, cap = StrokeCap.Round),
+        )
+
+        // Power icon - vertical line at top
+        val lineHalfHeight = iconRadius * 0.55f
+        drawLine(
+            color = accentColor,
+            start = Offset(center.x, center.y - lineHalfHeight - iconRadius * 0.15f),
+            end = Offset(center.x, center.y + lineHalfHeight * 0.3f),
+            strokeWidth = iconStrokeWidth,
+            cap = StrokeCap.Round,
+        )
     }
 }
 

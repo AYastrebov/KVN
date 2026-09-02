@@ -59,6 +59,9 @@
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
+    <string name="delete_config_title">Delete server?</string>
+    <string name="delete_config_message">%1$s will be removed from this device.</string>
+    <string name="delete_config_message_connected">%1$s is in use. Deleting it disconnects the VPN and removes it from this device.</string>
     <string name="select_server">Select Server</string>
     <string name="tap_to_connect">Tap to connect</string>
     <string name="edit_server">Edit Server</string>
