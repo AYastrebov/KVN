@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Only the log directory. Scoping the provider to files-path root would
+         expose the config store to any app that received a URI. -->
+    <files-path name="logs" path="logs/" />
+</paths>
