@@ -69,7 +69,7 @@ class LogFileStoreTest {
     }
 
     @Test
-    fun `a tail smaller than the file returns the end, not the start`() {
+    fun `a tail smaller than the file returns the end rather than the start`() {
         val store = LogFileStore(dir)
         write(store.currentPath(), "HEAD" + "-".repeat(500) + "TAIL")
 
@@ -128,7 +128,7 @@ class LogFileStoreTest {
     }
 
     @Test
-    fun `a tail is bounded in bytes, not in characters`() {
+    fun `a tail is bounded in bytes rather than in characters`() {
         val store = LogFileStore(dir)
         // 2 bytes per character in UTF-8, so a char-based slice would return
         // twice the bytes asked for.
