@@ -40,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.github.kvn.engine.VpnState
 import com.github.kvn.theme.VpnOrange
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.displayNameMasked
@@ -56,18 +55,25 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
+/**
+ * The bottom bar: the selected server, a status dot, and the two round buttons.
+ *
+ * [connected] rather than the whole VpnState — the dot is all the bar draws from
+ * it, and the state object carries byte counters that change once a second,
+ * which would recompose the bar (and re-resolve its icons) on every one.
+ */
 @Composable
 fun NodeSelector(
     selectedConfig: SavedConfig?,
     hideAddresses: Boolean,
-    vpnState: VpnState,
+    connected: Boolean,
     onNodeClick: () -> Unit,
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dotColor by animateColorAsState(
         targetValue =
-            if (vpnState is VpnState.Connected) {
+            if (connected) {
                 CONNECTED_GREEN
             } else {
                 VpnOrange.copy(alpha = 0.4f)

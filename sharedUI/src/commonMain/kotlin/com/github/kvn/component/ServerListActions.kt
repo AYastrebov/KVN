@@ -1,11 +1,19 @@
 package com.github.kvn.component
 
+import androidx.compose.runtime.Immutable
+
 /**
  * What a row in [ServerListPanel] can do to its server.
  *
- * Dismissal is not in here: the compact shell wraps [onSelect] and [onEdit] to
- * also hide its sheet, the wide pane passes them straight through.
+ * Sheet dismissal is folded into [onSelect] and [onEdit] by the screen that
+ * builds these — the wide pane has no sheet, and hiding a hidden sheet is a
+ * no-op, so one set of handlers serves both layouts.
+ *
+ * Both holders are [Immutable] and are meant to be remembered by their owner:
+ * built fresh on every pass they compare unequal, and the panel then re-runs on
+ * every tick of the traffic counters.
  */
+@Immutable
 class ServerListActions(
     val onSelect: (String) -> Unit,
     val onEdit: (String) -> Unit,
@@ -13,6 +21,7 @@ class ServerListActions(
 )
 
 /** The panel's own header controls. */
+@Immutable
 class ServerListControls(
     val onAdd: () -> Unit,
     val onRefreshLatency: () -> Unit,
