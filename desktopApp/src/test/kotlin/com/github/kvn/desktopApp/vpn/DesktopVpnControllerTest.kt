@@ -183,17 +183,92 @@ class DesktopVpnControllerTest {
             assertEquals(VpnState.Disconnected, controller.state.value)
         }
 
+    @Test
+    fun slowStopThenStartRunsTheQueuedStart() =
+        runTest {
+            // The bug this closes: VpnViewModel.confirmSwitch() calls stop(),
+            // waits up to 5s for Disconnected/Error, then calls start()
+            // regardless. With a stop() slower than that timeout, the queued
+            // start must not be silently dropped by a stop that finishes
+            // later and clobbers Connecting back to Disconnected.
+            val stopGate = CompletableDeferred<Unit>()
+            val slowStopEngine = SlowStopEngine(stopGate)
+            val controller = DesktopVpnController(slowStopEngine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            slowStopEngine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(VpnState.Connected(), controller.state.value)
+            assertEquals(1, slowStopEngine.starts, "the initial connect's start")
+
+            controller.stop()
+            runCurrent()
+            assertEquals(VpnState.Disconnecting, controller.state.value)
+
+            // Simulates the UI's timeout expiring before the slow stop
+            // returns: the caller starts again while stop() is still
+            // suspended inside engine.stop(), holding the lock.
+            controller.start(VLESS)
+            runCurrent()
+            assertEquals(1, slowStopEngine.starts, "the queued start is blocked behind the in-flight stop()")
+
+            stopGate.complete(Unit)
+            runCurrent()
+
+            assertEquals(2, slowStopEngine.starts, "the newer start must run, not be clobbered by the slow stop")
+            assertEquals(1, slowStopEngine.stops)
+            assertEquals(VpnState.Connecting, controller.state.value)
+        }
+
+    @Test
+    fun stopFailureThenQueuedStartDoesNotRun() =
+        runTest {
+            // A failed stop leaves the engine's real state unknown. A start
+            // queued behind it must not run — starting against an
+            // unconfirmed stop could double-start the engine or race a
+            // still-live tunnel.
+            val throwingStopEngine = ThrowingStopEngine()
+            val controller = DesktopVpnController(throwingStopEngine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            throwingStopEngine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(VpnState.Connected(), controller.state.value)
+            assertEquals(1, throwingStopEngine.starts, "the initial connect's start")
+
+            controller.stop()
+            controller.start(VLESS)
+            runCurrent()
+
+            val state = assertIs<VpnState.Error>(controller.state.value)
+            assertTrue("boom" in state.reason, state.reason)
+            assertEquals(1, throwingStopEngine.starts, "a start queued behind a failed stop must not run")
+        }
+
+    @Test
+    fun rapidDoubleStartOnlyTheNewestRuns() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            controller.start(VLESS)
+            runCurrent()
+            assertEquals(1, engine.starts, "only the newest of two queued starts should reach the engine")
+        }
+
     /** Like [FakeEngine], but [stop] suspends until the test completes [stopGate]. */
     private class SlowStopEngine(
         private val stopGate: CompletableDeferred<Unit>,
     ) : DesktopEngine {
         private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
         override val events: Flow<EngineEvent> = flow
+        var starts = 0
+        var stops = 0
 
-        override suspend fun start(paths: DesktopPaths) = Unit
+        override suspend fun start(paths: DesktopPaths) {
+            starts++
+        }
 
         override suspend fun stop() {
             stopGate.await()
+            stops++
         }
 
         fun emit(event: EngineEvent) {
@@ -209,6 +284,23 @@ class DesktopVpnControllerTest {
         override suspend fun start(paths: DesktopPaths): Unit = error("boom")
 
         override suspend fun stop() = Unit
+    }
+
+    /** Like [FakeEngine], but [stop] throws — the routine failure mode this class must survive without lying. */
+    private class ThrowingStopEngine : DesktopEngine {
+        private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+        override val events: Flow<EngineEvent> = flow
+        var starts = 0
+
+        override suspend fun start(paths: DesktopPaths) {
+            starts++
+        }
+
+        override suspend fun stop(): Unit = error("boom")
+
+        fun emit(event: EngineEvent) {
+            check(flow.tryEmit(event))
+        }
     }
 
     private class FakeEngine : DesktopEngine {
