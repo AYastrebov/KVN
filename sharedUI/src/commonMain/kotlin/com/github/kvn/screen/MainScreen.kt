@@ -130,15 +130,28 @@ fun MainScreen(
             if (sortByLatency) configs.sortedByLatency(latencyByConfigId) else configs
         }
     val canRefreshLatency = vpnState is VpnState.Disconnected || vpnState is VpnState.Error
+    // Keyed on what it holds rather than rebuilt: the bundle carries a List and
+    // a Map, so Compose treats it as unstable and compares it by instance. A
+    // fresh one every pass therefore re-runs the whole panel on each of the
+    // traffic counters' once-a-second updates, none of which touch the list.
     val serverListState =
-        ServerListState(
-            configs = displayedConfigs,
-            selectedConfigId = selectedConfig?.id,
-            latencyByConfigId = latencyByConfigId,
-            hideAddresses = hideAddresses,
-            sortByLatency = sortByLatency,
-            canRefreshLatency = canRefreshLatency,
-        )
+        remember(
+            displayedConfigs,
+            selectedConfig?.id,
+            latencyByConfigId,
+            hideAddresses,
+            sortByLatency,
+            canRefreshLatency,
+        ) {
+            ServerListState(
+                configs = displayedConfigs,
+                selectedConfigId = selectedConfig?.id,
+                latencyByConfigId = latencyByConfigId,
+                hideAddresses = hideAddresses,
+                sortByLatency = sortByLatency,
+                canRefreshLatency = canRefreshLatency,
+            )
+        }
     // Remembered, not rebuilt: the wrapper holds nothing that changes, and a
     // fresh instance every pass is reference-unequal, which under strong
     // skipping re-runs the whole panel — header icons and every visible row —

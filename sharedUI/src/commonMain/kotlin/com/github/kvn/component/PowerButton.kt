@@ -41,10 +41,10 @@ import com.github.kvn.theme.VpnOrangeGlow
 import com.github.kvn.theme.VpnOrangeLight
 
 /** The button at its design size; [PowerButton] shrinks below this only when the window makes it. */
-val POWER_BUTTON_SIZE = 220.dp
+internal val POWER_BUTTON_SIZE = 220.dp
 
 /** Below this the power icon stops reading as one; a window this tight scrolls rather than shrinks further. */
-val POWER_BUTTON_MIN_SIZE = 120.dp
+internal val POWER_BUTTON_MIN_SIZE = 120.dp
 
 /** The lit face inside the glow, as a fraction of the whole. */
 private const val FACE_RATIO = 180f / 220f
