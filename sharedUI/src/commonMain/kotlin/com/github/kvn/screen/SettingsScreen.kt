@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,8 +32,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +52,7 @@ import com.github.kvn.platform.platformName
 import com.github.kvn.theme.AppTheme
 import com.github.kvn.theme.ThemeMode
 import com.github.kvn.viewmodel.VpnViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.ic_description
@@ -164,6 +169,7 @@ private fun AboutSection(
     val copiedMessage = stringResource(Res.string.settings_diagnostics_copied)
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    var copyJob by remember { mutableStateOf<Job?>(null) }
 
     ValueRow(label = versionLabel, value = version)
     ValueRow(label = platformLabel, value = platform)
@@ -176,13 +182,22 @@ private fun AboutSection(
 
     TextButton(
         onClick = {
-            scope.launch {
-                // Versions only. A server's share link is a credential and the
-                // exit IP is the thing this app exists to protect, so neither
-                // goes near a bug report, however convenient it would be.
-                clipboard.writePlainText("$versionLabel: $version\n$platformLabel: $platform")
-                snackbarHostState.showSnackbar(copiedMessage)
-            }
+            // One job, cancelled on re-tap: showSnackbar serialises on a mutex,
+            // so five taps would otherwise queue five four-second messages.
+            copyJob?.cancel()
+            copyJob =
+                scope.launch {
+                    // Versions only. A server's share link is a credential and
+                    // the exit IP is the thing this app exists to protect, so
+                    // neither goes near a bug report, however convenient.
+                    //
+                    // The keys are fixed English, not the localized labels: this
+                    // is pasted into a bug report, and a maintainer should not
+                    // have to recognise "Версия приложения" to read it.
+                    clipboard.writePlainText("App version: $version\nPlatform: $platform")
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(copiedMessage)
+                }
         },
         colors = ButtonDefaults.textButtonColors(contentColor = AppTheme.brand.accent),
         modifier = Modifier.padding(top = 8.dp),
@@ -192,6 +207,7 @@ private fun AboutSection(
 }
 
 /** System / Light / Dark, as three chips rather than a menu — there are only three. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemePicker(
     current: ThemeMode,
@@ -202,7 +218,13 @@ private fun ThemePicker(
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.padding(bottom = 8.dp),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // FlowRow, not Row: three chips of Russian ("Системная / Светлая / Тёмная")
+    // overflow a 360 dp phone somewhere past font scale 1.4, and an unweighted
+    // last chip gets only the leftover width — at 2.0 that is a glyph per line.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         ThemeMode.entries.forEach { mode ->
             val label =
                 when (mode) {
@@ -226,6 +248,9 @@ private fun ThemePicker(
                         enabled = true,
                         selected = mode == current,
                         selectedBorderColor = AppTheme.brand.accent,
+                        // Material's own selected width is 0.dp, so without
+                        // this the accent border above never draws at all.
+                        selectedBorderWidth = 1.dp,
                     ),
             )
         }

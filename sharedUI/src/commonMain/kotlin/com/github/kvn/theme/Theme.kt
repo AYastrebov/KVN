@@ -88,9 +88,15 @@ private val DarkColorScheme =
 
 /**
  * @param mode the user's choice. [ThemeMode.System] follows the platform; the
- *   two overrides do not. It arrives from the persisted snapshot, which loads
- *   asynchronously, so an override shows one frame of the system palette on a
- *   cold start — the alternative is a second, synchronous store for one enum.
+ *   two overrides do not.
+ *
+ * The mode arrives with the persisted snapshot, so an override paints the
+ * system palette for the first frames of a cold start and then flips. KSafe
+ * does expose a blocking `getDirect`, but the whole snapshot lives under one
+ * encrypted key: seeding the theme from it would mean a Keystore decrypt on the
+ * main thread at launch. Splitting the one enum into its own unencrypted key —
+ * a palette choice is not a secret — is the fix, and is a change to how this
+ * app persists things rather than a change to this file.
  */
 @Composable
 internal fun AppTheme(
