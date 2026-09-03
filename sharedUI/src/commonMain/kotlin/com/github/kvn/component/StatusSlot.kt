@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,8 +27,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.maskAddress
+import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.theme.AppTheme
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.hide_addresses
@@ -164,9 +165,13 @@ internal fun StatusStack(
 }
 
 /**
- * The connection clock, trailed by the tunnel ping. Baseline-aligned so the
- * smaller ping sits on the clock's baseline instead of centring against its
- * taller line box.
+ * The connection clock, alone on its line.
+ *
+ * The tunnel ping used to trail it, baseline-aligned. That made the pair a
+ * group, and a centred group is centred on the pair — so the clock itself sat
+ * left of the exit IP and the traffic rows under it, and the column read as
+ * misaligned. The ping is a property of where the tunnel comes out, so it went
+ * to the country line with the rest of that; see [ExitIpBlock].
  */
 @Composable
 private fun TimerBlock(
@@ -184,25 +189,12 @@ private fun TimerBlock(
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
         ) {
-            val tunnelPing by rememberTunnelPing(readout.phase)
-            Row(
-                // Tighter than it looks: PingLine leads with its own
-                // middot separator, so this gap is only the space
-                // before the dot, not the whole visual gutter.
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = formatTime(readout.connectionSeconds),
-                    style = AppTheme.type.clock,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.alignByBaseline(),
-                )
-                PingLine(
-                    result = tunnelPing,
-                    modifier = Modifier.alignByBaseline(),
-                )
-            }
+            Text(
+                text = formatTime(readout.connectionSeconds),
+                style = AppTheme.type.clock,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 
@@ -210,7 +202,15 @@ private fun TimerBlock(
     // the timer; appears only after the lookup succeeds.
 }
 
-/** The proxy's exit IP and country, pinned below the timer; tapping the IP masks it. */
+/**
+ * Where the tunnel comes out: the exit IP, and under it the country and the
+ * round trip to the server. Tapping the IP masks it.
+ *
+ * Gated on the connection rather than on the lookup, because the ping is a
+ * measurement of the tunnel and does not wait for ipwho.is — a failed or slow
+ * address lookup should not take the latency reading with it. The IP line is
+ * simply absent until it resolves.
+ */
 @Composable
 private fun ExitIpBlock(
     readout: StatusReadout,
@@ -228,15 +228,16 @@ private fun ExitIpBlock(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AnimatedVisibility(
-            visible = readout.ipInfo != null && isConnectedOrDisconnecting,
+            visible = isConnectedOrDisconnecting,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
         ) {
-            readout.ipInfo?.let { info ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(IP_TO_COUNTRY_GAP),
-                ) {
+            val tunnelPing by rememberTunnelPing(readout.phase)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(IP_TO_COUNTRY_GAP),
+            ) {
+                readout.ipInfo?.let { info ->
                     // Tapping the value toggles the same persisted
                     // setting the sheet's eye button drives, rather
                     // than a separate temporary peek — one piece of
@@ -248,7 +249,7 @@ private fun ExitIpBlock(
                         textAlign = TextAlign.Center,
                         modifier =
                             Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .clickable(
                                     onClickLabel = revealLabel,
                                     role = Role.Button,
@@ -258,26 +259,8 @@ private fun ExitIpBlock(
                                 // glyph box without moving the text.
                                 .padding(horizontal = 12.dp, vertical = IP_TEXT_V_PADDING),
                     )
-                    info.country?.let { country ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            info.flagEmoji?.let { flag ->
-                                Text(
-                                    text = flag,
-                                    style = AppTheme.type.readoutSmall,
-                                )
-                            }
-                            Text(
-                                text = country,
-                                style = AppTheme.type.readoutSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
                 }
+                LocationLine(info = readout.ipInfo, ping = tunnelPing)
             }
         }
     }
@@ -285,6 +268,35 @@ private fun ExitIpBlock(
     // Traffic — pinned at a fixed position regardless of whether
     // the IP block is visible. Rates reset to zero in
     // rememberTrafficRates when not Connected.
+}
+
+/** Flag, country and the round trip to the server — where the tunnel comes out. */
+@Composable
+private fun LocationLine(
+    info: PublicIpInfo?,
+    ping: LatencyResult,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        // PingLine leads with its own middot, so this is the space before the
+        // dot rather than the whole visual gutter.
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        info?.flagEmoji?.let { flag ->
+            Text(text = flag, style = AppTheme.type.readoutSmall)
+        }
+        info?.country?.let { country ->
+            Text(
+                text = country,
+                style = AppTheme.type.readoutSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
+            )
+        }
+        // No leading middot when the lookup has not landed yet: there is
+        // nothing on the line for it to separate from.
+        PingLine(result = ping, afterLabel = info?.country != null)
+    }
 }
 
 /**
