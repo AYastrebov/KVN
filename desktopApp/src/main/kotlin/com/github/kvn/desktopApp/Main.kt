@@ -22,7 +22,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.awt.Dimension
-import java.io.IOException
 import javax.imageio.ImageIO
 
 private const val WINDOW_WIDTH_DP = 800
@@ -34,17 +33,20 @@ private val log = Logger.withTag("KVN/Desktop/Main")
 
 /**
  * Loads the app icon bundled at [APP_ICON_RESOURCE] as a [Painter] for the
- * window's title bar / taskbar entry. Missing or unreadable artwork is not
- * fatal — the window just falls back to the platform's default icon.
+ * window's title bar / taskbar entry. Missing artwork, an unreadable stream
+ * and a corrupt/truncated image all fall back to null (the platform's
+ * default icon) rather than crashing the app at startup — `ImageIO.read` on
+ * malformed PNG data can throw unchecked exceptions from the JDK's PNG
+ * reader, not just [java.io.IOException], so the whole load is wrapped in
+ * [runCatching] rather than a narrower catch clause.
  */
 private fun loadAppIcon(): Painter? =
-    try {
+    runCatching {
         val stream = object {}.javaClass.getResourceAsStream(APP_ICON_RESOURCE)
         stream?.use { ImageIO.read(it)?.toComposeImageBitmap()?.let(::BitmapPainter) }
-    } catch (e: IOException) {
-        log.w(e) { "Could not load app icon from $APP_ICON_RESOURCE" }
-        null
-    }
+    }.onFailure {
+        log.w(it) { "Could not load app icon from $APP_ICON_RESOURCE" }
+    }.getOrNull()
 
 /**
  * The process-lifetime [CoroutineScope] the app's dependencies run on.
