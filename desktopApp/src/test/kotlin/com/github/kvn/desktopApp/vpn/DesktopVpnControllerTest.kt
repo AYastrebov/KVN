@@ -136,6 +136,23 @@ class DesktopVpnControllerTest {
         }
 
     @Test
+    fun stopBeforeQueuedStartRunsSkipsTheEngineStart() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            // Neither coroutine has run yet — start() only queued its
+            // engine.start() behind the lock, and stop() sets Disconnecting
+            // synchronously before it queues its own engine.stop(). That
+            // ordering is what makes this deterministic without timing
+            // tricks: by the time either queued coroutine body runs, the
+            // state already says the user asked to stop.
+            controller.start(VLESS)
+            controller.stop()
+            runCurrent()
+            assertEquals(0, engine.starts)
+            assertEquals(VpnState.Disconnected, controller.state.value)
+        }
+
+    @Test
     fun runningDuringStopDoesNotResurrectConnected() =
         runTest {
             val stopGate = CompletableDeferred<Unit>()
