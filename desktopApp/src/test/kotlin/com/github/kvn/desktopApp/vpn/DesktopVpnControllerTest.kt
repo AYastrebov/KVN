@@ -1,0 +1,144 @@
+package com.github.kvn.desktopApp.vpn
+
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.LogFileStore
+import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.advertisedIps
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.io.readString
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+private const val VLESS = "vless://00000000-0000-0000-0000-000000000000@example.com:443?security=tls&sni=example.com"
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DesktopVpnControllerTest {
+    private val root = Path(SystemTemporaryDirectory, "kvn-ctl-${Random.nextInt()}")
+    private val paths = DesktopPaths(root).ensureExists()
+    private val engine = FakeEngine()
+    private val log = EngineLog(LogFileStore(paths.logDir))
+
+    @AfterTest
+    fun cleanUp() {
+        SystemFileSystem.list(root).forEach { SystemFileSystem.delete(it, mustExist = false) }
+        SystemFileSystem.delete(root, mustExist = false)
+    }
+
+    private fun read(path: Path) = SystemFileSystem.source(path).buffered().use { it.readString() }
+
+    @Test
+    fun startWritesTheFilesAndReachesConnectedOnRunning() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            runCurrent()
+            assertEquals(VpnState.Connecting, controller.state.value)
+            assertEquals(1, engine.starts)
+            val yaml = read(paths.configYaml)
+            assertTrue(yaml.startsWith("- device_fd: 0"), yaml)
+            assertTrue("example.com:443" in yaml, yaml)
+            assertEquals(
+                DnsChoice.Preset(DnsProvider.Cloudflare).advertisedIps().joinToString(","),
+                read(paths.dnsServers),
+            )
+            engine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(VpnState.Connected(), controller.state.value)
+        }
+
+    @Test
+    fun trafficUpdatesTheCounters() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Traffic(uploadBytes = 10, downloadBytes = 20))
+            runCurrent()
+            assertEquals(VpnState.Connected(uploadBytes = 10, downloadBytes = 20), controller.state.value)
+        }
+
+    @Test
+    fun deathWhileConnectedBecomesError() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Died("handshake timeout"))
+            runCurrent()
+            val state = assertIs<VpnState.Error>(controller.state.value)
+            assertEquals("handshake timeout", state.reason)
+        }
+
+    @Test
+    fun deathAfterStopStaysDisconnected() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            engine.emit(EngineEvent.Running)
+            runCurrent()
+            controller.stop()
+            runCurrent()
+            assertEquals(VpnState.Disconnected, controller.state.value)
+            assertEquals(1, engine.stops)
+            engine.emit(EngineEvent.Died(null))
+            runCurrent()
+            assertEquals(VpnState.Disconnected, controller.state.value)
+        }
+
+    @Test
+    fun malformedLinkIsAnErrorWithoutTouchingTheEngine() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start("not a link")
+            runCurrent()
+            assertIs<VpnState.Error>(controller.state.value)
+            assertEquals(0, engine.starts)
+            assertFalse(SystemFileSystem.exists(paths.configYaml))
+        }
+
+    @Test
+    fun transitionsAreLogged() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            engine.emit(EngineEvent.Running)
+            runCurrent()
+            controller.stop()
+            runCurrent()
+            val text = read(Path(paths.logDir, "shoes.log"))
+            assertTrue("start" in text && "connected" in text && "stop" in text, text)
+        }
+
+    private class FakeEngine : DesktopEngine {
+        private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+        override val events: Flow<EngineEvent> = flow
+        var starts = 0
+        var stops = 0
+
+        override suspend fun start(paths: DesktopPaths) {
+            starts++
+        }
+
+        override suspend fun stop() {
+            stops++
+        }
+
+        fun emit(event: EngineEvent) {
+            check(flow.tryEmit(event))
+        }
+    }
+}
