@@ -193,11 +193,15 @@ private fun TallStatusPane(
  * Landscape phone: the phase label across the top, the power button and the
  * read-out side by side under it.
  *
- * The label spans the full width rather than sharing the read-out's column.
- * That column is only about 200 dp wide here, and at the 1.15 font scale a
- * real device reported, "Disconnected" at `headlineLarge` overflowed it and
- * clipped mid-word. The read-out stacks normally rather than using the tall
- * arrangement's fixed offsets — see [StatusStack] for why.
+ * The label spans the pane's full width rather than sharing the read-out's
+ * column, which is why it keeps `headlineLarge` at this height: inside that
+ * column — about 200 dp — a real device at font scale 1.15 clipped
+ * "Disconnected" mid-word, and moving the label out is what fixed it, not
+ * shrinking the type. [PhaseLabel] wraps to two lines and ellipsizes as a
+ * backstop for a longer word in a longer locale.
+ *
+ * The read-out stacks normally rather than using the tall arrangement's fixed
+ * offsets — see [StatusStack] for why.
  */
 @Composable
 private fun ShortStatusPane(
