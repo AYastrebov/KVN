@@ -25,6 +25,7 @@ import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.writeString
+import java.util.concurrent.atomic.AtomicLong
 
 private val log = Logger.withTag("KVN/Desktop")
 
@@ -60,6 +61,19 @@ class DesktopVpnController(
      */
     private val engineLock = Mutex()
 
+    /**
+     * Answers "is my queued request still the latest one?" for a `start()`
+     * or `stop()` coroutine waiting on [engineLock]. A state-based check
+     * ([isStopping]) cannot answer this: by the time a queued coroutine
+     * runs, the state may have moved on for reasons unrelated to whether a
+     * *newer* request has since superseded it. `start()` and `stop()` each
+     * increment this synchronously (before launching), capture the value
+     * they bumped it to, and a queued coroutine compares its captured value
+     * against the current one once it holds the lock. See the interleaving
+     * analysis on [start] and [stop].
+     */
+    private val requestGeneration = AtomicLong(0)
+
     init {
         // UNDISPATCHED so the subscription is live before the constructor
         // returns — an engine event emitted right after start() must not
@@ -74,22 +88,27 @@ class DesktopVpnController(
         dns: DnsChoice,
     ) {
         _state.value = VpnState.Connecting
+        // Captured synchronously, before prepare()'s file I/O and before this
+        // request's coroutine is even launched — see requestGeneration's kdoc
+        // and the interleaving analysis below.
+        val myGeneration = requestGeneration.incrementAndGet()
         val prepared = prepare(shareLink, dns) ?: return
         engineLog.append("start requested for ${prepared.host}:${prepared.port}")
         scope.launch {
             engineLock.withLock {
                 // A stop() can be queued right behind this start() and win the
                 // lock first, or land while this coroutine was merely waiting
-                // for the lock — either way, by the time we hold it the user
-                // may have already asked to disconnect. Starting the engine
-                // now would leave it running while stop() (and the UI) already
-                // believe the tunnel is down. isStopping() — not a stricter
-                // "state is still Connecting" — is the right check: a rapid
-                // re-connect legitimately queues a second start() behind the
-                // first while the state has already moved past Connecting to
-                // Connected, and that start must still run.
-                if (isStopping()) {
-                    engineLog.append("start skipped — a stop was requested first")
+                // for the lock. A state check (isStopping()) cannot tell "a
+                // stop ran and finished, so I must not start" apart from "a
+                // stop ran and finished, but a *newer* start (mine) is what
+                // should own the outcome" — both land on Disconnected. Only
+                // the generation counter answers the right question: is this
+                // still the most recent request? If a stop (or another start)
+                // was requested after this one, myGeneration is stale and the
+                // engine must not be started — whichever request is current
+                // owns starting or stopping it instead.
+                if (requestGeneration.get() != myGeneration) {
+                    engineLog.append("start skipped — superseded by a later request")
                     return@withLock
                 }
                 runCatching { engine.start(paths) }
@@ -110,9 +129,18 @@ class DesktopVpnController(
     override fun stop() {
         if (_state.value is VpnState.Disconnected) return
         _state.value = VpnState.Disconnecting
+        // Captured synchronously — see requestGeneration's kdoc. A stop that
+        // completes slowly must not clobber a start that was requested (and
+        // so bumped the generation) while the stop was still in flight.
+        val myGeneration = requestGeneration.incrementAndGet()
         engineLog.append("stop requested")
         scope.launch {
             engineLock.withLock {
+                // engine.stop() always runs, regardless of generation: the
+                // engine may genuinely be up from a previous, now-superseded
+                // request, and it must come down. Only the *state write* is
+                // conditional — if a newer request has since taken over, that
+                // request owns _state and this one must not clobber it.
                 runCatching { engine.stop() }
                     .onFailure { failure ->
                         // The interface documents stop() as "returns once it is
@@ -124,6 +152,16 @@ class DesktopVpnController(
                         // they are off the VPN when they are not.
                         log.e(failure) { "Engine failed to stop" }
                         engineLog.append("engine failed to stop: ${failure.message}")
+                        // Safety decision, not bookkeeping: a failed stop leaves
+                        // the engine's real state unknown, so we bump the
+                        // generation again — past whatever a start queued
+                        // behind this stop captured — to force that queued
+                        // start to see itself as superseded and skip. Running
+                        // the engine's start() against an unconfirmed stop
+                        // could double-start it or race a still-live tunnel;
+                        // the user has to take a fresh action (which mints its
+                        // own, later generation) to retry after seeing Error.
+                        requestGeneration.incrementAndGet()
                         _state.value =
                             VpnState.Error(
                                 "Failed to stop — the tunnel may still be running: ${failure.message}",
@@ -131,7 +169,9 @@ class DesktopVpnController(
                             )
                         return@withLock
                     }
-                _state.value = VpnState.Disconnected
+                if (requestGeneration.get() == myGeneration) {
+                    _state.value = VpnState.Disconnected
+                }
             }
         }
     }
