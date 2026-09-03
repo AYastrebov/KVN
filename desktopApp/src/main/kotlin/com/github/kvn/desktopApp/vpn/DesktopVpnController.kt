@@ -202,10 +202,23 @@ class DesktopVpnController(
     private fun onEvent(event: EngineEvent) {
         when (event) {
             EngineEvent.Running -> {
-                // A Running event can land while stop()'s coroutine is still
-                // awaiting engine.stop() — a requested disconnect must not be
-                // flashed back to Connected. Same guard shape as onDied.
-                if (!isStopping()) {
+                // Only a state of Connecting may become Connected here — this
+                // subsumes the old isStopping() guard (Connecting already
+                // excludes Disconnecting/Disconnected) and adds a second
+                // reason for the same shape of check. First, the original
+                // one: a Running event can land while stop()'s coroutine is
+                // still awaiting engine.stop() — a requested disconnect must
+                // not be flashed back to Connected. Second: Error is sticky
+                // (VpnState.kt's contract) — a re-emitted Running (a flapping
+                // real engine) must not overwrite it, and must not reset an
+                // already-Connected state's traffic counters back to zero
+                // either. start() sets Connecting synchronously before
+                // engine.start() is even queued, and the generation guard
+                // means only the current request's coroutine ever reaches
+                // it, so Connecting is exactly the state a legitimate
+                // Running arrives in — including a reconnect, since start()
+                // sets Connecting again first.
+                if (_state.value == VpnState.Connecting) {
                     engineLog.append("engine running — connected")
                     _state.value = VpnState.Connected()
                 }
