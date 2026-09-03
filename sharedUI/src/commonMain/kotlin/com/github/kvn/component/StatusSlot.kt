@@ -25,12 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.maskAddress
+import com.github.kvn.theme.AppTheme
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.hide_addresses
 import kvn.sharedui.generated.resources.show_addresses
@@ -115,20 +115,20 @@ internal data class StatusSlotMetrics(
  */
 @Composable
 internal fun statusSlotMetrics(): StatusSlotMetrics {
-    val typography = MaterialTheme.typography
+    val type = AppTheme.type
     val density = LocalDensity.current
-    return remember(typography, density) {
+    return remember(type, density) {
         with(density) {
-            val ipTop = typography.titleLarge.lineHeight.toDp() + TIMER_TO_IP_GAP
+            val ipTop = type.clock.lineHeight.toDp() + TIMER_TO_IP_GAP
             val trafficTop =
                 ipTop +
-                    typography.bodyLarge.lineHeight.toDp() + IP_TEXT_V_PADDING * 2 +
-                    IP_TO_COUNTRY_GAP + typography.bodyMedium.lineHeight.toDp() + IP_TO_TRAFFIC_GAP
+                    type.readout.lineHeight.toDp() + IP_TEXT_V_PADDING * 2 +
+                    IP_TO_COUNTRY_GAP + type.readoutSmall.lineHeight.toDp() + IP_TO_TRAFFIC_GAP
             StatusSlotMetrics(
                 ipTop = ipTop,
                 trafficTop = trafficTop,
-                // Two monospace traffic rows and the space between them.
-                height = trafficTop + typography.bodyMedium.lineHeight.toDp() * 2 + TRAFFIC_BLOCK_SLACK,
+                // The two traffic rows and the space between them.
+                height = trafficTop + type.readoutSmall.lineHeight.toDp() * 2 + TRAFFIC_BLOCK_SLACK,
             )
         }
     }
@@ -150,7 +150,9 @@ internal fun StatusStack(
     onToggleHideAddresses: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        // Wrap-content: the short arrangement centres the button and this stack
+        // as one group, which it cannot do if the stack claims the pane's whole
+        // width.
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(STACK_LINE_GAP),
     ) {
@@ -191,9 +193,8 @@ private fun TimerBlock(
             ) {
                 Text(
                     text = formatTime(readout.connectionSeconds),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = AppTheme.type.clock,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.alignByBaseline(),
                 )
@@ -242,9 +243,8 @@ private fun ExitIpBlock(
                     // state, two ways to reach it.
                     Text(
                         text = if (readout.hideAddresses) maskAddress(info.ip) else info.ip,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = AppTheme.type.readout,
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                         modifier =
                             Modifier
@@ -266,12 +266,12 @@ private fun ExitIpBlock(
                             info.flagEmoji?.let { flag ->
                                 Text(
                                     text = flag,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = AppTheme.type.readoutSmall,
                                 )
                             }
                             Text(
                                 text = country,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = AppTheme.type.readoutSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 textAlign = TextAlign.Center,
                             )

@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,8 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.github.kvn.theme.VpnOrange
+import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.displayNameMasked
 import com.github.kvn.viewmodel.protocolLabel
@@ -71,23 +70,30 @@ fun NodeSelector(
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val brand = AppTheme.brand
     val dotColor by animateColorAsState(
         targetValue =
             if (connected) {
-                CONNECTED_GREEN
+                brand.live
             } else {
-                VpnOrange.copy(alpha = 0.4f)
+                brand.accent.copy(alpha = 0.4f)
             },
         animationSpec = spring(stiffness = Spring.StiffnessLow),
     )
-    val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    // The same panel the sheet and the wide pane use, with the two corners a
+    // bar sitting on the screen edge actually shows.
+    val barShape =
+        MaterialTheme.shapes.extraLarge.copy(
+            bottomEnd = CornerSize(0.dp),
+            bottomStart = CornerSize(0.dp),
+        )
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .shadow(elevation = 24.dp, shape = sheetShape, clip = false)
-                .clip(sheetShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                .shadow(elevation = 16.dp, shape = barShape, clip = false)
+                .clip(barShape)
+                .background(AppTheme.brand.panel),
     ) {
         // Background extends to the screen edge (under the nav bar) for
         // the seamless look; the interactive Row sits above the nav bar.
@@ -140,10 +146,8 @@ private fun NodeLabels(
     Column(modifier = modifier) {
         Text(
             text = stringResource(Res.string.active_node),
-            style = MaterialTheme.typography.labelSmall,
+            style = AppTheme.type.eyebrow,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
         )
 
         AnimatedContent(
@@ -190,7 +194,7 @@ private fun CircleIconButton(
             Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(VpnOrange)
+                .background(AppTheme.brand.accent)
                 .clickable(onClick = onClick, role = Role.Button),
         contentAlignment = Alignment.Center,
     ) {
@@ -215,7 +219,7 @@ private fun NodeInfo(
     Row(
         modifier =
             modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .clickable(onClick = onNodeClick, role = Role.Button)
                 .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -236,6 +240,3 @@ private fun NodeInfo(
         )
     }
 }
-
-/** Tunnel-up green for the status dot. */
-private val CONNECTED_GREEN = Color(0xFF4CAF50)

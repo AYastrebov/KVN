@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import com.github.kvn.engine.LatencyResult
+import com.github.kvn.theme.AppTheme
 
 /**
  * Renders a tunnel-ping result inline after the connection timer:
@@ -49,8 +50,8 @@ fun PingLine(
 ) {
     Text(
         text = formatPingLine(result),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        style = AppTheme.type.readoutSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         textAlign = TextAlign.Center,
         modifier = modifier,
     )

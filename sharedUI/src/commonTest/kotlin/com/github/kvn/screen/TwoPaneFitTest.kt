@@ -30,7 +30,7 @@ class TwoPaneFitTest {
     }
 
     /**
-     * The status pane's short arrangement wants some 490 dp on its own, so a
+     * The status pane's short arrangement wants some 470 dp on its own, so a
      * window this size has nothing left for a pane — it keeps the node bar and
      * the sheet rather than starving the read-out to zero width.
      */
@@ -54,19 +54,34 @@ class TwoPaneFitTest {
     fun paneYieldsToTheStatusPaneWhenThereIsNot() {
         // 268 dp for the tall status pane, the rest to the list.
         assertEquals(332.dp, serverPaneWidth(600.dp, wideRegular, 1f))
-        // 492 dp for the short one, which seats the read-out beside the button.
-        assertEquals(308.dp, serverPaneWidth(800.dp, wideShort, 1f))
+        // 468 dp for the short one, which seats the read-out beside the button.
+        assertEquals(332.dp, serverPaneWidth(800.dp, wideShort, 1f))
     }
 
     /**
-     * The read-out's content is sp-sized, so a landscape phone that splits at
-     * scale 1.0 has to give the split up when the system font doubles — at
-     * 160 dp the tunnel ping wrapped one glyph per line.
+     * Pinned because it is the point of the read-out's type: monospace with
+     * character-padded numbers asked for 492 dp here and tabular figures ask
+     * for 468, which together with the latency badge no longer reserving a flat
+     * 80 dp is the difference between a server row that fits an address and one
+     * that breaks it mid-word. A later change to the read-out's face would give
+     * it back without saying so.
+     */
+    @Test
+    fun theShortStatusPaneAsksForItsMeasuredMinimum() {
+        assertEquals(468.dp, statusPaneMinWidth(HeightMode.Short, 1f))
+        assertEquals(268.dp, statusPaneMinWidth(HeightMode.Regular, 1f))
+    }
+
+    /**
+     * The read-out's content is sp-sized, so a landscape phone still has to
+     * give the split up when the system font grows far enough. The window it
+     * survives at got smaller with the narrower read-out: 890 dp keeps its two
+     * panes at scale 2.0 now, where it could not before.
      */
     @Test
     fun aLargeSystemFontTakesTheSplitAway() {
         assertTrue(fitsTwoPane(890.dp, wideShort, 1f))
-        assertTrue(fitsTwoPane(890.dp, wideShort, 1.5f))
+        assertTrue(fitsTwoPane(940.dp, wideShort, 2f))
         assertFalse(fitsTwoPane(890.dp, wideShort, 2f))
     }
 
