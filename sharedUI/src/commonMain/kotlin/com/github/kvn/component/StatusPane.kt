@@ -9,7 +9,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -197,14 +196,20 @@ private fun TallStatusPane(
 }
 
 /**
- * Landscape phone: the phase label across the top, the power button and the
- * read-out side by side under it.
+ * Landscape phone: the power button on the left, and everything written — the
+ * phase label over the read-out — in a column beside it.
  *
- * The label spans the pane's full width rather than sharing the read-out's
- * column, which is why it keeps `headlineLarge` at this height: inside that
- * column — about 200 dp — a real device at font scale 1.15 clipped
- * "Disconnected" mid-word, and moving the label out is what fixed it, not
- * shrinking the type. [PhaseLabel] wraps to two lines and ellipsizes as a
+ * The label used to span the pane above both. Centred there it lined up with
+ * neither: the button sits left of the pane's axis and the read-out right of
+ * it, so the label ended up centred over the gap between them with nothing
+ * underneath. In the column it shares an axis with the lines it describes, and
+ * the pair reads as one block of text against one control.
+ *
+ * That column is why the label drops to `headlineSmall` here. At `headlineLarge`
+ * it needed about 230 dp and the column's floor is 176, so a real device at
+ * font scale 1.15 clipped "Disconnected" mid-word — the reason the label was
+ * moved out in the first place. A landscape phone has no vertical room for the
+ * larger rank anyway. [PhaseLabel] still wraps to two lines and ellipsizes as a
  * backstop for a longer word in a longer locale.
  *
  * The read-out stacks normally rather than using the tall arrangement's fixed
@@ -223,10 +228,6 @@ private fun ShortStatusPane(
     ) {
         Spacer(Modifier.weight(1f))
 
-        PhaseLabel(readout.phase, MaterialTheme.typography.headlineLarge)
-
-        Spacer(Modifier.height(PHASE_LABEL_GAP))
-
         // Wrap-content and centred, not fillMaxWidth: the pane is handed
         // whatever the server pane does not take, which on a tablet is far more
         // than this group needs. Stretched across it the button sat pinned to
@@ -239,10 +240,17 @@ private fun ShortStatusPane(
         ) {
             PowerButton(state = readout.vpnState, onClick = onPowerClick, diameter = buttonSize)
             // Scrollable because the row's height is whatever the window has
-            // left, and four sp-sized sections do not fit a landscape phone at
-            // an accessibility font scale — without this the country line and
-            // the traffic rows are simply cut off at the bottom.
-            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            // left, and the label plus four sp-sized sections do not fit a
+            // landscape phone at an accessibility font scale — without this the
+            // country line and the traffic rows are simply cut off at the bottom.
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PhaseLabel(readout.phase, MaterialTheme.typography.headlineSmall)
+
+                Spacer(Modifier.height(PHASE_LABEL_GAP))
+
                 StatusStack(readout = readout, onToggleHideAddresses = onToggleHideAddresses)
             }
         }
