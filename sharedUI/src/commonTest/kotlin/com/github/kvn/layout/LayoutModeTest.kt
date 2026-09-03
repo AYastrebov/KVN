@@ -20,9 +20,15 @@ class LayoutModeTest {
         assertEquals(LayoutMode(WidthMode.Wide, HeightMode.Short), mode(923, 411))
     }
 
+    /**
+     * The Pixel Fold's inner screen, 1840×2208 at 420 dpi. Both orientations,
+     * because unlike a phone it does not change mode when turned — and the
+     * portrait figure is the one the design documents.
+     */
     @Test
-    fun foldInnerScreenIsWideRegular() {
-        assertEquals(LayoutMode(WidthMode.Wide, HeightMode.Regular), mode(841, 701))
+    fun foldInnerScreenIsWideRegularInBothOrientations() {
+        assertEquals(LayoutMode(WidthMode.Wide, HeightMode.Regular), mode(700, 841))
+        assertEquals(LayoutMode(WidthMode.Wide, HeightMode.Regular), mode(841, 700))
     }
 
     @Test
