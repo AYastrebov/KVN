@@ -103,8 +103,13 @@ class DesktopVpnController(
     private fun onEvent(event: EngineEvent) {
         when (event) {
             EngineEvent.Running -> {
-                engineLog.append("engine running — connected")
-                _state.value = VpnState.Connected()
+                // A Running event can land while stop()'s coroutine is still
+                // awaiting engine.stop() — a requested disconnect must not be
+                // flashed back to Connected. Same guard shape as onDied.
+                if (!isStopping()) {
+                    engineLog.append("engine running — connected")
+                    _state.value = VpnState.Connected()
+                }
             }
             is EngineEvent.Traffic ->
                 if (_state.value is VpnState.Connected) {
@@ -116,11 +121,16 @@ class DesktopVpnController(
 
     /** Mirrors iOS's `checkForError`: a death the user asked for is not an error. */
     private fun onDied(reason: String?) {
-        val current = _state.value
-        if (current is VpnState.Disconnecting || current is VpnState.Disconnected) return
+        if (isStopping()) return
         val message = reason ?: "The engine stopped unexpectedly"
         engineLog.append("engine died: $message")
         _state.value = VpnState.Error(message)
+    }
+
+    /** True while a user-requested stop is in flight or has already landed. */
+    private fun isStopping(): Boolean {
+        val current = _state.value
+        return current is VpnState.Disconnecting || current is VpnState.Disconnected
     }
 
     private fun writeAtomically(
