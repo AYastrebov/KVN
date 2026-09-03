@@ -55,9 +55,7 @@ fun ServerListPanel(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         PanelHeader(
-            hideAddresses = state.hideAddresses,
-            sortByLatency = state.sortByLatency,
-            canRefreshLatency = state.canRefreshLatency,
+            state = state,
             showAddButton = showAddButton,
             controls = controls,
         )
@@ -107,9 +105,7 @@ fun ServerListPanel(
 /** Title plus the refresh / hide-addresses / sort toggles, and the add button in the wide pane. */
 @Composable
 private fun PanelHeader(
-    hideAddresses: Boolean,
-    sortByLatency: Boolean,
-    canRefreshLatency: Boolean,
+    state: ServerListState,
     showAddButton: Boolean,
     controls: ServerListControls,
 ) {
@@ -130,30 +126,32 @@ private fun PanelHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        IconButton(onClick = controls.onRefreshLatency, enabled = canRefreshLatency) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_refresh),
-                contentDescription = stringResource(Res.string.refresh_latency),
-            )
+        if (state.latencyEnabled) {
+            IconButton(onClick = controls.onRefreshLatency, enabled = state.canRefreshLatency) {
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_refresh),
+                    contentDescription = stringResource(Res.string.refresh_latency),
+                )
+            }
         }
         IconButton(onClick = controls.onToggleHideAddresses) {
             Icon(
                 imageVector =
                     vectorResource(
-                        if (hideAddresses) Res.drawable.ic_visibility_off else Res.drawable.ic_visibility,
+                        if (state.hideAddresses) Res.drawable.ic_visibility_off else Res.drawable.ic_visibility,
                     ),
                 contentDescription =
                     stringResource(
-                        if (hideAddresses) Res.string.show_addresses else Res.string.hide_addresses,
+                        if (state.hideAddresses) Res.string.show_addresses else Res.string.hide_addresses,
                     ),
-                tint = if (hideAddresses) accent else muted,
+                tint = if (state.hideAddresses) accent else muted,
             )
         }
         IconButton(onClick = controls.onToggleSortByLatency) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_swap_vert),
                 contentDescription = stringResource(Res.string.sort_by_latency),
-                tint = if (sortByLatency) accent else muted,
+                tint = if (state.sortByLatency) accent else muted,
             )
         }
         if (showAddButton) {

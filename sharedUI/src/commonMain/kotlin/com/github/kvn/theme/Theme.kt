@@ -86,12 +86,24 @@ private val DarkColorScheme =
         surfaceContainerHighest = SurfaceContainerHighestDark,
     )
 
+/**
+ * @param mode the user's choice. [ThemeMode.System] follows the platform; the
+ *   two overrides do not. It arrives from the persisted snapshot, which loads
+ *   asynchronously, so an override shows one frame of the system palette on a
+ *   cold start — the alternative is a second, synchronous store for one enum.
+ */
 @Composable
 internal fun AppTheme(
+    mode: ThemeMode,
     onThemeChanged: @Composable (isDark: Boolean) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark =
+        when (mode) {
+            ThemeMode.System -> isSystemInDarkTheme()
+            ThemeMode.Light -> false
+            ThemeMode.Dark -> true
+        }
     onThemeChanged(isDark)
     CompositionLocalProvider(
         LocalBrandColors provides if (isDark) DarkBrandColors else LightBrandColors,

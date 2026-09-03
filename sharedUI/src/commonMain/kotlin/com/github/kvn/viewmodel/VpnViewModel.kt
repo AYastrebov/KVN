@@ -12,6 +12,7 @@ import com.github.kvn.engine.encodeToJson
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.latency.ServerProbeRunner
 import com.github.kvn.storage.ConfigStore
+import com.github.kvn.theme.ThemeMode
 import com.github.kvn.vpn.VpnController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -67,6 +68,19 @@ class VpnViewModel(
     val hideAddresses: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
+    /** Which palette to draw in. Persisted; see [ConfigSnapshot.themeMode]. */
+    val themeMode: StateFlow<ThemeMode>
+        field = MutableStateFlow(ThemeMode.System)
+
+    /**
+     * Whether to measure server latency at all. Persisted; see
+     * [ConfigSnapshot.probeLatency]. Gates all three probe triggers, the manual
+     * refresh included — a user who turned this off did not ask for a socket to
+     * every saved server, however it was requested.
+     */
+    val probeLatency: StateFlow<Boolean>
+        field = MutableStateFlow(true)
+
     private val probeRunner: ServerProbeRunner = ServerProbeRunner(viewModelScope)
 
     val latencyByConfigId: StateFlow<Map<String, LatencyResult>> = probeRunner.results
@@ -88,9 +102,11 @@ class VpnViewModel(
                 }
             sortByLatency.value = snapshot.sortByLatency
             hideAddresses.value = snapshot.hideAddresses
+            themeMode.value = ThemeMode.fromNameOrDefault(snapshot.themeMode)
+            probeLatency.value = snapshot.probeLatency
             isLoaded.value = true
             // Trigger 1 — app launch: probe round if disconnected with configs.
-            if (vpnController.state.value is VpnState.Disconnected && configs.value.isNotEmpty()) {
+            if (canProbe() && vpnController.state.value is VpnState.Disconnected) {
                 probeRunner.runProbeRound(configs.value)
             }
         }
@@ -114,7 +130,7 @@ class VpnViewModel(
                                 val now = Clock.System.now().toEpochMilliseconds()
                                 val isFresh = last != null && (now - last) < FRESH_RESULT_WINDOW_MS
                                 val isError = vpnController.state.value is VpnState.Error
-                                if (!isFresh && !isError && configs.value.isNotEmpty()) {
+                                if (canProbe() && !isFresh && !isError) {
                                     probeRunner.runProbeRound(configs.value)
                                 }
                             }
@@ -228,14 +244,22 @@ class VpnViewModel(
         persist()
     }
 
+    /** Probing is switched on and there is something to probe. */
+    private fun canProbe(): Boolean = probeLatency.value && configs.value.isNotEmpty()
+
     private fun isTunnelLive(): Boolean =
         when (vpnController.state.value) {
             is VpnState.Connected, VpnState.Connecting, VpnState.Disconnecting -> true
             else -> false
         }
 
-    /** Trigger 3 — manual refresh button. No-op when the tunnel is non-Disconnected. */
+    /**
+     * Trigger 3 — manual refresh button. No-op when the tunnel is
+     * non-Disconnected, and no-op when probing is switched off: the button is
+     * hidden then, but a stale composition could still call it.
+     */
     fun refreshLatency() {
+        if (!probeLatency.value) return
         val s = vpnController.state.value
         if (s is VpnState.Disconnected || s is VpnState.Error) {
             probeRunner.runProbeRound(configs.value)
@@ -250,6 +274,23 @@ class VpnViewModel(
     fun toggleHideAddresses() {
         hideAddresses.value = !hideAddresses.value
         persist()
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        themeMode.value = mode
+        persist()
+    }
+
+    /**
+     * Turning probing back on measures straight away rather than waiting for the
+     * next disconnect — the switch is only ever flipped by someone looking at
+     * the list, and an empty latency column would read as broken.
+     */
+    fun setProbeLatency(enabled: Boolean) {
+        if (probeLatency.value == enabled) return
+        probeLatency.value = enabled
+        persist()
+        if (enabled) refreshLatency()
     }
 
     private companion object {
@@ -282,6 +323,8 @@ class VpnViewModel(
                     customDns = (dnsChoice.value as? DnsChoice.Custom)?.encodeToJson(),
                     sortByLatency = sortByLatency.value,
                     hideAddresses = hideAddresses.value,
+                    themeMode = themeMode.value.name,
+                    probeLatency = probeLatency.value,
                 ),
             )
         }
