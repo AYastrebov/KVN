@@ -16,4 +16,10 @@ data class ServerListState(
     val hideAddresses: Boolean,
     val sortByLatency: Boolean,
     val canRefreshLatency: Boolean,
+    /**
+     * Whether latency is measured at all. False hides the refresh control
+     * outright rather than disabling it — a button that cannot do anything in
+     * any state is not a disabled button, it is a lie about what the app does.
+     */
+    val latencyEnabled: Boolean,
 )

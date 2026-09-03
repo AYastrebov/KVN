@@ -136,6 +136,7 @@ fun MainScreen(
             if (sortByLatency) configs.sortedByLatency(latencyByConfigId) else configs
         }
     val canRefreshLatency = vpnState is VpnState.Disconnected || vpnState is VpnState.Error
+    val latencyEnabled by viewModel.probeLatency.collectAsState()
     // Keyed on what it holds rather than rebuilt: the bundle carries a List and
     // a Map, so Compose treats it as unstable and compares it by instance. A
     // fresh one every pass therefore re-runs the whole panel on each of the
@@ -148,6 +149,7 @@ fun MainScreen(
             hideAddresses,
             sortByLatency,
             canRefreshLatency,
+            latencyEnabled,
         ) {
             ServerListState(
                 configs = displayedConfigs,
@@ -156,6 +158,7 @@ fun MainScreen(
                 hideAddresses = hideAddresses,
                 sortByLatency = sortByLatency,
                 canRefreshLatency = canRefreshLatency,
+                latencyEnabled = latencyEnabled,
             )
         }
     // Remembered, not rebuilt: the wrapper holds nothing that changes, and a

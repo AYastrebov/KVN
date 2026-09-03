@@ -12,3 +12,11 @@ import androidx.compose.ui.platform.Clipboard
  * `getPlainText()`). This helper hides that split.
  */
 internal expect suspend fun Clipboard.readPlainText(): String?
+
+/**
+ * Put [text] on the platform clipboard as plain text.
+ *
+ * The mirror of [readPlainText], and split for the same reason: constructing a
+ * `ClipEntry` needs the platform type on each side.
+ */
+internal expect suspend fun Clipboard.writePlainText(text: String)

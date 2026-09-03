@@ -109,9 +109,21 @@ data class ConfigSnapshot(
     /**
      * Mask every server address shown in the UI. Defaults to off so an existing
      * install's screen doesn't silently change; the toggle lives in the server
-     * sheet's header.
+     * sheet's header and in Settings.
      */
     val hideAddresses: Boolean = false,
+    /**
+     * Name of the stored [com.github.kvn.theme.ThemeMode]. A string rather than
+     * the enum so a snapshot written by a build that knows a mode this one does
+     * not still deserializes — it falls back to following the system.
+     */
+    val themeMode: String? = null,
+    /**
+     * Measure each server's TCP connect time while disconnected. Defaults to on,
+     * which is what every install has done until now; turning it off stops the
+     * app opening a socket to every saved server on launch.
+     */
+    val probeLatency: Boolean = true,
 )
 
 /**

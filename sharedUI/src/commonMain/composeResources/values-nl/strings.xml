@@ -103,4 +103,20 @@
     <string name="delete_config_title">Server verwijderen?</string>
     <string name="delete_config_message">%1$s wordt van dit apparaat verwijderd.</string>
     <string name="delete_config_message_connected">%1$s is in gebruik. Verwijderen verbreekt de VPN-verbinding en haalt de server van dit apparaat.</string>
+    <string name="settings_section_appearance">Weergave</string>
+    <string name="settings_section_privacy">Privacy</string>
+    <string name="settings_section_network">Netwerk</string>
+    <string name="settings_section_about">Over</string>
+    <string name="settings_theme">Thema</string>
+    <string name="settings_theme_system">Systeem</string>
+    <string name="settings_theme_light">Licht</string>
+    <string name="settings_theme_dark">Donker</string>
+    <string name="settings_hide_addresses">Serveradressen verbergen</string>
+    <string name="settings_hide_addresses_supporting">Maskeer hosts en IP-adressen overal waar ze worden getoond.</string>
+    <string name="settings_probe_latency">Serverlatentie meten</string>
+    <string name="settings_probe_latency_supporting">Maakt kort verbinding met elke opgeslagen server terwijl de VPN uit staat.</string>
+    <string name="settings_app_version">App-versie</string>
+    <string name="settings_platform">Platform</string>
+    <string name="settings_copy_diagnostics">Diagnose kopiëren</string>
+    <string name="settings_diagnostics_copied">Diagnose gekopieerd</string>
 </resources>

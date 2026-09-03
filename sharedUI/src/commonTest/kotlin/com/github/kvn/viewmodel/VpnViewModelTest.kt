@@ -6,6 +6,7 @@ import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.encodeToJson
 import com.github.kvn.storage.ConfigStore
+import com.github.kvn.theme.ThemeMode
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,109 @@ class VpnViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
     }
+
+    /**
+     * The control for the two tests below. runProbeRound marks every probed
+     * config Measuring synchronously, so this asserts the gate is what keeps the
+     * map empty there — not merely that a round had not finished yet.
+     *
+     * The link is deliberately unparseable: the runner resolves it to
+     * Dead("invalid url") without opening a socket, so the suite asserts the
+     * decision to probe without depending on a network.
+     */
+    @Test
+    fun probingOnMeasuresOnLaunch() =
+        runTest {
+            val store =
+                FakeConfigStore(
+                    ConfigSnapshot(
+                        configs = listOf(saved(UNPARSEABLE_LINK)),
+                    ),
+                )
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertTrue(vm.probeLatency.value)
+            // Present, not specifically Measuring: an unparseable link resolves
+            // to Dead without suspending, so the marker may already be gone.
+            assertTrue(vm.latencyByConfigId.value.isNotEmpty(), "probing on must measure at launch")
+        }
+
+    @Test
+    fun probingOffSkipsTheLaunchRound() =
+        runTest {
+            val store =
+                FakeConfigStore(
+                    ConfigSnapshot(
+                        configs = listOf(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")),
+                        probeLatency = false,
+                    ),
+                )
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertFalse(vm.probeLatency.value)
+            assertTrue(vm.latencyByConfigId.value.isEmpty(), "a disabled probe must not measure on launch")
+        }
+
+    /** The button is hidden when probing is off, but a stale composition can still call it. */
+    @Test
+    fun probingOffMakesTheManualRefreshANoOp() =
+        runTest {
+            val store =
+                FakeConfigStore(
+                    ConfigSnapshot(
+                        configs = listOf(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")),
+                        probeLatency = false,
+                    ),
+                )
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+
+            vm.refreshLatency()
+            assertTrue(vm.latencyByConfigId.value.isEmpty())
+        }
+
+    @Test
+    fun preferencesPersistAndReload() =
+        runTest {
+            val store = FakeConfigStore()
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+
+            vm.setThemeMode(ThemeMode.Dark)
+            vm.setProbeLatency(false)
+
+            val saved = store.lastSaved
+            assertEquals("Dark", saved?.themeMode)
+            assertEquals(false, saved?.probeLatency)
+
+            val reloaded = VpnViewModel(FakeConfigStore(saved!!), FakeVpnController())
+            reloaded.isLoaded.first { it }
+            assertEquals(ThemeMode.Dark, reloaded.themeMode.value)
+            assertFalse(reloaded.probeLatency.value)
+        }
+
+    /** An install from before these fields existed must not change behaviour. */
+    @Test
+    fun anOlderSnapshotFollowsTheSystemAndKeepsProbing() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(ConfigSnapshot()), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertEquals(ThemeMode.System, vm.themeMode.value)
+            assertTrue(vm.probeLatency.value)
+        }
+
+    /** A mode name this build does not know falls back rather than throwing. */
+    @Test
+    fun anUnknownThemeNameFallsBackToSystem() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(ConfigSnapshot(themeMode = "Solarized")), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            assertEquals(ThemeMode.System, vm.themeMode.value)
+        }
 
     @Test
     fun addConfigAppendsAndAutoSelectsFirst() =
@@ -322,6 +426,9 @@ class VpnViewModelTest {
         id: String = url,
     ) = SavedConfig(id = id, displayName = "label", shareLink = url)
 }
+
+/** Parses to nothing, so a probe round for it never reaches the network. */
+private const val UNPARSEABLE_LINK = "not-a-share-link"
 
 private class FakeConfigStore(
     private val initial: ConfigSnapshot = ConfigSnapshot(),
