@@ -9,6 +9,7 @@ import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.ThemeMode
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -46,6 +47,39 @@ class VpnViewModelTest {
     }
 
     /**
+     * A setting tapped before the store has answered must not write the empty
+     * in-memory list over the saved one.
+     *
+     * Reachable: process death on the Settings screen restores it through
+     * ScreenSaver, the ViewModel starts an encrypted read that takes tens of
+     * milliseconds, and the chips are tappable the whole time.
+     */
+    @Test
+    fun aSettingTappedBeforeLoadDoesNotClobberTheStoredConfigs() =
+        runTest {
+            val stored =
+                ConfigSnapshot(
+                    configs = listOf(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")),
+                    probeLatency = false,
+                )
+            val store = SlowConfigStore(stored)
+            val vm = VpnViewModel(store, FakeVpnController())
+
+            // Before load(): the tap lands, but nothing may reach the store.
+            vm.setThemeMode(ThemeMode.Dark)
+            assertEquals(0, store.saveCount, "a write before load() would persist an empty config list")
+
+            store.release()
+            vm.isLoaded.first { it }
+            assertEquals(1, vm.configs.value.size, "the stored list must survive")
+
+            // After load(): writes resume, and carry the real list.
+            vm.setThemeMode(ThemeMode.Light)
+            assertEquals(1, store.lastSaved?.configs?.size)
+            assertEquals("Light", store.lastSaved?.themeMode)
+        }
+
+    /**
      * The control for the two tests below. runProbeRound marks every probed
      * config Measuring synchronously, so this asserts the gate is what keeps the
      * map empty there — not merely that a round had not finished yet.
@@ -70,6 +104,23 @@ class VpnViewModelTest {
             // Present, not specifically Measuring: an unparseable link resolves
             // to Dead without suspending, so the marker may already be gone.
             assertTrue(vm.latencyByConfigId.value.isNotEmpty(), "probing on must measure at launch")
+        }
+
+    /**
+     * Switching probing off mid-round must drop what the round already
+     * published. The flag on its own only gates the next one, which would leave
+     * the last values sitting on the rows looking live.
+     */
+    @Test
+    fun turningProbingOffClearsWhatWasAlreadyMeasured() =
+        runTest {
+            val store = FakeConfigStore(ConfigSnapshot(configs = listOf(saved(UNPARSEABLE_LINK))))
+            val vm = VpnViewModel(store, FakeVpnController())
+            vm.isLoaded.first { it }
+            assertTrue(vm.latencyByConfigId.value.isNotEmpty(), "precondition: a round ran")
+
+            vm.setProbeLatency(false)
+            assertTrue(vm.latencyByConfigId.value.isEmpty(), "results must not outlive the setting")
         }
 
     @Test
@@ -429,6 +480,31 @@ class VpnViewModelTest {
 
 /** Parses to nothing, so a probe round for it never reaches the network. */
 private const val UNPARSEABLE_LINK = "not-a-share-link"
+
+/** Holds load() open until [release], to model a cold decrypt of the KSafe blob. */
+private class SlowConfigStore(
+    private val stored: ConfigSnapshot,
+) : ConfigStore {
+    private val gate = CompletableDeferred<Unit>()
+
+    var saveCount: Int = 0
+        private set
+
+    var lastSaved: ConfigSnapshot? = null
+        private set
+
+    fun release() = gate.complete(Unit).let { }
+
+    override suspend fun load(): ConfigSnapshot {
+        gate.await()
+        return stored
+    }
+
+    override suspend fun save(snapshot: ConfigSnapshot) {
+        saveCount++
+        lastSaved = snapshot
+    }
+}
 
 private class FakeConfigStore(
     private val initial: ConfigSnapshot = ConfigSnapshot(),

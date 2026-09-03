@@ -8,11 +8,8 @@ import com.github.kvn.vpn.IosVpnBridge
 import com.github.kvn.vpn.IosVpnController
 import com.github.kvn.vpn.TrafficStatsSnapshot
 import eu.anifantakis.lib.ksafe.KSafe
-import platform.UIKit.UIApplication
-import platform.UIKit.UIStatusBarStyleDarkContent
-import platform.UIKit.UIStatusBarStyleLightContent
+import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
-import platform.UIKit.setStatusBarStyle
 
 /**
  * Creates the main view controller for the iOS app.
@@ -29,14 +26,17 @@ fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
             // Stub for SwiftUI previews or when VPN entitlements are unavailable
             IosVpnController(StubVpnBridge())
         }
-    return ComposeUIViewController {
-        App(
-            configStore = configStore,
-            vpnController = vpnController,
-            diagnosticsLog = IosDiagnosticsLog(),
-            onThemeChanged = { ThemeChanged(it) },
-        )
-    }
+    lateinit var controller: UIViewController
+    controller =
+        ComposeUIViewController {
+            App(
+                configStore = configStore,
+                vpnController = vpnController,
+                diagnosticsLog = IosDiagnosticsLog(),
+                onThemeChanged = { ThemeChanged(controller, it) },
+            )
+        }
+    return controller
 }
 
 /** No-op bridge for previews and simulators where NEVPNManager is unavailable. */
@@ -59,13 +59,32 @@ private class StubVpnBridge : IosVpnBridge {
     override fun currentTrafficStats(): TrafficStatsSnapshot? = null
 }
 
+/**
+ * Puts the whole UIKit layer on the palette Compose drew, not just Compose.
+ *
+ * `overrideUserInterfaceStyle` is what actually moves: the status bar under the
+ * default view-controller-based appearance, and anything presented from this
+ * controller — the keyboard, alerts, the share sheet — inherit the trait. The
+ * deprecated `setStatusBarStyle` beneath it is a no-op unless the app opts into
+ * application-based status bar appearance, which is why a Dark override on a
+ * light phone used to leave dark clock and battery glyphs on a dark screen.
+ *
+ * Until this app could disagree with the system, none of it could diverge.
+ */
 @Composable
-private fun ThemeChanged(isDark: Boolean) {
+private fun ThemeChanged(
+    controller: UIViewController,
+    isDark: Boolean,
+) {
     LaunchedEffect(isDark) {
-        UIApplication.sharedApplication.setStatusBarStyle(
-            // DarkContent = dark icons (for light backgrounds)
-            // LightContent = light icons (for dark backgrounds)
-            if (isDark) UIStatusBarStyleLightContent else UIStatusBarStyleDarkContent,
-        )
+        val style =
+            if (isDark) {
+                UIUserInterfaceStyle.UIUserInterfaceStyleDark
+            } else {
+                UIUserInterfaceStyle.UIUserInterfaceStyleLight
+            }
+        controller.overrideUserInterfaceStyle = style
+        controller.view.window?.overrideUserInterfaceStyle = style
+        controller.setNeedsStatusBarAppearanceUpdate()
     }
 }

@@ -147,12 +147,17 @@ private fun PanelHeader(
                 tint = if (state.hideAddresses) accent else muted,
             )
         }
-        IconButton(onClick = controls.onToggleSortByLatency) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_swap_vert),
-                contentDescription = stringResource(Res.string.sort_by_latency),
-                tint = if (state.sortByLatency) accent else muted,
-            )
+        // Sorting by latency needs latency. With measuring off there is none to
+        // sort by, so the control would light up and reorder nothing — the same
+        // lie the refresh button would tell one icon to its left.
+        if (state.latencyEnabled) {
+            IconButton(onClick = controls.onToggleSortByLatency) {
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_swap_vert),
+                    contentDescription = stringResource(Res.string.sort_by_latency),
+                    tint = if (state.sortByLatency) accent else muted,
+                )
+            }
         }
         if (showAddButton) {
             IconButton(onClick = controls.onAdd) {

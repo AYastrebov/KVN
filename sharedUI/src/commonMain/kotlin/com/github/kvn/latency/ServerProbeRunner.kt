@@ -113,6 +113,17 @@ class ServerProbeRunner(
             }
     }
 
+    /**
+     * Stop measuring and forget what was measured — what "turn latency off"
+     * means to someone looking at the list. Cancelling alone would leave the
+     * last round's values on the rows, and any row still mid-probe stuck
+     * showing its spinner.
+     */
+    fun stopAndClear() {
+        cancelOngoing()
+        mutableResults.value = emptyMap()
+    }
+
     fun cancelOngoing() {
         currentRound?.cancel()
         currentRound = null
