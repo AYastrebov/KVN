@@ -10,7 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import kotlin.test.Test
 
-/** Runs on iosSimulatorArm64 only; see the `Test` filter in build.gradle.kts. */
+/** Runs on iosSimulatorArm64 and desktopTest only; see the `Test` filter in build.gradle.kts. */
 @OptIn(ExperimentalTestApi::class)
 class FormSectionTest {
     @Test
