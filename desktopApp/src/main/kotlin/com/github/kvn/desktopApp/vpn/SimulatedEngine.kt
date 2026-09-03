@@ -1,0 +1,66 @@
+package com.github.kvn.desktopApp.vpn
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A scripted engine for UI work: [EngineEvent.Running] after [connectDelay],
+ * then [EngineEvent.Traffic] every [tick] with counters advanced by a
+ * jittered rate. Never dies; nothing forces it to.
+ *
+ * Runs on the caller's [scope] so the test dispatcher's virtual clock drives
+ * it; the app hands it a Default-dispatcher scope.
+ */
+class SimulatedEngine(
+    private val scope: CoroutineScope,
+    private val connectDelay: Duration = DEFAULT_CONNECT_DELAY,
+    private val tick: Duration = DEFAULT_TICK,
+    private val random: Random = Random.Default,
+) : DesktopEngine {
+    private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = EVENT_BUFFER)
+    override val events: Flow<EngineEvent> = _events.asSharedFlow()
+
+    private var script: Job? = null
+
+    override suspend fun start(paths: DesktopPaths) {
+        script?.cancel()
+        script =
+            scope.launch {
+                delay(connectDelay)
+                _events.emit(EngineEvent.Running)
+                var up = 0L
+                var down = 0L
+                while (true) {
+                    delay(tick)
+                    val perSecond = random.nextLong(MIN_DOWN_BYTES_PER_SECOND, MAX_DOWN_BYTES_PER_SECOND)
+                    down += perSecond * tick.inWholeMilliseconds / MILLIS_PER_SECOND
+                    up += perSecond / UPLOAD_DIVISOR * tick.inWholeMilliseconds / MILLIS_PER_SECOND
+                    _events.emit(EngineEvent.Traffic(uploadBytes = up, downloadBytes = down))
+                }
+            }
+    }
+
+    override suspend fun stop() {
+        script?.cancel()
+        script = null
+    }
+
+    private companion object {
+        val DEFAULT_CONNECT_DELAY = 1500.milliseconds
+        val DEFAULT_TICK = 1.seconds
+        const val EVENT_BUFFER = 16
+        const val MILLIS_PER_SECOND = 1000L
+        const val MIN_DOWN_BYTES_PER_SECOND = 40L * 1024
+        const val MAX_DOWN_BYTES_PER_SECOND = 400L * 1024
+        const val UPLOAD_DIVISOR = 10
+    }
+}
