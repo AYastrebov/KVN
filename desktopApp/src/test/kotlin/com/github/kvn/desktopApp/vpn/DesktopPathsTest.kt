@@ -4,12 +4,26 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlin.random.Random
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DesktopPathsTest {
     private val noEnv: (String) -> String? = { null }
+
+    // Only ensureExistsCreatesTheDirectory touches the filesystem; the other
+    // six tests are pure and never set this, so cleanUp is a no-op for them.
+    private var tempDir: Path? = null
+
+    @AfterTest
+    fun cleanUp() {
+        val dir = tempDir ?: return
+        if (SystemFileSystem.metadataOrNull(dir) != null) {
+            SystemFileSystem.list(dir).forEach { SystemFileSystem.delete(it, mustExist = false) }
+        }
+        SystemFileSystem.delete(dir, mustExist = false)
+    }
 
     @Test
     fun macOsUsesApplicationSupport() {
@@ -58,8 +72,8 @@ class DesktopPathsTest {
     @Test
     fun ensureExistsCreatesTheDirectory() {
         val root = Path(SystemTemporaryDirectory, "kvn-paths-${Random.nextInt()}")
+        tempDir = root
         DesktopPaths(root).ensureExists()
         assertTrue(SystemFileSystem.metadataOrNull(root)?.isDirectory == true)
-        SystemFileSystem.delete(root)
     }
 }
