@@ -1,3 +1,4 @@
+import org.gradle.language.jvm.tasks.ProcessResources
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -22,6 +23,17 @@ dependencies {
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// The window-icon resource Main.kt loads (`/app-icon.png`) is the same image
+// as appIcons/LinuxIcon.png, the packaging asset the Linux installer icon is
+// set from below. Rather than tracking two identical PNGs that would drift on
+// the next icon change, the runtime resource is generated from the packaging
+// asset at build time.
+tasks.named<ProcessResources>("processResources") {
+    from(project.file("appIcons/LinuxIcon.png")) {
+        rename { "app-icon.png" }
+    }
 }
 
 compose.desktop {
