@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -53,7 +54,14 @@ fun LatencyBadge(
     ) {
         // Holds the cell open so a row does not reflow when its measurement
         // lands, and so every row's edit button sits on the same column.
-        DotAndValue(colour = Color.Transparent, value = WIDEST_LATENCY, modifier = Modifier.alpha(0f))
+        // Cleared from the semantics tree as well as painted out: a
+        // transparent row still reads, and every server would announce a
+        // latency of 999 ms before its real one.
+        DotAndValue(
+            colour = Color.Transparent,
+            value = WIDEST_LATENCY,
+            modifier = Modifier.alpha(0f).clearAndSetSemantics { },
+        )
         when (result) {
             is LatencyResult.Healthy ->
                 DotAndValue(

@@ -25,3 +25,7 @@ Pods/
 androidApp/libs/*.aar
 desktopApp/resources/shoes
 desktopApp/resources/shoes.exe
+
+# Local Claude Code state. Skills installed here are third-party and carry
+# their own licences; vendor one deliberately rather than by `git add -A`.
+.claude/

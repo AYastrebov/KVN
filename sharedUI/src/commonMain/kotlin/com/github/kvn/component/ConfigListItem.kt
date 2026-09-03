@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.LatencyResult
@@ -219,12 +220,15 @@ private fun ConfigLabels(
 ) {
     Column(modifier = modifier) {
         Box {
-            // Reserves width of the bold variant so selection toggle doesn't reflow the row.
+            // Reserves width of the bold variant so selection toggle doesn't
+            // reflow the row. Cleared from the semantics tree — transparent is
+            // not hidden, and a screen reader would otherwise read every
+            // server's name twice.
             Text(
                 text = name,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.alpha(0f),
+                modifier = Modifier.alpha(0f).clearAndSetSemantics { },
             )
             Text(
                 text = name,

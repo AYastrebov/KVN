@@ -100,4 +100,7 @@
     <string name="logs_clear">Очистить</string>
     <string name="logs_share_caution">В логе указаны адрес сервера и порты.</string>
     <string name="server_actions">Ещё</string>
+    <string name="delete_config_title">Удалить сервер?</string>
+    <string name="delete_config_message">%1$s будет удалён с этого устройства.</string>
+    <string name="delete_config_message_connected">%1$s сейчас используется. Удаление отключит VPN и уберёт сервер с этого устройства.</string>
 </resources>
