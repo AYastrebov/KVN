@@ -1,9 +1,13 @@
 package com.github.kvn.desktopApp
 
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import co.touchlab.kermit.Logger
 import com.github.kvn.App
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
 import com.github.kvn.desktopApp.vpn.DesktopPaths
@@ -18,11 +22,29 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.awt.Dimension
+import java.io.IOException
+import javax.imageio.ImageIO
 
 private const val WINDOW_WIDTH_DP = 800
 private const val WINDOW_HEIGHT_DP = 600
 private const val MIN_WIDTH_PX = 350
 private const val MIN_HEIGHT_PX = 600
+private const val APP_ICON_RESOURCE = "/app-icon.png"
+private val log = Logger.withTag("KVN/Desktop/Main")
+
+/**
+ * Loads the app icon bundled at [APP_ICON_RESOURCE] as a [Painter] for the
+ * window's title bar / taskbar entry. Missing or unreadable artwork is not
+ * fatal — the window just falls back to the platform's default icon.
+ */
+private fun loadAppIcon(): Painter? =
+    try {
+        val stream = object {}.javaClass.getResourceAsStream(APP_ICON_RESOURCE)
+        stream?.use { ImageIO.read(it)?.toComposeImageBitmap()?.let(::BitmapPainter) }
+    } catch (e: IOException) {
+        log.w(e) { "Could not load app icon from $APP_ICON_RESOURCE" }
+        null
+    }
 
 /**
  * The process-lifetime [CoroutineScope] the app's dependencies run on.
@@ -43,12 +65,14 @@ fun main() {
     val controller = DesktopVpnController(SimulatedEngine(scope), paths, EngineLog(store), scope)
     val configStore = KSafeConfigStore(KSafe())
     val diagnostics = DesktopDiagnosticsLog(store)
+    val appIcon = loadAppIcon()
 
     application {
         Window(
             title = "KVN",
             state = rememberWindowState(width = WINDOW_WIDTH_DP.dp, height = WINDOW_HEIGHT_DP.dp),
             onCloseRequest = ::exitApplication,
+            icon = appIcon,
         ) {
             window.minimumSize = Dimension(MIN_WIDTH_PX, MIN_HEIGHT_PX)
             App(
