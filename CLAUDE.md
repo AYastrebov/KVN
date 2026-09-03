@@ -4,7 +4,7 @@
 
 **KVN** stands for **Kotlin VPN Network**.
 
-KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop the UI runs against a simulated engine behind a `DesktopEngine` seam, no desktop engine yet.
+KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop the UI runs against a simulated engine behind a `DesktopEngine` seam; no desktop engine yet.
 
 **Key motivation:** Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP. KVN eliminates this vulnerability by design.
 
@@ -46,9 +46,9 @@ KVN/
    ┌──────▼──────┐    ┌──────▼──────┐    ┌──────▼──────┐
    │ androidApp  │    │  iosApp     │    │ desktopApp  │
    │             │    │             │    │             │
-   │ shoes AAR   │    │NEVPNManager │    │ shoes       │
-   │ (JNI,       │    │+ App Group  │    │ (subprocess) │
-   │ in-process) │    │   IPC       │    │ ProcessBuilder│
+   │ shoes AAR   │    │NEVPNManager │    │ Simulated   │
+   │ (JNI,       │    │+ App Group  │    │ Engine      │
+   │ in-process) │    │   IPC       │    │shoes planned│
    └─────────────┘    └──────┬──────┘    └─────────────┘
                              │
                     ┌────────▼────────┐
