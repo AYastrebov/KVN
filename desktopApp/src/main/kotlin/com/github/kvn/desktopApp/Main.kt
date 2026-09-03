@@ -25,8 +25,11 @@ private const val MIN_WIDTH_PX = 350
 private const val MIN_HEIGHT_PX = 600
 
 /**
- * Default parameter, not a literal at the call site, so the dispatcher stays
- * injectable — this is the composition root, so [main] is where it is decided.
+ * The process-lifetime [CoroutineScope] the app's dependencies run on.
+ *
+ * [dispatcher] is a default parameter, not a literal at the call site, so it
+ * stays injectable — this is the composition root, so [main] is where it is
+ * decided.
  */
 private fun appScope(dispatcher: CoroutineDispatcher = Dispatchers.Default): CoroutineScope =
     CoroutineScope(SupervisorJob() + dispatcher)
