@@ -244,6 +244,51 @@ class DesktopVpnControllerTest {
         }
 
     @Test
+    fun runningWhileErrorDoesNotResurrectConnected() =
+        runTest {
+            // Error is sticky (VpnState.kt's contract): once a failed stop()
+            // sets it, a re-emitted Running from a flapping engine must not
+            // paper over it with a confident Connected.
+            val throwingStopEngine = ThrowingStopEngine()
+            val controller = DesktopVpnController(throwingStopEngine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            throwingStopEngine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(VpnState.Connected(), controller.state.value)
+
+            controller.stop()
+            runCurrent()
+            val errorState = assertIs<VpnState.Error>(controller.state.value)
+
+            throwingStopEngine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(
+                errorState,
+                controller.state.value,
+                "a Running event must not overwrite a sticky Error",
+            )
+        }
+
+    @Test
+    fun runningWhileConnectedDoesNotResetTraffic() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Traffic(uploadBytes = 100, downloadBytes = 200))
+            runCurrent()
+            assertEquals(VpnState.Connected(uploadBytes = 100, downloadBytes = 200), controller.state.value)
+
+            engine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(
+                VpnState.Connected(uploadBytes = 100, downloadBytes = 200),
+                controller.state.value,
+                "a re-emitted Running must not reset the traffic counters",
+            )
+        }
+
+    @Test
     fun rapidDoubleStartOnlyTheNewestRuns() =
         runTest {
             val controller = DesktopVpnController(engine, paths, log, backgroundScope)
