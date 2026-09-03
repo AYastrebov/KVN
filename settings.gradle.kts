@@ -36,4 +36,4 @@ dependencyResolutionManagement {
 include(":shared")
 include(":sharedUI")
 include(":androidApp")
-// include(":desktopApp") // desktop disabled — not a priority right now
+include(":desktopApp")
