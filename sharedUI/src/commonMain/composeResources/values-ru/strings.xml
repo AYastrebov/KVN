@@ -99,4 +99,5 @@
     <string name="logs_share">Поделиться</string>
     <string name="logs_clear">Очистить</string>
     <string name="logs_share_caution">В логе указаны адрес сервера и порты.</string>
+    <string name="server_actions">Ещё</string>
 </resources>

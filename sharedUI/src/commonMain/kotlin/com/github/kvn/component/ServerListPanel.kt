@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.LatencyResult
-import com.github.kvn.theme.VpnOrange
+import com.github.kvn.theme.AppTheme
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.add_server
 import kvn.sharedui.generated.resources.hide_addresses
@@ -113,7 +113,7 @@ private fun PanelHeader(
     showAddButton: Boolean,
     controls: ServerListControls,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = AppTheme.brand.accent
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier =
@@ -161,9 +161,7 @@ private fun PanelHeader(
                 Icon(
                     imageVector = vectorResource(Res.drawable.ic_add),
                     contentDescription = stringResource(Res.string.add_server),
-                    // The bar's add button is orange on every other screen; the
-                    // theme primary would make this one the odd blue out.
-                    tint = VpnOrange,
+                    tint = AppTheme.brand.accent,
                 )
             }
         }

@@ -52,7 +52,7 @@ import com.github.kvn.component.BackTopBar
 import com.github.kvn.component.ConfigForm
 import com.github.kvn.layout.contentWidth
 import com.github.kvn.qr.rememberQrScanner
-import com.github.kvn.theme.VpnOrange
+import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.VpnViewModel.ImportResult
 import kotlinx.coroutines.delay
@@ -267,7 +267,7 @@ private fun ActionCard(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = VpnOrange,
+                tint = AppTheme.brand.accent,
                 modifier = Modifier.size(28.dp),
             )
 

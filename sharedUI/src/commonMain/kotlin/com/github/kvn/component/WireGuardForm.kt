@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.github.kvn.theme.VpnOrange
+import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.SavedConfig
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.address_hint
@@ -87,7 +87,7 @@ internal fun ColumnScope.WireGuardFields(
         },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = VpnOrange),
+        colors = ButtonDefaults.buttonColors(containerColor = AppTheme.brand.accent),
         enabled = errors.isEmpty(),
     ) {
         Text(saveLabel, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
