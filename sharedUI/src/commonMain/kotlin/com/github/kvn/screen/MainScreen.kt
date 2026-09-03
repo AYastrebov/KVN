@@ -1,8 +1,11 @@
 package com.github.kvn.screen
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +24,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -71,8 +74,7 @@ import com.github.kvn.layout.LayoutMode
 import com.github.kvn.layout.rememberLayoutMode
 import com.github.kvn.net.PublicIpInfo
 import com.github.kvn.net.PublicIpInfoFetcher
-import com.github.kvn.theme.VpnGreenGlow
-import com.github.kvn.theme.VpnOrangeGlow
+import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.displayNameMasked
@@ -108,7 +110,11 @@ import kotlin.time.Duration.Companion.seconds
 private val IP_LOOKUP_INITIAL_BACKOFF = 3.seconds
 private val IP_LOOKUP_MAX_BACKOFF = 30.seconds
 
-private val WIDE_PANE_SHAPE = RoundedCornerShape(24.dp)
+/** The pane's hairline. Thin enough to read as an edge, not as a frame. */
+private val PANEL_BORDER_WIDTH = 1.dp
+
+/** Long enough to read as one screen changing shape, short enough to stay out of the way. */
+private const val SHELL_SWAP_MILLIS = 220
 
 @Composable
 fun MainScreen(
@@ -296,23 +302,35 @@ fun MainScreen(
             )
         }
 
-        if (twoPane) {
-            WideShell(shell = shell, panel = panel)
-        } else {
-            CompactShell(
-                shell = shell,
-                selectedConfig = selectedConfig,
-                onAddConfig = onAddConfig,
-                onOpenSheet = { sheetState.targetDetent = SheetDetent.FullyExpanded },
-                sheet = {
-                    ServerSheet(
-                        sheetState = sheetState,
-                        hazeState = hazeState,
-                        scrimHazeStyle = scrimHazeStyle,
-                        panel = panel,
-                    )
-                },
-            )
+        // Crossfaded rather than swapped. Rotating a phone is the one gesture
+        // this whole layout exists to answer, and replacing the screen outright
+        // on the frame the breakpoint crosses reads as a glitch — the node bar
+        // and the pane are different enough that the eye cannot follow one into
+        // the other. A fade is short enough not to be in the way and long
+        // enough to say the two are the same screen.
+        Crossfade(
+            targetState = twoPane,
+            animationSpec = tween(durationMillis = SHELL_SWAP_MILLIS),
+            label = "shell",
+        ) { wide ->
+            if (wide) {
+                WideShell(shell = shell, panel = panel)
+            } else {
+                CompactShell(
+                    shell = shell,
+                    selectedConfig = selectedConfig,
+                    onAddConfig = onAddConfig,
+                    onOpenSheet = { sheetState.targetDetent = SheetDetent.FullyExpanded },
+                    sheet = {
+                        ServerSheet(
+                            sheetState = sheetState,
+                            hazeState = hazeState,
+                            scrimHazeStyle = scrimHazeStyle,
+                            panel = panel,
+                        )
+                    },
+                )
+            }
         }
 
         pendingDelete?.let { target ->
@@ -465,13 +483,19 @@ private fun ServerSheet(
         Sheet(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            // The pane's radius, mirrored onto the two corners a sheet has —
+            // one shape language, whichever host the panel lands in.
+            val sheetShape =
+                MaterialTheme.shapes.extraLarge.copy(
+                    bottomEnd = CornerSize(0.dp),
+                    bottomStart = CornerSize(0.dp),
+                )
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .shadow(elevation = 24.dp, shape = sheetShape, clip = false)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow, sheetShape)
+                        .shadow(elevation = 16.dp, shape = sheetShape, clip = false)
+                        .background(AppTheme.brand.panel, sheetShape)
                         .padding(top = 12.dp),
             ) {
                 // Drag handle
@@ -480,7 +504,7 @@ private fun ServerSheet(
                         Modifier
                             .align(Alignment.CenterHorizontally)
                             .size(width = 40.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)),
                 )
 
@@ -537,18 +561,26 @@ private fun WideShell(
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                 )
             }
+            val paneShape = MaterialTheme.shapes.large
             Column(
                 modifier =
                     Modifier
                         .fillMaxHeight()
                         .width(paneWidth)
                         .padding(top = 16.dp, end = 16.dp, bottom = 16.dp)
-                        .shadow(elevation = 24.dp, shape = WIDE_PANE_SHAPE, clip = false)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow, WIDE_PANE_SHAPE)
+                        .shadow(elevation = 16.dp, shape = paneShape, clip = false)
+                        // A brand panel rather than a surface container role:
+                        // the page and the container tones sit within a few
+                        // percent of each other, so the pane read as a drop
+                        // shadow rather than a plane. The hairline is what
+                        // actually seats it — it survives the shadow being
+                        // invisible against a light background.
+                        .background(AppTheme.brand.panel, paneShape)
+                        .border(PANEL_BORDER_WIDTH, AppTheme.brand.panelBorder, paneShape)
                         // The shadow must not clip — it draws outside the shape
                         // — but the content must: a full list otherwise runs its
                         // last row, and its ripple, over the rounded corners.
-                        .clip(WIDE_PANE_SHAPE)
+                        .clip(paneShape)
                         // Bottom to match: the sheet gets the same from the
                         // spacer its host appends after the panel.
                         .padding(top = 16.dp, bottom = 16.dp),
@@ -616,15 +648,16 @@ private fun rememberExitIpInfo(phase: ConnectionPhase): State<PublicIpInfo?> =
 @Composable
 private fun rememberBackgroundBrush(phase: ConnectionPhase): Brush {
     val surfaceColor = MaterialTheme.colorScheme.surface
-    return remember(phase, surfaceColor) {
+    val brand = AppTheme.brand
+    return remember(phase, surfaceColor, brand) {
         Brush.verticalGradient(
             colors =
                 listOf(
                     surfaceColor,
                     when (phase) {
                         ConnectionPhase.Connected, ConnectionPhase.Disconnecting ->
-                            VpnGreenGlow.copy(alpha = 0.08f)
-                        ConnectionPhase.Connecting -> VpnOrangeGlow.copy(alpha = 0.04f)
+                            brand.liveGlow.copy(alpha = 0.08f)
+                        ConnectionPhase.Connecting -> brand.accentGlow.copy(alpha = 0.04f)
                         else -> surfaceColor
                     },
                     surfaceColor,

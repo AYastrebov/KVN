@@ -6,6 +6,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+
 private val LightColorScheme =
     lightColorScheme(
         primary = PrimaryLight,
@@ -91,8 +93,27 @@ internal fun AppTheme(
 ) {
     val isDark = isSystemInDarkTheme()
     onThemeChanged(isDark)
-    MaterialTheme(
-        colorScheme = if (isDark) DarkColorScheme else LightColorScheme,
-        content = { Surface(content = content) },
-    )
+    CompositionLocalProvider(
+        LocalBrandColors provides if (isDark) DarkBrandColors else LightBrandColors,
+        LocalExtendedTypography provides AppExtendedTypography,
+    ) {
+        MaterialTheme(
+            colorScheme = if (isDark) DarkColorScheme else LightColorScheme,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = { Surface(content = content) },
+        )
+    }
+}
+
+/**
+ * The tokens Material's own accessors do not carry, read the same way:
+ * `AppTheme.brand.accent` beside `MaterialTheme.colorScheme.primary`.
+ */
+object AppTheme {
+    val brand: BrandColors
+        @Composable get() = LocalBrandColors.current
+
+    val type: ExtendedTypography
+        @Composable get() = LocalExtendedTypography.current
 }

@@ -32,13 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.VpnState
-import com.github.kvn.theme.VpnGray
-import com.github.kvn.theme.VpnGreen
-import com.github.kvn.theme.VpnGreenGlow
-import com.github.kvn.theme.VpnGreenLight
-import com.github.kvn.theme.VpnOrange
-import com.github.kvn.theme.VpnOrangeGlow
-import com.github.kvn.theme.VpnOrangeLight
+import com.github.kvn.theme.AppTheme
 
 /** The button at its design size; [PowerButton] shrinks below this only when the window makes it. */
 internal val POWER_BUTTON_SIZE = 220.dp
@@ -63,13 +57,14 @@ fun PowerButton(
     // Connected (and disconnecting from connected) → green; everything else
     // that's "lit" (Connecting) → orange. Disconnected / Error → gray.
     val isConnected = state is VpnState.Connected || state == VpnState.Disconnecting
-    val accentBase = if (isConnected) VpnGreen else VpnOrange
-    val accentLightBase = if (isConnected) VpnGreenLight else VpnOrangeLight
-    val accentGlowBase = if (isConnected) VpnGreenGlow else VpnOrangeGlow
+    val brand = AppTheme.brand
+    val accentBase = if (isConnected) brand.live else brand.accent
+    val accentLightBase = if (isConnected) brand.liveBright else brand.accentBright
+    val accentGlowBase = if (isConnected) brand.liveGlow else brand.accentGlow
 
     // Animated accent color
     val accentColor by animateColorAsState(
-        targetValue = if (isLit) accentBase else VpnGray,
+        targetValue = if (isLit) accentBase else brand.idle,
         animationSpec = spring(stiffness = Spring.StiffnessLow),
     )
 

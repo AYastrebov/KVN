@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -61,15 +60,22 @@ private val PHASE_LABEL_GAP = 16.dp
 private val STATUS_PANE_H_PADDING = 24.dp
 
 /**
- * The narrowest the read-out may get, at font scale 1.0: what a traffic row
- * ("0 B/s · 4.47 KB", monospace, with its direction arrow) needs before it
- * wraps its unit onto a second line. The clock fits in less.
+ * The narrowest the read-out may get, at font scale 1.0.
+ *
+ * Set by the clock and the tunnel ping sharing a line — `00:00:13 · 999 ms` —
+ * which is wider than the traffic rows below it now that those are proportional
+ * rather than monospace.
+ *
+ * It was 200 dp while the traffic row was monospace with its two numbers padded
+ * to a fixed character count, and that row was then the widest thing here.
+ * Tabular figures give the same alignment in far less space, and on a landscape
+ * phone every dp of the difference goes to the server pane beside it.
  *
  * Its content is sized in sp, so the figure is scaled by [readoutMinWidth]
  * rather than used directly — at scale 2.0 a column measured for 1.0 wrapped
  * the tunnel ping one glyph per line.
  */
-private val READOUT_MIN_WIDTH = 200.dp
+private val READOUT_MIN_WIDTH = 176.dp
 
 /**
  * [READOUT_MIN_WIDTH] at [fontScale]. Floored at 1.0: a user who shrinks the
@@ -220,8 +226,13 @@ private fun ShortStatusPane(
 
         Spacer(Modifier.height(PHASE_LABEL_GAP))
 
+        // Wrap-content and centred, not fillMaxWidth: the pane is handed
+        // whatever the server pane does not take, which on a tablet is far more
+        // than this group needs. Stretched across it the button sat pinned to
+        // the far left with a hand's width of nothing between it and the
+        // read-out, and the screen had no focal point. Centred as a group, the
+        // button is where the eye lands.
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SHORT_PANE_GAP),
         ) {
@@ -230,7 +241,7 @@ private fun ShortStatusPane(
             // left, and four sp-sized sections do not fit a landscape phone at
             // an accessibility font scale — without this the country line and
             // the traffic rows are simply cut off at the bottom.
-            Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 StatusStack(readout = readout, onToggleHideAddresses = onToggleHideAddresses)
             }
         }

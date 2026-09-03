@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.ShadowsocksConfig
-import com.github.kvn.theme.VpnOrange
+import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.configOrNull
 import com.github.kvn.viewmodel.removedProtocolReason
@@ -347,7 +347,7 @@ private fun SaveButton(
         },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = VpnOrange),
+        colors = ButtonDefaults.buttonColors(containerColor = AppTheme.brand.accent),
         enabled = input.isComplete(),
     ) {
         Text(

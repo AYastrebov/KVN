@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.CustomDnsType
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
-import com.github.kvn.theme.VpnOrange
+import com.github.kvn.theme.AppTheme
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.dns_custom_label
 import kvn.sharedui.generated.resources.dns_doh_path_hint
@@ -161,7 +161,7 @@ private fun DnsChoiceDropdown(
                             Icon(
                                 imageVector = vectorResource(Res.drawable.ic_check),
                                 contentDescription = null,
-                                tint = VpnOrange,
+                                tint = AppTheme.brand.accent,
                             )
                         }
                     } else {
@@ -198,7 +198,7 @@ private fun DnsProviderMenuItem(
                     Icon(
                         imageVector = vectorResource(Res.drawable.ic_check),
                         contentDescription = null,
-                        tint = VpnOrange,
+                        tint = AppTheme.brand.accent,
                     )
                 }
             } else {

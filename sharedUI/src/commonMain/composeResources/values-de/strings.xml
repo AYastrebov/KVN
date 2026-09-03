@@ -95,4 +95,5 @@
     <string name="logs_share">Teilen</string>
     <string name="logs_clear">Leeren</string>
     <string name="logs_share_caution">Das Protokoll nennt deine Serveradresse und Ports.</string>
+    <string name="server_actions">Weitere Aktionen</string>
 </resources>

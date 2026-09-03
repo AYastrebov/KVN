@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -13,12 +12,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.LatencyResult
+import com.github.kvn.theme.AppTheme
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.server_unreachable
 import org.jetbrains.compose.resources.stringResource
@@ -27,10 +27,16 @@ private const val FAST_THRESHOLD_MS = 100L
 private const val GOOD_THRESHOLD_MS = 300L
 private const val SLOW_THRESHOLD_MS = 800L
 
-private val FAST_GREEN = Color(0xFF4CAF50)
-private val GOOD_YELLOW = Color(0xFFFFC107)
-private val SLOW_ORANGE = Color(0xFFFF9800)
-private val BAD_RED = Color(0xFFF44336)
+/**
+ * The widest reading the badge can hold, used to reserve its cell.
+ *
+ * It used to reserve a flat 80 dp on every row, measured value or not — and in
+ * the wide pane on a landscape phone that was 80 dp of a roughly 270 dp row
+ * spent on an empty box, which is most of why a server's address had nowhere to
+ * go. Sized from the text now, so the reserve is what the reading actually
+ * needs and no more.
+ */
+private const val WIDEST_LATENCY = "999 ms"
 
 /**
  * Trailing-edge latency indicator on each server row in the bottom-sheet list.
@@ -42,9 +48,12 @@ fun LatencyBadge(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.width(80.dp),
+        modifier = modifier,
         contentAlignment = Alignment.CenterEnd,
     ) {
+        // Holds the cell open so a row does not reflow when its measurement
+        // lands, and so every row's edit button sits on the same column.
+        DotAndValue(colour = Color.Transparent, value = WIDEST_LATENCY, modifier = Modifier.alpha(0f))
         when (result) {
             is LatencyResult.Healthy ->
                 DotAndValue(
@@ -63,7 +72,7 @@ fun LatencyBadge(
             // passive status with no tap behaviour of its own.
             is LatencyResult.Dead ->
                 DotAndValue(
-                    colour = BAD_RED,
+                    colour = AppTheme.brand.latencyBad,
                     value = "—",
                     description = stringResource(Res.string.server_unreachable),
                 )
@@ -72,12 +81,13 @@ fun LatencyBadge(
     }
 }
 
-/** The badge's one visual form: a state-coloured dot and a monospace value. */
+/** The badge's one visual form: a state-coloured dot and a tabular value. */
 @Composable
 private fun DotAndValue(
     colour: Color,
     value: String,
     description: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -86,9 +96,9 @@ private fun DotAndValue(
         // words carry them here instead of in the visible label.
         modifier =
             if (description == null) {
-                Modifier
+                modifier
             } else {
-                Modifier.semantics { contentDescription = description }
+                modifier.semantics { contentDescription = description }
             },
     ) {
         Box(
@@ -99,17 +109,20 @@ private fun DotAndValue(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace,
+            style = AppTheme.type.readoutSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
     }
 }
 
-private fun latencyColour(ms: Long): Color =
-    when {
-        ms <= FAST_THRESHOLD_MS -> FAST_GREEN
-        ms <= GOOD_THRESHOLD_MS -> GOOD_YELLOW
-        ms <= SLOW_THRESHOLD_MS -> SLOW_ORANGE
-        else -> BAD_RED
+@Composable
+private fun latencyColour(ms: Long): Color {
+    val brand = AppTheme.brand
+    return when {
+        ms <= FAST_THRESHOLD_MS -> brand.latencyFast
+        ms <= GOOD_THRESHOLD_MS -> brand.latencyGood
+        ms <= SLOW_THRESHOLD_MS -> brand.latencySlow
+        else -> brand.latencyBad
     }
+}

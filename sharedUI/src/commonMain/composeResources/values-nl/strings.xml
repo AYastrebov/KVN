@@ -95,4 +95,5 @@
     <string name="logs_share">Delen</string>
     <string name="logs_clear">Wissen</string>
     <string name="logs_share_caution">Het logboek noemt je serveradres en poorten.</string>
+    <string name="server_actions">Meer acties</string>
 </resources>
