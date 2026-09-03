@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -86,8 +87,23 @@ fun App(
     vpnController: VpnController,
     diagnosticsLog: DiagnosticsLog = NoDiagnosticsLog,
     onThemeChanged: @Composable (isDark: Boolean) -> Unit = {},
-) = AppTheme(onThemeChanged) {
+) {
+    // Hoisted above AppTheme, which now needs the stored palette choice. The
+    // theme provides MaterialTheme and a Surface and nothing the ViewModel
+    // depends on, so nothing else moves.
     val viewModel = viewModel { VpnViewModel(configStore, vpnController) }
+    val themeMode by viewModel.themeMode.collectAsState()
+    AppTheme(mode = themeMode, onThemeChanged = onThemeChanged) {
+        AppContent(viewModel = viewModel, vpnController = vpnController, diagnosticsLog = diagnosticsLog)
+    }
+}
+
+@Composable
+private fun AppContent(
+    viewModel: VpnViewModel,
+    vpnController: VpnController,
+    diagnosticsLog: DiagnosticsLog,
+) {
     var currentScreen by rememberSaveable(stateSaver = ScreenSaver) {
         mutableStateOf<Screen>(Screen.Main)
     }
