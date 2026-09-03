@@ -25,7 +25,7 @@ interface DiagnosticsLog {
     }
 }
 
-/** Used by previews and by desktop, which has no engine. */
+/** Used by previews, and by any platform with no `DiagnosticsLog` of its own yet. */
 object NoDiagnosticsLog : DiagnosticsLog {
     override suspend fun tail(maxBytes: Int): String = ""
 
