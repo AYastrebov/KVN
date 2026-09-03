@@ -78,6 +78,20 @@ class DesktopVpnController(
         engineLog.append("start requested for ${prepared.host}:${prepared.port}")
         scope.launch {
             engineLock.withLock {
+                // A stop() can be queued right behind this start() and win the
+                // lock first, or land while this coroutine was merely waiting
+                // for the lock — either way, by the time we hold it the user
+                // may have already asked to disconnect. Starting the engine
+                // now would leave it running while stop() (and the UI) already
+                // believe the tunnel is down. isStopping() — not a stricter
+                // "state is still Connecting" — is the right check: a rapid
+                // re-connect legitimately queues a second start() behind the
+                // first while the state has already moved past Connecting to
+                // Connected, and that start must still run.
+                if (isStopping()) {
+                    engineLog.append("start skipped — a stop was requested first")
+                    return@withLock
+                }
                 runCatching { engine.start(paths) }
                     .onFailure { failure ->
                         // A start failure is the routine case for a real engine — a
