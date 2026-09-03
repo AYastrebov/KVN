@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -48,6 +50,16 @@ class DesktopVpnController(
     /** Desktop has no runtime permissions to warn about — never emits. */
     override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow<VpnWarning>().asSharedFlow()
 
+    /**
+     * Serialises [engine]'s `start`/`stop` calls so no implementation ever
+     * sees them concurrently — see the contract on [DesktopEngine]. Without
+     * this, a `stop()` fired right after `start()` on a multi-threaded
+     * dispatcher can interleave with it (observed with [SimulatedEngine]'s
+     * non-`@Volatile` script field) — invisible in simulation, a leaked
+     * subprocess or extension behind a real engine.
+     */
+    private val engineLock = Mutex()
+
     init {
         // UNDISPATCHED so the subscription is live before the constructor
         // returns — an engine event emitted right after start() must not
@@ -64,7 +76,21 @@ class DesktopVpnController(
         _state.value = VpnState.Connecting
         val prepared = prepare(shareLink, dns) ?: return
         engineLog.append("start requested for ${prepared.host}:${prepared.port}")
-        scope.launch { engine.start(paths) }
+        scope.launch {
+            engineLock.withLock {
+                runCatching { engine.start(paths) }
+                    .onFailure { failure ->
+                        // A start failure is the routine case for a real engine — a
+                        // missing binary, a missing driver, an unapproved system
+                        // extension — not an exceptional one. Mirrors prepare()'s
+                        // parse-failure handling: the iOS sibling keeps both under
+                        // one try, this controller keeps both ending in Error.
+                        log.e(failure) { "Engine failed to start" }
+                        engineLog.append("engine failed to start: ${failure.message}")
+                        _state.value = VpnState.Error("Failed to start: ${failure.message}", failure)
+                    }
+            }
+        }
     }
 
     override fun stop() {
@@ -72,8 +98,27 @@ class DesktopVpnController(
         _state.value = VpnState.Disconnecting
         engineLog.append("stop requested")
         scope.launch {
-            engine.stop()
-            _state.value = VpnState.Disconnected
+            engineLock.withLock {
+                runCatching { engine.stop() }
+                    .onFailure { failure ->
+                        // The interface documents stop() as "returns once it is
+                        // down" — a throw breaks that promise, so we cannot claim
+                        // Disconnected without lying. Reporting Error (rather than
+                        // silently landing on Disconnected) tells the user a
+                        // tunnel may still be up, which is the safer failure: a
+                        // wrongly-shown Disconnected could leave them thinking
+                        // they are off the VPN when they are not.
+                        log.e(failure) { "Engine failed to stop" }
+                        engineLog.append("engine failed to stop: ${failure.message}")
+                        _state.value =
+                            VpnState.Error(
+                                "Failed to stop — the tunnel may still be running: ${failure.message}",
+                                failure,
+                            )
+                        return@withLock
+                    }
+                _state.value = VpnState.Disconnected
+            }
         }
     }
 
