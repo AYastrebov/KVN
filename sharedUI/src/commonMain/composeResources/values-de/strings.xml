@@ -96,4 +96,11 @@
     <string name="logs_clear">Leeren</string>
     <string name="logs_share_caution">Das Protokoll nennt deine Serveradresse und Ports.</string>
     <string name="server_actions">Weitere Aktionen</string>
+    <string name="settings">Einstellungen</string>
+    <string name="settings_open">Einstellungen öffnen</string>
+    <string name="settings_dns_supporting">Verschlüsselter Resolver für die Namensauflösung des Tunnels.</string>
+    <string name="settings_logs_supporting">Engine-Protokoll zur Diagnose einer Verbindung.</string>
+    <string name="delete_config_title">Server löschen?</string>
+    <string name="delete_config_message">%1$s wird von diesem Gerät entfernt.</string>
+    <string name="delete_config_message_connected">%1$s wird gerade verwendet. Beim Löschen wird das VPN getrennt und der Server von diesem Gerät entfernt.</string>
 </resources>
