@@ -45,6 +45,16 @@ compose.desktop {
             packageName = "KVN"
             packageVersion = "1.0.0"
 
+            // KSafe (credential storage; see Main.kt's KSafe()) falls back to
+            // unencrypted JSON-file storage without sun.misc.Unsafe
+            // (jdk.unsupported) — and Jetpack DataStore, KSafe's storage
+            // backend, hard-requires that module and crashes without it, so
+            // data would not persist at all. A packaged app's jlink runtime
+            // is trimmed to the modules it can see used, and it cannot see
+            // reflection-based JNI usage inside KSafe/DataStore, so this must
+            // be listed explicitly — do not remove it as "unused".
+            modules("jdk.unsupported")
+
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))
             }
