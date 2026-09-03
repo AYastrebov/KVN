@@ -18,6 +18,7 @@ class DesktopPaths(
 
     fun ensureExists(): DesktopPaths {
         SystemFileSystem.createDirectories(root, mustCreate = false)
+        restrictToOwner(root, isDirectory = true)
         return this
     }
 
