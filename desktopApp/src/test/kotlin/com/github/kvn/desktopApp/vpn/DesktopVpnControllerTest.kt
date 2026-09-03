@@ -5,6 +5,7 @@ import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LogFileStore
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -122,6 +123,55 @@ class DesktopVpnControllerTest {
             val text = read(Path(paths.logDir, "shoes.log"))
             assertTrue("start" in text && "connected" in text && "stop" in text, text)
         }
+
+    @Test
+    fun runningDuringStopDoesNotResurrectConnected() =
+        runTest {
+            val stopGate = CompletableDeferred<Unit>()
+            val slowStopEngine = SlowStopEngine(stopGate)
+            val controller = DesktopVpnController(slowStopEngine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            slowStopEngine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(VpnState.Connected(), controller.state.value)
+
+            controller.stop()
+            // stop()'s coroutine is now suspended inside engine.stop(), so the
+            // controller is still Disconnecting — this is the window an
+            // in-flight Running event could otherwise resurrect.
+            runCurrent()
+            assertEquals(VpnState.Disconnecting, controller.state.value)
+
+            slowStopEngine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(
+                VpnState.Disconnecting,
+                controller.state.value,
+                "a Running event during Disconnecting must not resurrect Connected",
+            )
+
+            stopGate.complete(Unit)
+            runCurrent()
+            assertEquals(VpnState.Disconnected, controller.state.value)
+        }
+
+    /** Like [FakeEngine], but [stop] suspends until the test completes [stopGate]. */
+    private class SlowStopEngine(
+        private val stopGate: CompletableDeferred<Unit>,
+    ) : DesktopEngine {
+        private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+        override val events: Flow<EngineEvent> = flow
+
+        override suspend fun start(paths: DesktopPaths) = Unit
+
+        override suspend fun stop() {
+            stopGate.await()
+        }
+
+        fun emit(event: EngineEvent) {
+            check(flow.tryEmit(event))
+        }
+    }
 
     private class FakeEngine : DesktopEngine {
         private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
