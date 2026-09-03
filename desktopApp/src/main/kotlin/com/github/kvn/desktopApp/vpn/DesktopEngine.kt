@@ -10,6 +10,12 @@ import kotlinx.coroutines.flow.Flow
  * error file. Both reduce to the three [EngineEvent]s, so this is the seam a
  * real engine lands behind. [SimulatedEngine] is the only implementation
  * today.
+ *
+ * `DesktopVpnController` serialises [start] and [stop] behind a `Mutex` — it
+ * never calls one while the other is in flight. An implementation may
+ * therefore assume it is never entered concurrently and need not add its own
+ * locking. Both methods may throw; the controller is responsible for turning
+ * that into a state the UI can show, not the engine.
  */
 interface DesktopEngine {
     /** Hot; emits until [stop] or an unrequested exit. */
@@ -18,10 +24,20 @@ interface DesktopEngine {
     /**
      * Starts the engine on the files at [paths] and returns once the request
      * is accepted — not once the tunnel is up. [EngineEvent.Running] says that.
+     *
+     * May throw — a missing binary, a missing driver, an unapproved system
+     * extension are all routine failure modes for a real engine, not
+     * exceptional ones. The caller surfaces the failure; this call does not
+     * need to.
      */
     suspend fun start(paths: DesktopPaths)
 
-    /** Stops the engine. Idempotent; returns once it is down. */
+    /**
+     * Stops the engine. Idempotent; returns once it is down.
+     *
+     * May throw if it cannot confirm the tunnel is down — the caller must
+     * treat that as "state unknown", not as "stopped".
+     */
     suspend fun stop()
 }
 

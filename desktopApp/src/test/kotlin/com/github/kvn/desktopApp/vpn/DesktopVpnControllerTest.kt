@@ -101,6 +101,17 @@ class DesktopVpnControllerTest {
         }
 
     @Test
+    fun engineStartFailureBecomesError() =
+        runTest {
+            val throwingEngine = ThrowingStartEngine()
+            val controller = DesktopVpnController(throwingEngine, paths, log, backgroundScope)
+            controller.start(VLESS)
+            runCurrent()
+            val state = assertIs<VpnState.Error>(controller.state.value)
+            assertTrue("boom" in (state.reason), state.reason)
+        }
+
+    @Test
     fun malformedLinkIsAnErrorWithoutTouchingTheEngine() =
         runTest {
             val controller = DesktopVpnController(engine, paths, log, backgroundScope)
@@ -171,6 +182,16 @@ class DesktopVpnControllerTest {
         fun emit(event: EngineEvent) {
             check(flow.tryEmit(event))
         }
+    }
+
+    /** Like [FakeEngine], but [start] throws — the routine failure mode of a real engine. */
+    private class ThrowingStartEngine : DesktopEngine {
+        private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+        override val events: Flow<EngineEvent> = flow
+
+        override suspend fun start(paths: DesktopPaths): Unit = error("boom")
+
+        override suspend fun stop() = Unit
     }
 
     private class FakeEngine : DesktopEngine {
