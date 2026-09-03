@@ -62,6 +62,45 @@ class DesktopPathsTest {
     }
 
     @Test
+    fun linuxTreatsBlankXdgConfigHomeAsUnset() {
+        // The XDG spec requires a blank value to be treated as unset, and
+        // some shells do export it that way — Path("", "kvn") would
+        // otherwise yield the relative path "kvn".
+        val root =
+            DesktopPaths.resolveRoot("Linux", "/home/me") {
+                if (it == "XDG_CONFIG_HOME") "" else null
+            }
+        assertEquals(Path("/home/me/.config/kvn"), root)
+    }
+
+    @Test
+    fun linuxTreatsRelativeXdgConfigHomeAsUnset() {
+        val root =
+            DesktopPaths.resolveRoot("Linux", "/home/me") {
+                if (it == "XDG_CONFIG_HOME") "relative/path" else null
+            }
+        assertEquals(Path("/home/me/.config/kvn"), root)
+    }
+
+    @Test
+    fun windowsTreatsBlankAppDataAsUnset() {
+        val root =
+            DesktopPaths.resolveRoot("Windows 11", "C:\\Users\\me") {
+                if (it == "APPDATA") "" else null
+            }
+        assertEquals(Path("C:\\Users\\me", "KVN"), root)
+    }
+
+    @Test
+    fun windowsTreatsRelativeAppDataAsUnset() {
+        val root =
+            DesktopPaths.resolveRoot("Windows 11", "C:\\Users\\me") {
+                if (it == "APPDATA") "AppData\\Roaming" else null
+            }
+        assertEquals(Path("C:\\Users\\me", "KVN"), root)
+    }
+
+    @Test
     fun fileNamesMatchTheIosAppGroupChannel() {
         val paths = DesktopPaths(Path("/tmp/x"))
         assertEquals("config.yaml", paths.configYaml.name)
