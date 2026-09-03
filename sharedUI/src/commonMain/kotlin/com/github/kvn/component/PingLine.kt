@@ -9,47 +9,50 @@ import com.github.kvn.engine.LatencyResult
 import com.github.kvn.theme.AppTheme
 
 /**
- * Renders a tunnel-ping result inline after the connection timer:
+ * Renders a tunnel-ping result inline after the exit country:
  *
- *   00:02:13 · 38 ms
+ *   🇩🇰 Denmark · 38 ms
  *
  * A placeholder rather than an empty string while measuring or after a failed
  * probe, so the row keeps its shape. Pure, so the shape is testable.
  *
- * The leading middot is what ties the value to the clock now that the two no
- * longer share a typeface. It replaced a `⌁` glyph, which rendered
- * inconsistently at this size and read as noise.
+ * [afterLabel] says whether anything precedes it on the line. The middot is a
+ * separator, so it is only earned when there are two things to separate — with
+ * the country still unresolved the line would otherwise open on a stray dot.
  *
  * Unpadded: this used to be a full-width row under the traffic rates, where a
- * fixed width kept that block from shifting. Sharing a line with the timer
- * there is nothing to align to, and the padding read as a gap.
+ * fixed width kept that block from shifting. Sharing a line there is nothing to
+ * align to, and the padding read as a gap.
  */
-internal fun formatPingLine(result: LatencyResult): String {
+internal fun formatPingLine(
+    result: LatencyResult,
+    afterLabel: Boolean = true,
+): String {
     val value =
         when (result) {
             is LatencyResult.Healthy -> result.latencyMs.toString()
             is LatencyResult.Dead -> "—"
             LatencyResult.Measuring, LatencyResult.NotMeasured -> "…"
         }
-    return "· $value ms"
+    return if (afterLabel) "· $value ms" else "$value ms"
 }
 
 /**
- * Proportional — the body face, not the clock's monospace. Monospace only ever
- * held the width steady between values of the same digit count (62 → 88); a
- * change in digit count (62 → 100) reflows the centred row either way, so it
- * was buying very little and read as cramped beside the much larger clock.
+ * Proportional with tabular figures — the body face, not a monospace one.
+ * Monospace only ever held the width steady between values of the same digit
+ * count (62 → 88); tabular digits do that much in the reading face, and a
+ * change in digit count (62 → 100) reflows the centred row either way.
  *
- * Dimmer and a size down from the timer it trails, so the clock stays the
- * primary reading on the line.
+ * Dimmer than the country it trails, so the line still reads as a place first.
  */
 @Composable
 fun PingLine(
     result: LatencyResult,
     modifier: Modifier = Modifier,
+    afterLabel: Boolean = true,
 ) {
     Text(
-        text = formatPingLine(result),
+        text = formatPingLine(result, afterLabel),
         style = AppTheme.type.readoutSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         textAlign = TextAlign.Center,

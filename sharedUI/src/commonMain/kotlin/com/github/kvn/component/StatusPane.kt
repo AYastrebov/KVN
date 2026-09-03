@@ -62,9 +62,10 @@ private val STATUS_PANE_H_PADDING = 24.dp
 /**
  * The narrowest the read-out may get, at font scale 1.0.
  *
- * Set by the clock and the tunnel ping sharing a line — `00:00:13 · 999 ms` —
- * which is wider than the traffic rows below it now that those are proportional
- * rather than monospace.
+ * Set by the country line — `🇩🇰 Denmark · 999 ms` — which is the widest of the
+ * four now that the clock sits alone and the traffic rows are proportional
+ * rather than monospace. A long country name still wraps; it wraps as a whole
+ * line, centred, rather than colliding with anything.
  *
  * It was 200 dp while the traffic row was monospace with its two numbers padded
  * to a fixed character count, and that row was then the widest thing here.
