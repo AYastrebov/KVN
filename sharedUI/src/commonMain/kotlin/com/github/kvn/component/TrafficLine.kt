@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.github.kvn.engine.formatBytes
@@ -88,7 +89,16 @@ private fun MeasuredValue(
     color: Color,
 ) {
     Box(contentAlignment = alignment) {
-        Text(text = widest, style = style, maxLines = 1, modifier = Modifier.alpha(0f))
+        // clearAndSetSemantics, not just alpha(0f): a transparent Text is still
+        // in the semantics tree, so a screen reader would read the placeholder
+        // and then the real value — every rate announced twice, once as a
+        // number nobody is looking at.
+        Text(
+            text = widest,
+            style = style,
+            maxLines = 1,
+            modifier = Modifier.alpha(0f).clearAndSetSemantics { },
+        )
         Text(text = value, style = style, color = color, maxLines = 1)
     }
 }

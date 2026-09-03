@@ -96,4 +96,11 @@
     <string name="logs_clear">Wissen</string>
     <string name="logs_share_caution">Het logboek noemt je serveradres en poorten.</string>
     <string name="server_actions">Meer acties</string>
+    <string name="settings">Instellingen</string>
+    <string name="settings_open">Instellingen openen</string>
+    <string name="settings_dns_supporting">Versleutelde resolver voor de naamsopvragingen van de tunnel.</string>
+    <string name="settings_logs_supporting">Engine-logboek om een verbinding te diagnosticeren.</string>
+    <string name="delete_config_title">Server verwijderen?</string>
+    <string name="delete_config_message">%1$s wordt van dit apparaat verwijderd.</string>
+    <string name="delete_config_message_connected">%1$s is in gebruik. Verwijderen verbreekt de VPN-verbinding en haalt de server van dit apparaat.</string>
 </resources>
