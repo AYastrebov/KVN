@@ -239,6 +239,12 @@ class DesktopVpnController(
         val tmp = Path(target.parent ?: paths.root, "${target.name}.tmp")
         runCatching {
             SystemFileSystem.sink(tmp, append = false).buffered().use { it.writeString(text) }
+            // Restricted before the rename, not after: atomicMove is a
+            // rename, which carries the tmp file's permission bits over to
+            // target's name rather than resetting them, so this closes the
+            // window where a world-readable file could briefly exist under
+            // either name.
+            restrictToOwner(tmp, isDirectory = false)
             SystemFileSystem.atomicMove(tmp, target)
         }.onFailure {
             SystemFileSystem.delete(tmp, mustExist = false)

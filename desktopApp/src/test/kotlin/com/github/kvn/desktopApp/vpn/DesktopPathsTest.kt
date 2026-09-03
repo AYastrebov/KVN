@@ -3,6 +3,11 @@ package com.github.kvn.desktopApp.vpn
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
+import org.junit.Assume.assumeTrue
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.nio.file.attribute.PosixFileAttributeView
+import java.nio.file.attribute.PosixFilePermission
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -114,5 +119,31 @@ class DesktopPathsTest {
         tempDir = root
         DesktopPaths(root).ensureExists()
         assertTrue(SystemFileSystem.metadataOrNull(root)?.isDirectory == true)
+    }
+
+    @Test
+    fun ensureExistsRestrictsTheDirectoryToOwnerOnly() {
+        val root = Path(SystemTemporaryDirectory, "kvn-paths-perms-${Random.nextInt()}")
+        tempDir = root
+        DesktopPaths(root).ensureExists()
+
+        val nioPath = Paths.get(root.toString())
+        val posixView = Files.getFileAttributeView(nioPath, PosixFileAttributeView::class.java)
+        assumeTrue("POSIX permissions unavailable on this filesystem", posixView != null)
+
+        val permissions = Files.getPosixFilePermissions(nioPath)
+        val groupOrWorldAccess =
+            setOf(
+                PosixFilePermission.GROUP_READ,
+                PosixFilePermission.GROUP_WRITE,
+                PosixFilePermission.GROUP_EXECUTE,
+                PosixFilePermission.OTHERS_READ,
+                PosixFilePermission.OTHERS_WRITE,
+                PosixFilePermission.OTHERS_EXECUTE,
+            )
+        assertTrue(
+            permissions.none { it in groupOrWorldAccess },
+            "expected an owner-only directory, got $permissions",
+        )
     }
 }

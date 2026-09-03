@@ -34,7 +34,16 @@ class EngineLog(
             SystemFileSystem.sink(store.currentPath(), append = true).buffered().use { sink ->
                 sink.writeString("${Clock.System.now()} [kvn] $line\n")
             }
+            // rotateIfNeeded() runs first: on rotation it creates a fresh
+            // current segment with default permissions, so restricting only
+            // pays off once that segment — the one currentPath() now names —
+            // exists. The renamed-away previous segment keeps whatever this
+            // already set on it from when it was itself the current file, so
+            // it needs no separate call. Idempotent and cheap (a chmod
+            // syscall), so re-asserting it on every line is simpler than
+            // tracking whether this is a file's first write.
             store.rotateIfNeeded()
+            restrictToOwner(store.currentPath(), isDirectory = false)
         }.onFailure { log.w(it) { "Failed to append to the engine log" } }
     }
 }
