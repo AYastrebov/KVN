@@ -72,6 +72,7 @@ kotlin {
 
     iosArm64()
     iosSimulatorArm64()
+    jvm("desktop")
 
     sourceSets {
         commonMain.dependencies {
@@ -118,6 +119,13 @@ kotlin {
 
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+        }
+
+        val desktopMain by getting {
+            dependencies {
+                implementation(libs.kotlinx.coroutines.swing)
+                implementation(libs.ktor.client.okhttp)
+            }
         }
     }
 

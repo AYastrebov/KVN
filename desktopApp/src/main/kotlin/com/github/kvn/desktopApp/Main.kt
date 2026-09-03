@@ -1,19 +1,9 @@
 package com.github.kvn.desktopApp
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
-import com.github.kvn.App
-import java.awt.Dimension
-
-fun main() = application {
-    Window(
-        title = "KVN",
-        state = rememberWindowState(width = 800.dp, height = 600.dp),
-        onCloseRequest = ::exitApplication,
-    ) {
-        window.minimumSize = Dimension(350, 600)
-        App()
-    }
+/**
+ * Placeholder until the desktop app is wired to the shared UI. The window,
+ * the config store and the simulated tunnel controller land in a later task.
+ */
+fun main() {
+    println("KVN desktop: not wired up yet")
 }

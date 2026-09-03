@@ -13,7 +13,7 @@ description = "KVN shared models and engine logic — no UI, no engine integrati
 kotlin {
     jvmToolchain(17)
 
-    // jvm("desktop") // desktop disabled — not a priority right now
+    jvm("desktop")
 
     android {
         namespace = "com.github.ayastrebov.kvn.shared"

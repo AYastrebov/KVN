@@ -7,13 +7,26 @@ plugins {
     alias(libs.plugins.composeHotReload)
 }
 
+kotlin {
+    jvmToolchain(17)
+}
+
 dependencies {
+    implementation(project(":shared"))
     implementation(project(":sharedUI"))
+    implementation(compose.desktop.currentOs)
+    implementation(libs.kermit)
+    implementation(libs.ksafe)
+    implementation(libs.kotlinx.coroutines.swing)
+    implementation(libs.kotlinx.io.core)
+
+    testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 compose.desktop {
     application {
-        mainClass = "MainKt"
+        mainClass = "com.github.kvn.desktopApp.MainKt"
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
@@ -30,9 +43,8 @@ compose.desktop {
                 iconFile.set(project.file("appIcons/MacosIcon.icns"))
                 bundleID = "com.github.kvn.desktopApp"
             }
-
-            // Bundle shoes binary alongside the app
-            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
+            // Nothing is bundled: there is no desktop engine yet. When one
+            // lands, `appResourcesRootDir` is how the binary rides along.
         }
     }
 }
