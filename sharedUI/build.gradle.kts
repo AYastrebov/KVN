@@ -127,6 +127,16 @@ kotlin {
                 implementation(libs.ktor.client.okhttp)
             }
         }
+
+        val desktopTest by getting {
+            dependencies {
+                // The Compose UI tests render for real on this target. The
+                // Skiko native runtime that renders them ships in the
+                // platform-specific desktop artifact, which sharedUI does not
+                // otherwise need — test scope only.
+                implementation(compose.desktop.currentOs)
+            }
+        }
     }
 
     targets
@@ -170,15 +180,18 @@ dependencies {
 // Compose UI tests need a real renderer — skiko on the iOS/desktop targets, or
 // Robolectric on Android. They can't run on the bare Android host JVM: Compose
 // Multiplatform 1.11's RobolectricIdlingStrategy dereferences the (null)
-// android.os.Build.FINGERPRINT and NPEs. `Test` tasks are the JVM host-test
-// tasks only (testAndroidHostTest); the Kotlin/Native iosSimulatorArm64Test
-// task is unaffected, so these tests keep running for real on iOS.
-tasks.withType<Test>().configureEach {
-    filter {
-        excludeTestsMatching("com.github.kvn.ComposeTest")
-        excludeTestsMatching("com.github.kvn.component.FormSectionTest")
+// android.os.Build.FINGERPRINT and NPEs. Only the Android host-test task is
+// filtered; `desktopTest` runs them for real under Skiko, and so does the
+// Kotlin/Native iosSimulatorArm64Test task.
+tasks
+    .withType<Test>()
+    .matching { it.name.contains("Android", ignoreCase = true) }
+    .configureEach {
+        filter {
+            excludeTestsMatching("com.github.kvn.ComposeTest")
+            excludeTestsMatching("com.github.kvn.component.FormSectionTest")
+        }
     }
-}
 
 buildConfig {
     // BuildConfig configuration here.
