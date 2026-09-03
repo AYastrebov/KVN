@@ -4,7 +4,7 @@
 
 **KVN** stands for **Kotlin VPN Network**.
 
-KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS, subprocess on Desktop.
+KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop the UI runs against a simulated engine behind a `DesktopEngine` seam, no desktop engine yet.
 
 **Key motivation:** Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP. KVN eliminates this vulnerability by design.
 
@@ -17,11 +17,11 @@ KVN/
 ├── sharedUI/             # Compose Multiplatform UI (depends on shared)
 │   ├── src/commonMain/   # Shared composables, theme, navigation
 │   ├── src/androidMain/  # Android-specific (Ktor OkHttp, coroutines-android)
-│   ├── src/desktopMain/  # Desktop-specific (compose.desktop.currentOs)
+│   ├── src/desktopMain/  # Desktop actuals (version, clipboard, no QR)
 │   └── src/iosMain/      # iOS entry point (MainViewController), VPN bridge
 ├── androidApp/           # Android app (Activity + VpnService + shoes AAR)
 │   └── libs/             # shoes-release.aar (gitignored, fetched by downloadShoesAndroid)
-├── desktopApp/           # Desktop app (Compose for Desktop, JVM window)
+├── desktopApp/           # Desktop app (Compose for Desktop window, `DesktopVpnController` + `SimulatedEngine`)
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
 │   └── KVNTunnel/        # Network Extension (pure Swift, subclasses ShoesPacketTunnelProvider)
@@ -62,7 +62,7 @@ KVN/
 |----------|--------|--------|-------------------|
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
 | iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (device Release: 14.3 MB file, 7.5 MB mapped `__TEXT`+`__DATA`); the app links `ShoesTunnelHost`, which has no engine |
-| Desktop | Subprocess | desktopApp/resources/shoes[.exe] | desktopApp (parked — not in the build) |
+| Desktop | Simulated (`DesktopEngine` seam; shoes subprocess / macOS extension are follow-ups) | none bundled | desktopApp |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension: the device Release executable is 14.3 MB on disk with 7.5 MB of loadable segments (measured with shoes 0.2.16), leaving ample headroom. Main app communicates via NEVPNManager + App Group IPC.
 
@@ -169,15 +169,14 @@ Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loa
 
 # App builds
 ./gradlew :androidApp:assembleDebug              # Android APK
-# Desktop is parked: `:desktopApp` is commented out of settings.gradle.kts, so
-# these fail until it is re-included. The sources and desktopMain source sets
-# are still in the tree.
 ./gradlew :desktopApp:run                         # Run desktop app
+./gradlew :desktopApp:hotRun                      # Compose Hot Reload
 ./gradlew :desktopApp:packageDmg                  # macOS .dmg
 
 # Module builds
 ./gradlew :shared:allTests                        # Shared module tests
 ./gradlew :sharedUI:build                         # UI module
+./gradlew :sharedUI:desktopTest                   # Compose UI tests under Skiko
 ```
 
 The version comes from `shoes` in `gradle/libs.versions.toml`; bump it there to
@@ -246,6 +245,7 @@ iOS device and Apple Silicon simulator slices.
   opens `SettingsScreen`, which holds the `DnsChoice` selector and the way in
   to `LogsScreen`. Back from Logs returns to Settings.
 - **kotlinx.serialization** for all JSON serialization — no Gson/Moshi
+- **Desktop is a UI harness** — `desktopApp` runs the shared UI against `SimulatedEngine`. The controller does the real share-link → YAML → `config.yaml`/`dns-servers.txt` pipeline into the per-user directory from `DesktopPaths` (`~/Library/Application Support/KVN`, `%APPDATA%\KVN`, `$XDG_CONFIG_HOME/kvn`), so a real engine is a second `DesktopEngine`. See `docs/superpowers/specs/2026-09-03-desktop-ui-harness-design.md`.
 
 ## Coding Conventions
 
