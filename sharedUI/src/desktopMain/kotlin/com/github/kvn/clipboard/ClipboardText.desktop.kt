@@ -12,15 +12,20 @@ private val log = Logger.withTag("KVN/Clipboard")
 
 @OptIn(ExperimentalComposeUiApi::class)
 internal actual suspend fun Clipboard.readPlainText(): String? {
-    val transferable = getClipEntry()?.asAwtTransferable ?: return null
-    // getTransferData declares IOException (the data can vanish from the
-    // requested flavor between the isDataFlavorSupported check and the read,
-    // if another app replaces the clipboard concurrently) and AWT clipboard
-    // access can also throw unchecked when the system clipboard is
-    // momentarily unavailable — either way, "nothing readable" is exactly
-    // what the null return already means to callers, so fold it in rather
-    // than let it escape into the composition.
+    // getClipEntry() is the call most likely to throw: Compose's desktop
+    // implementation is `systemClipboard?.getContents(null)`, and AWT's
+    // Clipboard.getContents throws IllegalStateException("cannot open
+    // system clipboard") when another process holds the clipboard lock —
+    // routine on Windows with clipboard-syncing tools and on X11. It must
+    // be inside the same runCatching as the transfer below: getTransferData
+    // declares IOException (the data can vanish from the requested flavor
+    // between the isDataFlavorSupported check and the read, if another app
+    // replaces the clipboard concurrently) and can also throw unchecked —
+    // either way, "nothing readable" is exactly what the null return
+    // already means to callers, so fold it in rather than let it escape
+    // into the composition.
     return runCatching {
+        val transferable = getClipEntry()?.asAwtTransferable ?: return@runCatching null
         transferable
             .takeIf { it.isDataFlavorSupported(DataFlavor.stringFlavor) }
             ?.getTransferData(DataFlavor.stringFlavor) as? String
