@@ -103,10 +103,10 @@
     <string name="delete_config_title">Удалить сервер?</string>
     <string name="delete_config_message">%1$s будет удалён с этого устройства.</string>
     <string name="delete_config_message_connected">%1$s сейчас используется. Удаление отключит VPN и уберёт сервер с этого устройства.</string>
-    <string name="settings_section_appearance">Оформление</string>
-    <string name="settings_section_privacy">Приватность</string>
-    <string name="settings_section_network">Сеть</string>
-    <string name="settings_section_about">О приложении</string>
+    <string name="settings_section_appearance">ОФОРМЛЕНИЕ</string>
+    <string name="settings_section_privacy">ПРИВАТНОСТЬ</string>
+    <string name="settings_section_network">СЕТЬ</string>
+    <string name="settings_section_about">О ПРИЛОЖЕНИИ</string>
     <string name="settings_theme">Тема</string>
     <string name="settings_theme_system">Системная</string>
     <string name="settings_theme_light">Светлая</string>

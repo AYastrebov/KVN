@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -265,7 +266,10 @@ private fun SectionHeading(
 ) {
     Spacer(Modifier.height(if (first) 16.dp else SECTION_GAP))
     Text(
-        text = text.uppercase(),
+        // Cased in the resources, like active_node. uppercase() here would use
+        // the default locale's rules — Turkish would turn "i" into "İ" — and
+        // would take the choice away from whoever writes the translation.
+        text = text,
         style = AppTheme.type.eyebrow,
         color = AppTheme.brand.accent,
         modifier = Modifier.padding(bottom = 12.dp),
@@ -283,7 +287,14 @@ private fun Supporting(text: String) {
     )
 }
 
-/** A setting that is on or off. The whole row toggles, not just the switch. */
+/**
+ * A setting that is on or off. The whole row toggles, not just the switch.
+ *
+ * `toggleable`, not `clickable(role = Role.Switch)`: the role alone names the
+ * control without carrying its state, so a screen reader read the row as a
+ * button and never said whether the setting was on or off. Toggleable puts the
+ * value in the semantics tree and offers the toggle action.
+ */
 @Composable
 private fun SwitchRow(
     title: String,
@@ -296,8 +307,11 @@ private fun SwitchRow(
             Modifier
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.medium)
-                .clickable(role = Role.Switch) { onCheckedChange(!checked) }
-                .padding(vertical = 8.dp),
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {

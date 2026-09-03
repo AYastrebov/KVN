@@ -58,6 +58,6 @@
     </file>
     <file name="src/iosMain/kotlin/main.kt">
         <error line="1" column="1" source="standard:filename" />
-        <error line="20" column="5" source="standard:function-naming" />
+        <error line="21" column="5" source="standard:function-naming" />
     </file>
 </baseline>

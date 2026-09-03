@@ -1,5 +1,6 @@
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.window.ComposeUIViewController
 import com.github.kvn.App
 import com.github.kvn.diagnostics.IosDiagnosticsLog
@@ -26,17 +27,14 @@ fun MainViewController(vpnBridge: IosVpnBridge? = null): UIViewController {
             // Stub for SwiftUI previews or when VPN entitlements are unavailable
             IosVpnController(StubVpnBridge())
         }
-    lateinit var controller: UIViewController
-    controller =
-        ComposeUIViewController {
-            App(
-                configStore = configStore,
-                vpnController = vpnController,
-                diagnosticsLog = IosDiagnosticsLog(),
-                onThemeChanged = { ThemeChanged(controller, it) },
-            )
-        }
-    return controller
+    return ComposeUIViewController {
+        App(
+            configStore = configStore,
+            vpnController = vpnController,
+            diagnosticsLog = IosDiagnosticsLog(),
+            onThemeChanged = { ThemeChanged(it) },
+        )
+    }
 }
 
 /** No-op bridge for previews and simulators where NEVPNManager is unavailable. */
@@ -72,11 +70,13 @@ private class StubVpnBridge : IosVpnBridge {
  * Until this app could disagree with the system, none of it could diverge.
  */
 @Composable
-private fun ThemeChanged(
-    controller: UIViewController,
-    isDark: Boolean,
-) {
-    LaunchedEffect(isDark) {
+private fun ThemeChanged(isDark: Boolean) {
+    // From the composition rather than a handle threaded in from the factory:
+    // capturing the controller there meant a lateinit read from inside its own
+    // content lambda, which is only safe for as long as Compose keeps deferring
+    // that lambda past construction.
+    val controller = LocalUIViewController.current
+    LaunchedEffect(isDark, controller) {
         val style =
             if (isDark) {
                 UIUserInterfaceStyle.UIUserInterfaceStyleDark

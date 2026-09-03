@@ -103,10 +103,10 @@
     <string name="delete_config_title">Server verwijderen?</string>
     <string name="delete_config_message">%1$s wordt van dit apparaat verwijderd.</string>
     <string name="delete_config_message_connected">%1$s is in gebruik. Verwijderen verbreekt de VPN-verbinding en haalt de server van dit apparaat.</string>
-    <string name="settings_section_appearance">Weergave</string>
-    <string name="settings_section_privacy">Privacy</string>
-    <string name="settings_section_network">Netwerk</string>
-    <string name="settings_section_about">Over</string>
+    <string name="settings_section_appearance">WEERGAVE</string>
+    <string name="settings_section_privacy">PRIVACY</string>
+    <string name="settings_section_network">NETWERK</string>
+    <string name="settings_section_about">OVER</string>
     <string name="settings_theme">Thema</string>
     <string name="settings_theme_system">Systeem</string>
     <string name="settings_theme_light">Licht</string>
