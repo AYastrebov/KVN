@@ -242,6 +242,12 @@ private fun parseHysteria2Authority(authority: String): Triple<String, Int, Stri
 
     portPart.toIntOrNull()?.let { return Triple(host, it, null) }
 
+    // Known gap, not fixed here: `authority` is never trimmed of a trailing
+    // path before this parses it, so `hysteria2://pw@host:443/?sni=x` folds
+    // the "/" into portPart and fails below with a confusing "Port is
+    // neither a number nor a port range: 443/". Pre-existing behaviour,
+    // deliberately not fixed by this branch — fixing it wants a regression
+    // test pinning the corrected parse, not this one.
     require(isValidPortSpec(portPart)) {
         "Port is neither a number nor a port range: $portPart"
     }

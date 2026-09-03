@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.diagnostics
 
 import com.github.kvn.diagnostics.DiagnosticsLog
 import com.github.kvn.engine.LogFileStore
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
@@ -14,20 +15,20 @@ import java.io.File
  * reveals the directory in the file manager, which is what a user would do
  * with it next anyway.
  */
-@Suppress("InjectDispatcher")
 class DesktopDiagnosticsLog(
     private val store: LogFileStore,
     private val openDirectory: (Path) -> Unit = ::openInFileManager,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : DiagnosticsLog {
-    override suspend fun tail(maxBytes: Int): String = withContext(Dispatchers.IO) { store.tail(maxBytes) }
+    override suspend fun tail(maxBytes: Int): String = withContext(dispatcher) { store.tail(maxBytes) }
 
     override suspend fun clear() {
-        withContext(Dispatchers.IO) { store.clear() }
+        withContext(dispatcher) { store.clear() }
     }
 
     override suspend fun share() {
         val dir = store.currentPath().parent ?: return
-        withContext(Dispatchers.IO) { openDirectory(dir) }
+        withContext(dispatcher) { openDirectory(dir) }
     }
 }
 

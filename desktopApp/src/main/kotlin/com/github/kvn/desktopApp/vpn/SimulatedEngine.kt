@@ -32,6 +32,7 @@ class SimulatedEngine(
 
     private var script: Job? = null
 
+    /** The simulation reads none of [paths]; a real engine's `start` is entirely about them. */
     override suspend fun start(paths: DesktopPaths) {
         script?.cancelAndJoin()
         script =
