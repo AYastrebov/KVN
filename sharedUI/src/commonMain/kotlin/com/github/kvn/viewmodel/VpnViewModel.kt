@@ -255,11 +255,13 @@ class VpnViewModel(
 
     /**
      * Trigger 3 — manual refresh button. No-op when the tunnel is
-     * non-Disconnected, and no-op when probing is switched off: the button is
-     * hidden then, but a stale composition could still call it.
+     * non-Disconnected, and no-op when probing is off or there is nothing to
+     * probe: the button is hidden in the first case, but a stale composition
+     * could still call it, and an empty round would stamp the freshness window
+     * and suppress the next disconnect's round for 30 s.
      */
     fun refreshLatency() {
-        if (!probeLatency.value) return
+        if (!canProbe()) return
         val s = vpnController.state.value
         if (s is VpnState.Disconnected || s is VpnState.Error) {
             probeRunner.runProbeRound(configs.value)
@@ -285,12 +287,18 @@ class VpnViewModel(
      * Turning probing back on measures straight away rather than waiting for the
      * next disconnect — the switch is only ever flipped by someone looking at
      * the list, and an empty latency column would read as broken.
+     *
+     * Turning it off stops the round already in flight and drops its results.
+     * The flag alone only gates the *next* round: a launch round over twenty
+     * servers keeps connecting for seconds after the switch says it will not,
+     * and the values it already published would sit on the rows forever,
+     * looking live.
      */
     fun setProbeLatency(enabled: Boolean) {
         if (probeLatency.value == enabled) return
         probeLatency.value = enabled
         persist()
-        if (enabled) refreshLatency()
+        if (enabled) refreshLatency() else probeRunner.stopAndClear()
     }
 
     private companion object {
@@ -309,7 +317,15 @@ class VpnViewModel(
         ) : ImportResult
     }
 
+    /**
+     * Writes the whole snapshot, so it must never run before [load] has filled
+     * it in: the screen is interactive while the encrypted read is still in
+     * flight — Settings is restored straight into by ScreenSaver after process
+     * death — and a tap in that window would save `configs = []` over the
+     * user's servers.
+     */
     private fun persist() {
+        if (!isLoaded.value) return
         viewModelScope.launch {
             store.save(
                 ConfigSnapshot(

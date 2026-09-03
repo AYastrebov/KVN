@@ -5,67 +5,9 @@
     <ID>LongMethod:AddConfigScreen.kt$@Composable fun AddConfigScreen( viewModel: VpnViewModel, onBack: () -&gt; Unit, )</ID>
     <ID>LongMethod:DeepLinkImportDialog.kt$@OptIn(ExperimentalUuidApi::class) @Composable fun DeepLinkImportDialog( viewModel: VpnViewModel, onImported: () -&gt; Unit, )</ID>
     <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( viewModel: VpnViewModel, vpnController: VpnController, onAddConfig: () -&gt; Unit, onEditConfig: (String) -&gt; Unit, onOpenSettings: () -&gt; Unit, )</ID>
-    <ID>LongMethod:PowerButton.kt$@Composable fun PowerButton( state: VpnState, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>MagicNumber:AddConfigScreen.kt$3</ID>
     <ID>MagicNumber:App.kt$3</ID>
-    <ID>MagicNumber:Color.kt$0x3334C759</ID>
-    <ID>MagicNumber:Color.kt$0x33FF6B35</ID>
-    <ID>MagicNumber:Color.kt$0xFF000000</ID>
-    <ID>MagicNumber:Color.kt$0xFF00344C</ID>
-    <ID>MagicNumber:Color.kt$0xFF003739</ID>
-    <ID>MagicNumber:Color.kt$0xFF064C6B</ID>
-    <ID>MagicNumber:Color.kt$0xFF0C0F0F</ID>
-    <ID>MagicNumber:Color.kt$0xFF121414</ID>
-    <ID>MagicNumber:Color.kt$0xFF183153</ID>
-    <ID>MagicNumber:Color.kt$0xFF1A1C1C</ID>
-    <ID>MagicNumber:Color.kt$0xFF1A4E50</ID>
-    <ID>MagicNumber:Color.kt$0xFF1D3557</ID>
-    <ID>MagicNumber:Color.kt$0xFF1E2020</ID>
-    <ID>MagicNumber:Color.kt$0xFF282A2B</ID>
-    <ID>MagicNumber:Color.kt$0xFF2B6485</ID>
-    <ID>MagicNumber:Color.kt$0xFF2F3131</ID>
-    <ID>MagicNumber:Color.kt$0xFF30476A</ID>
-    <ID>MagicNumber:Color.kt$0xFF333535</ID>
-    <ID>MagicNumber:Color.kt$0xFF34C759</ID>
-    <ID>MagicNumber:Color.kt$0xFF356668</ID>
-    <ID>MagicNumber:Color.kt$0xFF37393A</ID>
-    <ID>MagicNumber:Color.kt$0xFF404941</ID>
-    <ID>MagicNumber:Color.kt$0xFF410007</ID>
-    <ID>MagicNumber:Color.kt$0xFF485F84</ID>
-    <ID>MagicNumber:Color.kt$0xFF680011</ID>
-    <ID>MagicNumber:Color.kt$0xFF6ED98A</ID>
-    <ID>MagicNumber:Color.kt$0xFF717970</ID>
-    <ID>MagicNumber:Color.kt$0xFF8A9389</ID>
-    <ID>MagicNumber:Color.kt$0xFF92001C</ID>
-    <ID>MagicNumber:Color.kt$0xFF98CDF2</ID>
-    <ID>MagicNumber:Color.kt$0xFF9ECFD1</ID>
-    <ID>MagicNumber:Color.kt$0xFFB0C7F1</ID>
-    <ID>MagicNumber:Color.kt$0xFFB9ECEE</ID>
-    <ID>MagicNumber:Color.kt$0xFFBB152C</ID>
-    <ID>MagicNumber:Color.kt$0xFFBDBDBD</ID>
-    <ID>MagicNumber:Color.kt$0xFFC0C9BE</ID>
-    <ID>MagicNumber:Color.kt$0xFFC7E7FF</ID>
-    <ID>MagicNumber:Color.kt$0xFFD5E3FF</ID>
-    <ID>MagicNumber:Color.kt$0xFFDADADA</ID>
-    <ID>MagicNumber:Color.kt$0xFFDCE5D9</ID>
-    <ID>MagicNumber:Color.kt$0xFFE2E2E2</ID>
-    <ID>MagicNumber:Color.kt$0xFFE8E8E8</ID>
-    <ID>MagicNumber:Color.kt$0xFFEEEEEE</ID>
-    <ID>MagicNumber:Color.kt$0xFFF0F1F1</ID>
-    <ID>MagicNumber:Color.kt$0xFFF3F3F4</ID>
-    <ID>MagicNumber:Color.kt$0xFFF9F9F9</ID>
-    <ID>MagicNumber:Color.kt$0xFFFAF7EF</ID>
-    <ID>MagicNumber:Color.kt$0xFFFF6B35</ID>
-    <ID>MagicNumber:Color.kt$0xFFFF9B6B</ID>
-    <ID>MagicNumber:Color.kt$0xFFFFB3B1</ID>
-    <ID>MagicNumber:Color.kt$0xFFFFDAD8</ID>
-    <ID>MagicNumber:Color.kt$0xFFFFFFFF</ID>
-    <ID>MagicNumber:LatencyBadge.kt$0xFF4CAF50</ID>
-    <ID>MagicNumber:LatencyBadge.kt$0xFFF44336</ID>
-    <ID>MagicNumber:LatencyBadge.kt$0xFFFF9800</ID>
-    <ID>MagicNumber:LatencyBadge.kt$0xFFFFC107</ID>
     <ID>MagicNumber:MainScreen.kt$0xFFB8B5B0</ID>
-    <ID>MagicNumber:NodeSelector.kt$0xFF4CAF50</ID>
     <ID>MagicNumber:PowerButton.kt$0.15f</ID>
     <ID>MagicNumber:PowerButton.kt$0.38f</ID>
     <ID>MagicNumber:PowerButton.kt$0.3f</ID>

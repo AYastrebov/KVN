@@ -5,6 +5,7 @@ import com.github.kvn.viewmodel.SavedConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -15,6 +16,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ServerProbeRunnerTest {
@@ -152,5 +154,53 @@ class ServerProbeRunnerTest {
             val res = runner.results.first { it["bad"] is LatencyResult.Dead }
             assertEquals("invalid url", (res["bad"] as LatencyResult.Dead).reason)
             assertEquals(0, probeCalls)
+        }
+
+    /**
+     * What "turn latency measuring off" means to someone looking at the list:
+     * stop asking, and drop what was already answered. Cancelling alone would
+     * leave the last round's values on the rows looking live, and a row still
+     * mid-probe stuck on its spinner.
+     */
+    @Test
+    fun `stopAndClear cancels the round in flight and forgets its results`() =
+        runTest {
+            val started = CompletableDeferred<Unit>()
+            var probeCalls = 0
+            val runner =
+                ServerProbeRunner(
+                    scope = backgroundScope,
+                    probeFn = { _, _, _ ->
+                        probeCalls++
+                        started.complete(Unit)
+                        awaitCancellation()
+                    },
+                )
+            runner.runProbeRound(listOf(cfg("a"), cfg("b")))
+            started.await()
+            assertTrue(runner.results.value.isNotEmpty(), "precondition: rows are marked Measuring")
+
+            runner.stopAndClear()
+
+            assertTrue(runner.results.value.isEmpty(), "results must not outlive the setting")
+            val callsAtStop = probeCalls
+            runner.runProbeRound(emptyList())
+            assertEquals(callsAtStop, probeCalls, "the cancelled round must not resume")
+        }
+
+    /**
+     * An empty round still stamps the completion time, which the disconnect
+     * trigger reads as "measured recently" for 30 s. Pinned because the
+     * ViewModel's trigger 3 relies on never calling it with an empty list.
+     */
+    @Test
+    fun `an empty round still marks the freshness window`() =
+        runTest {
+            val runner = ServerProbeRunner(scope = backgroundScope, probeFn = { _, _, _ -> LatencyResult.Healthy(1L) })
+            assertEquals(null, runner.lastRoundCompletedAt.value)
+
+            runner.runProbeRound(emptyList())
+
+            assertTrue(runner.lastRoundCompletedAt.value != null)
         }
 }
