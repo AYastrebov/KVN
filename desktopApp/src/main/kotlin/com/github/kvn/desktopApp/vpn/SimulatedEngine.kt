@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.vpn
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,7 +33,7 @@ class SimulatedEngine(
     private var script: Job? = null
 
     override suspend fun start(paths: DesktopPaths) {
-        script?.cancel()
+        script?.cancelAndJoin()
         script =
             scope.launch {
                 delay(connectDelay)
@@ -50,7 +51,7 @@ class SimulatedEngine(
     }
 
     override suspend fun stop() {
-        script?.cancel()
+        script?.cancelAndJoin()
         script = null
     }
 
