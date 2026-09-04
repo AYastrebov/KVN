@@ -119,7 +119,11 @@ becomes `VpnState.Connected` with its counters, anything else stays
 resurrected as an `Error` — the daemon keeps that reason for the client that
 asked for the stop, and showing a stale banner on launch would be wrong.
 
-### 6. IPv4 only, resolved before `Start`
+### 6. IPv4 only in this milestone, resolved before `Start`
+
+IPv4 only is a scope decision, not a limitation. See
+[IPv6, and why it is a follow-up rather than a constraint](#ipv6-and-why-it-is-a-follow-up-rather-than-a-constraint)
+for what it would take, which is less than the phrasing of v1 suggests.
 
 `shoesd` refuses an IPv6 address in either `exclude` or `dns`, because it
 installs `::/1` and `8000::/1` as reject routes for the life of a session — a
@@ -129,7 +133,9 @@ reported healthy.
 So the desktop resolver must prefer A records. Today
 `shared/src/desktopMain/.../HostResolver.kt` calls `InetAddress.getByName`,
 which returns whatever the resolver ranks first and can be a AAAA. It gains an
-IPv4 preference. What we send in `exclude` is the single resolved IPv4 address of the parsed
+IPv4 preference.
+
+What we send in `exclude` is the single resolved IPv4 address of the parsed
 config's `host` — the proxy server the tunnel carries. `ServerConfig.host` may
 already be a literal, in which case resolution is a no-op. A custom IPv6 DNS
 resolver is rejected in the UI before `Start`, with a message saying why,
@@ -242,12 +248,72 @@ watch the read-out, disconnect, quit while connected and relaunch to see the
 session adopted, and confirm `netstat -rn` and `scutil --dns` are unchanged
 afterwards.
 
+## IPv6, and why it is a follow-up rather than a constraint
+
+Nothing about this architecture prevents IPv6. Recording the actual state so
+the next person does not re-derive it from an out-of-scope bullet.
+
+**The engine already carries it.** `src/tun/stack_common.rs` puts a v6 address
+on the smoltcp interface, installs a default v6 route, and parses v6 TCP and
+UDP (`udp_handler.rs:198`, `stack_common.rs:840`). The data path does not
+refuse v6.
+
+**What stops it today** is that `shoesd` puts no v6 address on the utun, so v6
+packets arriving there have nowhere to go. Rather than leak them to the
+physical interface or blackhole them, the daemon installs `::/1` and
+`8000::/1` as *reject* routes, which fails fast and lets Happy Eyeballs fall
+back to v4 immediately. That is why both `exclude` and `dns` refuse a v6
+address at `Start`: every v6 destination is unreachable for the life of the
+session, so accepting one would produce a session that reports RUNNING while
+that address is silently dead.
+
+**KVN is IPv4-only on every platform today**, so this milestone changes
+nothing about our posture. Android builds its tunnel with one address and one
+route — `10.0.0.2/24` and `0.0.0.0/0`
+(`androidApp/.../KVNVpnService.kt:187-188`, constants at `:377-380`) — and iOS
+sets `ipv4Settings` and never `ipv6Settings`
+(`iosApp/KVNTunnel/PacketTunnelProvider.swift:55-59`).
+
+**Android's version of this is worse than the macOS plan.** With no v6 route
+into the tunnel, v6 traffic leaves through the physical interface and exposes
+the real exit IP for any v6-reachable destination — the exact discovery KVN
+exists to prevent. macOS's reject routes drop it instead. This is a defect in
+shipped code, is not caused by this milestone, and is tracked separately;
+noted here because anyone reading "IPv4 only" should not conclude the other
+platforms are doing better.
+
+### What full support would take
+
+Two separable pieces, in this order:
+
+1. **Carry v6 inside the tunnel.** The daemon assigns a unique-local address
+   to the utun and points `::/1` and `8000::/1` *into* it instead of
+   rejecting. The proxy server does not need v6 connectivity: VLESS and its
+   siblings carry the destination address in the protocol, so shoes reaches
+   the server over v4 and asks it for a v6 destination. Cost is daemon work
+   plus first exercise of a shoes v6 path that has never run. Then the two
+   `refuse_ipv6` guards at `service.rs:91` become obsolete for `dns`.
+2. **Accept a v6 proxy server.** The daemon's gateway lookup reads
+   `netstat -rn -f inet` and so cannot return a v6 gateway for an exclusion
+   host route. It needs the `inet6` table too. Small, and independent of 1.
+
+On our side, both are absorbed by deleting the IPv4 preference from the
+desktop resolver and the custom-resolver validation. Nothing structural.
+
+### Why not now
+
+Neither the daemon nor shoes' macOS device path has ever run. Adding an
+unexercised v6 path to an unexercised v4 path doubles the unknowns in a
+milestone whose first job is proving the v4 one works. Revisit once the live
+run passes.
+
 ## Out of scope
 
 Linux and Windows engines. Kill switch and `pf`. Split tunnelling. Tray icon.
 Signing and notarization. Auto-update of the daemon. Uninstall from the UI
 (`shoesd uninstall` exists; no button). `active_connections` in the UI. IPv6
-inside the tunnel.
+inside the tunnel — a tracked follow-up, not a dead end; see the section
+above.
 
 ## Risks
 
