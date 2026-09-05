@@ -234,7 +234,9 @@ already root, exactly as on macOS.
 
 ## 7. Release assets
 
-`shoesd-linux-x86_64.tar.gz` and `shoesd-linux-aarch64.tar.gz`, with the
+`shoesd-linux-x86_64.tar.gz` and `shoesd-linux-arm64.tar.gz` (originally
+asked for as `aarch64`; settled as `arm64` in the review brief, matching the
+macOS artifact), with the
 SHA-256 the GitHub API reports — KVN's existing `DownloadShoesAssetTask`
 verifies that digest. Name them in the release notes and in `README.md`
 alongside the macOS one.
