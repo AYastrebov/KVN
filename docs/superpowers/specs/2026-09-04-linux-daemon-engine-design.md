@@ -232,7 +232,7 @@ inherited.
 
 | Unit | Change |
 |---|---|
-| `downloadShoesDaemon` | Asset `shoesd-linux-{x86_64,aarch64}.tar.gz`, selected by host arch at configuration time. Same `DownloadShoesAssetTask`, same published-SHA-256 verification. |
+| `downloadShoesDaemon` | Asset `shoesd-linux-{x86_64,arm64}.tar.gz`, selected by host arch at configuration time. Same `DownloadShoesAssetTask`, same published-SHA-256 verification. |
 | `DaemonInstaller` | `pkexecCommand(binary)` returning an argv list, replacing `osascriptCommand`. Typed failure for "no agent / dismissed", carrying the manual command. |
 | `selectEngine` | Linux arm added. |
 | `shouldOfferInstall` | Linux arm added. |
@@ -267,7 +267,7 @@ own:
    elsewhere. The `stage()` 0600-before-write discipline and the never-run-from
    -the-invoked-path rule are unchanged.
 7. **Release assets** `shoesd-linux-x86_64.tar.gz` and
-   `shoesd-linux-aarch64.tar.gz`, with the published SHA-256 the Gradle task
+   `shoesd-linux-arm64.tar.gz`, with the published SHA-256 the Gradle task
    verifies.
 
 One thing to confirm rather than build: the Linux daemon must **not** be
