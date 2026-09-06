@@ -109,6 +109,24 @@ class DesktopVpnController(
         shareLink: String,
         dns: DnsChoice,
     ) {
+        // Refused here, before the daemon sees it, per the design's rule: the
+        // daemon installs ::/1 and 8000::/1 reject routes for the life of a
+        // session, so a v6 resolver would be advertised and then unreachable
+        // while the session reports healthy. shoesd refuses it too, but its
+        // error names the wire field, not the setting the user should change.
+        // Desktop-only by construction — this controller is the desktop
+        // pipeline — so iOS keeps accepting v6 resolvers, which its extension
+        // advertises without a daemon in the way.
+        val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
+        if (ipv6Resolver != null) {
+            _state.value =
+                VpnState.Error(
+                    "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. " +
+                        "Choose an IPv4 resolver in Settings.",
+                )
+            return
+        }
+
         _state.value = VpnState.Connecting
         // Captured synchronously, before prepare()'s file I/O and before this
         // request's coroutine is even launched — see requestGeneration's kdoc

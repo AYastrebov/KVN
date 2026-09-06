@@ -19,8 +19,10 @@ import io.grpc.Status as GrpcStatus
 private const val CLIENT_NAME = "KVN"
 
 /**
- * The daemon's seven RPCs as suspend functions and flows, with every
- * [StatusException] turned into a [DaemonFailure].
+ * Six of the daemon's seven RPCs as suspend functions and flows, with every
+ * [StatusException] turned into a [DaemonFailure]. `WatchLogs` is deliberately
+ * not exposed: nothing in the UI reads the daemon's log stream yet, and a
+ * typed method with no caller would only pretend otherwise.
  *
  * Holds only the stub over the caller-supplied channel. [close] is terminal,
  * not a step on a reconnect path — a reconnect reuses the channel (see

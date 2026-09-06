@@ -13,7 +13,7 @@ private const val OWNER_ONLY_FILE = "rw-------"
 
 /**
  * Best-effort tightening of [path] to owner-only access — no group or world
- * read/write/execute. `config.yaml`, `dns-servers.txt` and the engine log
+ * read/write/execute. `config.yaml` and the engine log
  * hold the server address and its credentials (VLESS UUID,
  * Hysteria2/Shadowsocks password, ...), and Android's `filesDir` and the iOS
  * App Group are private by construction; this is desktop's equivalent for a
