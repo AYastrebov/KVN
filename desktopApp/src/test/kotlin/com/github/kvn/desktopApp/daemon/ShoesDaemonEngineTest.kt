@@ -3,6 +3,7 @@ package com.github.kvn.desktopApp.daemon
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.EngineEvent
 import com.github.kvn.desktopApp.vpn.SessionRequest
+import io.grpc.StatusException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +12,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -26,6 +28,8 @@ import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlinx.io.writeString
 import shoes.daemon.v1.DaemonGrpcKt
+import shoes.daemon.v1.HelloReply
+import shoes.daemon.v1.HelloRequest
 import shoes.daemon.v1.StartReply
 import shoes.daemon.v1.StartRequest
 import shoes.daemon.v1.Stats
@@ -40,7 +44,9 @@ import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import io.grpc.Status as GrpcStatus
 
 /**
  * Real wall-clock budget for [ShoesDaemonEngineTest.awaitCondition] —
@@ -56,6 +62,14 @@ private const val REAL_WAIT_TIMEOUT_MS = 5000L
  * parameter instead of a sleep.
  */
 private const val SHORT_BACKOFF_MS = 5L
+
+/**
+ * How many fruitless resubscribe rounds
+ * [ShoesDaemonEngineTest.aStreamThatIsAlwaysRejectedBacksOffInsteadOfSpinning]
+ * watches before judging. Enough that doubling has pulled clearly away from a
+ * flat delay; small enough that the virtual clock never approaches the cap.
+ */
+private const val FRUITLESS_ROUNDS_TO_OBSERVE = 6
 
 /**
  * A dispatcher genuinely backed by a real thread, for waits that must
@@ -96,6 +110,33 @@ class ShoesDaemonEngineTest {
     private var statusReply: Status = Status.newBuilder().setState(StatusState.STOPPED).build()
 
     /**
+     * What `Hello` answers. Protocol 1 by default, because that is what a
+     * daemon this build can talk to says; a test that wants a mismatch or an
+     * unreachable daemon replaces this.
+     */
+    @Volatile
+    private var helloReply: () -> HelloReply = {
+        HelloReply
+            .newBuilder()
+            .setProtocol(PROTOCOL_VERSION)
+            .setDaemonVersion("0.2.20")
+            .setEngineVersion("0.2.20")
+            .build()
+    }
+
+    /** Counts `Hello` calls, so a test can prove `Start` was never reached. */
+    private val helloCalls = AtomicInteger(0)
+
+    /**
+     * When set, every `WatchStatus` subscription fails with it the instant it
+     * is opened, and [watchStatusAttempts] counts the tries — the shape of a
+     * daemon that answers `GetStatus` but refuses streams.
+     */
+    @Volatile
+    private var watchStatusFailure: StatusException? = null
+    private val watchStatusAttempts = AtomicInteger(0)
+
+    /**
      * Counts `WatchStats` subscriptions currently open — incremented on
      * subscribe, decremented when the collector (client-side) cancels. Exists
      * for [connectDisconnectConnectLeavesExactlyOneLiveStatsCollector]: the
@@ -112,6 +153,11 @@ class ShoesDaemonEngineTest {
             .directExecutor()
             .addService(
                 object : DaemonGrpcKt.DaemonCoroutineImplBase() {
+                    override suspend fun hello(request: HelloRequest): HelloReply {
+                        helloCalls.incrementAndGet()
+                        return helloReply()
+                    }
+
                     override suspend fun start(request: StartRequest): StartReply {
                         startRequest = request
                         return StartReply.getDefaultInstance()
@@ -120,6 +166,8 @@ class ShoesDaemonEngineTest {
                     override suspend fun stop(request: StopRequest): StopReply = StopReply.getDefaultInstance()
 
                     override fun watchStatus(request: StatusRequest): Flow<Status> {
+                        watchStatusAttempts.incrementAndGet()
+                        watchStatusFailure?.let { failure -> return flow { throw failure } }
                         val channel = Channel<Status>(Channel.BUFFERED)
                         watchStatusChannels += channel
                         return channel.receiveAsFlow()
@@ -389,6 +437,93 @@ class ShoesDaemonEngineTest {
             awaitCondition { seen.any { it is EngineEvent.Died } }
 
             assertEquals(EngineEvent.Died(null), seen.last())
+        }
+
+    @Test
+    fun aStopWithNoReasonAtAllIsStillADeath() =
+        runTest {
+            // The daemon stopped and did not say why. Swallowing this left
+            // the UI showing Connected over a tunnel carrying nothing — and
+            // the reconnect path (streamDropThenStoppedRequestedWithoutOurStop
+            // above) has always called the same shape a death.
+            writeConfig()
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val seen = mutableListOf<EngineEvent>()
+            backgroundScope.launch { engine.events.toList(seen) }
+            awaitCondition { watchStatusChannels.isNotEmpty() }
+
+            engine.start(paths, session())
+            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
+            awaitCondition { seen.contains(EngineEvent.Running) }
+
+            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.STOPPED).build())
+            awaitCondition { seen.any { it is EngineEvent.Died } }
+
+            assertEquals(EngineEvent.Died(null), seen.last())
+        }
+
+    @Test
+    fun aDaemonSpeakingAnotherProtocolIsRefusedBeforeStart() =
+        runTest {
+            writeConfig()
+            helloReply = {
+                HelloReply
+                    .newBuilder()
+                    .setProtocol(2)
+                    .setDaemonVersion("9.9.9")
+                    .build()
+            }
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+
+            val failure = assertFailsWith<DaemonFailure> { engine.start(paths, session()) }
+
+            val message = failure.message.orEmpty()
+            assertTrue("2" in message && "1" in message, "both versions should be named: $message")
+            assertTrue("9.9.9" in message, "the daemon's own version should be named: $message")
+            assertEquals(1, helloCalls.get(), "the handshake must precede Start, not follow it")
+            assertEquals(null, startRequest, "a config must not be handed to a daemon we cannot talk to")
+        }
+
+    @Test
+    fun anUnreachableDaemonSaysSoRatherThanBlamingRoutes() =
+        runTest {
+            // The regression: with no Hello first, Start was the very first
+            // RPC on a channel that connects lazily, and DaemonClient.start's
+            // UNAVAILABLE re-kinding turned a dead daemon into "Could not
+            // configure routes or DNS."
+            writeConfig()
+            helloReply = { throw StatusException(GrpcStatus.UNAVAILABLE) }
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+
+            val failure = assertFailsWith<DaemonFailure> { engine.start(paths, session()) }
+
+            assertEquals(DaemonFailure.Kind.UNAVAILABLE, failure.kind)
+            assertTrue("not reachable" in failure.message.orEmpty(), failure.message.orEmpty())
+            assertEquals(null, startRequest)
+        }
+
+    @Test
+    fun aStreamThatIsAlwaysRejectedBacksOffInsteadOfSpinning() =
+        runTest {
+            // GetStatus answers, WatchStatus never does — a permission change
+            // after the app started, say. The old loop reset its backoff on
+            // every round because reconnect() succeeded, so it resubscribed
+            // at 2 Hz forever, logging a warning each time.
+            watchStatusFailure = StatusException(GrpcStatus.PERMISSION_DENIED)
+            ShoesDaemonEngine(DaemonClient(channel), backgroundScope, initialBackoffMs = SHORT_BACKOFF_MS)
+
+            awaitCondition { watchStatusAttempts.get() >= FRUITLESS_ROUNDS_TO_OBSERVE }
+
+            // Both numbers are read together, so a slow observer inflates
+            // neither relative to the other. Doubling puts elapsed time at
+            // roughly SHORT_BACKOFF_MS * (2^n - 1) after n rounds; a loop that
+            // never escalates sits at SHORT_BACKOFF_MS * n, which cannot
+            // clear twice that no matter how far ahead the scheduler ran.
+            val rounds = watchStatusAttempts.get()
+            assertTrue(
+                testScheduler.currentTime > SHORT_BACKOFF_MS * rounds * 2,
+                "$rounds resubscribe attempts in ${testScheduler.currentTime} ms of virtual time is not backing off",
+            )
         }
 
     @Test

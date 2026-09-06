@@ -59,15 +59,22 @@ class DaemonClient(
                     .build(),
             )
         } catch (e: StatusException) {
-            // Re-kind UNAVAILABLE here only: by the time a Start call returns
-            // at all, this channel's transport was just exercised
-            // successfully, so UNAVAILABLE cannot mean "the daemon is
-            // unreachable" the way it does everywhere else. The daemon's
-            // contract instead reserves UNAVAILABLE-from-Start for the
-            // routes/DNS revert path — it applied routing or DNS, that
-            // failed, and it rolled the attempt back. Every other call keeps
-            // the generic UNAVAILABLE -> Kind.UNAVAILABLE mapping in
-            // [DaemonFailure.from].
+            // Re-kind UNAVAILABLE here only: the daemon's contract reserves
+            // UNAVAILABLE-from-Start for the routes/DNS revert path — it
+            // applied routing or DNS, that failed, and it rolled the attempt
+            // back. Every other call keeps the generic UNAVAILABLE ->
+            // Kind.UNAVAILABLE mapping in [DaemonFailure.from].
+            //
+            // That reading is only safe because the transport has already
+            // been proven: `ShoesDaemonEngine.start` sends `Hello` on this
+            // channel immediately before this call, so a daemon that is
+            // simply not there has already failed as UNAVAILABLE-meaning-
+            // unreachable and never reaches here. `DaemonChannel.open` does
+            // not connect eagerly and nothing else calls `hello()`, so
+            // without that handshake `Start` would be the *first* RPC and a
+            // stale socket left by a dead daemon would be reported as a
+            // routing failure. A second caller of this method owes the same
+            // handshake first.
             if (e.status.code == GrpcStatus.Code.UNAVAILABLE) {
                 val detail = e.status.description.orEmpty()
                 val message =
