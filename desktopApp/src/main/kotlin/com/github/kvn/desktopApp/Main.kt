@@ -11,8 +11,12 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.App
 import com.github.kvn.desktopApp.daemon.DaemonChannel
 import com.github.kvn.desktopApp.daemon.DaemonClient
+import com.github.kvn.desktopApp.daemon.DaemonInstaller
 import com.github.kvn.desktopApp.daemon.DaemonPaths
 import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
+import com.github.kvn.desktopApp.daemon.askToInstall
+import com.github.kvn.desktopApp.daemon.reportInstallFailure
+import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
 import com.github.kvn.desktopApp.vpn.DesktopEngine
 import com.github.kvn.desktopApp.vpn.DesktopPaths
@@ -26,6 +30,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import java.awt.Dimension
 import java.nio.file.Files
 import javax.imageio.ImageIO
@@ -94,9 +99,28 @@ fun main() {
     // Process-lifetime scope: the app has no shutdown hook to run, and the JVM
     // process exiting (window close → exitApplication) tears this down with it.
     val scope = appScope()
+    val osName = System.getProperty("os.name").orEmpty()
+    if (shouldOfferInstall(
+            osName = osName,
+            socketExists = Files.exists(DaemonPaths.socket),
+            bundledBinaryPresent = DaemonPaths.bundledBinary() != null,
+        ) &&
+        askToInstall()
+    ) {
+        // Blocking on purpose: the engine choice below depends on whether the
+        // socket now exists, and there is no window yet to show progress in.
+        // A refusal or a failure is not fatal — the app opens on the
+        // simulation and the user can install later, which is why the failure
+        // is shown rather than thrown. The message carries the manual command.
+        runBlocking { DaemonInstaller().install() }
+            .onFailure {
+                log.w(it) { "Daemon install did not complete" }
+                reportInstallFailure(it.message ?: "The helper could not be installed.")
+            }
+    }
     val engine =
         selectEngine(
-            osName = System.getProperty("os.name").orEmpty(),
+            osName = osName,
             socketExists = Files.exists(DaemonPaths.socket),
             scope = scope,
         )
