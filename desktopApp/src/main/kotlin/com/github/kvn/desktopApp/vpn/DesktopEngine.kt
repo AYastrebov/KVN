@@ -30,7 +30,10 @@ interface DesktopEngine {
      * exceptional ones. The caller surfaces the failure; this call does not
      * need to.
      */
-    suspend fun start(paths: DesktopPaths)
+    suspend fun start(
+        paths: DesktopPaths,
+        session: SessionRequest,
+    )
 
     /**
      * Stops the engine. Idempotent; returns once it is down.
@@ -82,4 +85,20 @@ data class EngineState(
     val running: Boolean,
     val uploadBytes: Long,
     val downloadBytes: Long,
+)
+
+/**
+ * What a session needs that the config document cannot carry.
+ *
+ * [excludeAddress] is the proxy server's literal IPv4 address, resolved by
+ * the controller. The daemon installs a host route for it via the pre-tunnel
+ * gateway; without that, the proxy's own connection routes into the tunnel
+ * it is carrying. IPv4 only — the daemon refuses v6 here, because it rejects
+ * `::/1` and `8000::/1` for the life of a session.
+ *
+ * [dnsServers] are advertised to the host as the tunnel's resolvers.
+ */
+data class SessionRequest(
+    val excludeAddress: String,
+    val dnsServers: List<String>,
 )
