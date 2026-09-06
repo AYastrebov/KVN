@@ -187,23 +187,33 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
         val staging = File(temporaryDir, "unpack")
         staging.deleteRecursively()
         fsOps.copy {
-            from(archiveOps.zipTree(archive))
+            // tarTree detects gzip from the extension; zipTree cannot read a
+            // tarball at all, which is why the daemon asset needs this branch
+            // rather than the one the release zips take.
+            from(if (isTarball(archive.name)) archiveOps.tarTree(archive) else archiveOps.zipTree(archive))
             into(staging)
         }
 
-        // Release zips wrap the payload in a top-level directory; publish that
-        // directory rather than the staging root so the installed layout is
-        // `<installDir>/<payload>`. No registered task unpacks today — the iOS
-        // XCFramework comes through SwiftPM — but the asset shape is the same.
-        val payload =
-            staging.listFiles()?.singleOrNull()?.takeIf { it.isDirectory }
-                ?: error("Expected a single top-level directory in ${archive.name}")
+        val payload = payloadOf(staging)
 
         target.deleteRecursively()
         target.mkdirs()
-        payload.copyRecursively(target.resolve(payload.name), overwrite = true)
-        logger.lifecycle("shoes → ${target.resolve(payload.name).absolutePath}")
+        val installed = target.resolve(payload.name)
+        if (payload.isDirectory) {
+            payload.copyRecursively(installed, overwrite = true)
+        } else {
+            payload.copyTo(installed, overwrite = true)
+            // `File.copyTo` copies bytes, not mode. The daemon asset is an
+            // executable, and one installed without its execute bit fails at
+            // `pkexec` with an error naming permissions rather than the cause.
+            check(installed.setExecutable(true, false)) {
+                "could not make ${installed.absolutePath} executable"
+            }
+        }
+        logger.lifecycle("shoes → ${installed.absolutePath}")
     }
+
+    private fun isTarball(name: String): Boolean = name.endsWith(".tar.gz") || name.endsWith(".tgz")
 
     /** Streams [input] into this file, returning the SHA-256 of the bytes written. */
     private fun File.writeHashed(input: InputStream): String {
@@ -232,3 +242,16 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
         const val HEX_RADIX = 16
     }
 }
+
+/**
+ * The one thing an unpacked archive is expected to contain.
+ *
+ * Both asset shapes are legitimate: the release zips wrap their contents in a
+ * directory, and the daemon tarball is a bare executable. What is not
+ * legitimate is more than one entry, or none — that means the asset is not
+ * what the task was told it was, and installing part of it silently is worse
+ * than stopping.
+ */
+internal fun payloadOf(staging: File): File =
+    staging.listFiles()?.singleOrNull()
+        ?: error("Expected exactly one entry at the root of the archive, found ${staging.listFiles()?.size ?: 0}")
