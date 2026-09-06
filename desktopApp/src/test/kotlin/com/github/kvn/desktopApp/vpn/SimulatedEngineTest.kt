@@ -23,7 +23,7 @@ class SimulatedEngineTest {
             val engine = SimulatedEngine(backgroundScope, connectDelay = 1500.milliseconds, tick = 1.seconds)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.collect { seen += it } }
-            engine.start(paths)
+            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1")))
             advanceTimeBy(1499)
             runCurrent()
             assertTrue(seen.isEmpty(), "nothing before the delay: $seen")
@@ -48,7 +48,7 @@ class SimulatedEngineTest {
             val engine = SimulatedEngine(backgroundScope, connectDelay = 100.milliseconds, tick = 1.seconds)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.collect { seen += it } }
-            engine.start(paths)
+            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1")))
             advanceTimeBy(2500)
             runCurrent()
             val before = seen.size
@@ -67,12 +67,12 @@ class SimulatedEngineTest {
             backgroundScope.launch { engine.events.collect { seen += it } }
             engine.stop()
             engine.stop()
-            engine.start(paths)
+            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1")))
             advanceTimeBy(100)
             runCurrent()
             assertEquals(1, seen.count { it is EngineEvent.Running })
             engine.stop()
-            engine.start(paths)
+            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1")))
             advanceTimeBy(100)
             runCurrent()
             assertEquals(2, seen.count { it is EngineEvent.Running })

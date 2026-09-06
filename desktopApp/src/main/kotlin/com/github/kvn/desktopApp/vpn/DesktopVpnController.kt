@@ -5,6 +5,7 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.vpn.VpnController
@@ -127,7 +128,7 @@ class DesktopVpnController(
                     engineLog.append("start skipped — superseded by a later request")
                     return@withLock
                 }
-                runCatching { engine.start(paths) }
+                runCatching { engine.start(paths, SessionRequest(prepared.host, dns.advertisedIps())) }
                     .onFailure { failure ->
                         // A start failure is the routine case for a real engine — a
                         // missing binary, a missing driver, an unapproved system
