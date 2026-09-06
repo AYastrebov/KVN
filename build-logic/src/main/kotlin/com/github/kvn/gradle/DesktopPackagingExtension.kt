@@ -1,0 +1,53 @@
+package com.github.kvn.gradle
+
+import org.gradle.api.provider.Property
+
+/**
+ * Knobs for [DesktopPackagingPlugin].
+ *
+ * All three were literals inside `desktopApp/build.gradle.kts` before the
+ * packaging logic moved here. They are properties now so the values stay
+ * visible and overridable from the consuming script without the *logic*
+ * moving back into it.
+ */
+abstract class DesktopPackagingExtension {
+    /**
+     * The app-image directory name Compose/jpackage produces, i.e. the
+     * `packageName` of the produced application.
+     *
+     * **This must equal `nativeDistributions.packageName` in the consuming
+     * build script.** Nothing enforces it: the fix-up tasks below point at
+     * Compose's output layout by path, computed up front rather than read off
+     * the live jpackage task (see [DesktopPackagingPlugin] for why that is not
+     * possible), so a `packageName` change that is not mirrored here silently
+     * makes the fix-up tasks look at a directory that does not exist. That
+     * coupling is not new — it was a comment beside the hardcoded `"KVN"` in
+     * the script before; only its location changed.
+     *
+     * Convention: `KVN`.
+     */
+    abstract val appName: Property<String>
+
+    /**
+     * Absolute path the Linux `.deb`/`.rpm` installs the app under — jpackage's
+     * `--install-dir`, whose default for a non-root Linux package is
+     * `/opt/<packageName>` lowercased. Used to locate the daemon *inside* a
+     * built package when its mode is corrected.
+     *
+     * Convention: `/opt/kvn`.
+     */
+    abstract val installRoot: Property<String>
+
+    /**
+     * Name of the privileged daemon executable bundled in `app/resources`.
+     *
+     * Convention: `shoesd`.
+     */
+    abstract val daemonBinaryName: Property<String>
+
+    init {
+        appName.convention("KVN")
+        installRoot.convention("/opt/kvn")
+        daemonBinaryName.convention("shoesd")
+    }
+}
