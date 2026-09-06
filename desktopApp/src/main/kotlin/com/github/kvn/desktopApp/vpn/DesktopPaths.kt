@@ -13,7 +13,6 @@ class DesktopPaths(
     val root: Path,
 ) {
     val configYaml: Path get() = Path(root, CONFIG_YAML)
-    val dnsServers: Path get() = Path(root, DNS_SERVERS)
     val logDir: Path get() = root
 
     fun ensureExists(): DesktopPaths {
@@ -24,7 +23,6 @@ class DesktopPaths(
 
     companion object {
         const val CONFIG_YAML = "config.yaml"
-        const val DNS_SERVERS = "dns-servers.txt"
 
         fun forCurrentUser(): DesktopPaths =
             DesktopPaths(

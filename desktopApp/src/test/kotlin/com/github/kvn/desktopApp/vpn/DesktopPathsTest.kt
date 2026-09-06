@@ -109,7 +109,6 @@ class DesktopPathsTest {
     fun fileNamesMatchTheIosAppGroupChannel() {
         val paths = DesktopPaths(Path("/tmp/x"))
         assertEquals("config.yaml", paths.configYaml.name)
-        assertEquals("dns-servers.txt", paths.dnsServers.name)
         assertEquals(paths.root, paths.logDir)
     }
 
