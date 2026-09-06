@@ -109,17 +109,21 @@ protobuf {
 }
 
 // Generated protobuf sources are machine-written and will never satisfy
-// ktlint or detekt. Excluding the directory is not optional — without it the
-// pre-commit gate fails on code nobody wrote.
+// ktlint or detekt. The detekt exclude below is load-bearing: without it the
+// pre-commit gate fails with ~100 findings in code nobody wrote, because the
+// root project's `exclude("**/build/**", "**/generated/**")` on the Detekt
+// task type does not reach these files — Gradle's Ant-style exclude patterns
+// match a file's path *relative to its source root*, and the generated proto
+// directory is registered as a source root in its own right, so a file inside
+// it never has a "build" segment left in its relative path. A path-based
+// Spec, matched against the absolute path, is what actually works.
 //
-// The root project's `exclude("**/build/**", "**/generated/**")` on the
-// Detekt task type (see the root build.gradle.kts) does not reach these
-// files: Gradle's Ant-style exclude patterns match a file's path *relative to
-// its source root*, and the generated proto directory is registered as a
-// source root in its own right, so a file inside it never has a "build"
-// segment left in its relative path. A path-based Spec, matched against the
-// absolute path, is what actually works — the same reason the ktlint filter
-// below uses `it.file.path.contains(...)` rather than a string glob.
+// The ktlint filter is defensive only: the ktlint plugin's source-set
+// discovery does not pick up the protobuf plugin's generated source root
+// today (measured — its main source set sees only src/main/kotlin), so the
+// filter matches nothing. It stays because a ktlint-plugin upgrade that
+// starts seeing registered source roots would redden the gate on generated
+// code, and this is the one line that would already be catching it.
 ktlint {
     filter {
         exclude { it.file.path.contains("/build/generated/sources/proto/") }
