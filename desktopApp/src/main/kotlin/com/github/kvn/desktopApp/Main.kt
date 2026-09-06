@@ -70,7 +70,10 @@ private fun appScope(dispatcher: CoroutineDispatcher = Dispatchers.Default): Cor
     CoroutineScope(SupervisorJob() + dispatcher)
 
 /**
- * The only place in the app that branches on the operating system.
+ * The one place that decides the app's *behaviour* by operating system. The
+ * install flow's `shouldOfferInstall` and `Elevation.forOs` also read the OS
+ * name — sanctioned by the design's install-flow carve-out — but they choose
+ * how to raise a password prompt, not what the app does.
  *
  * Windows stays simulated: there is no daemon for it, so `socketExists` there
  * would be a socket belonging to something else. macOS and Linux both get the

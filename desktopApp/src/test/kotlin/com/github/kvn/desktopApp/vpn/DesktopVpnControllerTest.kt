@@ -1,5 +1,6 @@
 package com.github.kvn.desktopApp.vpn
 
+import com.github.kvn.engine.CustomDnsType
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LogFileStore
@@ -104,6 +105,23 @@ class DesktopVpnControllerTest {
             }
         }
     }
+
+    @Test
+    fun aCustomIpv6ResolverIsRefusedBeforeTheDaemonSeesIt() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(
+                VLESS,
+                DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"),
+            )
+            runCurrent()
+
+            val state = controller.state.value
+            assertTrue(state is VpnState.Error, "$state")
+            assertTrue("IPv6" in state.reason, state.reason)
+            assertTrue("2606:4700:4700::1111" in state.reason, state.reason)
+            assertEquals(0, engine.starts, "the engine must never see the request")
+        }
 
     @Test
     fun startWritesTheFilesAndReachesConnectedOnRunning() =
