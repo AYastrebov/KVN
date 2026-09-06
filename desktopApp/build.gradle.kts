@@ -139,17 +139,55 @@ compose.desktop {
 // itself from `createRuntimeImage` + `prepareAppResources` directly, doing
 // its own private copy of the same broken shape. Fixing the distributable
 // tasks alone does not fix the installers.
+//
+// `appDir` is `@Internal`, not `@InputDirectory`. These tasks are finalizers,
+// and a finalizer runs even when the task it finalizes *failed* — so on a
+// `createDistributable` that died before writing its output directory, an
+// `@InputDirectory` here fails validation first and replaces the real jpackage
+// error with "specifies directory ... which doesn't exist". `@Optional` does
+// not help: measured on Gradle 9.6.1, it only permits an *absent* property
+// value, and a value set from `layout.buildDirectory.dir(...)` is always
+// present — the directory behind it simply may not exist yet. `@Internal`
+// plus an explicit existence check in the action is what actually keeps the
+// underlying failure visible. Nothing is lost: a task that rewrites its own
+// input in place and declares no outputs is never up to date anyway.
 abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
-    @get:org.gradle.api.tasks.InputDirectory
-    @get:org.gradle.api.tasks.Optional
+    @get:org.gradle.api.tasks.Internal
     abstract val appDir: DirectoryProperty
+
+    /** See `daemonRequiredInPackages` below for why an absent daemon can be fatal. */
+    @get:org.gradle.api.tasks.Input
+    abstract val requireDaemon: Property<Boolean>
 
     @TaskAction
     fun run() {
-        val shoesd = appDir.orNull?.asFile?.resolve("lib/app/resources/shoesd") ?: return
-        if (shoesd.isFile) {
-            check(shoesd.setExecutable(true, false)) { "could not make ${shoesd.absolutePath} executable" }
+        val dir = appDir.orNull?.asFile ?: return
+        if (!dir.isDirectory) return // the finalized task failed; let its own error stand
+        val shoesd = dir.resolve("lib/app/resources/shoesd")
+        if (!shoesd.isFile) {
+            // Refusing to produce a daemon-less artifact, loudly, rather than
+            // letting one ship. Without a bundled `shoesd` the installed app
+            // finds no daemon, offers no install, and quietly runs
+            // `SimulatedEngine` — a fake VPN that reports Connected and
+            // tunnels nothing, with no way for a user to tell. Ordinarily
+            // unreachable now that `prepareAppResources` depends on
+            // `downloadShoesDaemon`; it still fires on a Linux host whose
+            // architecture has no `shoesd` release asset, where
+            // `ShoesBinaryPlugin` registers no download task at all and there
+            // is therefore nothing to depend on. Duplicated verbatim in
+            // FixDaemonExecuteBitInLinuxPackage rather than shared through a
+            // top-level `fun`: a script-level function is only reachable
+            // through the script's implicit receiver, which is what the
+            // configuration cache refuses to serialize (see the note above).
+            check(!requireDaemon.get()) {
+                "${dir.name} carries no shoesd. A KVN built without the daemon silently falls back to " +
+                    "the simulated engine, which reports a connection and tunnels nothing. Run " +
+                    ":downloadShoesDaemon — if no such task exists, this host's architecture has no " +
+                    "shoesd release asset (see daemonAssetName in build-logic)."
+            }
+            return
         }
+        check(shoesd.setExecutable(true, false)) { "could not make ${shoesd.absolutePath} executable" }
     }
 }
 
@@ -166,11 +204,16 @@ abstract class FixDaemonExecuteBitInLinuxPackage
     constructor(
         private val execOperations: ExecOperations,
     ) : DefaultTask() {
-        @get:org.gradle.api.tasks.InputDirectory
+        /** `@Internal` for the same reason as [FixDaemonExecuteBitInAppImage.appDir]. */
+        @get:org.gradle.api.tasks.Internal
         abstract val packageDir: DirectoryProperty
 
         @get:org.gradle.api.tasks.Input
         abstract val format: Property<String>
+
+        /** See `daemonRequiredInPackages` below. */
+        @get:org.gradle.api.tasks.Input
+        abstract val requireDaemon: Property<Boolean>
 
         private fun output(vararg command: String): String {
             val out = ByteArrayOutputStream()
@@ -183,10 +226,24 @@ abstract class FixDaemonExecuteBitInLinuxPackage
 
         @TaskAction
         fun run() {
+            // A finalizer runs even when the task it finalizes failed, and a
+            // jpackage failure can leave no output directory at all. Returning
+            // here keeps jpackage's own error the one the user reads.
+            if (packageDir.orNull?.asFile?.isDirectory != true) return
             when (format.get()) {
                 "deb" -> fixDeb()
                 "rpm" -> fixRpm()
                 else -> error("unknown format ${format.get()}")
+            }
+        }
+
+        /** The same refusal as [FixDaemonExecuteBitInAppImage]; see its KDoc for why it is duplicated. */
+        private fun requireNoDaemonExpected(artifact: String) {
+            check(!requireDaemon.get()) {
+                "$artifact carries no shoesd. A KVN built without the daemon silently falls back to " +
+                    "the simulated engine, which reports a connection and tunnels nothing. Run " +
+                    ":downloadShoesDaemon — if no such task exists, this host's architecture has no " +
+                    "shoesd release asset (see daemonAssetName in build-logic)."
             }
         }
 
@@ -202,7 +259,8 @@ abstract class FixDaemonExecuteBitInLinuxPackage
                     .listFiles { f -> f.extension == "deb" }
                     ?.singleOrNull() ?: return
             if ("/shoesd" !in output("dpkg-deb", "-c", debFile.absolutePath)) {
-                return // no daemon bundled on this host/build — no-op, e.g. Windows
+                requireNoDaemonExpected(debFile.name)
+                return
             }
 
             val stagingDir = temporaryDir.resolve("shoesd-exec-fix-deb")
@@ -242,7 +300,8 @@ abstract class FixDaemonExecuteBitInLinuxPackage
                     .listFiles { f -> f.extension == "rpm" }
                     ?.singleOrNull() ?: return
             if ("/shoesd" !in output("rpm", "-qlp", rpmFile.absolutePath)) {
-                return // no daemon bundled on this host/build — no-op, e.g. Windows
+                requireNoDaemonExpected(rpmFile.name)
+                return
             }
 
             val topDir = temporaryDir.resolve("shoesd-exec-fix-rpm")
@@ -286,24 +345,80 @@ abstract class FixDaemonExecuteBitInLinuxPackage
 // entirely — `packageName` is "KVN", set as a literal a few lines above in
 // this same file, so there is exactly one other place to update if it ever
 // changes.
+//
+// Whether a packaged artifact from *this* host must contain the daemon. Linux
+// only, deliberately: macOS's app image is `KVN.app/Contents/app/resources`,
+// not the `lib/app/resources` these tasks read, so asserting there would fail
+// a correct build. The Linux `.deb`/`.rpm`/app-image layout is the one this
+// whole block was written against and measured on.
+val daemonRequiredInPackages = System.getProperty("os.name").orEmpty().startsWith("Linux")
+
 val fixCreateDistributableExecuteBit =
     tasks.register<FixDaemonExecuteBitInAppImage>("fixCreateDistributableExecuteBit") {
         appDir.set(layout.buildDirectory.dir("compose/binaries/main/app/KVN"))
+        requireDaemon.set(daemonRequiredInPackages)
     }
 val fixCreateReleaseDistributableExecuteBit =
     tasks.register<FixDaemonExecuteBitInAppImage>("fixCreateReleaseDistributableExecuteBit") {
         appDir.set(layout.buildDirectory.dir("compose/binaries/main-release/app/KVN"))
+        requireDaemon.set(daemonRequiredInPackages)
     }
 val fixPackageDebExecuteBit =
     tasks.register<FixDaemonExecuteBitInLinuxPackage>("fixPackageDebExecuteBit") {
         format.set("deb")
         packageDir.set(layout.buildDirectory.dir("compose/binaries/main/deb"))
+        requireDaemon.set(daemonRequiredInPackages)
     }
 val fixPackageRpmExecuteBit =
     tasks.register<FixDaemonExecuteBitInLinuxPackage>("fixPackageRpmExecuteBit") {
         format.set("rpm")
         packageDir.set(layout.buildDirectory.dir("compose/binaries/main/rpm"))
+        requireDaemon.set(daemonRequiredInPackages)
     }
+
+// `packageReleaseDeb`/`packageReleaseRpm` are real tasks (`:desktopApp:tasks
+// --all`), writing to `main-release/{deb,rpm}`, and they stage the daemon
+// through the same broken copy as their debug counterparts. Leaving them
+// unwired is what would put a `shoesd` at mode 644 inside the *release*
+// installer — the exact artifact a user gets, and the exact failure the block
+// above exists to prevent.
+val fixPackageReleaseDebExecuteBit =
+    tasks.register<FixDaemonExecuteBitInLinuxPackage>("fixPackageReleaseDebExecuteBit") {
+        format.set("deb")
+        packageDir.set(layout.buildDirectory.dir("compose/binaries/main-release/deb"))
+        requireDaemon.set(daemonRequiredInPackages)
+    }
+val fixPackageReleaseRpmExecuteBit =
+    tasks.register<FixDaemonExecuteBitInLinuxPackage>("fixPackageReleaseRpmExecuteBit") {
+        format.set("rpm")
+        packageDir.set(layout.buildDirectory.dir("compose/binaries/main-release/rpm"))
+        requireDaemon.set(daemonRequiredInPackages)
+    }
+
+// Nothing else made packaging wait for the daemon download, so a clean
+// checkout could run `packageRpm` to completion with an empty
+// `desktopApp/daemon/`: `prepareAppResources` reports NO-SOURCE, the fix tasks
+// find no `shoesd` in the finished package, and the installer ships without a
+// daemon. `androidApp` has had the equivalent edge since the AAR moved to a
+// download (`preBuild.dependsOn(downloadShoesAndroid)`); this is desktop's.
+//
+// `prepareAppResources` is the single choke point — one task, shared by the
+// debug and release app-image and by every `package*` task (verified in
+// `:desktopApp:tasks --all`: there is no `prepareReleaseAppResources`) — so
+// one edge covers all six artifacts. `tasks.matching {}` rather than
+// `tasks.named(...)` because Compose registers it lazily, the same reason the
+// `configureEach` below exists. `downloadShoesDaemon` is only registered where
+// a `shoesd` asset exists for the host (never on Windows), hence the guard;
+// `tasks.names` does not realize anything.
+val shoesDaemonDownload =
+    "downloadShoesDaemon"
+        .takeIf { it in rootProject.tasks.names }
+        ?.let { rootProject.tasks.named(it) }
+if (shoesDaemonDownload != null) {
+    tasks.matching { it.name == "prepareAppResources" }.configureEach {
+        dependsOn(shoesDaemonDownload)
+    }
+}
 
 // `finalizedBy` only, never `.configure {}` on the fix-up `TaskProvider`s
 // above — declaring that edge is a mutation of *this* task (the one being
@@ -318,6 +433,8 @@ tasks.withType<AbstractJPackageTask>().configureEach {
         "createReleaseDistributable" -> finalizedBy(fixCreateReleaseDistributableExecuteBit)
         "packageDeb" -> finalizedBy(fixPackageDebExecuteBit)
         "packageRpm" -> finalizedBy(fixPackageRpmExecuteBit)
+        "packageReleaseDeb" -> finalizedBy(fixPackageReleaseDebExecuteBit)
+        "packageReleaseRpm" -> finalizedBy(fixPackageReleaseRpmExecuteBit)
         else -> Unit
     }
 }
