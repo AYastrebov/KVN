@@ -83,8 +83,13 @@ class ShoesDaemonEngineTest {
      * replacement content. [Channel.close] with a cause is how a test drops
      * a stream; without a cause it would be a graceful completion, which
      * this engine treats identically (see `watchStatusForever`'s KDoc).
+     *
+     * CopyOnWriteArrayList, not mutableListOf: appended from whatever thread
+     * the in-process server lands the subscription on, size-polled from the
+     * test's wait loop — a plain list is a data race even when it happens to
+     * pass.
      */
-    private val watchStatusChannels = mutableListOf<Channel<Status>>()
+    private val watchStatusChannels = java.util.concurrent.CopyOnWriteArrayList<Channel<Status>>()
 
     /** What `GetStatus` answers during a reconnect — set by a test before triggering a drop. */
     @Volatile

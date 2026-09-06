@@ -107,6 +107,12 @@ class ShoesDaemonEngine(
 
     override suspend fun stop() {
         stopRequested = true
+        // A requested stop must never later be read back as a death. With the
+        // stream down, the STOPPED("requested") that would clear this flag
+        // never arrives — and a reconnect poll landing between the next
+        // start()'s flag reset and the daemon leaving STOPPED would otherwise
+        // see stale sawRunning and report a session we ended ourselves.
+        sawRunning = false
         sessionJob?.cancelAndJoin()
         sessionJob = null
         client.stop()
@@ -126,13 +132,25 @@ class ShoesDaemonEngine(
         }.getOrNull()
 
     private suspend fun watchStats() {
-        client.watchStats(statsIntervalMs).collect { stats ->
-            _events.emit(
-                EngineEvent.Traffic(
-                    uploadBytes = stats.uploadBytes,
-                    downloadBytes = stats.downloadBytes,
-                ),
-            )
+        try {
+            client.watchStats(statsIntervalMs).collect { stats ->
+                _events.emit(
+                    EngineEvent.Traffic(
+                        uploadBytes = stats.uploadBytes,
+                        downloadBytes = stats.downloadBytes,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: Exception,
+        ) {
+            // Stats are decoration on a session the status watch already
+            // guards: a dropped stats stream must not take sessionJob down
+            // with an unhandled error, and the counters freezing is exactly
+            // what the status watch's Died/reconnect path will explain.
+            log.w(e) { "The stats stream ended; counters freeze until the next start" }
         }
     }
 
