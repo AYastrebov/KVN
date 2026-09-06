@@ -8,7 +8,17 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
  * Downloads prebuilt shoes native artifacts from GitHub releases.
  *
  * Apply this plugin to the **root** project. It registers
- * `downloadShoesAndroid` → androidApp/libs/shoes-release.aar.
+ * `downloadShoesAndroid` → androidApp/libs/shoes-release.aar, and, on macOS
+ * and Linux hosts only, `downloadShoesDaemon` → the privileged `shoesd`
+ * binary desktop drives over gRPC. Which host gets a daemon task at all is
+ * decided by [daemonAssetName]; where one exists, [daemonResourceSubdir]
+ * picks the `desktopApp/daemon/<subdir>` it is unpacked into — Compose's
+ * `prepareAppResources` only syncs `common`, `<os>` and `<os>-<arch>`
+ * subdirectories of `appResourcesRootDir`, never the root, so installing
+ * straight into `desktopApp/daemon/` packages an app with an empty
+ * `resources/`. The binary's execute bit is restored after unpacking
+ * ([DownloadShoesAssetTask]'s `unpackInto`), since `File.copyTo` does not
+ * carry it over.
  *
  * iOS is not downloaded here: the Xcode project depends on the `ShoesTunnel`
  * Swift package from the same repository, whose binary target pulls
@@ -18,8 +28,6 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
  * must be the same release.
  *
  * The version comes from the `shoes` entry in `gradle/libs.versions.toml`.
- * Desktop is not wired up — `:desktopApp` is not in the build right now.
- * Release assets for it exist (`shoes-<os>-<arch>.tar.gz`) when it comes back.
  *
  * Override the release source via the `shoesBinary` extension:
  * ```

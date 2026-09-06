@@ -4,7 +4,7 @@
 
 **KVN** stands for **Kotlin VPN Network**.
 
-KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop the UI runs against a simulated engine behind a `DesktopEngine` seam; no desktop engine yet.
+KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop (macOS, Linux) it runs out-of-process as `shoesd`, a privileged daemon reached over gRPC on a Unix socket, behind the same `DesktopEngine` seam — Windows still runs the simulation.
 
 **Key motivation:** Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP. KVN eliminates this vulnerability by design.
 
@@ -46,9 +46,9 @@ KVN/
    ┌──────▼──────┐    ┌──────▼──────┐    ┌──────▼──────┐
    │ androidApp  │    │  iosApp     │    │ desktopApp  │
    │             │    │             │    │             │
-   │ shoes AAR   │    │NEVPNManager │    │ Simulated   │
-   │ (JNI,       │    │+ App Group  │    │ Engine      │
-   │ in-process) │    │   IPC       │    │shoes planned│
+   │ shoes AAR   │    │NEVPNManager │    │ shoesd      │
+   │ (JNI,       │    │+ App Group  │    │ (root daemon│
+   │ in-process) │    │   IPC       │    │  gRPC/UDS)  │
    └─────────────┘    └──────┬──────┘    └─────────────┘
                              │
                     ┌────────▼────────┐
@@ -62,7 +62,8 @@ KVN/
 |----------|--------|--------|-------------------|
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
 | iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (device Release: 14.3 MB file, 7.5 MB mapped `__TEXT`+`__DATA`); the app links `ShoesTunnelHost`, which has no engine |
-| Desktop | Simulated (`DesktopEngine` seam; shoes subprocess / macOS extension are follow-ups) | none bundled | desktopApp |
+| Desktop (macOS, Linux) | Separate process (`shoesd`, a privileged system daemon) over gRPC on a Unix socket | `shoesd-<os>-<arch>.tar.gz`, fetched by `downloadShoesDaemon` and bundled in the app | desktopApp |
+| Desktop (Windows) | Simulated (`SimulatedEngine`) | none bundled | desktopApp |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension: the device Release executable is 14.3 MB on disk with 7.5 MB of loadable segments (measured with shoes 0.2.16), leaving ample headroom. Main app communicates via NEVPNManager + App Group IPC.
 
@@ -167,6 +168,11 @@ Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loa
 ./gradlew downloadShoesAndroid                    # → androidApp/libs/shoes-release.aar
 # iOS: nothing to fetch — Xcode resolves the ShoesTunnel package (and its XCFramework)
 
+# Fetch the privileged desktop daemon (macOS and Linux only; no Windows asset)
+./gradlew downloadShoesDaemon                     # → desktopApp/daemon/linux|macos/shoesd
+./gradlew :desktopApp:packageRpm                  # Fedora/openSUSE installer
+./gradlew :desktopApp:packageDeb                  # Debian/Ubuntu installer
+
 # App builds
 ./gradlew :androidApp:assembleDebug              # Android APK
 ./gradlew :desktopApp:run                         # Run desktop app
@@ -200,6 +206,10 @@ the stock x86_64 emulator image works; there is no 32-bit x86 slice, and on
 such an image `System.loadLibrary` fails at startup. The XCFramework ships the
 iOS device and Apple Silicon simulator slices.
 
+`packageRpm` shells out to `rpmbuild`, so the build machine needs it —
+`dnf install rpm-build` on Fedora, `apt install rpm` on Debian and Ubuntu.
+It is a host prerequisite, not something the project can carry.
+
 ## Key Technical Decisions
 
 - **shoes (Rust) as VPN engine** — ~14 MB extension executable on iOS, 7.5 MB mapped (vs 77 MB for libXray), 11 MB AAR on Android
@@ -208,6 +218,13 @@ iOS device and Apple Silicon simulator slices.
 - **Swift Export** (Kotlin 2.4) — closure-based factory for iOS bridge (no ObjC interop)
 - **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
 - **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) plus one custom resolver (Plain UDP / DoT / DoH, IP-literal only) via the sealed `DnsChoice`; emitted in shoes YAML `dns:` section (custom entries may add `server_name`). Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` issue 4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. On iOS the selected provider's `ip`/`secondaryIp` travel to the extension in the App Group's `dns-servers.txt` (written beside `config.yaml` by `writeConfig`), which `makeNetworkSettings` advertises as the tunnel's `NEDNSSettings` — Cloudflare when the file is missing; Android advertises the same value via `addDnsServer`
+- **On Linux the daemon picks a DNS backend at startup** — systemd-resolved
+  where it is running (Fedora, Ubuntu), configuring the *tunnel's* link with a
+  `~.` routing domain so nothing else competes for it, and a backed-up
+  `/etc/resolv.conf` rewrite with an inotify watcher everywhere else (Debian,
+  openSUSE, a default Arch install), because NetworkManager and `netconfig`
+  both rewrite that file on their own schedule. Which one was chosen is
+  logged, not inferred by the client.
 - **Routing is server-side** — client blocks private IPs and routes everything else to proxy
 - **One engine, one config format** — shoes on all three platforms
 - **Kermit** for multiplatform logging
@@ -245,7 +262,32 @@ iOS device and Apple Silicon simulator slices.
   opens `SettingsScreen`, which holds the `DnsChoice` selector and the way in
   to `LogsScreen`. Back from Logs returns to Settings.
 - **kotlinx.serialization** for all JSON serialization — no Gson/Moshi
-- **Desktop is a UI harness** — `desktopApp` runs the shared UI against `SimulatedEngine`. The controller does the real share-link → YAML → `config.yaml`/`dns-servers.txt` pipeline into the per-user directory from `DesktopPaths` (`~/Library/Application Support/KVN`, `%APPDATA%\KVN`, `$XDG_CONFIG_HOME/kvn`), so a real engine is a second `DesktopEngine`. See `docs/superpowers/specs/2026-09-03-desktop-ui-harness-design.md`.
+- **Desktop drives a privileged daemon, not an in-process engine** —
+  `shoesd` runs as root under launchd or systemd, owns the tunnel device,
+  routes and DNS, and is reached over gRPC on a Unix domain socket
+  authenticated by peer credentials. The tunnel outlives the app, so closing
+  the window does not drop the VPN and a relaunch adopts the running session.
+  The app bundles the binary but never executes it from the bundle —
+  `shoesd install`, raised through `pkexec` on Linux and the administrator
+  dialog on macOS, copies it somewhere root-owned first, because a root daemon
+  running from a user-writable path is a privilege escalation. `selectEngine`
+  in `Main.kt` is the only place that branches on the operating system;
+  Windows stays on `SimulatedEngine`. `DaemonChannel` picks epoll or kqueue by
+  asking Netty which loaded rather than by reading `os.name` — grpc-java's own
+  Unix-socket provider is epoll-only, so naming the transport is what lets one
+  code path serve both. Two gaps are recorded rather than fixed, both
+  single-client posture: an adopted session (the app relaunched over a tunnel
+  that was already running) shows frozen counters, because the status watch
+  sees the session but `WatchStats` only starts from this client's own
+  `start()`; and the state mapping trusts an in-stream `STOPPED("requested")`
+  as this client's own stop, so a second client (the daemon's own CLI)
+  stopping the session leaves this UI reporting Connected. The vendored
+  `daemon.proto` sets no `option java_multiple_files`, so protoc nests every
+  message under a `DaemonOuterClass` wrapper; `DaemonTypes.kt` aliases the
+  nested types back to their plan-level names and deletes wholesale if a
+  future shoes release adds that option. See
+  `docs/superpowers/specs/2026-09-04-macos-daemon-engine-design.md` and
+  `docs/superpowers/specs/2026-09-04-linux-daemon-engine-design.md`.
 
 ## Coding Conventions
 
@@ -440,7 +482,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
 | material3-adaptive | 1.3.0-beta02 | Window size class (`currentWindowAdaptiveInfoV2`) |
-| shoes | 0.2.20 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project) |
+| shoes | 0.4.0 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
 
 ## Static analysis gate
 
