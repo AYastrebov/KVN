@@ -33,6 +33,13 @@ import java.nio.file.Path
  * protect, and the daemon authenticates by the socket's peer credentials
  * rather than by TLS. Adding TLS here would secure nothing and add a
  * certificate to manage.
+ *
+ * [open] is once-per-process: the event loop group it creates is
+ * caller-supplied as far as grpc-java is concerned, so `shutdownNow` on the
+ * channel never stops it — its threads die with the process, which is fine
+ * for the one channel the composition root opens and a leak for anything
+ * that opens more. A reconnect path must reuse the channel (gRPC reconnects
+ * a broken transport itself), not call this again.
  */
 object DaemonChannel {
     fun open(socketPath: Path): ManagedChannel {
