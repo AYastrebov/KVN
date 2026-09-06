@@ -298,6 +298,28 @@ class DesktopVpnControllerTest {
             assertEquals(1, engine.starts, "only the newest of two queued starts should reach the engine")
         }
 
+    @Test
+    fun adoptsARunningSessionOnConstruction() =
+        runTest {
+            engine.current = EngineState(running = true, uploadBytes = 12, downloadBytes = 34)
+
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            runCurrent()
+
+            assertEquals(VpnState.Connected(uploadBytes = 12, downloadBytes = 34), controller.state.value)
+        }
+
+    @Test
+    fun staysDisconnectedWhenTheEngineKnowsOfNoSession() =
+        runTest {
+            engine.current = null
+
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            runCurrent()
+
+            assertEquals(VpnState.Disconnected, controller.state.value)
+        }
+
     /** Like [FakeEngine], but [stop] suspends until the test completes [stopGate]. */
     private class SlowStopEngine(
         private val stopGate: CompletableDeferred<Unit>,
@@ -353,6 +375,7 @@ class DesktopVpnControllerTest {
         override val events: Flow<EngineEvent> = flow
         var starts = 0
         var stops = 0
+        var current: EngineState? = null
 
         override suspend fun start(paths: DesktopPaths) {
             starts++
@@ -361,6 +384,8 @@ class DesktopVpnControllerTest {
         override suspend fun stop() {
             stops++
         }
+
+        override suspend fun currentState() = current
 
         fun emit(event: EngineEvent) {
             check(flow.tryEmit(event))

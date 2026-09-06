@@ -39,6 +39,17 @@ interface DesktopEngine {
      * treat that as "state unknown", not as "stopped".
      */
     suspend fun stop()
+
+    /**
+     * What the engine already knows about a session, or null when it cannot
+     * say.
+     *
+     * Exists because a real engine outlives this process: the daemon owns the
+     * tunnel, so a relaunched app must ask rather than assume it starts
+     * disconnected. An engine with no such notion returns null and the
+     * controller stays [com.github.kvn.engine.VpnState.Disconnected].
+     */
+    suspend fun currentState(): EngineState? = null
 }
 
 sealed interface EngineEvent {
@@ -59,3 +70,16 @@ sealed interface EngineEvent {
         val reason: String?,
     ) : EngineEvent
 }
+
+/**
+ * A session the engine already has, as seen at construction.
+ *
+ * Deliberately not an [EngineEvent]: events describe transitions this
+ * process witnessed, and adopting a session is neither a transition nor
+ * something we saw happen.
+ */
+data class EngineState(
+    val running: Boolean,
+    val uploadBytes: Long,
+    val downloadBytes: Long,
+)

@@ -56,6 +56,9 @@ class SimulatedEngine(
         script = null
     }
 
+    // currentState() is inherited as null: a simulation has no session that
+    // outlives the process, so there is never anything to adopt.
+
     private companion object {
         val DEFAULT_CONNECT_DELAY = 1500.milliseconds
         val DEFAULT_TICK = 1.seconds
