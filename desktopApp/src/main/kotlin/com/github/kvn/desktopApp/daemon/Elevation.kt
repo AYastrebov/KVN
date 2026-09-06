@@ -2,10 +2,27 @@ package com.github.kvn.desktopApp.daemon
 
 import java.nio.file.Path
 
+/**
+ * How much of a child's output is worth putting in a dialog. Enough for a
+ * systemd or SELinux complaint and its context; short of a screen-filling
+ * transcript nobody reads.
+ */
+private const val OUTPUT_TAIL_LINES = 8
+
 /** What running the elevated command did. */
 internal sealed interface RunOutcome {
+    /**
+     * [output] is everything the child wrote — stdout and stderr merged, see
+     * `runProcess`. Load-bearing rather than decorative: on macOS it is the
+     * only way to tell a cancelled dialog from a failed install, since
+     * `osascript` exits 1 for both.
+     *
+     * Defaulted for tests that are not about the text; production has exactly
+     * one construction site and it always passes what the child said.
+     */
     data class Exited(
         val code: Int,
+        val output: String = "",
     ) : RunOutcome
 
     /**
@@ -33,13 +50,37 @@ internal interface Elevation {
     /** What to tell a user who has to do it themselves. */
     fun manualCommand(binary: Path): String
 
-    /** A message for a failed [outcome], or null when it succeeded. */
+    /**
+     * A message for a failed [outcome], or null when it succeeded.
+     *
+     * Reads [RunOutcome.Exited.output] rather than taking the text as a
+     * second parameter: the outcome already carries it, and two sources for
+     * one string is two things that can disagree.
+     */
     fun describe(outcome: RunOutcome): String?
 
     companion object {
         fun forOs(osName: String): Elevation = if (osName.startsWith("Mac")) OsascriptElevation else PkexecElevation
     }
 }
+
+/**
+ * The tail of what the elevated child said, or null when it said nothing
+ * usable.
+ *
+ * The tail, not the head: `shoesd install` runs `systemctl daemon-reload`,
+ * `systemctl enable --now` and `restorecon`, so the sentence that explains a
+ * failure is the last thing printed, behind however much a relabel chose to
+ * narrate.
+ */
+private fun installerSaid(output: String): String? =
+    output
+        .trim()
+        .lines()
+        .filter { it.isNotBlank() }
+        .takeLast(OUTPUT_TAIL_LINES)
+        .joinToString("\n")
+        .ifBlank { null }
 
 /**
  * polkit. Used by Clash Verge Rev on Linux, and available on every
@@ -66,7 +107,14 @@ internal object PkexecElevation : Elevation {
                     0 -> null
                     NOT_AUTHORIZED -> "Installation was not authorised — the password prompt was cancelled."
                     AUTHORIZATION_FAILED -> "The password prompt could not be shown, or the helper could not be run."
-                    else -> "The installer exited with code ${outcome.code}."
+                    // Any other code came from `shoesd install` itself rather
+                    // than from pkexec, so whatever it printed on its way out
+                    // says more than the number does. 126 and 127 stay
+                    // pkexec's own: it produces them before the helper runs,
+                    // so there is nothing of the installer's to prefer.
+                    else ->
+                        installerSaid(outcome.output)
+                            ?: "The installer exited with code ${outcome.code}."
                 }
 
             RunOutcome.TimedOut ->
@@ -84,8 +132,22 @@ internal object PkexecElevation : Elevation {
  * own bundled binary's absolute path; nothing a user typed goes near it.
  */
 internal object OsascriptElevation : Elevation {
-    /** What `osascript` returns when the user cancels the dialog — a decision, not a fault. */
+    /**
+     * `osascript` exits 1 for a cancelled dialog *and* for an install that
+     * ran and failed: `do shell script` raises an AppleScript error whenever
+     * the inner command exits non-zero, and every AppleScript error leaves
+     * osascript with the same status. The code alone therefore decides
+     * nothing — [CANCEL_MARKERS] in the child's output is what separates the
+     * two.
+     */
     private const val USER_CANCELLED = 1
+
+    /**
+     * How a real cancel identifies itself. AppleScript's own error number for
+     * a dismissed dialog is -128, and osascript prints it beside the
+     * "User canceled." text on stderr. An installer failure carries neither.
+     */
+    private val CANCEL_MARKERS = listOf("-128", "user canceled", "user cancelled")
 
     override fun command(binary: Path): List<String> {
         val inner = "${shellQuote(binary.toAbsolutePath().toString())} install"
@@ -101,14 +163,21 @@ internal object OsascriptElevation : Elevation {
     override fun describe(outcome: RunOutcome): String? =
         when (outcome) {
             is RunOutcome.Exited ->
-                when (outcome.code) {
-                    0 -> null
-                    USER_CANCELLED -> "Installation was cancelled."
-                    else -> "The installer exited with code ${outcome.code}."
+                when {
+                    outcome.code == 0 -> null
+                    outcome.code == USER_CANCELLED && wasCancelled(outcome.output) -> "Installation was cancelled."
+                    else ->
+                        installerSaid(outcome.output)
+                            ?: "The installer exited with code ${outcome.code}."
                 }
 
             RunOutcome.TimedOut -> "The administrator dialog did not complete in time."
         }
+
+    private fun wasCancelled(output: String): Boolean {
+        val lowered = output.lowercase()
+        return CANCEL_MARKERS.any { it in lowered }
+    }
 
     private fun shellQuote(value: String): String = "'" + value.replace("'", """'\''""") + "'"
 

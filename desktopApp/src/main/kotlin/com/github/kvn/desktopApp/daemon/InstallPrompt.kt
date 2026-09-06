@@ -1,6 +1,7 @@
 package com.github.kvn.desktopApp.daemon
 
 import javax.swing.JOptionPane
+import javax.swing.SwingUtilities
 
 private const val TITLE = "Install the KVN network helper"
 
@@ -30,17 +31,43 @@ fun shouldOfferInstall(
         !socketExists &&
         bundledBinaryPresent
 
+/**
+ * Runs [body] on the AWT event dispatch thread and waits for it.
+ *
+ * Both dialogs below are raised from `main()`, before Compose or AWT has
+ * started anything, so the calling thread is the JVM's `main` — not the EDT.
+ * Swing is single-threaded: a `JOptionPane` built and shown off the EDT is
+ * undefined behaviour, and the way it fails is a dialog that never paints or
+ * never returns, which is exactly the moment there is no window to explain it
+ * in.
+ *
+ * `invokeAndWait` keeps the blocking the call sites depend on — the engine
+ * choice in `main()` is made from the answer — and throws if it is already on
+ * the EDT, hence the guard.
+ */
+private fun onEventThread(body: () -> Unit) {
+    if (SwingUtilities.isEventDispatchThread()) body() else SwingUtilities.invokeAndWait(body)
+}
+
 /** Blocks on the AWT dialog; returns whether the user agreed. */
-fun askToInstall(): Boolean =
-    JOptionPane.showConfirmDialog(
-        null,
-        MESSAGE,
-        TITLE,
-        JOptionPane.OK_CANCEL_OPTION,
-        JOptionPane.INFORMATION_MESSAGE,
-    ) == JOptionPane.OK_OPTION
+fun askToInstall(): Boolean {
+    var agreed = false
+    onEventThread {
+        agreed =
+            JOptionPane.showConfirmDialog(
+                null,
+                MESSAGE,
+                TITLE,
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.INFORMATION_MESSAGE,
+            ) == JOptionPane.OK_OPTION
+    }
+    return agreed
+}
 
 /** Shows why an install did not happen, with whatever the failure carried. */
 fun reportInstallFailure(reason: String) {
-    JOptionPane.showMessageDialog(null, reason, TITLE, JOptionPane.WARNING_MESSAGE)
+    onEventThread {
+        JOptionPane.showMessageDialog(null, reason, TITLE, JOptionPane.WARNING_MESSAGE)
+    }
 }

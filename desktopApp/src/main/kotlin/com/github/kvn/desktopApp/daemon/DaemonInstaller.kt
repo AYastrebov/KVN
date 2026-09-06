@@ -69,12 +69,60 @@ internal class DaemonInstaller(
         }
 }
 
-private fun runProcess(command: List<String>): RunOutcome {
+/**
+ * How long to let a killed helper notice, before insisting.
+ *
+ * Only bounds the tidy-up after a timeout that has already cost two minutes;
+ * nothing waits on it in the normal case.
+ */
+private const val KILL_GRACE_MS = 500L
+
+/**
+ * Runs the elevated command, draining what it says while it says it.
+ *
+ * The drain is not tidiness. `redirectErrorStream(true)` merges both streams
+ * into one pipe with a kernel buffer of about 64 KiB, and a child that fills
+ * it blocks in `write` until somebody reads — forever, if nobody does.
+ * `shoesd install` runs `systemctl daemon-reload`, `systemctl enable --now`
+ * and `restorecon`, and a `restorecon` that finds a relabel to do is chatty
+ * enough to reach that. The install would then complete everywhere except in
+ * this process, which would sit out the full [INSTALL_TIMEOUT_MINUTES] and
+ * tell the user no authentication agent answered.
+ *
+ * A daemon reader thread rather than a redirect to a temp file: the text is
+ * wanted in memory anyway (see [RunOutcome.Exited.output]), a temp file for a
+ * root-run child raises its own ownership questions, and a daemon thread
+ * cannot hold the JVM open if the read ever outlives the wait.
+ */
+internal fun runProcess(command: List<String>): RunOutcome {
     val process = ProcessBuilder(command).redirectErrorStream(true).start()
-    return if (process.waitFor(INSTALL_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
-        RunOutcome.Exited(process.exitValue())
-    } else {
+    val collected = StringBuilder()
+    val reader =
+        Thread {
+            runCatching {
+                process.inputStream.bufferedReader().forEachLine {
+                    synchronized(collected) { collected.appendLine(it) }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            name = "shoesd-install-output"
+            start()
+        }
+
+    val exited = process.waitFor(INSTALL_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+    if (!exited) {
+        // destroy() sends SIGTERM to `pkexec`/`osascript`, never to the root
+        // child they spawned — an unprivileged process cannot signal a root
+        // one, and there is no handle to it here in any case. So the helper
+        // may well go on to finish the install after this returns; that is
+        // why a timeout is reported as "nothing answered", not as "nothing
+        // happened", and why the socket is polled afterwards rather than
+        // assumed absent.
         process.destroy()
-        RunOutcome.TimedOut
+        if (!process.waitFor(KILL_GRACE_MS, TimeUnit.MILLISECONDS)) process.destroyForcibly()
     }
+    reader.join(KILL_GRACE_MS)
+    val output = synchronized(collected) { collected.toString() }
+    return if (exited) RunOutcome.Exited(process.exitValue(), output) else RunOutcome.TimedOut
 }

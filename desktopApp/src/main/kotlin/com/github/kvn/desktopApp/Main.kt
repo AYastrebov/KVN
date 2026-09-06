@@ -40,6 +40,23 @@ private const val WINDOW_HEIGHT_DP = 600
 private const val MIN_WIDTH_PX = 350
 private const val MIN_HEIGHT_PX = 600
 private const val APP_ICON_RESOURCE = "/app-icon.png"
+
+/**
+ * How long to give a freshly installed daemon to bind its socket.
+ *
+ * `shoesd install` ends with `systemctl enable --now`, which returns as soon
+ * as the unit is *started* — for a `Type=exec`/`simple` unit that is when the
+ * process has been forked, not when it has bound anything. Checking the
+ * socket in the microsecond after the installer returns therefore reads false
+ * on a perfectly good install.
+ *
+ * Ten seconds is a ceiling on the bad case, not an expectation: the socket
+ * normally appears within one or two polls, and this loop returns the moment
+ * it does.
+ */
+private const val DAEMON_START_TIMEOUT_MS = 10_000L
+private const val DAEMON_POLL_INTERVAL_MS = 100L
+private const val NANOS_PER_MILLI = 1_000_000L
 private val log = Logger.withTag("KVN/Desktop/Main")
 
 /**
@@ -96,6 +113,44 @@ internal fun selectEngine(
         SimulatedEngine(scope)
     }
 
+/**
+ * Waits for the daemon's socket to appear, up to [timeoutMs].
+ *
+ * Blocking and thread-sleeping on purpose: this runs from `main()` before
+ * there is a window, a Compose scope or anything else to suspend on, in the
+ * same "block until we know which engine to build" stretch as the install
+ * itself.
+ *
+ * Every collaborator is a parameter so the wait is testable without a
+ * privileged daemon or a real ten seconds.
+ */
+internal fun awaitDaemonSocket(
+    timeoutMs: Long = DAEMON_START_TIMEOUT_MS,
+    intervalMs: Long = DAEMON_POLL_INTERVAL_MS,
+    elapsedMs: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
+    sleep: (Long) -> Unit = { Thread.sleep(it) },
+    socketExists: () -> Boolean = { Files.exists(DaemonPaths.socket) },
+): Boolean {
+    val deadline = elapsedMs() + timeoutMs
+    while (true) {
+        if (socketExists()) return true
+        if (elapsedMs() >= deadline) return false
+        sleep(intervalMs)
+    }
+}
+
+/**
+ * What to say when the installer succeeded but nothing came up listening.
+ *
+ * Distinct from an install *failure*: the files are in place and the unit is
+ * enabled, so "try installing again" is the wrong advice and the systemd
+ * command is the right one.
+ */
+private const val DAEMON_DID_NOT_START =
+    "The helper was installed, but it did not start listening.\n\n" +
+        "KVN will run without it for now — the VPN switch will not carry any traffic. " +
+        "Check `systemctl status shoesd` for why the service did not come up, then restart KVN."
+
 fun main() {
     val paths = DesktopPaths.forCurrentUser().ensureExists()
     val store = LogFileStore(paths.logDir)
@@ -119,6 +174,16 @@ fun main() {
             .onFailure {
                 log.w(it) { "Daemon install did not complete" }
                 reportInstallFailure(it.message ?: "The helper could not be installed.")
+            }.onSuccess {
+                // A successful install is not yet a listening daemon — see
+                // [awaitDaemonSocket]. Without this wait the check below runs
+                // microseconds after `systemctl enable --now` returned, reads
+                // false, and the whole session runs on the simulation having
+                // told the user their install worked.
+                if (!awaitDaemonSocket()) {
+                    log.w { "shoesd installed, but its socket never appeared" }
+                    reportInstallFailure(DAEMON_DID_NOT_START)
+                }
             }
     }
     val engine =
