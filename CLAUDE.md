@@ -208,7 +208,11 @@ iOS device and Apple Silicon simulator slices.
 
 `packageRpm` shells out to `rpmbuild`, so the build machine needs it —
 `dnf install rpm-build` on Fedora, `apt install rpm` on Debian and Ubuntu.
-It is a host prerequisite, not something the project can carry.
+It also needs `rpmrebuild` (and `packageDeb` needs `dpkg-deb`): Compose's
+jpackage task stages app resources with a plain copy that drops file modes,
+so the built packages are post-processed to restore `shoesd`'s execute bit —
+a root daemon at 644 cannot be exec'd even by root. Host prerequisites, not
+something the project can carry.
 
 ## Key Technical Decisions
 
