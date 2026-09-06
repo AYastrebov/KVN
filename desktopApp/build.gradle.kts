@@ -59,7 +59,7 @@ compose.desktop {
         mainClass = "com.github.kvn.desktopApp.MainKt"
 
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "KVN"
             packageVersion = "1.0.0"
 
@@ -75,6 +75,10 @@ compose.desktop {
 
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))
+                // jpackage passes this to --linux-rpm-license-type and refuses
+                // to build an RPM without it. MIT is the project's licence.
+                rpmLicenseType = "MIT"
+                debMaintainer = "ayastrebov@gmail.com"
             }
             windows {
                 iconFile.set(project.file("appIcons/WindowsIcon.ico"))
