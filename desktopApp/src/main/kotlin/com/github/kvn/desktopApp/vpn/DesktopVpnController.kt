@@ -11,6 +11,7 @@ import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.engine.resolveHostForDesktop
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -89,7 +90,10 @@ class DesktopVpnController(
         // error state: it means we could not ask, and Disconnected is the
         // honest thing to show until the user acts.
         scope.launch {
-            val existing = runCatching { engine.currentState() }.getOrNull()
+            val existing =
+                runCatching { engine.currentState() }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrNull()
             if (existing != null && existing.running && _state.value == VpnState.Disconnected) {
                 engineLog.append("adopted a session already running")
                 _state.value =
