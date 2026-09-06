@@ -5,6 +5,7 @@ import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -55,6 +56,44 @@ class DaemonInstallerTest {
 
             assertTrue("not authorised" in assertNotNull(failure?.message))
         }
+
+    @Test
+    fun aFailureReportsWhatTheInstallerItselfSaid() =
+        runTest {
+            val failure =
+                installer(
+                    RunOutcome.Exited(1, "shoesd: cannot write /etc/systemd/system: Read-only file system"),
+                ).install().exceptionOrNull()
+
+            assertTrue("Read-only file system" in assertNotNull(failure?.message))
+        }
+
+    /**
+     * The regression this exists for: `redirectErrorStream(true)` merges the
+     * child's streams into one pipe, and a child that fills that pipe's ~64
+     * KiB kernel buffer blocks in `write` until somebody reads it. Nobody did,
+     * so a chatty `restorecon` inside `shoesd install` hung the installer for
+     * the full two-minute timeout and the user was told no authentication
+     * agent had answered.
+     *
+     * 200k lines is comfortably past the buffer; a version without the reader
+     * thread never returns from this test.
+     *
+     * `/bin/sh` rather than something portable because there is nothing
+     * portable that reliably produces a megabyte on stdout, and this is a test
+     * about a POSIX pipe. Skipped where there is no shell rather than failing
+     * a Windows build over it.
+     */
+    @Test
+    fun aChildThatOutTalksThePipeBufferDoesNotDeadlock() {
+        if (!java.io.File("/bin/sh").canExecute()) return
+
+        val outcome = runProcess(listOf("/bin/sh", "-c", "seq 1 200000; exit 7"))
+
+        val exited = assertIs<RunOutcome.Exited>(outcome)
+        assertEquals(7, exited.code)
+        assertTrue(exited.output.lineSequence().count() > 200_000, "the whole stream should have been drained")
+    }
 
     @Test
     fun withoutABundledBinaryItFailsBeforeAskingForAPassword() =

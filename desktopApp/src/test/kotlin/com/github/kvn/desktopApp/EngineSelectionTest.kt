@@ -5,7 +5,10 @@ import com.github.kvn.desktopApp.vpn.SimulatedEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /**
  * The one place that branches on the operating system. Asserted so that a
@@ -43,5 +46,70 @@ class EngineSelectionTest {
     fun windowsIsAlwaysSimulated() {
         // There is no Windows daemon to talk to, and no asset to install.
         assertIs<SimulatedEngine>(selectEngine("Windows 11", socketExists = true, scope = scope))
+    }
+
+    /**
+     * A fake clock and a fake sleep, so the wait is exercised at its real
+     * boundaries rather than at whatever the machine happened to do. `sleep`
+     * advances the clock instead of the thread — no test here takes ten
+     * seconds, or any time at all.
+     */
+    private class FakeClock {
+        var nowMs = 0L
+        var sleeps = 0
+
+        fun sleep(ms: Long) {
+            nowMs += ms
+            sleeps++
+        }
+    }
+
+    @Test
+    fun aSocketThatIsAlreadyThereIsNotWaitedFor() {
+        val clock = FakeClock()
+
+        val appeared =
+            awaitDaemonSocket(
+                elapsedMs = { clock.nowMs },
+                sleep = clock::sleep,
+                socketExists = { true },
+            )
+
+        assertTrue(appeared)
+        assertEquals(0, clock.sleeps, "an already-listening daemon must not cost a single poll")
+    }
+
+    @Test
+    fun aSocketThatAppearsLateIsStillFound() {
+        // `systemctl enable --now` returns once the unit is started, not once
+        // it has bound anything, so the first look is expected to miss.
+        val clock = FakeClock()
+
+        val appeared =
+            awaitDaemonSocket(
+                elapsedMs = { clock.nowMs },
+                sleep = clock::sleep,
+                socketExists = { clock.nowMs >= 300 },
+            )
+
+        assertTrue(appeared)
+        assertEquals(3, clock.sleeps)
+    }
+
+    @Test
+    fun aSocketThatNeverAppearsGivesUpAtTheDeadline() {
+        val clock = FakeClock()
+
+        val appeared =
+            awaitDaemonSocket(
+                timeoutMs = 1000,
+                intervalMs = 100,
+                elapsedMs = { clock.nowMs },
+                sleep = clock::sleep,
+                socketExists = { false },
+            )
+
+        assertFalse(appeared)
+        assertEquals(10, clock.sleeps, "it must stop at the deadline rather than poll forever")
     }
 }

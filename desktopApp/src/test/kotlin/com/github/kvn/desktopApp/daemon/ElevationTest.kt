@@ -3,6 +3,7 @@ package com.github.kvn.desktopApp.daemon
 import java.nio.file.Paths
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -73,6 +74,58 @@ class ElevationTest {
         // dialog was ever shown and there was nothing for the user to dismiss.
         val message = assertNotNull(PkexecElevation.describe(RunOutcome.TimedOut))
         assertTrue("agent" in message, message)
+    }
+
+    @Test
+    fun anOsascriptCancelIsRecognisedByItsErrorNumber() {
+        // The only thing that separates a cancel from a failed install on
+        // macOS: both leave osascript at exit 1.
+        val message =
+            assertNotNull(
+                OsascriptElevation.describe(
+                    RunOutcome.Exited(1, "execution error: User canceled. (-128)"),
+                ),
+            )
+
+        assertEquals("Installation was cancelled.", message)
+    }
+
+    @Test
+    fun anOsascriptFailureIsNotReportedAsACancel() {
+        val message =
+            assertNotNull(
+                OsascriptElevation.describe(
+                    RunOutcome.Exited(1, "execution error: install: /usr/local/bin is read-only (1)"),
+                ),
+            )
+
+        assertFalse("cancelled" in message, message)
+        assertTrue("read-only" in message, message)
+    }
+
+    @Test
+    fun anOsascriptFailureThatSaidNothingStillNamesTheCode() {
+        val message = assertNotNull(OsascriptElevation.describe(RunOutcome.Exited(1, "")))
+
+        assertTrue("1" in message, message)
+    }
+
+    @Test
+    fun pkexecPrefersWhatTheInstallerItselfSaid() {
+        val said = "Created symlink ...\nshoesd: cannot write /etc/shoesd: Read-only file system"
+        val message = assertNotNull(PkexecElevation.describe(RunOutcome.Exited(3, said)))
+
+        assertTrue("Read-only file system" in message, message)
+    }
+
+    @Test
+    fun pkexecKeepsItsOwnDiagnosisForItsOwnExitCodes() {
+        // 126 and 127 come from pkexec before the helper ever runs, so
+        // anything on the pipe is pkexec's, not the installer's.
+        val message =
+            assertNotNull(PkexecElevation.describe(RunOutcome.Exited(126, "pkexec must be setuid root")))
+
+        assertTrue("not authorised" in message, message)
     }
 
     @Test
