@@ -336,7 +336,10 @@ class DesktopVpnControllerTest {
         var starts = 0
         var stops = 0
 
-        override suspend fun start(paths: DesktopPaths) {
+        override suspend fun start(
+            paths: DesktopPaths,
+            session: SessionRequest,
+        ) {
             starts++
         }
 
@@ -355,7 +358,10 @@ class DesktopVpnControllerTest {
         private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
         override val events: Flow<EngineEvent> = flow
 
-        override suspend fun start(paths: DesktopPaths): Unit = error("boom")
+        override suspend fun start(
+            paths: DesktopPaths,
+            session: SessionRequest,
+        ): Unit = error("boom")
 
         override suspend fun stop() = Unit
     }
@@ -366,7 +372,10 @@ class DesktopVpnControllerTest {
         override val events: Flow<EngineEvent> = flow
         var starts = 0
 
-        override suspend fun start(paths: DesktopPaths) {
+        override suspend fun start(
+            paths: DesktopPaths,
+            session: SessionRequest,
+        ) {
             starts++
         }
 
@@ -384,7 +393,10 @@ class DesktopVpnControllerTest {
         var stops = 0
         var current: EngineState? = null
 
-        override suspend fun start(paths: DesktopPaths) {
+        override suspend fun start(
+            paths: DesktopPaths,
+            session: SessionRequest,
+        ) {
             starts++
         }
 
