@@ -27,7 +27,15 @@ dependencies {
     implementation(libs.grpc.protobuf)
     implementation(libs.grpc.kotlin.stub)
     implementation(libs.protobuf.kotlin)
-    runtimeOnly(variantOf(libs.netty.transport.native.kqueue) { classifier("osx-aarch_64") })
+    implementation(variantOf(libs.netty.transport.native.kqueue) { classifier("osx-aarch_64") })
+
+    // Both Linux classifiers, unconditionally. The Java classes arrive
+    // transitively via netty-transport-classes-epoll and cost nothing on a
+    // Mac; only the .so is per-arch, and it is loaded lazily by the branch
+    // that uses it. Selecting these by host OS would mean shipping a build
+    // that was never the one under test.
+    implementation(variantOf(libs.netty.transport.native.epoll) { classifier("linux-x86_64") })
+    implementation(variantOf(libs.netty.transport.native.epoll) { classifier("linux-aarch_64") })
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
