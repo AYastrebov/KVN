@@ -17,6 +17,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import io.grpc.Status as GrpcStatus
 
 class DaemonClientTest {
@@ -93,6 +94,25 @@ class DaemonClientTest {
             val failure = assertFailsWith<DaemonFailure> { client.start("x", emptyList(), emptyList()) }
             assertEquals(DaemonFailure.Kind.INVALID_CONFIG, failure.kind)
             assertEquals("TUN: fake_ip requires udp_enabled", failure.message)
+        }
+
+    @Test
+    fun anUnavailableFromStartBecomesNetworkWithTheDaemonsDetail() =
+        runTest {
+            service =
+                object : Unimplemented() {
+                    override suspend fun start(request: StartRequest): StartReply =
+                        throw StatusException(
+                            GrpcStatus.UNAVAILABLE.withDescription("route add failed: File exists"),
+                        )
+                }
+
+            val failure = assertFailsWith<DaemonFailure> { client.start("x", emptyList(), emptyList()) }
+
+            assertEquals(DaemonFailure.Kind.NETWORK, failure.kind)
+            val message = failure.message.orEmpty()
+            assertTrue(message.contains("Could not configure routes or DNS."), message)
+            assertTrue(message.contains("route add failed: File exists"), message)
         }
 
     @Test

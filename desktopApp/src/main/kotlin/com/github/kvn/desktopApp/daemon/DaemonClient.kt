@@ -14,6 +14,7 @@ import shoes.daemon.v1.Status
 import shoes.daemon.v1.StatusRequest
 import shoes.daemon.v1.StopReplyOutcome
 import shoes.daemon.v1.StopRequest
+import io.grpc.Status as GrpcStatus
 
 private const val CLIENT_NAME = "KVN"
 
@@ -21,8 +22,9 @@ private const val CLIENT_NAME = "KVN"
  * The daemon's seven RPCs as suspend functions and flows, with every
  * [StatusException] turned into a [DaemonFailure].
  *
- * Owns nothing but the stub: the channel's lifetime is the caller's, because
- * the engine reconnects without rebuilding this object.
+ * Holds only the stub over the caller-supplied channel. [close] is terminal,
+ * not a step on a reconnect path — a reconnect reuses the channel (see
+ * [DaemonChannel]'s KDoc) rather than building a new client.
  */
 class DaemonClient(
     private val channel: ManagedChannel,
@@ -45,7 +47,7 @@ class DaemonClient(
         exclude: List<String>,
         dns: List<String>,
     ) {
-        call {
+        try {
             stub.start(
                 StartRequest
                     .newBuilder()
@@ -54,6 +56,27 @@ class DaemonClient(
                     .addAllDns(dns)
                     .build(),
             )
+        } catch (e: StatusException) {
+            // Re-kind UNAVAILABLE here only: by the time a Start call returns
+            // at all, this channel's transport was just exercised
+            // successfully, so UNAVAILABLE cannot mean "the daemon is
+            // unreachable" the way it does everywhere else. The daemon's
+            // contract instead reserves UNAVAILABLE-from-Start for the
+            // routes/DNS revert path — it applied routing or DNS, that
+            // failed, and it rolled the attempt back. Every other call keeps
+            // the generic UNAVAILABLE -> Kind.UNAVAILABLE mapping in
+            // [DaemonFailure.from].
+            if (e.status.code == GrpcStatus.Code.UNAVAILABLE) {
+                val detail = e.status.description.orEmpty()
+                val message =
+                    if (detail.isBlank()) {
+                        "Could not configure routes or DNS."
+                    } else {
+                        "Could not configure routes or DNS. $detail"
+                    }
+                throw DaemonFailure(DaemonFailure.Kind.NETWORK, message, e)
+            }
+            throw DaemonFailure.from(e)
         }
     }
 
@@ -71,6 +94,12 @@ class DaemonClient(
             .watchStats(StatsRequest.newBuilder().setIntervalMs(intervalMs).build())
             .catch { throw asFailure(it) }
 
+    /**
+     * Terminal: forwards shutdown to the caller's channel, for process end.
+     * Never call this on a reconnect path — a reconnect reuses the channel
+     * (gRPC reconnects a broken transport on its own; see [DaemonChannel]'s
+     * KDoc), it does not tear down and rebuild the client.
+     */
     fun close() {
         channel.shutdownNow()
     }
@@ -84,5 +113,7 @@ class DaemonClient(
 
     private fun asFailure(t: Throwable): Throwable = if (t is StatusException) DaemonFailure.from(t) else t
 
+    // `Implementation-Version` is unset in the jars this module currently
+    // produces, so this reads "dev" outside a manifest-stamped build.
     private fun appVersion(): String = javaClass.`package`?.implementationVersion ?: "dev"
 }
