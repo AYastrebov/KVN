@@ -8,6 +8,7 @@ import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
+import com.github.kvn.engine.resolveHostForDesktop
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CoroutineScope
@@ -112,6 +113,15 @@ class DesktopVpnController(
         val prepared = prepare(shareLink, dns) ?: return
         engineLog.append("start requested for ${prepared.host}:${prepared.port}")
         scope.launch {
+            // Resolved before the lock, not inside it: a DNS lookup can take
+            // seconds, and holding the engine lock across it would make a
+            // queued stop wait on the network. The daemon refuses a hostname
+            // here — it wants the literal its host route will name.
+            val session =
+                SessionRequest(
+                    excludeAddress = resolveHostForDesktop(prepared.host),
+                    dnsServers = dns.advertisedIps(),
+                )
             engineLock.withLock {
                 // A stop() can be queued right behind this start() and win the
                 // lock first, or land while this coroutine was merely waiting
@@ -128,7 +138,7 @@ class DesktopVpnController(
                     engineLog.append("start skipped — superseded by a later request")
                     return@withLock
                 }
-                runCatching { engine.start(paths, SessionRequest(prepared.host, dns.advertisedIps())) }
+                runCatching { engine.start(paths, session) }
                     .onFailure { failure ->
                         // A start failure is the routine case for a real engine — a
                         // missing binary, a missing driver, an unapproved system

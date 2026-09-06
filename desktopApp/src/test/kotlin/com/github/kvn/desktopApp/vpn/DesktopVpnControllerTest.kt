@@ -4,12 +4,17 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LogFileStore
 import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.advertisedIps
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -21,9 +26,24 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val VLESS = "vless://00000000-0000-0000-0000-000000000000@example.com:443?security=tls&sni=example.com"
+
+/** Real wall-clock budget for [DesktopVpnControllerTest.awaitCondition]. */
+private const val REAL_WAIT_TIMEOUT_MS = 5000L
+
+/**
+ * A dispatcher genuinely backed by a real thread — see
+ * [DesktopVpnControllerTest.awaitCondition]'s KDoc for why this is needed at
+ * all. `InjectDispatcher` is a production-code rule; this is test-only code
+ * whose whole purpose is naming a real dispatcher to escape `runTest`'s
+ * virtual one, per kotlinx-coroutines-test's own advice on the subject.
+ */
+@Suppress("InjectDispatcher")
+private val realWaitDispatcher = Dispatchers.Default.limitedParallelism(1)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DesktopVpnControllerTest {
@@ -40,6 +60,45 @@ class DesktopVpnControllerTest {
 
     private fun read(path: Path) = SystemFileSystem.source(path).buffered().use { it.readString() }
 
+    /**
+     * Waits for [condition] to hold, escaping `runTest`'s virtual dispatcher
+     * to do it.
+     *
+     * `DesktopVpnController.start` resolves the proxy host via
+     * `resolveHostForDesktop` — a real `InetAddress.getAllByName` lookup
+     * dispatched onto `Dispatchers.Default` — before it ever reaches
+     * `engine.start()`. That is a genuine hop onto a real thread, and its
+     * completion resumes back onto the *test*'s virtual dispatcher, not the
+     * other way around, so no number of `runCurrent()`/`advanceUntilIdle()`
+     * calls on their own can be trusted to observe it: confirmed by an
+     * instrumented probe where `engine.starts` still read 0 after two
+     * `runCurrent()` calls and two `advanceUntilIdle()` calls back to back.
+     * Any assertion that depends on `engine.start()` having actually run
+     * (start counts, the captured [SessionRequest], or a state transition
+     * that only a real engine call produces) needs this instead of a bare
+     * `runCurrent()`.
+     *
+     * Bounded, not a sleep: either [condition] becomes true promptly and this
+     * returns immediately, or the real timeout fails the test loudly rather
+     * than racing silently.
+     *
+     * `RedundantSuspendModifier` is a false positive here: the body calls
+     * `withContext`, itself `suspend` — the rule does not use full type
+     * resolution and does not credit calls reached only through a
+     * trailing-lambda argument.
+     */
+    @Suppress("RedundantSuspendModifier")
+    private suspend fun TestScope.awaitCondition(condition: () -> Boolean) {
+        if (condition()) return
+        withContext(realWaitDispatcher) {
+            withTimeout(REAL_WAIT_TIMEOUT_MS) {
+                while (!condition()) {
+                    runCurrent()
+                }
+            }
+        }
+    }
+
     @Test
     fun startWritesTheFilesAndReachesConnectedOnRunning() =
         runTest {
@@ -47,6 +106,7 @@ class DesktopVpnControllerTest {
             controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
             runCurrent()
             assertEquals(VpnState.Connecting, controller.state.value)
+            awaitCondition { engine.starts >= 1 }
             assertEquals(1, engine.starts)
             val yaml = read(paths.configYaml)
             assertTrue(yaml.startsWith("- device_fd: 0"), yaml)
@@ -54,6 +114,38 @@ class DesktopVpnControllerTest {
             engine.emit(EngineEvent.Running)
             runCurrent()
             assertEquals(VpnState.Connected(), controller.state.value)
+        }
+
+    @Test
+    fun sendsAResolvedLiteralRatherThanTheHostname() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            // The link names localhost, which resolves without a network.
+            controller.start(
+                "vless://00000000-0000-0000-0000-000000000000@localhost:443?security=tls&sni=example.com",
+                DnsChoice.Preset(DnsProvider.Cloudflare),
+            )
+            runCurrent()
+            awaitCondition { engine.lastSession != null }
+
+            val sent = engine.lastSession
+            assertNotNull(sent)
+            assertNotEquals("localhost", sent.excludeAddress, "the daemon needs a literal, not a name")
+            assertFalse(':' in sent.excludeAddress, "IPv6 is refused by the daemon: ${sent.excludeAddress}")
+        }
+
+    @Test
+    fun sendsTheChosenResolvers() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Quad9))
+            runCurrent()
+            awaitCondition { engine.lastSession != null }
+
+            assertEquals(
+                DnsChoice.Preset(DnsProvider.Quad9).advertisedIps(),
+                engine.lastSession?.dnsServers,
+            )
         }
 
     @Test
@@ -114,6 +206,7 @@ class DesktopVpnControllerTest {
             val controller = DesktopVpnController(throwingEngine, paths, log, backgroundScope)
             controller.start(VLESS)
             runCurrent()
+            awaitCondition { controller.state.value !is VpnState.Connecting }
             val state = assertIs<VpnState.Error>(controller.state.value)
             assertTrue("boom" in (state.reason), state.reason)
         }
@@ -205,6 +298,7 @@ class DesktopVpnControllerTest {
             slowStopEngine.emit(EngineEvent.Running)
             runCurrent()
             assertEquals(VpnState.Connected(), controller.state.value)
+            awaitCondition { slowStopEngine.starts >= 1 }
             assertEquals(1, slowStopEngine.starts, "the initial connect's start")
 
             controller.stop()
@@ -220,6 +314,7 @@ class DesktopVpnControllerTest {
 
             stopGate.complete(Unit)
             runCurrent()
+            awaitCondition { slowStopEngine.starts >= 2 }
 
             assertEquals(2, slowStopEngine.starts, "the newer start must run, not be clobbered by the slow stop")
             assertEquals(1, slowStopEngine.stops)
@@ -239,6 +334,7 @@ class DesktopVpnControllerTest {
             throwingStopEngine.emit(EngineEvent.Running)
             runCurrent()
             assertEquals(VpnState.Connected(), controller.state.value)
+            awaitCondition { throwingStopEngine.starts >= 1 }
             assertEquals(1, throwingStopEngine.starts, "the initial connect's start")
 
             controller.stop()
@@ -302,6 +398,7 @@ class DesktopVpnControllerTest {
             controller.start(VLESS)
             controller.start(VLESS)
             runCurrent()
+            awaitCondition { engine.starts >= 1 }
             assertEquals(1, engine.starts, "only the newest of two queued starts should reach the engine")
         }
 
@@ -392,12 +489,14 @@ class DesktopVpnControllerTest {
         var starts = 0
         var stops = 0
         var current: EngineState? = null
+        var lastSession: SessionRequest? = null
 
         override suspend fun start(
             paths: DesktopPaths,
             session: SessionRequest,
         ) {
             starts++
+            lastSession = session
         }
 
         override suspend fun stop() {
