@@ -72,15 +72,27 @@ class ShoesBinaryPlugin : Plugin<Project> {
                 arch = System.getProperty("os.arch").orEmpty(),
             )
         if (daemonAsset != null) {
+            // Compose's `prepareAppResources` only syncs `appResourcesRootDir`'s
+            // `common`, `<os>` and `<os>-<arch>` subdirectories (verified against
+            // compose-gradle-plugin 1.12.0's `configureCommonJvmDesktopTasks`); a
+            // file sitting directly in the root, as `desktopApp/daemon/shoesd`
+            // once did, is invisible to it and the packaged app ships with an
+            // empty `resources/` — confirmed by `rpm -qlp` on a built RPM before
+            // this fix. `daemonResourceSubdir` can't be null here: it agrees with
+            // `daemonAssetName` on which OSes have a daemon at all.
+            val subdir =
+                requireNotNull(daemonResourceSubdir(System.getProperty("os.name").orEmpty())) {
+                    "daemonAssetName found an asset but daemonResourceSubdir did not — they disagreed on the OS."
+                }
             project.tasks.register("downloadShoesDaemon", DownloadShoesAssetTask::class.java) {
                 group = "shoes"
-                description = "Download the shoesd daemon from GitHub releases → desktopApp/daemon/"
+                description = "Download the shoesd daemon from GitHub releases → desktopApp/daemon/$subdir/"
                 repo.set(ext.repo)
                 version.set(ext.shoesVersion)
                 assetName.set(daemonAsset)
                 unpack.set(true)
                 cacheDir.set(downloadCache)
-                installDir.set(rootDir.resolve("desktopApp/daemon"))
+                installDir.set(rootDir.resolve("desktopApp/daemon/$subdir"))
             }
         }
     }
@@ -106,5 +118,25 @@ internal fun daemonAssetName(
         osName.startsWith("Mac") && arch == "aarch64" -> "shoesd-macos-arm64.tar.gz"
         osName.startsWith("Linux") && arch == "aarch64" -> "shoesd-linux-arm64.tar.gz"
         osName.startsWith("Linux") && arch in setOf("amd64", "x86_64") -> "shoesd-linux-x86_64.tar.gz"
+        else -> null
+    }
+
+/**
+ * Which subdirectory of `appResourcesRootDir` (`desktopApp/daemon`) the daemon
+ * must be installed under for jpackage to actually bundle it.
+ *
+ * Compose's `prepareAppResources` task syncs only three subdirectories of
+ * `appResourcesRootDir` — `common`, the current OS's id (`Os.getId()`, e.g.
+ * `"linux"`), and the current target's id (`"<os>-<arch>"`) — never the root
+ * itself. A bare file at the root is silently skipped: the Sync task reports
+ * `NO-SOURCE` and the packaged app's `lib/app/resources/` ships empty. The
+ * OS-only id is enough here (not `<os>-<arch>`) because there is no
+ * cross-packaging — `daemonAssetName` already picked the one binary for this
+ * host's architecture, so nothing else could land in this directory.
+ */
+internal fun daemonResourceSubdir(osName: String): String? =
+    when {
+        osName.startsWith("Mac") -> "macos"
+        osName.startsWith("Linux") -> "linux"
         else -> null
     }
