@@ -213,8 +213,6 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
         logger.lifecycle("shoes → ${installed.absolutePath}")
     }
 
-    private fun isTarball(name: String): Boolean = name.endsWith(".tar.gz") || name.endsWith(".tgz")
-
     /** Streams [input] into this file, returning the SHA-256 of the bytes written. */
     private fun File.writeHashed(input: InputStream): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -255,3 +253,13 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
 internal fun payloadOf(staging: File): File =
     staging.listFiles()?.singleOrNull()
         ?: error("Expected exactly one entry at the root of the archive, found ${staging.listFiles()?.size ?: 0}")
+
+/**
+ * Whether [name] is a gzip tarball rather than a zip.
+ *
+ * Top-level, like [payloadOf], and for the same reason: it is a pure decision
+ * about a string with nothing to do with the task's state, and
+ * [DownloadShoesAssetTask] sits at detekt's function ceiling — a member that
+ * never touches `this` is the one to move out.
+ */
+internal fun isTarball(name: String): Boolean = name.endsWith(".tar.gz") || name.endsWith(".tgz")
