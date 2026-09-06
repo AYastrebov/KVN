@@ -32,6 +32,14 @@ tasks.withType<io.gitlab.arturbosch.detekt.DetektCreateBaselineTask>().configure
     exclude("**/build/**", "**/generated/**")
 }
 
+dependencies {
+    testImplementation(kotlin("test"))
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+}
+
 gradlePlugin {
     plugins {
         register("shoesBinary") {
