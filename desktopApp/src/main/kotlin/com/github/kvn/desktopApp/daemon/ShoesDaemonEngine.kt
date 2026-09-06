@@ -24,6 +24,28 @@ import shoes.daemon.v1.StatusState
 private const val EVENT_BUFFER = 16
 private const val REQUESTED = "requested"
 private const val BACKOFF_MULTIPLIER = 2
+private const val MAX_BACKOFF_MS = 15_000L
+
+/**
+ * Doubling, capped. The one place the growth rule lives.
+ *
+ * Top-level rather than a method because it is pure and because
+ * [ShoesDaemonEngine] is at detekt's function ceiling — a private function
+ * with no reason to be a member is the honest one to move out.
+ */
+private fun nextBackoff(current: Long): Long = (current * BACKOFF_MULTIPLIER).coerceAtMost(MAX_BACKOFF_MS)
+
+/**
+ * The wire contract this client was written against.
+ *
+ * `daemon.proto` says it outright: fields are added, never renumbered or
+ * repurposed, and `HelloReply.protocol` is what a client checks before it
+ * trusts anything else. A daemon answering anything but this is a daemon whose
+ * `StartRequest` fields may not mean what this build thinks they mean — which,
+ * for a message carrying routing and DNS instructions to a root process, is
+ * not a thing to find out by trying.
+ */
+internal const val PROTOCOL_VERSION = 1
 private val log = Logger.withTag("KVN/Desktop/Daemon")
 
 /**
@@ -97,12 +119,46 @@ class ShoesDaemonEngine(
         stopRequested = false
         sessionJob?.cancelAndJoin()
         val yaml = SystemFileSystem.source(paths.configYaml).buffered().use { it.readString() }
+        handshake()
         client.start(
             yaml = yaml,
             exclude = listOf(session.excludeAddress),
             dns = session.dnsServers,
         )
         sessionJob = scope.launch { watchStats() }
+    }
+
+    /**
+     * `Hello`, before every `Start`, for two reasons that happen to want the
+     * same call.
+     *
+     * The protocol check is the stated one: `daemon.proto` reserves
+     * `HelloReply.protocol` as the thing a client verifies before trusting
+     * any other field, and a `StartRequest` is the message where being wrong
+     * about field meanings costs the most. Nothing else in this class asked
+     * the daemon what it was.
+     *
+     * The second reason is [DaemonClient.start]'s re-kinding of UNAVAILABLE,
+     * which reads a `Start` failure as "routes or DNS could not be applied"
+     * rather than "the daemon is unreachable". That reading is only sound if
+     * the transport has already answered once — otherwise a stale socket left
+     * by a dead daemon reports a routing problem. This call is what makes it
+     * sound; do not remove it without also removing that.
+     */
+    private suspend fun handshake() {
+        val hello = client.hello()
+        if (hello.protocol != PROTOCOL_VERSION) {
+            throw DaemonFailure(
+                DaemonFailure.Kind.INTERNAL,
+                "The VPN helper speaks daemon protocol ${hello.protocol}, but this KVN speaks " +
+                    "$PROTOCOL_VERSION. Update whichever is older — the helper is shoesd " +
+                    "${hello.daemonVersion.ifBlank { "(unknown version)" }}.",
+            )
+        }
+        log.i {
+            "shoesd ${hello.daemonVersion} (shoes ${hello.engineVersion}), " +
+                "protocol ${hello.protocol}, capabilities ${hello.capabilitiesList}"
+        }
     }
 
     override suspend fun stop() {
@@ -162,13 +218,29 @@ class ShoesDaemonEngine(
      * than assuming the tunnel died. Only a `GetStatus` reply that says the
      * session is gone can turn into [EngineEvent.Died]; an unreachable
      * daemon just means the next round tries again, forever.
+     *
+     * The backoff is reset by a subscription that *delivered* a status, not
+     * by one that was merely established. Those differ, and the difference is
+     * a battery: if `WatchStatus` is rejected the instant it opens — a
+     * permission change, a daemon that answers `GetStatus` and refuses
+     * streams — while `GetStatus` keeps answering, [reconnect] returns
+     * immediately every round and nothing here would ever escalate. That is a
+     * resubscribe every [initialBackoffMs] forever, with a warning logged
+     * each time, on a laptop. Carrying the backoff across consecutive fruitless
+     * cycles turns it into one every [MAX_BACKOFF_MS] instead, without
+     * changing the contract: this loop still never gives up and still never
+     * reports [EngineEvent.Died] for unreachability alone.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun watchStatusForever() {
         var backoff = initialBackoffMs
         while (true) {
+            var delivered = false
             try {
-                client.watchStatus().collect(::handleLiveStatus)
+                client.watchStatus().collect { status ->
+                    delivered = true
+                    handleLiveStatus(status)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -180,11 +252,28 @@ class ShoesDaemonEngine(
                 // whatever else a broken transport can throw.
                 log.w(e) { "WatchStatus stream dropped; reconnecting" }
             }
+            backoff = if (delivered) initialBackoffMs else nextBackoff(backoff)
             backoff = reconnect(backoff)
         }
     }
 
-    /** In-stream mapping: unconditional, exactly what a live status says right now. */
+    /**
+     * In-stream mapping: unconditional, exactly what a live status says right
+     * now.
+     *
+     * `STOPPED` splits on one question only — did *this* client ask for it?
+     * "requested" says yes and is not a death; anything else, including a
+     * blank reason, is. A blank reason is a daemon that stopped without
+     * saying why, not a daemon that did not stop: swallowing it left the UI
+     * showing Connected over a tunnel carrying nothing, with no event ever
+     * arriving to correct it. [handleGoneStatus] has always read a blank
+     * reason this way — as `Died(null)`, the generic "stopped unexpectedly" —
+     * and the two paths describe the same daemon.
+     *
+     * `Died(null)` rather than `Died("")`: the reason is the sentence a user
+     * is shown, and an empty one would replace the controller's fallback
+     * wording with nothing at all.
+     */
     private suspend fun handleLiveStatus(status: Status) {
         when (status.state) {
             StatusState.RUNNING -> {
@@ -192,10 +281,10 @@ class ShoesDaemonEngine(
                 _events.emit(EngineEvent.Running)
             }
             StatusState.STOPPED -> {
-                if (status.reason != REQUESTED && status.reason.isNotBlank()) {
-                    emitDied(status.reason)
-                } else {
+                if (status.reason == REQUESTED) {
                     sawRunning = false
+                } else {
+                    emitDied(status.reason.ifBlank { null })
                 }
             }
             else -> Unit
@@ -204,10 +293,14 @@ class ShoesDaemonEngine(
 
     /**
      * Polls [DaemonClient.status] with exponential backoff (doubling from
-     * [initialBackoffMs], capped at [MAX_BACKOFF_MS]) until it can
-     * resubscribe. Always returns [initialBackoffMs] — every path out of
-     * this function resets the backoff on the way out — so the *next* drop
-     * starts fresh rather than inheriting how long this one took to settle.
+     * [initialBackoff], capped at [MAX_BACKOFF_MS]) until it can resubscribe,
+     * and returns the delay it settled on so the caller can carry it. The
+     * reset lives in [watchStatusForever] instead, where the one fact that
+     * justifies it is known: whether the last subscription actually delivered
+     * a status. Returning [initialBackoffMs] unconditionally from here — as
+     * this did — meant a stream that failed instantly, round after round,
+     * never escalated at all.
+     *
      * A `GetStatus` that keeps failing only makes this loop wait longer
      * between tries; it never gives up and never reports [EngineEvent.Died]
      * on unreachability alone, which would turn a dead network into a false
@@ -230,13 +323,13 @@ class ShoesDaemonEngine(
                     // "report Died" — there is nothing this catch could do
                     // with the exception besides exactly what it already
                     // does below.
-                    backoff = (backoff * BACKOFF_MULTIPLIER).coerceAtMost(MAX_BACKOFF_MS)
+                    backoff = nextBackoff(backoff)
                     continue
                 }
             if (status.state == StatusState.STOPPED) {
                 handleGoneStatus(status)
             }
-            return initialBackoffMs
+            return backoff
         }
     }
 
@@ -289,6 +382,5 @@ class ShoesDaemonEngine(
     private companion object {
         const val DEFAULT_STATS_INTERVAL_MS = 1000
         const val DEFAULT_INITIAL_BACKOFF_MS = 500L
-        const val MAX_BACKOFF_MS = 15_000L
     }
 }
