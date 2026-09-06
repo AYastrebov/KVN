@@ -57,5 +57,54 @@ class ShoesBinaryPlugin : Plugin<Project> {
             cacheDir.set(downloadCache)
             installDir.set(rootDir.resolve("androidApp/libs"))
         }
+
+        // The daemon ships as its own asset rather than inside
+        // shoes-<os>-<arch>.tar.gz: different feature set, different build,
+        // and the CLI's consumers should not silently start receiving a root
+        // daemon. Unpacked, unlike the AAR, because the tarball holds a bare
+        // executable — see `payloadOf` in DownloadShoesAssetTask.
+        //
+        // Not registered at all where no asset exists, so `gradle tasks` on
+        // Windows tells the truth rather than offering a task that 404s.
+        val daemonAsset =
+            daemonAssetName(
+                osName = System.getProperty("os.name").orEmpty(),
+                arch = System.getProperty("os.arch").orEmpty(),
+            )
+        if (daemonAsset != null) {
+            project.tasks.register("downloadShoesDaemon", DownloadShoesAssetTask::class.java) {
+                group = "shoes"
+                description = "Download the shoesd daemon from GitHub releases → desktopApp/daemon/"
+                repo.set(ext.repo)
+                version.set(ext.shoesVersion)
+                assetName.set(daemonAsset)
+                unpack.set(true)
+                cacheDir.set(downloadCache)
+                installDir.set(rootDir.resolve("desktopApp/daemon"))
+            }
+        }
     }
 }
+
+/**
+ * Which `shoesd` asset this build machine needs, or null where there is none.
+ *
+ * Resolved at configuration time from the *host*, because jpackage bundles a
+ * runtime and a daemon for the machine it runs on — there is no
+ * cross-packaging here, so the host is the target.
+ *
+ * Null rather than a default: an unknown architecture with a guessed asset
+ * downloads a binary that cannot execute, and the failure surfaces at the
+ * install prompt as a permissions error instead of at build time as a missing
+ * release asset.
+ */
+internal fun daemonAssetName(
+    osName: String,
+    arch: String,
+): String? =
+    when {
+        osName.startsWith("Mac") && arch == "aarch64" -> "shoesd-macos-arm64.tar.gz"
+        osName.startsWith("Linux") && arch == "aarch64" -> "shoesd-linux-arm64.tar.gz"
+        osName.startsWith("Linux") && arch in setOf("amd64", "x86_64") -> "shoesd-linux-x86_64.tar.gz"
+        else -> null
+    }

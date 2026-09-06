@@ -83,8 +83,12 @@ compose.desktop {
                 iconFile.set(project.file("appIcons/MacosIcon.icns"))
                 bundleID = "com.github.kvn.desktopApp"
             }
-            // Nothing is bundled: there is no desktop engine yet. When one
-            // lands, `appResourcesRootDir` is how the binary rides along.
+            // The daemon rides inside the app so an installed KVN is
+            // self-contained. It is never executed from here — `shoesd
+            // install` copies it to a root-owned path first, because a root
+            // daemon running from a user-writable bundle is a privilege
+            // escalation.
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("daemon"))
         }
     }
 }
