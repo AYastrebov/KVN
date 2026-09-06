@@ -5,7 +5,12 @@ cd "$(git rev-parse --show-toplevel)"
 
 START=$(date +%s)
 
-if ./gradlew ktlintCheck detekt; then
+# build-logic is a separate invocation because it is an *included build*: a
+# root `./gradlew ktlintCheck detekt` does not reach it, so for as long as the
+# hook ran only that, build-logic's own analysis ran nowhere. It went red
+# unnoticed the first time a convention plugin grew — and it is where the
+# build's logic now lives, so it is exactly the code that needs the gate.
+if ./gradlew ktlintCheck detekt && ./gradlew -p build-logic ktlintCheck detekt; then
     ELAPSED=$(( $(date +%s) - START ))
     echo "[pre-commit] OK (${ELAPSED}s)"
     exit 0
