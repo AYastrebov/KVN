@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -80,7 +81,11 @@ class DesktopVpnControllerTest {
      *
      * Bounded, not a sleep: either [condition] becomes true promptly and this
      * returns immediately, or the real timeout fails the test loudly rather
-     * than racing silently.
+     * than racing silently. The loop body must itself suspend
+     * (`yield()`) — `runCurrent()` is not a suspending call, so a loop of
+     * `runCurrent()` alone has no suspension point for `withTimeout` to act
+     * on and would spin forever on a condition that never becomes true,
+     * rather than actually timing out.
      *
      * `RedundantSuspendModifier` is a false positive here: the body calls
      * `withContext`, itself `suspend` — the rule does not use full type
@@ -94,6 +99,7 @@ class DesktopVpnControllerTest {
             withTimeout(REAL_WAIT_TIMEOUT_MS) {
                 while (!condition()) {
                     runCurrent()
+                    yield()
                 }
             }
         }
