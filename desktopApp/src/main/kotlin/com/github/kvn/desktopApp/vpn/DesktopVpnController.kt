@@ -5,7 +5,6 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.vpn.VpnController
@@ -207,8 +206,12 @@ class DesktopVpnController(
             val config = parseShareLink(shareLink)
             requirePortHoppingHasLiteralIp(config)
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns)
+            // Written for diagnosis only. The daemon takes the YAML in the
+            // Start request; this file is what a user can paste into a bug
+            // report, and the only thing that makes a rejected config
+            // readable after the fact. It carries credentials, so the
+            // directory stays owner-only.
             writeAtomically(paths.configYaml, yaml)
-            writeAtomically(paths.dnsServers, dns.advertisedIps().joinToString(","))
             config
         }.getOrElse { failure ->
             log.e(failure) { "Failed to prepare the tunnel" }

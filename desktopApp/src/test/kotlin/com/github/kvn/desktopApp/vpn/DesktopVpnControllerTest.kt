@@ -4,7 +4,6 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LogFileStore
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.advertisedIps
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -52,13 +51,21 @@ class DesktopVpnControllerTest {
             val yaml = read(paths.configYaml)
             assertTrue(yaml.startsWith("- device_fd: 0"), yaml)
             assertTrue("example.com:443" in yaml, yaml)
-            assertEquals(
-                DnsChoice.Preset(DnsProvider.Cloudflare).advertisedIps().joinToString(","),
-                read(paths.dnsServers),
-            )
             engine.emit(EngineEvent.Running)
             runCurrent()
             assertEquals(VpnState.Connected(), controller.state.value)
+        }
+
+    @Test
+    fun writesOnlyTheConfigFile() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            runCurrent()
+
+            val names = SystemFileSystem.list(root).map { it.name }.toSet()
+            assertTrue(DesktopPaths.CONFIG_YAML in names, "$names")
+            assertFalse("dns-servers.txt" in names, "the daemon takes resolvers in the request: $names")
         }
 
     @Test
