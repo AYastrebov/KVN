@@ -9,7 +9,12 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import co.touchlab.kermit.Logger
 import com.github.kvn.App
+import com.github.kvn.desktopApp.daemon.DaemonChannel
+import com.github.kvn.desktopApp.daemon.DaemonClient
+import com.github.kvn.desktopApp.daemon.DaemonPaths
+import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
+import com.github.kvn.desktopApp.vpn.DesktopEngine
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.DesktopVpnController
 import com.github.kvn.desktopApp.vpn.EngineLog
@@ -22,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.awt.Dimension
+import java.nio.file.Files
 import javax.imageio.ImageIO
 
 private const val WINDOW_WIDTH_DP = 800
@@ -58,13 +64,43 @@ private fun loadAppIcon(): Painter? =
 private fun appScope(dispatcher: CoroutineDispatcher = Dispatchers.Default): CoroutineScope =
     CoroutineScope(SupervisorJob() + dispatcher)
 
+/**
+ * The only place in the app that branches on the operating system.
+ *
+ * Windows stays simulated: there is no daemon for it, so `socketExists` there
+ * would be a socket belonging to something else. macOS and Linux both get the
+ * real engine when a daemon is listening, and both fall back to the simulation
+ * when one is not — falling back rather than failing is what lets the app open
+ * and offer to install one.
+ *
+ * Nothing below this line asks what OS it is on. When the engine needs to know
+ * whether routes and DNS are managed, it reads `capabilities` from `Hello`,
+ * which the daemon reports rather than the client inferring.
+ */
+internal fun selectEngine(
+    osName: String,
+    socketExists: Boolean,
+    scope: CoroutineScope,
+): DesktopEngine =
+    if ((osName.startsWith("Mac") || osName.startsWith("Linux")) && socketExists) {
+        ShoesDaemonEngine(DaemonClient(DaemonChannel.open(DaemonPaths.socket)), scope)
+    } else {
+        SimulatedEngine(scope)
+    }
+
 fun main() {
     val paths = DesktopPaths.forCurrentUser().ensureExists()
     val store = LogFileStore(paths.logDir)
     // Process-lifetime scope: the app has no shutdown hook to run, and the JVM
     // process exiting (window close → exitApplication) tears this down with it.
     val scope = appScope()
-    val controller = DesktopVpnController(SimulatedEngine(scope), paths, EngineLog(store), scope)
+    val engine =
+        selectEngine(
+            osName = System.getProperty("os.name").orEmpty(),
+            socketExists = Files.exists(DaemonPaths.socket),
+            scope = scope,
+        )
+    val controller = DesktopVpnController(engine, paths, EngineLog(store), scope)
     val configStore = KSafeConfigStore(KSafe())
     val diagnostics = DesktopDiagnosticsLog(store)
     val appIcon = loadAppIcon()
