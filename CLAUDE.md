@@ -25,11 +25,15 @@ KVN/
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
 │   └── KVNTunnel/        # Network Extension (pure Swift, subclasses ShoesPacketTunnelProvider)
-├── build-logic/          # Gradle convention plugin for fetching the Android AAR
+├── build-logic/          # Gradle convention plugins — build scripts declare, this holds the logic
 │   └── src/main/kotlin/com/github/kvn/gradle/
-│       ├── ShoesBinaryPlugin.kt        # Registers downloadShoesAndroid
+│       ├── ShoesBinaryPlugin.kt        # Registers downloadShoesAndroid / downloadShoesDaemon
 │       ├── ShoesBinaryExtension.kt     # Configurable repo and release version
-│       └── DownloadShoesAssetTask.kt   # Release asset → AAR
+│       ├── DownloadShoesAssetTask.kt   # Release asset → AAR / shoesd
+│       ├── DesktopPackagingPlugin.kt   # `com.github.kvn.desktop-packaging`, applied by desktopApp
+│       ├── DesktopPackagingExtension.kt        # appName / installRoot / daemonBinaryName
+│       ├── FixDaemonExecuteBitInAppImage.kt    # chmod +x shoesd in a finished app image
+│       └── FixDaemonExecuteBitInLinuxPackage.kt # …and inside a finished .deb / .rpm
 ```
 
 ## Platform Architecture

@@ -46,5 +46,9 @@ gradlePlugin {
             id = "com.github.kvn.shoes-binary"
             implementationClass = "com.github.kvn.gradle.ShoesBinaryPlugin"
         }
+        register("desktopPackaging") {
+            id = "com.github.kvn.desktop-packaging"
+            implementationClass = "com.github.kvn.gradle.DesktopPackagingPlugin"
+        }
     }
 }
