@@ -81,6 +81,23 @@ class DesktopVpnController(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             engine.events.collect(::onEvent)
         }
+
+        // Ask the engine what it already has. A real engine's session
+        // outlives this process, so starting at Disconnected unconditionally
+        // would show "off" over a live tunnel. A failure here is not an
+        // error state: it means we could not ask, and Disconnected is the
+        // honest thing to show until the user acts.
+        scope.launch {
+            val existing = runCatching { engine.currentState() }.getOrNull()
+            if (existing != null && existing.running && _state.value == VpnState.Disconnected) {
+                engineLog.append("adopted a session already running")
+                _state.value =
+                    VpnState.Connected(
+                        uploadBytes = existing.uploadBytes,
+                        downloadBytes = existing.downloadBytes,
+                    )
+            }
+        }
     }
 
     override fun start(
