@@ -12,6 +12,31 @@
 
 **shoes side:** `docs/shoes-agent-prompt-linux-daemon.md`. That work happens in the shoes repo and is not part of this plan. Tasks 3 and 9 depend on it shipping a release asset; everything else does not.
 
+**Status:** executed, merged to `master`, except **Task 9 (live verification),
+which has not been done** — no `shoesd` has yet carried traffic on either
+platform. The task bodies below are the plan as written and are left intact as
+that record. The shared divergence list lives in the macOS plan's
+"Divergences" section, since the two plans were implemented as one stretch of
+work; three Linux-specific ones are below.
+
+## Divergences
+
+1. **Task 7 grew from "build an RPM" into a packaging convention plugin.**
+   `DesktopPackagingPlugin` in `build-logic` now owns the dmg, deb and RPM, and
+   makes packaging depend on `downloadShoesDaemon` so a clean checkout cannot
+   quietly build a daemon-less package. `build-logic` itself was brought under
+   the ktlint/detekt gate, which had never been checking it.
+
+2. **Both Linux packages are post-processed to restore `shoesd`'s execute
+   bit.** Neither `dpkg-deb` nor `rpmrebuild` preserved it through jpackage,
+   and a root daemon at mode 644 cannot be exec'd even by root. `rpmrebuild`
+   and `dpkg-deb` are therefore host prerequisites for packaging, which the
+   plan did not name.
+
+3. **The app runs and ships JetBrains Runtime 21,** because the stock runtime
+   does not scale on Linux HiDPI displays. Nothing in this plan predicted a
+   runtime swap.
+
 ---
 
 ## Relationship to the macOS plan
