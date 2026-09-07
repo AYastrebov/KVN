@@ -47,7 +47,9 @@ import org.gradle.api.tasks.TaskAction
  * macOS is the exception, and the reason it needs no package-level twin:
  * `packageDmg` *does* consume `createDistributable`'s app image, so this task
  * is the whole fix there — provided it has run first, which is what
- * `wireMacOsInstallers` makes certain.
+ * `DesktopPackagingPlugin`'s `wireAppImageConsumers` makes certain. The same
+ * wiring covers `runDistributable`, on every platform: it launches the app
+ * image, and `shoesd install` is what execs the daemon inside it.
  */
 abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
     /**

@@ -23,6 +23,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+/** What both the assertion and the transport selection say when nothing loaded. */
+private const val NO_TRANSPORT = "neither epoll nor kqueue loaded — the classifier for this platform is missing"
+
 /**
  * The transport cannot be faked, so this is the one test that binds a real
  * Unix socket. Unlike the macOS plan's version it is not skipped off its
@@ -58,33 +61,62 @@ class DaemonChannelTest {
                 .build()
     }
 
-    private fun newServerGroup(): EventLoopGroup =
+    /**
+     * Which native transport this host actually loaded, resolved once.
+     *
+     * Mirrors `DaemonChannel.open`'s epoll → kqueue → error shape rather than
+     * an `if/else` that treats "not epoll" as "kqueue". On a host where
+     * neither loaded, the else-branch built a kqueue group and died inside
+     * Netty with an `UnsatisfiedLinkError` whose text depends on which library
+     * was probed first — burying
+     * [aNativeTransportIsAvailableOnThisHost]'s sentence, which is the one
+     * that says what is actually wrong.
+     *
+     * Resolved once, and not per helper, so the event loop group and the
+     * channel type cannot disagree about which transport this is.
+     */
+    private enum class ServerTransport {
+        EPOLL,
+        KQUEUE,
+        ;
+
+        companion object {
+            fun current(): ServerTransport =
+                when {
+                    Epoll.isAvailable() -> EPOLL
+                    KQueue.isAvailable() -> KQUEUE
+                    else -> error(NO_TRANSPORT)
+                }
+        }
+    }
+
+    private fun newServerGroup(transport: ServerTransport): EventLoopGroup =
         MultiThreadIoEventLoopGroup(
-            if (Epoll.isAvailable()) EpollIoHandler.newFactory() else KQueueIoHandler.newFactory(),
+            when (transport) {
+                ServerTransport.EPOLL -> EpollIoHandler.newFactory()
+                ServerTransport.KQUEUE -> KQueueIoHandler.newFactory()
+            },
         )
 
-    private fun serverChannelType(): Class<out ServerDomainSocketChannel> =
-        if (Epoll.isAvailable()) {
-            EpollServerDomainSocketChannel::class.java
-        } else {
-            KQueueServerDomainSocketChannel::class.java
+    private fun serverChannelType(transport: ServerTransport): Class<out ServerDomainSocketChannel> =
+        when (transport) {
+            ServerTransport.EPOLL -> EpollServerDomainSocketChannel::class.java
+            ServerTransport.KQUEUE -> KQueueServerDomainSocketChannel::class.java
         }
 
     @Test
     fun aNativeTransportIsAvailableOnThisHost() {
-        assertTrue(
-            Epoll.isAvailable() || KQueue.isAvailable(),
-            "neither epoll nor kqueue loaded — the classifier for this platform is missing",
-        )
+        assertTrue(Epoll.isAvailable() || KQueue.isAvailable(), NO_TRANSPORT)
     }
 
     @Test
     fun connectsToAUnixSocketAndCompletesAnRpc() {
-        val group = newServerGroup().also { serverGroup = it }
+        val transport = ServerTransport.current()
+        val group = newServerGroup(transport).also { serverGroup = it }
         server =
             NettyServerBuilder
                 .forAddress(DomainSocketAddress(socketPath.toFile()))
-                .channelType(serverChannelType())
+                .channelType(serverChannelType(transport))
                 .bossEventLoopGroup(group)
                 .workerEventLoopGroup(group)
                 .addService(HelloOnly())

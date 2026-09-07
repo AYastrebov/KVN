@@ -252,7 +252,8 @@ internal data class DesktopPackagingTarget(
  * `createRuntimeImage` + `prepareAppResources`, `packageDmg` *consumes*
  * `createDistributable`'s finished app image (confirmed with `--dry-run`), so
  * repairing that image before the dmg is built repairs the dmg. Making that
- * ordering a real edge rather than a hope is [wireMacOsInstallers]' job.
+ * ordering a real edge rather than a hope is `wireAppImageConsumers`' job, via
+ * [appImageConsumers].
  */
 internal fun desktopPackagingTargets(osName: String): List<DesktopPackagingTarget> =
     listOf(
