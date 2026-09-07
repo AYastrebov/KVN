@@ -33,7 +33,14 @@ dependencies {
     implementation(libs.grpc.protobuf)
     implementation(libs.grpc.kotlin.stub)
     implementation(libs.protobuf.kotlin)
+    // Both macOS classifiers, for the same reason as the two Linux ones below:
+    // `DaemonChannel` picks its transport by asking Netty what loaded, and on
+    // an Intel Mac `KQueue.isAvailable()` is false unless this artifact is
+    // present — so an Intel host with a daemon socket would find no transport
+    // at all. There is no Intel macOS `shoesd` asset today, which makes that
+    // narrow rather than impossible; declaring it costs a few hundred KB.
     implementation(variantOf(libs.netty.transport.native.kqueue) { classifier("osx-aarch_64") })
+    implementation(variantOf(libs.netty.transport.native.kqueue) { classifier("osx-x86_64") })
 
     // Both Linux classifiers, unconditionally. The Java classes arrive
     // transitively via netty-transport-classes-epoll and cost nothing on a

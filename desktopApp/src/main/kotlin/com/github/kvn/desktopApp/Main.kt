@@ -26,6 +26,7 @@ import com.github.kvn.desktopApp.vpn.SimulatedEngine
 import com.github.kvn.engine.LogFileStore
 import com.github.kvn.storage.KSafeConfigStore
 import eu.anifantakis.lib.ksafe.KSafe
+import io.grpc.ManagedChannel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,12 +107,31 @@ internal fun selectEngine(
     osName: String,
     socketExists: Boolean,
     scope: CoroutineScope,
-): DesktopEngine =
-    if ((osName.startsWith("Mac") || osName.startsWith("Linux")) && socketExists) {
-        ShoesDaemonEngine(DaemonClient(DaemonChannel.open(DaemonPaths.socket)), scope)
-    } else {
+    openChannel: () -> ManagedChannel = { DaemonChannel.open(DaemonPaths.socket) },
+): DesktopEngine {
+    if (!(osName.startsWith("Mac") || osName.startsWith("Linux")) || !socketExists) {
+        return SimulatedEngine(scope)
+    }
+    // `DaemonChannel.open` throws when Netty has no native Unix-socket
+    // transport for this host — an architecture whose classifier is not
+    // declared, or a native library that will not load. Uncaught, that
+    // propagates out of `main()` and the app never opens a window: the user
+    // cannot reach the logs, the settings, or anything else, because a
+    // *daemon* problem killed the *app*. Falling back keeps the promise the
+    // KDoc above makes.
+    //
+    // Not silent: the fallback is the simulated engine, which reports a
+    // connection and carries nothing, so the reason has to reach the log
+    // rather than only this branch.
+    return try {
+        ShoesDaemonEngine(DaemonClient(openChannel()), scope)
+    } catch (
+        @Suppress("TooGenericExceptionCaught") e: Exception,
+    ) {
+        log.w(e) { "Could not open the daemon socket; falling back to the simulated engine" }
         SimulatedEngine(scope)
     }
+}
 
 /**
  * Waits for the daemon's socket to appear, up to [timeoutMs].
