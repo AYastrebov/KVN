@@ -10,6 +10,130 @@
 
 **Spec:** `docs/superpowers/specs/2026-09-04-macos-daemon-engine-design.md`
 
+**Status:** executed, merged to `master`. The task bodies below are the plan as
+written before implementation and are left intact as that record; **read
+"Divergences" first** — several tasks were carried out differently, Linux
+arrived as a second consumer while this was being built and generalised three
+of them, and a body of packaging work landed that this plan never anticipated.
+The spec has been revised to describe what shipped.
+
+## Divergences
+
+Where the code disagrees with a task below, the code is right.
+
+1. **Task 2 built a transport selector, not a kqueue channel.** `DaemonChannel`
+   tries `Epoll.isAvailable()` and then `KQueue.isAvailable()`, and errors with
+   the host architecture when neither loaded. It asks Netty what loaded rather
+   than reading `os.name`, because `Epoll.isAvailable()` is false on a Linux
+   host whose native artifact is missing for its architecture. The
+   `netty-transport-native-epoll` artifact ships beside the kqueue one, with
+   the `linux-x86_64` and `linux-aarch_64` classifiers. `DaemonChannelTest`
+   consequently runs on both platforms instead of being skipped off macOS, and
+   `open` documents a once-per-process contract its event loop group makes
+   unavoidable.
+
+2. **The socket is `/var/run/shoesd/shoesd.sock`,** not `/var/run/shoesd.sock`.
+   The daemon's own `DEFAULT_SOCKET_PATH` moved into a directory; the constant
+   in `DaemonPaths` follows it.
+
+3. **A `DaemonTypes.kt` file of type aliases was added**, which no task called
+   for. The vendored `daemon.proto` sets no `option java_multiple_files`, so
+   protoc nests every message inside a `DaemonOuterClass` wrapper and the type
+   is really `shoes.daemon.v1.DaemonOuterClass.StartRequest`. The proto is
+   vendored byte-for-byte and never edited locally, so the aliases carry the
+   names the rest of the plan codes against. Nested enums need their own
+   top-level aliases (`StatusState`, `StopReplyOutcome`) because Kotlin does
+   not resolve a nested classifier through a type-alias qualifier.
+
+4. **Task 7's engine gained a `Hello` handshake before every `Start`,** and a
+   status watch that is persistent rather than per-session. The handshake
+   checks `HelloReply.protocol` against `PROTOCOL_VERSION`, and it is also what
+   makes the `UNAVAILABLE` split in point 5 sound. The persistent watch starts
+   at construction and outlives every start/stop pair, which is what lets a
+   relaunched app discover a session it did not start; a dropped stream backs
+   off and re-asks `GetStatus` rather than being read as a death. A
+   `stopRequested` flag makes sure a stop this client asked for can never be
+   read back as one, even when the stream was down for the `STOPPED` that would
+   have cleared it.
+
+5. **Task 3's error mapping splits `UNAVAILABLE` by call.** From `Start` it
+   becomes `Kind.NETWORK` — "Could not configure routes or DNS." — because the
+   daemon reserves that code for the routes/DNS revert path. From anything else
+   it stays "The VPN daemon is not reachable." `NOT_FOUND` maps to
+   `Kind.NOT_RUNNING`, which the plan's table omitted.
+
+6. **Task 9 registers `downloadShoesDaemon` conditionally, and unpacks into a
+   subdirectory.** The task exists only where a `shoesd` asset exists for the
+   host's OS and architecture, so `gradle tasks` on Windows does not offer a
+   404. The binary lands in `desktopApp/daemon/<os>[-<arch>]/` rather than
+   `desktopApp/daemon/`, because Compose's `prepareAppResources` syncs only
+   `common`, `<os>` and `<os>-<arch>` subdirectories and silently skips a file
+   at the resources root — a packaged app with an empty `resources/`,
+   confirmed with `rpm -qlp` before the fix. `DownloadShoesAssetTask` also
+   learned to unpack tarballs and restore the execute bit `File.copyTo` drops.
+
+7. **Task 10's elevation became an `Elevation` interface with two
+   implementations,** `OsascriptElevation` and `PkexecElevation`, rather than
+   an `osascript` call inside the installer. Both arms are then testable on
+   either host. The macOS arm has to read the child's *output* to tell a
+   cancelled dialog from a failed install, because `osascript` exits 1 for
+   both; the outcome type carries that output for exactly this reason. A
+   two-minute timeout bounds the wait, which on Linux is the only thing
+   between the user and a `pkexec` prompt that went to a terminal nobody can
+   see.
+
+8. **Task 11's `selectEngine` covers Linux as well as macOS, and falls back
+   rather than throwing.** `DaemonChannel.open` throwing used to propagate out
+   of `main()`, so a *daemon* problem meant the app never opened a window and
+   the user could not reach the logs or the settings. It now logs and returns
+   the simulation.
+
+9. **Task 12's startup flow waits for the socket.** `systemctl enable --now`
+   and `launchctl bootstrap` return before the daemon has bound anything, so
+   checking the socket in the microsecond after the installer returns reads
+   false on a perfectly good install. `awaitDaemonSocket` polls for up to ten
+   seconds; if the socket never appears the user is told so with the service
+   command, which is different advice from "the install failed".
+
+10. **Packaging work landed that no task anticipated.** Desktop packaging moved
+    into a `DesktopPackagingPlugin` convention plugin; an RPM ships beside the
+    deb and the dmg; both Linux packages are post-processed to restore
+    `shoesd`'s execute bit, since a root daemon at 644 cannot be exec'd even by
+    root; packaging depends on `downloadShoesDaemon` so a clean checkout cannot
+    build a daemon-less package silently; `build-logic` was brought under the
+    static-analysis gate that had never been checking it; and the app runs and
+    ships JetBrains Runtime 21 so Linux HiDPI scales.
+
+11. **The packaging work in point 10 was Linux-only at first, and macOS was
+    silently broken by it.** The app-image path it computed had no `.app`
+    suffix and the daemon path inside it was Linux's `lib/app/resources`, not
+    macOS's `Contents/app/resources`, so the repair task found no directory,
+    returned, and let a `KVN.app` ship `shoesd` at mode 644 — the mode at which
+    `shoesd install` cannot start at all. The guard that would have caught it
+    was itself disabled on macOS for the same reason. Both are now OS-aware,
+    `packageDmg` and `packageReleaseDmg` take a real dependency on the app-image
+    repair rather than trusting a finalizer to win a race against them, and the
+    daemon-required guard covers every platform that has a daemon to bundle.
+    Measured, not reasoned: a built `KVN-1.0.0.dmg` was mounted and its
+    `shoesd` checked at 755, extracted, and run.
+
+12. **A code review caught two more of the same shape.** `runDistributable`
+    reads the app image too and had no edge to the repair, so it could launch
+    the app from an unrepaired image — and the repair's own KDoc had named
+    `runDistributable` as a reason the app-image tasks are fixed at all. Worse,
+    losing that race is sticky: measured here, `packageDmg` copies whatever
+    mode it finds, and Gradle fingerprints content and paths rather than POSIX
+    modes, so a later chmod leaves the dmg `UP-TO-DATE` with a daemon nobody
+    can exec. All four consumers now take the edge, and the stale-directory
+    caveat is documented rather than left to be discovered.
+
+    The review's third finding, that the daemon-required guard should follow
+    `daemonAssetName` rather than the OS, was declined and the reasoning
+    pinned in a test: an Intel Mac has no `shoesd` asset, so that change would
+    make packaging *succeed* there and produce the daemon-less fake VPN the
+    guard exists to refuse. Failing is the intended outcome, and already was on
+    an unsupported Linux architecture.
+
 ## Global Constraints
 
 - **Never open a local SOCKS/HTTP proxy listener.** The founding rule; nothing in this plan adds a listener of any kind.
@@ -2107,10 +2231,10 @@ git commit -m "docs: record the macOS daemon engine and close the TunDevice foll
 
 ## After the plan: what needs a real daemon
 
-None of the above requires a running `shoesd`; everything is tested in-process or against a real socket with a fake server. These wait on the shoes release:
+None of the above requires a running `shoesd`; everything is tested in-process or against a real socket with a fake server. shoes 0.4.0 has since shipped the daemon assets, so nothing below is blocked any more — but **none of it has been done**, and until it has, the milestone is code that compiles and passes its tests rather than a client known to carry traffic:
 
-1. `./gradlew downloadShoesDaemon` succeeds and the binary lands in `desktopApp/daemon/`.
-2. `./gradlew :desktopApp:packageDmg`, install to `/Applications`, launch, press Install, and enter the password.
+1. `./gradlew downloadShoesDaemon` succeeds and the binary lands in `desktopApp/daemon/macos/`.
+2. `./gradlew :desktopApp:packageDmg`, install to `/Applications`, launch, accept the install prompt, and enter the password.
 3. Add a server, connect, watch the read-out tick, disconnect.
 4. Quit while connected, relaunch, and confirm the session is adopted as Connected.
 5. `netstat -rn` and `scutil --dns` identical before and after a session.

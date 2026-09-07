@@ -1,7 +1,9 @@
 # Desktop engine over the shoes daemon (Linux) — design
 
 **Date:** 2026-09-04
-**Status:** drafted for review
+**Status:** implemented, merged to `master`. The macOS sibling has been revised
+to describe what shipped on both platforms; where the two disagree, read that
+one as the current account of the shared gRPC client half.
 **Sibling:** [`2026-09-04-macos-daemon-engine-design.md`](./2026-09-04-macos-daemon-engine-design.md)
 
 ## Goal

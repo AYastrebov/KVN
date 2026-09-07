@@ -1,7 +1,12 @@
 # Desktop engine over the shoes daemon (macOS) — design
 
 **Date:** 2026-09-04
-**Status:** drafted for review
+**Status:** implemented, merged to `master`. This document has been revised to
+describe what shipped. Where the design and the code disagreed, the code won
+and the paragraph says so.
+**Sibling:** [`2026-09-04-linux-daemon-engine-design.md`](./2026-09-04-linux-daemon-engine-design.md).
+Linux became this design's second consumer within days, which is what turned
+several decisions below from macOS-specific into platform-neutral ones.
 
 ## Goal
 
@@ -10,9 +15,13 @@ privileged daemon over gRPC on a Unix domain socket. The desktop UI harness
 becomes a working VPN client on macOS, and `DesktopEngine` proves it was the
 right seam.
 
-Linux and Windows stay simulated. The daemon's protocol already carries a
-`capabilities` list precisely so a client asks rather than infers, and nothing
-in this design may branch on the operating system outside two named places.
+Windows stays simulated. Linux was out of scope when this was written and is
+not any more: the sibling spec above took the whole gRPC client half unchanged
+and added a second host-networking backend under it, so the shipped code runs
+the daemon engine on macOS and Linux alike. The daemon's protocol already
+carries a `capabilities` list precisely so a client asks rather than infers,
+and nothing in this design may branch on the operating system outside two
+named places.
 
 ## Why a daemon and not a Network Extension
 
@@ -27,12 +36,14 @@ way it took this one.
 
 ## What already exists
 
-**On the shoes side** (PR #20, `feature/macos-daemon`, unmerged at time of
-writing): `shoesd`, a root launchd daemon hosting `shoes::control`
+**On the shoes side** (PR #20, `feature/macos-daemon`, unmerged when this was
+written and since landed): `shoesd`, a root launchd daemon hosting `shoes::control`
 in-process. It creates the utun, owns routes and DNS, reverts them on stop or
 crash, watches the routing table, and serves seven RPCs over a Unix socket
 authenticated by peer credentials. Its contract is
-`proto/shoes/daemon/v1/daemon.proto`. Released as `shoesd-macos-arm64.tar.gz`.
+`proto/shoes/daemon/v1/daemon.proto`. Shipped in shoes 0.4.0 as
+`shoesd-macos-arm64.tar.gz`, beside the `shoesd-linux-x86_64` and
+`shoesd-linux-arm64` assets the sibling design consumes.
 
 **On the KVN side:** the harness from
 `2026-09-03-desktop-ui-harness-design.md`. `DesktopEngine` with three events,
@@ -69,7 +80,7 @@ second `writeAtomically` call in `DesktopVpnController.prepare`.
 The YAML carries the user's credentials, so the file stays owner-only via the
 existing `restrictToOwner` on `DesktopPaths.root`.
 
-### 3. The channel is built by hand, and that is the one real risk
+### 3. The channel is built by hand, and that was the one real risk
 
 grpc-java's Unix-socket support is epoll-only: `UdsNettyChannelProvider`
 reports itself unavailable unless the epoll channel type loaded, so on macOS a
@@ -83,6 +94,30 @@ internal, and its gRPC module is still labelled experimental. If it later
 exposes a channel hook, swapping is a one-file change because the generated
 stubs are unaffected.
 
+**What shipped**, once Linux arrived, is a transport *selector* rather than a
+kqueue channel: `DaemonChannel.open` tries `Epoll.isAvailable()`, then
+`KQueue.isAvailable()`, and fails loudly with the host architecture in the
+message when neither loaded. The choice is made by asking Netty what loaded,
+not by reading `os.name` — `Epoll.isAvailable()` is false on a Linux host whose
+native artifact is missing for its architecture, and an OS-name branch would
+answer "epoll" there and fail later with something unreadable. That is also
+why it does not count against decision 8's rule: nothing there decides what
+the app *does*.
+
+The group is a `MultiThreadIoEventLoopGroup` over the transport's own
+`IoHandlerFactory`. Netty 4.2 unified every transport behind that one group
+type and deprecated the transport-named `EpollEventLoopGroup` /
+`KQueueEventLoopGroup`, which survive only as thin aliases of exactly this
+call.
+
+`open` is once-per-process. The event loop group it creates is caller-supplied
+as far as grpc-java is concerned, so `shutdownNow` on the channel never stops
+it; its threads die with the process. A reconnect path reuses the channel —
+gRPC reconnects a broken transport itself — rather than calling this again.
+
+The risk this heading names is retired: the transport was proven against a
+real socket before anything was built on it, exactly as risk 2 below required.
+
 ### 4. State mapping, and where `Starting` goes
 
 The daemon reports four states; `DesktopEngine` has three events. The mapping:
@@ -95,6 +130,16 @@ The daemon reports four states; `DesktopEngine` has three events. The mapping:
 | `STOPPED`, reason `"requested"` | *(nothing)* | A requested stop is not a death |
 | `STOPPED`, any other reason | `Died(reason)` | The controller turns it into sticky `Error` |
 | `Stats` stream | `Traffic(up, down)` | |
+
+Two things the shipped engine added that this table does not imply. `Hello`
+runs before every `Start`, because `HelloReply.protocol` is what a client
+verifies before trusting field meanings in the one message that carries
+routing and DNS instructions to a root process — and because it is what makes
+`Start`'s UNAVAILABLE readable as "routes or DNS failed" rather than "the
+daemon is unreachable" (see [Error handling](#error-handling)). And the status
+watch is persistent rather than per-session: it starts at construction and
+outlives every start/stop pair, which is what lets a relaunched app discover a
+session it did not start.
 
 `active_connections` on the stats stream is ignored in this milestone. It is
 the one figure the server list would want and there is nowhere to show it yet;
@@ -138,31 +183,76 @@ IPv4 preference.
 What we send in `exclude` is the single resolved IPv4 address of the parsed
 config's `host` — the proxy server the tunnel carries. `ServerConfig.host` may
 already be a literal, in which case resolution is a no-op. A custom IPv6 DNS
-resolver is rejected in the UI before `Start`, with a message saying why,
-rather than surfacing the daemon's error.
+resolver is refused before the daemon ever sees it —
+`DesktopVpnController.start` checks `dns.advertisedIps()` for a colon before
+anything else and fails the connect with a sentence naming the address and the
+setting to change, rather than surfacing the daemon's error, which names the
+wire field. Desktop-only by construction: iOS keeps accepting v6 resolvers,
+which its extension advertises with no daemon in the way.
 
-### 7. Install is a button, and the binary rides in the app
+### 7. Install is offered by the app, and the binary rides in it
 
-When the socket is absent, the status pane offers an Install action. It runs
-the bundled `shoesd install` through the macOS administrator dialog, which
-copies the binary to `/Library/PrivilegedHelperTools`, writes the launchd plist
-and bootstraps it.
+When the socket is absent, KVN offers to install. **What shipped** is a
+startup prompt rather than a status-pane button: `shouldOfferInstall` gates on
+OS, a missing socket and a bundled binary actually being present, and
+`askToInstall` raises a Swing dialog from `main()` before the window exists,
+because the engine choice below it depends on the answer. Agreeing runs the
+bundled `shoesd install` under the platform's administrator prompt, which
+copies the binary somewhere root-owned — `/Library/PrivilegedHelperTools` on
+macOS — writes the launchd plist and bootstraps it.
+
+Installing is not the same as listening: `systemctl enable --now` and
+`launchctl bootstrap` return before the socket is bound, so `main()` polls for
+the socket for up to ten seconds and, if it never appears, says so with the
+service command rather than silently running the simulation. A refused or
+failed install is not fatal either — the app opens on the simulation and the
+message carries the manual `sudo shoesd install` line.
 
 The elevation prompt is raised with `osascript -e 'do shell script … with
 administrator privileges'`, which is what Clash Verge Rev, Clash Nyanpasu,
 Mihomo Party and V2rayU all use. Nothing the user typed is interpolated into
-that string: the only variable is our own binary's absolute path.
+that string: the only variable is our own binary's absolute path. Linux's
+`pkexec` arm lives behind the same `Elevation` interface and takes an argv
+list, so it has no script string at all.
 
-The daemon binary is fetched at **build** time by a new Gradle task, the
+The daemon binary is fetched at **build** time by `downloadShoesDaemon`, the
 sibling of `downloadShoesAndroid`, and packaged into the app so the installed
-app is self-contained. `shoesd` is signed by nobody; for personal use this is
-the same posture as Tunnelblick's unsigned builds.
+app is self-contained. Two details the design did not anticipate and the code
+had to learn: the task is registered only where a `shoesd` asset exists for
+the host's OS and architecture, so `gradle tasks` on Windows tells the truth
+instead of offering a 404; and the binary must land in a
+`desktopApp/daemon/<os>[-<arch>]/` subdirectory, because Compose's
+`prepareAppResources` syncs only those and silently skips a file sitting at
+the resources root.
+
+A third, worse than either: Compose stages `appResourcesRootDir` into
+jpackage's `--input` tree with a plain `kotlin.io.FilesKt.copyTo`, which
+carries no file mode, so the bundled `shoesd` arrives at 644 and cannot be
+exec'd — `shoesd install` never starts. The mode is restored on each packaging
+task's finished output. On macOS that is the `KVN.app` app image, which
+`packageDmg` then consumes, so one repair covers the dmg provided the dmg
+waits for it; on Linux each installer runs jpackage itself and has to be
+unpacked and rebuilt. A build on either platform now fails rather than
+producing a daemon-less artifact, since an app with no `shoesd` offers no
+install and quietly runs the simulation.
+
+`shoesd` is signed by nobody; for personal use this is
+the same posture as Tunnelblick's unsigned builds. jpackage re-signs the
+bundle ad-hoc on macOS, the daemon included.
 
 ### 8. One place branches on the OS, and it is the composition root
 
-`Main.kt` chooses `ShoesDaemonEngine` on macOS and `SimulatedEngine`
-elsewhere. Nothing below that line asks what OS it is on; the engine either
-connects or reports why. `capabilities` from `Hello` is what the UI consults
+`Main.kt`'s `selectEngine` chooses `ShoesDaemonEngine` on macOS **and Linux**
+when a socket is there, and `SimulatedEngine` otherwise — including when
+`DaemonChannel.open` throws, because a daemon problem must not stop the app
+opening; the reason goes to the log rather than only to that branch. Windows
+stays simulated: there is no daemon for it, so a socket at that path would
+belong to something else.
+
+Two smaller reads of `os.name` ship beside it, both sanctioned: the install
+flow's `shouldOfferInstall` and `Elevation.forOs` choose how to raise a
+password prompt, not what the app does. Nothing else below that line asks what
+OS it is on; the engine either connects or reports why. `capabilities` from `Hello` is what the UI consults
 when it needs to know whether routes and DNS are managed.
 
 ## Architecture
@@ -171,26 +261,30 @@ when it needs to know whether routes and DNS are managed.
 DesktopVpnController  (unchanged pipeline: parse → YAML → config.yaml)
         │  start(paths)/stop(), events: Running | Traffic | Died
         ▼
-   DesktopEngine  ◄──────────── SimulatedEngine (Linux, Windows, tests)
+   DesktopEngine  ◄──────────── SimulatedEngine (Windows, no socket, tests)
         │
-        └─ ShoesDaemonEngine (macOS)
+        └─ ShoesDaemonEngine (macOS, Linux)
                │  reads config.yaml, sends Start{yaml, exclude, dns}
                ▼
-        DaemonChannel  (Netty + kqueue → DomainSocketAddress)
+        DaemonChannel  (Netty epoll or kqueue → DomainSocketAddress)
                │  gRPC
                ▼
-        /var/run/shoesd.sock   →   shoesd (root)  →  utun, routes, DNS
+   /var/run/shoesd/shoesd.sock  →  shoesd (root)  →  utun, routes, DNS
 ```
 
 ## Components
 
 | Unit | Responsibility |
 |---|---|
-| `DaemonChannel` | Build/close a `ManagedChannel` over the Unix socket. Knows kqueue; knows nothing about KVN. |
+| `DaemonChannel` | Build a `ManagedChannel` over the Unix socket on whichever native transport loaded. Knows epoll and kqueue; knows nothing about KVN. |
 | `DaemonClient` | The seven RPCs as suspend functions and `Flow`s. Maps `StatusException` to typed failures. |
 | `ShoesDaemonEngine` | `DesktopEngine` over `DaemonClient`. Owns the state mapping and stream lifecycle. |
 | `DaemonInstaller` | Socket presence, `shoesd install` under the admin prompt, and the resulting state. |
 | `DaemonPaths` | Where the socket and the bundled binary are. |
+| `DaemonFailure` | The typed failure kinds and the sentence each one shows. |
+| `Elevation` | How this platform raises an administrator prompt — `osascript` and `pkexec` behind one interface. |
+| `InstallPrompt` | `shouldOfferInstall` and the two Swing dialogs, raised on the EDT from `main()`. |
+| `shoes.daemon.v1.DaemonTypes` | Type aliases restoring the top-level message names. The vendored proto sets no `option java_multiple_files`, so protoc nests everything in a `DaemonOuterClass` wrapper; the proto is never edited locally, so the fix lives here. |
 
 ## Error handling
 
@@ -201,9 +295,18 @@ Daemon gRPC codes map onto the controller's existing sticky `Error`:
 | `INVALID_ARGUMENT` | the daemon's message verbatim — it is shoes' own parse error |
 | `ALREADY_EXISTS` | "A tunnel is already running." |
 | `FAILED_PRECONDITION` | "Could not create the network interface." |
-| `UNAVAILABLE` | "Could not configure routes or DNS." |
+| `NOT_FOUND` | "No tunnel is running." |
+| `UNAVAILABLE` from `Start` | "Could not configure routes or DNS." |
+| `UNAVAILABLE` from anything else | "The VPN daemon is not reachable." |
 | `PERMISSION_DENIED` | "This account is not allowed to control the VPN daemon." |
 | socket missing / `UNAVAILABLE` at connect | not an error — the Install affordance |
+
+The `UNAVAILABLE` split is what shipped, and it rests on the handshake. The
+daemon's contract reserves `UNAVAILABLE`-from-`Start` for the routes/DNS
+revert path, but reading it that way is only sound once the transport has
+answered — otherwise a stale socket left by a dead daemon reports a routing
+problem. The `Hello` before every `Start` is what makes it sound; the two
+cannot be separated.
 
 A dropped `WatchStatus` stream is a connection failure, not a tunnel failure:
 the engine retries with backoff and only reports `Died` if `GetStatus` then
@@ -224,8 +327,12 @@ reaches Android or iOS, which keep the AAR and the XCFramework.
 
 `netty-transport-native-kqueue` needs the `osx-aarch_64` classifier; it is the
 native library that makes a Unix socket reachable from grpc-java on macOS.
-Bumping `grpc` without re-checking the Netty it resolves is how this
-classpath breaks.
+`netty-transport-native-epoll` ships beside it with the `linux-x86_64` and
+`linux-aarch_64` classifiers, added when Linux arrived. All three are declared
+unconditionally and the runtime picks — branching the build on the host OS
+would save a few hundred kilobytes and produce a build that behaves
+differently from the one that was tested. Bumping `grpc` without re-checking
+the Netty it resolves is how this classpath breaks.
 
 The `.proto` is vendored at `desktopApp/src/main/proto/shoes/daemon/v1/daemon.proto`,
 copied verbatim from the shoes release the `shoes` catalog entry names. It is
@@ -239,11 +346,15 @@ service, so every state mapping, error code and stream behaviour is exercised
 without a daemon, a socket or root. This is the same instinct as the daemon's
 own recording double.
 
-The kqueue channel itself cannot be faked. One integration test binds a real
-`UnixDomainSocketAddress`, serves the same fake over it, and connects through
-`DaemonChannel` — proving the transport, and skipped off macOS.
+The native channel itself cannot be faked. `DaemonChannelTest` binds a real
+domain socket, serves the same fake over it, and connects through
+`DaemonChannel` — proving the transport. It was written expecting to be
+skipped off macOS; because the shipped channel selects epoll or kqueue by
+capability, it runs unskipped on both, and a companion assertion fails the
+build outright on a host where neither native transport loaded rather than
+letting the suite pass without exercising one.
 
-Manual, once a release ships `shoesd`: install from the button, connect,
+Manual, once a release ships `shoesd`: accept the install prompt, connect,
 watch the read-out, disconnect, quit while connected and relaunch to see the
 session adopted, and confirm `netstat -rn` and `scutil --dns` are unchanged
 afterwards.
@@ -309,21 +420,26 @@ run passes.
 
 ## Out of scope
 
-Linux and Windows engines. Kill switch and `pf`. Split tunnelling. Tray icon.
+Windows. Kill switch and `pf`. Split tunnelling. Tray icon.
 Signing and notarization. Auto-update of the daemon. Uninstall from the UI
 (`shoesd uninstall` exists; no button). `active_connections` in the UI. IPv6
 inside the tunnel — a tracked follow-up, not a dead end; see the section
-above.
+above. The Linux engine was out of scope here and shipped separately; see the
+sibling spec.
 
 ## Risks
 
-1. **The daemon has never run.** Step 8 of its plan is unchecked; no route,
-   DNS write or launchctl call has executed. KVN will likely be the first to
-   run it end to end, so budget for finding its bugs, not only ours.
-2. **The kqueue channel is the one piece with no fallback.** If Netty's kqueue
-   transport will not carry gRPC over a Unix socket, the alternative is a
-   hand-rolled framing over `SocketChannel`, which is a different design.
-   The implementation must prove the transport against a real socket before
-   anything else is built on it.
-3. **No release ships `shoesd` yet.** Development proceeds against the vendored
-   `.proto`; integration waits on the release.
+Recorded as written, with what became of each.
+
+1. **The daemon has never run.** *Still open.* Step 8 of its plan was
+   unchecked; no route, DNS write or launchctl call had executed. Nothing in
+   this milestone changed that — every test here runs in-process or against a
+   fake over a real socket — so the live run is still ahead, and budget for
+   finding the daemon's bugs as well as ours.
+2. **The kqueue channel is the one piece with no fallback.** *Closed.* It was
+   built and proven against a real socket before anything else was built on
+   it, which is why it is the plan's second task and not its tenth. No
+   hand-rolled framing was needed.
+3. **No release ships `shoesd` yet.** *Closed.* shoes 0.4.0 ships the macOS
+   and Linux daemon assets, and `downloadShoesDaemon` fetches the one this
+   host needs.
