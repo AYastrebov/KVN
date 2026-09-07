@@ -13,13 +13,16 @@ import kotlin.test.assertTrue
  * here.
  */
 class DesktopPackagingTargetTest {
-    private fun target(name: String) = desktopPackagingTargets().single { it.packagingTaskName == name }
+    private fun target(
+        name: String,
+        osName: String = "Linux",
+    ) = desktopPackagingTargets(osName).single { it.packagingTaskName == name }
 
     @Test
     fun debugAppImageLivesUnderMainAppPackageName() {
         assertEquals(
             "compose/binaries/main/app/KVN",
-            target("createDistributable").outputPath("KVN"),
+            target("createDistributable").outputPath("KVN", "Linux"),
         )
     }
 
@@ -27,7 +30,7 @@ class DesktopPackagingTargetTest {
     fun releaseAppImageLivesUnderMainRelease() {
         assertEquals(
             "compose/binaries/main-release/app/KVN",
-            target("createReleaseDistributable").outputPath("KVN"),
+            target("createReleaseDistributable").outputPath("KVN", "Linux"),
         )
     }
 
@@ -35,16 +38,48 @@ class DesktopPackagingTargetTest {
     fun appImagePathFollowsThePackageName() {
         assertEquals(
             "compose/binaries/main/app/Other Name",
-            target("createDistributable").outputPath("Other Name"),
+            target("createDistributable").outputPath("Other Name", "Linux"),
+        )
+    }
+
+    /**
+     * The bug this parameter exists for: with no `.app`, the fix task looked
+     * at a path that does not exist, returned quietly, and let a macOS build
+     * ship `shoesd` at mode 644. Measured against a real
+     * `:desktopApp:createDistributable` on macOS.
+     */
+    @Test
+    fun macOsAppImageIsABundleDirectory() {
+        assertEquals(
+            "compose/binaries/main/app/KVN.app",
+            target("createDistributable", "Mac OS X").outputPath("KVN", "Mac OS X"),
+        )
+        assertEquals(
+            "compose/binaries/main-release/app/KVN.app",
+            target("createReleaseDistributable", "Mac OS X").outputPath("KVN", "Mac OS X"),
         )
     }
 
     @Test
+    fun onlyMacOsGetsTheBundleSuffix() {
+        assertEquals(".app", appImageSuffix("Mac OS X"))
+        assertEquals("", appImageSuffix("Linux"))
+        assertEquals("", appImageSuffix("Windows 11"))
+        assertEquals("", appImageSuffix(""))
+    }
+
+    @Test
     fun installerOutputIsAPerFormatDirectoryAndIgnoresThePackageName() {
-        assertEquals("compose/binaries/main/deb", target("packageDeb").outputPath("KVN"))
-        assertEquals("compose/binaries/main/rpm", target("packageRpm").outputPath("KVN"))
-        assertEquals("compose/binaries/main-release/deb", target("packageReleaseDeb").outputPath("KVN"))
-        assertEquals("compose/binaries/main-release/rpm", target("packageReleaseRpm").outputPath("KVN"))
+        assertEquals("compose/binaries/main/deb", target("packageDeb").outputPath("KVN", "Linux"))
+        assertEquals("compose/binaries/main/rpm", target("packageRpm").outputPath("KVN", "Linux"))
+        assertEquals(
+            "compose/binaries/main-release/deb",
+            target("packageReleaseDeb").outputPath("KVN", "Linux"),
+        )
+        assertEquals(
+            "compose/binaries/main-release/rpm",
+            target("packageReleaseRpm").outputPath("KVN", "Linux"),
+        )
     }
 
     @Test
@@ -63,17 +98,46 @@ class DesktopPackagingTargetTest {
      */
     @Test
     fun bothBuildTypesOfBothLinuxInstallersAreCovered() {
-        val installers = desktopPackagingTargets().filter { it.format != null }
+        val installers = desktopPackagingTargets("Linux").filter { it.format != null }
         assertEquals(
             setOf("packageDeb", "packageRpm", "packageReleaseDeb", "packageReleaseRpm"),
             installers.map { it.packagingTaskName }.toSet(),
         )
-        assertTrue(desktopPackagingTargets().all { it.fixTaskName != it.packagingTaskName })
+        assertTrue(desktopPackagingTargets("Linux").all { it.fixTaskName != it.packagingTaskName })
+    }
+
+    /**
+     * Both app-image tasks everywhere: the staging copy that drops the execute
+     * bit is Compose's, not the platform's.
+     */
+    @Test
+    fun everyHostFixesBothAppImages() {
+        for (os in listOf("Linux", "Mac OS X", "Windows 11")) {
+            assertEquals(
+                setOf("createDistributable", "createReleaseDistributable"),
+                desktopPackagingTargets(os).filter { it.format == null }.map { it.packagingTaskName }.toSet(),
+                os,
+            )
+        }
+    }
+
+    /**
+     * `packageDmg` consumes `createDistributable`'s app image, so repairing
+     * that image repairs the dmg and no dmg-level task is needed; Windows has
+     * no daemon at all. A stray `deb`/`rpm` target on either host would
+     * register a fix task for a packaging task that never runs there.
+     */
+    @Test
+    fun onlyLinuxRegistersInstallerLevelFixes() {
+        assertTrue(desktopPackagingTargets("Mac OS X").none { it.format != null })
+        assertTrue(desktopPackagingTargets("Windows 11").none { it.format != null })
     }
 
     @Test
     fun everyTargetHasADistinctFixTask() {
-        val names = desktopPackagingTargets().map { it.fixTaskName }
-        assertEquals(names.size, names.toSet().size)
+        for (os in listOf("Linux", "Mac OS X", "Windows 11")) {
+            val names = desktopPackagingTargets(os).map { it.fixTaskName }
+            assertEquals(names.size, names.toSet().size, os)
+        }
     }
 }

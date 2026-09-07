@@ -43,6 +43,11 @@ import org.gradle.api.tasks.TaskAction
  * from `createRuntimeImage` + `prepareAppResources` directly, doing its own
  * private copy of the same broken shape. Fixing the distributable tasks alone
  * does not fix the installers, hence [FixDaemonExecuteBitInLinuxPackage].
+ *
+ * macOS is the exception, and the reason it needs no package-level twin:
+ * `packageDmg` *does* consume `createDistributable`'s app image, so this task
+ * is the whole fix there — provided it has run first, which is what
+ * `wireMacOsInstallers` makes certain.
  */
 abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
     /**
@@ -67,6 +72,15 @@ abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
     @get:Input
     abstract val daemonBinaryName: Property<String>
 
+    /**
+     * The build host's `os.name`, resolved at configuration time rather than
+     * read from `System` in the action: it decides the layout inside the image
+     * ([appImageDaemonPath]), and a task input that changes with the host is
+     * one the up-to-date check has to see.
+     */
+    @get:Input
+    abstract val osName: Property<String>
+
     /** See [checkDaemonNotRequired] for why an absent daemon can be fatal. */
     @get:Input
     abstract val requireDaemon: Property<Boolean>
@@ -77,7 +91,7 @@ abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
         // leave no app image at all. Returning keeps jpackage's own error the
         // one the user reads.
         val dir = appDir.orNull?.asFile?.takeIf { it.isDirectory } ?: return
-        val daemon = dir.resolve(appImageDaemonPath(daemonBinaryName.get()))
+        val daemon = dir.resolve(appImageDaemonPath(daemonBinaryName.get(), osName.get()))
         if (daemon.isFile) {
             check(daemon.setExecutable(true, false)) { "could not make ${daemon.absolutePath} executable" }
         } else {

@@ -3,11 +3,12 @@ package com.github.kvn.desktopApp.daemon
 import io.grpc.Server
 import io.grpc.netty.NettyServerBuilder
 import io.netty.channel.EventLoopGroup
+import io.netty.channel.MultiThreadIoEventLoopGroup
 import io.netty.channel.epoll.Epoll
-import io.netty.channel.epoll.EpollEventLoopGroup
+import io.netty.channel.epoll.EpollIoHandler
 import io.netty.channel.epoll.EpollServerDomainSocketChannel
 import io.netty.channel.kqueue.KQueue
-import io.netty.channel.kqueue.KQueueEventLoopGroup
+import io.netty.channel.kqueue.KQueueIoHandler
 import io.netty.channel.kqueue.KQueueServerDomainSocketChannel
 import io.netty.channel.unix.DomainSocketAddress
 import io.netty.channel.unix.ServerDomainSocketChannel
@@ -58,7 +59,9 @@ class DaemonChannelTest {
     }
 
     private fun newServerGroup(): EventLoopGroup =
-        if (Epoll.isAvailable()) EpollEventLoopGroup() else KQueueEventLoopGroup()
+        MultiThreadIoEventLoopGroup(
+            if (Epoll.isAvailable()) EpollIoHandler.newFactory() else KQueueIoHandler.newFactory(),
+        )
 
     private fun serverChannelType(): Class<out ServerDomainSocketChannel> =
         if (Epoll.isAvailable()) {

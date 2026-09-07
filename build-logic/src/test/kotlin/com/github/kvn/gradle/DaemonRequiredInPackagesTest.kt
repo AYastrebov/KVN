@@ -8,10 +8,10 @@ import kotlin.test.fail
 
 /**
  * A packaged KVN with no `shoesd` inside runs `SimulatedEngine` — it reports
- * Connected and tunnels nothing — so on the platform whose layout the fix-up
- * tasks understand, a missing daemon must fail the build rather than warn.
- * On the platforms whose layout they do *not* understand, asserting would fail
- * a perfectly good build, which is the other half of this rule.
+ * Connected and tunnels nothing — so on every platform that has a daemon to
+ * bundle, a missing one must fail the build rather than warn. Windows has no
+ * daemon at all, so asserting there would fail a perfectly good build, which
+ * is the other half of this rule.
  */
 class DaemonRequiredInPackagesTest {
     @Test
@@ -19,9 +19,14 @@ class DaemonRequiredInPackagesTest {
         assertTrue(daemonRequiredInPackages("Linux"))
     }
 
+    /**
+     * macOS was excluded while [appImageDaemonPath] knew only the Linux
+     * layout. Now that it knows both, the exclusion would only mean a macOS
+     * build shipping a daemon-less app in silence.
+     */
     @Test
-    fun macOsDoesNotBecauseItsAppImageLayoutDiffers() {
-        assertFalse(daemonRequiredInPackages("Mac OS X"))
+    fun macOsRequiresTheDaemonToo() {
+        assertTrue(daemonRequiredInPackages("Mac OS X"))
     }
 
     @Test
@@ -32,8 +37,8 @@ class DaemonRequiredInPackagesTest {
 
     /**
      * The rule agrees with [daemonAssetName]: every host that requires a
-     * bundled daemon has an asset to bundle. The converse does not hold —
-     * macOS has an asset but a different app-image layout.
+     * bundled daemon has an asset to bundle. macOS ships only arm64, which is
+     * why the loop is per-OS rather than a cross product.
      */
     @Test
     fun everyHostThatRequiresADaemonHasOneToDownload() {
@@ -43,6 +48,10 @@ class DaemonRequiredInPackagesTest {
                 "Linux/$arch requires a daemon but has no release asset",
             )
         }
+        assertTrue(
+            daemonAssetName("Mac OS X", "aarch64") != null,
+            "macOS/aarch64 requires a daemon but has no release asset",
+        )
     }
 
     @Test
@@ -58,9 +67,20 @@ class DaemonRequiredInPackagesTest {
         assertTrue("downloadShoesDaemon" in message)
     }
 
+    /**
+     * Both strings were read off a real app image built by
+     * `:desktopApp:createDistributable`, one per platform. macOS wraps the
+     * layout in `Contents/`; nothing but a build says so.
+     */
     @Test
     fun daemonPathsFollowTheAppImageLayout() {
-        assertEquals("lib/app/resources/shoesd", appImageDaemonPath("shoesd"))
+        assertEquals("lib/app/resources/shoesd", appImageDaemonPath("shoesd", "Linux"))
+        assertEquals("Contents/app/resources/shoesd", appImageDaemonPath("shoesd", "Mac OS X"))
+    }
+
+    /** Only Linux packages install an app image to a path, so this is Linux's. */
+    @Test
+    fun theInstalledPathIsTheLinuxLayoutRootedAtTheInstallDir() {
         assertEquals("/opt/kvn/lib/app/resources/shoesd", installedDaemonPath("/opt/kvn", "shoesd"))
         assertEquals("/opt/kvn/lib/app/resources/shoesd", installedDaemonPath("/opt/kvn/", "shoesd"))
     }

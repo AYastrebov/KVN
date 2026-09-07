@@ -33,8 +33,10 @@ class DesktopPackagingPlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val ext = project.extensions.create("desktopPackaging", DesktopPackagingExtension::class.java)
 
+        val osName = System.getProperty("os.name").orEmpty()
+
         // Whether a packaged artifact from *this* host must contain the daemon.
-        val requireDaemon = daemonRequiredInPackages(System.getProperty("os.name").orEmpty())
+        val requireDaemon = daemonRequiredInPackages(osName)
 
         // Registered unconditionally, up front, with their input directories
         // pointed at Compose's own well-known output layout (`main` /
@@ -51,8 +53,8 @@ class DesktopPackagingPlugin : Plugin<Project> {
         // path here sidesteps that entirely, at the cost of `appName` having to
         // match `nativeDistributions.packageName` by hand.
         val fixTasks: Map<String, TaskProvider<out Task>> =
-            desktopPackagingTargets().associate { target ->
-                target.packagingTaskName to registerFix(project, ext, target, requireDaemon)
+            desktopPackagingTargets(osName).associate { target ->
+                target.packagingTaskName to registerFix(project, ext, target, requireDaemon, osName)
             }
 
         // `finalizedBy` only, never `.configure {}` on the fix-up
@@ -73,6 +75,7 @@ class DesktopPackagingPlugin : Plugin<Project> {
             finalizedBy(fixTasks.getValue(name))
         }
 
+        wireMacOsInstallers(project, fixTasks, osName)
         wireDaemonDownload(project)
     }
 
@@ -81,16 +84,18 @@ class DesktopPackagingPlugin : Plugin<Project> {
         ext: DesktopPackagingExtension,
         target: DesktopPackagingTarget,
         requireDaemon: Boolean,
+        osName: String,
     ): TaskProvider<out Task> {
         val outputDir =
             project.layout.buildDirectory.dir(
-                ext.appName.map { target.outputPath(it) },
+                ext.appName.map { target.outputPath(it, osName) },
             )
         return if (target.format == null) {
             project.tasks.register(target.fixTaskName, FixDaemonExecuteBitInAppImage::class.java) {
                 description = "Restore the bundled daemon's execute bit in ${target.packagingTaskName}'s app image"
                 appDir.set(outputDir)
                 daemonBinaryName.set(ext.daemonBinaryName)
+                this.osName.set(osName)
                 this.requireDaemon.set(requireDaemon)
             }
         } else {
@@ -102,6 +107,39 @@ class DesktopPackagingPlugin : Plugin<Project> {
                 daemonBinaryName.set(ext.daemonBinaryName)
                 this.requireDaemon.set(requireDaemon)
             }
+        }
+    }
+
+    /**
+     * Makes each macOS installer wait for its app image to be repaired.
+     *
+     * `packageDmg` already depends on `createDistributable`, so the repaired
+     * image is the one it packages — but only if the repair has actually run by
+     * then, and `finalizedBy` does not promise that. A finalizer is guaranteed
+     * to run *after* the task it finalizes, not *before* everything else that
+     * consumes that task's output; with `--parallel` the dmg is free to start
+     * the moment `createDistributable` finishes. Losing that race is silent:
+     * the dmg ships a daemon at mode 644 and every build after it, having
+     * warmed the up-to-date checks, looks fine.
+     *
+     * Declared as `dependsOn` from the packaging task, which is a mutation of
+     * the task being configured — the only kind `configureEach` permits here;
+     * see the note on `finalizedBy` above. No cycle: the fix task depends on
+     * nothing.
+     */
+    private fun wireMacOsInstallers(
+        project: Project,
+        fixTasks: Map<String, TaskProvider<out Task>>,
+        osName: String,
+    ) {
+        if (!osName.startsWith("Mac")) return
+        val dmgToAppImage =
+            mapOf(
+                "packageDmg" to "createDistributable",
+                "packageReleaseDmg" to "createReleaseDistributable",
+            )
+        project.tasks.matching { it.name in dmgToAppImage }.configureEach {
+            dependsOn(fixTasks.getValue(dmgToAppImage.getValue(name)))
         }
     }
 
@@ -162,11 +200,19 @@ internal data class DesktopPackagingTarget(
      * Where Compose writes this task's output, relative to the build directory.
      *
      * The app image is a directory named after the package, one level below the
-     * installers' own per-format directories.
+     * installers' own per-format directories — plus `.app` on macOS, where the
+     * app image is a bundle rather than a plain directory. Getting that suffix
+     * wrong is not a loud failure: [FixDaemonExecuteBitInAppImage] finds no
+     * directory at the path and returns, and the build ships a daemon at mode
+     * 644 having reported success. That is precisely what happened before this
+     * parameter existed.
      */
-    fun outputPath(appName: String): String =
+    fun outputPath(
+        appName: String,
+        osName: String,
+    ): String =
         when (format) {
-            null -> "compose/binaries/${buildType.binariesDir}/app/$appName"
+            null -> "compose/binaries/${buildType.binariesDir}/app/$appName${appImageSuffix(osName)}"
             else -> "compose/binaries/${buildType.binariesDir}/$format"
         }
 
@@ -176,8 +222,13 @@ internal data class DesktopPackagingTarget(
 }
 
 /**
- * Every packaging task that stages `appResourcesRootDir` through the broken
- * copy described in [FixDaemonExecuteBitInAppImage].
+ * Every packaging task on this host whose output needs the daemon's mode
+ * corrected, because it stages `appResourcesRootDir` through the broken copy
+ * described in [FixDaemonExecuteBitInAppImage].
+ *
+ * Both app-image tasks are here on every OS: the staging copy that drops the
+ * execute bit is Compose's, not the platform's, so a `KVN.app` loses it exactly
+ * as a Linux app image does.
  *
  * `packageReleaseDeb`/`packageReleaseRpm` are real tasks (`:desktopApp:tasks
  * --all`), writing to `main-release/{deb,rpm}`, and they stage the daemon
@@ -186,41 +237,76 @@ internal data class DesktopPackagingTarget(
  * installer — the exact artifact a user gets, and the exact failure this whole
  * plugin exists to prevent.
  *
- * Msi and Dmg are absent on purpose: see [daemonRequiredInPackages] — macOS
- * lays its app image out differently and Windows has no daemon at all.
+ * The two installer formats are Linux's alone, and for opposite reasons. Msi
+ * has no daemon to fix. Dmg has one, but needs no task of its own: unlike
+ * `packageDeb`/`packageRpm`, which run jpackage themselves from
+ * `createRuntimeImage` + `prepareAppResources`, `packageDmg` *consumes*
+ * `createDistributable`'s finished app image (confirmed with `--dry-run`), so
+ * repairing that image before the dmg is built repairs the dmg. Making that
+ * ordering a real edge rather than a hope is [wireMacOsInstallers]' job.
  */
-internal fun desktopPackagingTargets(): List<DesktopPackagingTarget> =
+internal fun desktopPackagingTargets(osName: String): List<DesktopPackagingTarget> =
     listOf(
         DesktopPackagingTarget("createDistributable", ComposeBuildType.DEBUG, format = null),
         DesktopPackagingTarget("createReleaseDistributable", ComposeBuildType.RELEASE, format = null),
-        DesktopPackagingTarget("packageDeb", ComposeBuildType.DEBUG, format = "deb"),
-        DesktopPackagingTarget("packageRpm", ComposeBuildType.DEBUG, format = "rpm"),
-        DesktopPackagingTarget("packageReleaseDeb", ComposeBuildType.RELEASE, format = "deb"),
-        DesktopPackagingTarget("packageReleaseRpm", ComposeBuildType.RELEASE, format = "rpm"),
-    )
+    ) +
+        if (osName.startsWith("Linux")) {
+            listOf(
+                DesktopPackagingTarget("packageDeb", ComposeBuildType.DEBUG, format = "deb"),
+                DesktopPackagingTarget("packageRpm", ComposeBuildType.DEBUG, format = "rpm"),
+                DesktopPackagingTarget("packageReleaseDeb", ComposeBuildType.RELEASE, format = "deb"),
+                DesktopPackagingTarget("packageReleaseRpm", ComposeBuildType.RELEASE, format = "rpm"),
+            )
+        } else {
+            emptyList()
+        }
+
+/**
+ * The macOS app image is a bundle directory, `KVN.app`; everywhere else it is
+ * a plain `KVN`.
+ */
+internal fun appImageSuffix(osName: String): String = if (osName.startsWith("Mac")) ".app" else ""
 
 /**
  * Whether an artifact packaged on this host must contain the daemon.
  *
- * Linux only, deliberately: macOS's app image is
- * `KVN.app/Contents/app/resources`, not the `lib/app/resources` the fix tasks
- * read, so asserting there would fail a correct build. The Linux
- * `.deb`/`.rpm`/app-image layout is the one this whole plugin was written
- * against and measured on. Windows has no `shoesd` asset at all.
+ * Every host that has a `shoesd` asset, which is to say not Windows. macOS was
+ * excluded while [appImageDaemonPath] knew only the Linux layout — asserting
+ * against a path that is wrong on macOS would have failed a correct build —
+ * and the exclusion outlived the reason: it meant a macOS build with no daemon
+ * shipped in silence, which is the failure this check exists to prevent.
  */
-internal fun daemonRequiredInPackages(osName: String): Boolean = osName.startsWith("Linux")
+internal fun daemonRequiredInPackages(osName: String): Boolean = osName.startsWith("Linux") || osName.startsWith("Mac")
 
-/** Where the daemon sits inside a Compose/jpackage app image. */
-internal fun appImageDaemonPath(daemonBinaryName: String): String = "lib/app/resources/$daemonBinaryName"
+/**
+ * Where the daemon sits inside a Compose/jpackage app image.
+ *
+ * macOS wraps the whole layout in `Contents/`, so the two differ by more than
+ * the bundle suffix [appImageSuffix] adds to the directory name. Measured
+ * against a built image on both, not read off a document.
+ */
+internal fun appImageDaemonPath(
+    daemonBinaryName: String,
+    osName: String,
+): String =
+    if (osName.startsWith("Mac")) {
+        "Contents/app/resources/$daemonBinaryName"
+    } else {
+        "lib/app/resources/$daemonBinaryName"
+    }
 
 /**
  * Absolute path the daemon is installed to by a Linux package — the app image
  * layout rooted at jpackage's `--install-dir`.
+ *
+ * Linux by construction: `.deb` and `.rpm` are the only formats that install
+ * an app image to a filesystem path, so this hard-codes the layout rather than
+ * taking an OS it could only ever be given one value for.
  */
 internal fun installedDaemonPath(
     installRoot: String,
     daemonBinaryName: String,
-): String = installRoot.trimEnd('/') + "/" + appImageDaemonPath(daemonBinaryName)
+): String = installRoot.trimEnd('/') + "/" + appImageDaemonPath(daemonBinaryName, "Linux")
 
 /**
  * Refuses to produce a daemon-less artifact, loudly, rather than letting one

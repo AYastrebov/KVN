@@ -104,6 +104,12 @@ answer "epoll" there and fail later with something unreadable. That is also
 why it does not count against decision 8's rule: nothing there decides what
 the app *does*.
 
+The group is a `MultiThreadIoEventLoopGroup` over the transport's own
+`IoHandlerFactory`. Netty 4.2 unified every transport behind that one group
+type and deprecated the transport-named `EpollEventLoopGroup` /
+`KQueueEventLoopGroup`, which survive only as thin aliases of exactly this
+call.
+
 `open` is once-per-process. The event loop group it creates is caller-supplied
 as far as grpc-java is concerned, so `shutdownNow` on the channel never stops
 it; its threads die with the process. A reconnect path reuses the channel —
@@ -217,8 +223,22 @@ the host's OS and architecture, so `gradle tasks` on Windows tells the truth
 instead of offering a 404; and the binary must land in a
 `desktopApp/daemon/<os>[-<arch>]/` subdirectory, because Compose's
 `prepareAppResources` syncs only those and silently skips a file sitting at
-the resources root. `shoesd` is signed by nobody; for personal use this is
-the same posture as Tunnelblick's unsigned builds.
+the resources root.
+
+A third, worse than either: Compose stages `appResourcesRootDir` into
+jpackage's `--input` tree with a plain `kotlin.io.FilesKt.copyTo`, which
+carries no file mode, so the bundled `shoesd` arrives at 644 and cannot be
+exec'd — `shoesd install` never starts. The mode is restored on each packaging
+task's finished output. On macOS that is the `KVN.app` app image, which
+`packageDmg` then consumes, so one repair covers the dmg provided the dmg
+waits for it; on Linux each installer runs jpackage itself and has to be
+unpacked and rebuilt. A build on either platform now fails rather than
+producing a daemon-less artifact, since an app with no `shoesd` offers no
+install and quietly runs the simulation.
+
+`shoesd` is signed by nobody; for personal use this is
+the same posture as Tunnelblick's unsigned builds. jpackage re-signs the
+bundle ad-hoc on macOS, the daemon included.
 
 ### 8. One place branches on the OS, and it is the composition root
 

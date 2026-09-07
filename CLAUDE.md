@@ -210,13 +210,21 @@ the stock x86_64 emulator image works; there is no 32-bit x86 slice, and on
 such an image `System.loadLibrary` fails at startup. The XCFramework ships the
 iOS device and Apple Silicon simulator slices.
 
-`packageRpm` shells out to `rpmbuild`, so the build machine needs it —
-`dnf install rpm-build` on Fedora, `apt install rpm` on Debian and Ubuntu.
-It also needs `rpmrebuild` (and `packageDeb` needs `dpkg-deb`): Compose's
-jpackage task stages app resources with a plain copy that drops file modes,
-so the built packages are post-processed to restore `shoesd`'s execute bit —
-a root daemon at 644 cannot be exec'd even by root. Host prerequisites, not
-something the project can carry.
+Compose's jpackage task stages app resources with a plain copy that drops file
+modes, so every packaged artifact is post-processed to restore `shoesd`'s
+execute bit — a root daemon at 644 cannot be exec'd even by root, and `shoesd
+install` never starts. The repair is per-artifact because the formats differ:
+on macOS `packageDmg` consumes `createDistributable`'s `KVN.app`, so fixing
+that app image (and making the dmg wait for the fix) is the whole of it; on
+Linux `packageDeb`/`packageRpm` each run jpackage themselves and have to be
+unpacked and rebuilt. Hence the Linux-only host prerequisites: `packageRpm`
+shells out to `rpmbuild` (`dnf install rpm-build` on Fedora, `apt install rpm`
+on Debian and Ubuntu) and to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
+Host prerequisites, not something the project can carry.
+
+A build on macOS or Linux fails rather than producing a daemon-less artifact:
+without `shoesd` the installed app offers no install and quietly runs
+`SimulatedEngine`, which reports Connected and tunnels nothing.
 
 ## Key Technical Decisions
 

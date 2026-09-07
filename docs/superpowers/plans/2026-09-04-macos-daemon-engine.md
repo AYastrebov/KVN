@@ -104,6 +104,19 @@ Where the code disagrees with a task below, the code is right.
     static-analysis gate that had never been checking it; and the app runs and
     ships JetBrains Runtime 21 so Linux HiDPI scales.
 
+11. **The packaging work in point 10 was Linux-only at first, and macOS was
+    silently broken by it.** The app-image path it computed had no `.app`
+    suffix and the daemon path inside it was Linux's `lib/app/resources`, not
+    macOS's `Contents/app/resources`, so the repair task found no directory,
+    returned, and let a `KVN.app` ship `shoesd` at mode 644 — the mode at which
+    `shoesd install` cannot start at all. The guard that would have caught it
+    was itself disabled on macOS for the same reason. Both are now OS-aware,
+    `packageDmg` and `packageReleaseDmg` take a real dependency on the app-image
+    repair rather than trusting a finalizer to win a race against them, and the
+    daemon-required guard covers every platform that has a daemon to bundle.
+    Measured, not reasoned: a built `KVN-1.0.0.dmg` was mounted and its
+    `shoesd` checked at 755, extracted, and run.
+
 ## Global Constraints
 
 - **Never open a local SOCKS/HTTP proxy listener.** The founding rule; nothing in this plan adds a listener of any kind.
