@@ -36,12 +36,11 @@ class DaemonRequiredInPackagesTest {
     }
 
     /**
-     * The rule agrees with [daemonAssetName]: every host that requires a
-     * bundled daemon has an asset to bundle. macOS ships only arm64, which is
-     * why the loop is per-OS rather than a cross product.
+     * On every architecture that ships a `shoesd`, the two rules agree: the
+     * host requires a daemon and has one to download.
      */
     @Test
-    fun everyHostThatRequiresADaemonHasOneToDownload() {
+    fun everySupportedArchitectureHasADaemonToDownload() {
         for (arch in listOf("aarch64", "amd64", "x86_64")) {
             assertTrue(
                 daemonAssetName("Linux", arch) != null,
@@ -51,6 +50,30 @@ class DaemonRequiredInPackagesTest {
         assertTrue(
             daemonAssetName("Mac OS X", "aarch64") != null,
             "macOS/aarch64 requires a daemon but has no release asset",
+        )
+    }
+
+    /**
+     * The converse does *not* hold, and pinning that here is the point: a host
+     * can require a daemon and have no asset for its architecture — an Intel
+     * Mac, or a Linux architecture outside x86_64/arm64. Packaging fails there,
+     * and that is the intended outcome, not an oversight. Relaxing
+     * [daemonRequiredInPackages] to follow [daemonAssetName] would turn that
+     * loud failure into a daemon-less app that reports Connected and carries
+     * nothing, which is precisely what the check exists to refuse.
+     *
+     * Left as a test rather than a comment because the tempting "fix" is a
+     * one-line change that reads like a tightening.
+     */
+    @Test
+    fun aHostWithNoAssetForItsArchitectureStillRequiresADaemonAndSoFailsPackaging() {
+        assertTrue(daemonRequiredInPackages("Mac OS X"))
+        assertEquals(null, daemonAssetName("Mac OS X", "x86_64"))
+        assertTrue(daemonRequiredInPackages("Linux"))
+        assertEquals(null, daemonAssetName("Linux", "riscv64"))
+        assertTrue(
+            runCatching { checkDaemonNotRequired(true, "KVN.app", "shoesd") }.isFailure,
+            "packaging on such a host must fail rather than ship a daemon-less app",
         )
     }
 

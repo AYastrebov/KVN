@@ -75,7 +75,7 @@ class DesktopPackagingPlugin : Plugin<Project> {
             finalizedBy(fixTasks.getValue(name))
         }
 
-        wireMacOsInstallers(project, fixTasks, osName)
+        wireAppImageConsumers(project, fixTasks, osName)
         wireDaemonDownload(project)
     }
 
@@ -111,35 +111,44 @@ class DesktopPackagingPlugin : Plugin<Project> {
     }
 
     /**
-     * Makes each macOS installer wait for its app image to be repaired.
+     * Makes everything that *consumes* an app image wait for that image to be
+     * repaired.
      *
-     * `packageDmg` already depends on `createDistributable`, so the repaired
-     * image is the one it packages — but only if the repair has actually run by
-     * then, and `finalizedBy` does not promise that. A finalizer is guaranteed
-     * to run *after* the task it finalizes, not *before* everything else that
-     * consumes that task's output; with `--parallel` the dmg is free to start
-     * the moment `createDistributable` finishes. Losing that race is silent:
-     * the dmg ships a daemon at mode 644 and every build after it, having
-     * warmed the up-to-date checks, looks fine.
+     * `finalizedBy` alone is not enough, and the gap is not theoretical. A
+     * finalizer is guaranteed to run after the task it finalizes, not before
+     * everything else that reads that task's output; under `--parallel` a
+     * consumer is free to start the moment `createDistributable` finishes.
      *
-     * Declared as `dependsOn` from the packaging task, which is a mutation of
-     * the task being configured — the only kind `configureEach` permits here;
-     * see the note on `finalizedBy` above. No cycle: the fix task depends on
+     * Losing that race is both silent and *sticky*, which is what makes it
+     * worth an explicit edge rather than a comment. Measured on this build:
+     * `packageDmg` faithfully copies whatever mode it finds, so an image read
+     * at 644 yields a dmg at 644 — and Gradle's input fingerprint hashes
+     * content and paths, not POSIX modes, so the later chmod does not
+     * invalidate anything. The next `./gradlew packageDmg` then reports
+     * `UP-TO-DATE` over a dmg that still carries a daemon nobody can exec.
+     * Only a clean build regenerates it. A build directory created before this
+     * wiring existed is in exactly that state and will not repair itself; run
+     * `clean` once.
+     *
+     * The consumers are the two `run*Distributable` tasks on every OS — the
+     * app image is what they launch — and, on macOS only, the two dmg tasks.
+     * Linux's `packageDeb`/`packageRpm` are absent on purpose: they do not
+     * consume this output at all, but run jpackage themselves and stage their
+     * own copy, which is why they have repair tasks of their own.
+     *
+     * Declared as `dependsOn` from the consumer, which is a mutation of the
+     * task being configured — the only kind `configureEach` permits here; see
+     * the note on `finalizedBy` above. No cycle: the fix task depends on
      * nothing.
      */
-    private fun wireMacOsInstallers(
+    private fun wireAppImageConsumers(
         project: Project,
         fixTasks: Map<String, TaskProvider<out Task>>,
         osName: String,
     ) {
-        if (!osName.startsWith("Mac")) return
-        val dmgToAppImage =
-            mapOf(
-                "packageDmg" to "createDistributable",
-                "packageReleaseDmg" to "createReleaseDistributable",
-            )
-        project.tasks.matching { it.name in dmgToAppImage }.configureEach {
-            dependsOn(fixTasks.getValue(dmgToAppImage.getValue(name)))
+        val consumers = appImageConsumers(osName)
+        project.tasks.matching { it.name in consumers }.configureEach {
+            dependsOn(fixTasks.getValue(consumers.getValue(name)))
         }
     }
 
@@ -268,13 +277,42 @@ internal fun desktopPackagingTargets(osName: String): List<DesktopPackagingTarge
 internal fun appImageSuffix(osName: String): String = if (osName.startsWith("Mac")) ".app" else ""
 
 /**
+ * Tasks that read a finished app image, mapped to the app-image task that
+ * produced it — see [DesktopPackagingPlugin]'s `wireAppImageConsumers` for why
+ * each must wait for that image's repair rather than trusting a finalizer.
+ */
+internal fun appImageConsumers(osName: String): Map<String, String> =
+    mapOf(
+        "runDistributable" to "createDistributable",
+        "runReleaseDistributable" to "createReleaseDistributable",
+    ) +
+        if (osName.startsWith("Mac")) {
+            mapOf(
+                "packageDmg" to "createDistributable",
+                "packageReleaseDmg" to "createReleaseDistributable",
+            )
+        } else {
+            emptyMap()
+        }
+
+/**
  * Whether an artifact packaged on this host must contain the daemon.
  *
- * Every host that has a `shoesd` asset, which is to say not Windows. macOS was
+ * Every host that has a daemon at all, which is to say not Windows. macOS was
  * excluded while [appImageDaemonPath] knew only the Linux layout — asserting
  * against a path that is wrong on macOS would have failed a correct build —
  * and the exclusion outlived the reason: it meant a macOS build with no daemon
  * shipped in silence, which is the failure this check exists to prevent.
+ *
+ * Deliberately keyed on the OS and not on `daemonAssetName(osName, arch) !=
+ * null`, which would read as the tighter rule and is the wrong one. There is
+ * no Intel-macOS `shoesd` asset, and none for a Linux architecture outside
+ * x86_64/arm64; keying on the asset would make [checkDaemonNotRequired] pass
+ * on exactly those hosts, so packaging there would succeed and produce a
+ * daemon-less app — a fake VPN that reports Connected and carries nothing.
+ * Failing the packaging tasks is the intended outcome on such a host, and is
+ * what already happened on an unsupported Linux architecture before macOS
+ * joined the rule. `:desktopApp:run` is unaffected; it does not package.
  */
 internal fun daemonRequiredInPackages(osName: String): Boolean = osName.startsWith("Linux") || osName.startsWith("Mac")
 

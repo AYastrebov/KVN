@@ -133,6 +133,44 @@ class DesktopPackagingTargetTest {
         assertTrue(desktopPackagingTargets("Windows 11").none { it.format != null })
     }
 
+    /**
+     * Every consumer of a finished app image needs an edge to that image's
+     * repair; `finalizedBy` does not order a finalizer ahead of the task's own
+     * consumers. `run*Distributable` launch the image on every OS; the dmg
+     * tasks package it on macOS. Linux's deb/rpm consume nothing here — they
+     * run jpackage themselves — and so are absent by design.
+     */
+    @Test
+    fun appImageConsumersPointAtTheImageTheyRead() {
+        assertEquals(
+            mapOf(
+                "runDistributable" to "createDistributable",
+                "runReleaseDistributable" to "createReleaseDistributable",
+                "packageDmg" to "createDistributable",
+                "packageReleaseDmg" to "createReleaseDistributable",
+            ),
+            appImageConsumers("Mac OS X"),
+        )
+        assertEquals(
+            mapOf(
+                "runDistributable" to "createDistributable",
+                "runReleaseDistributable" to "createReleaseDistributable",
+            ),
+            appImageConsumers("Linux"),
+        )
+    }
+
+    /** Every consumer names a target that actually exists to be depended on. */
+    @Test
+    fun everyConsumerNamesARegisteredAppImageTarget() {
+        for (os in listOf("Linux", "Mac OS X", "Windows 11")) {
+            val registered = desktopPackagingTargets(os).map { it.packagingTaskName }.toSet()
+            for ((consumer, producer) in appImageConsumers(os)) {
+                assertTrue(producer in registered, "$os: $consumer depends on unregistered $producer")
+            }
+        }
+    }
+
     @Test
     fun everyTargetHasADistinctFixTask() {
         for (os in listOf("Linux", "Mac OS X", "Windows 11")) {

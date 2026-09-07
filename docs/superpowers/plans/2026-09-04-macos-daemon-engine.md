@@ -117,6 +117,23 @@ Where the code disagrees with a task below, the code is right.
     Measured, not reasoned: a built `KVN-1.0.0.dmg` was mounted and its
     `shoesd` checked at 755, extracted, and run.
 
+12. **A code review caught two more of the same shape.** `runDistributable`
+    reads the app image too and had no edge to the repair, so it could launch
+    the app from an unrepaired image — and the repair's own KDoc had named
+    `runDistributable` as a reason the app-image tasks are fixed at all. Worse,
+    losing that race is sticky: measured here, `packageDmg` copies whatever
+    mode it finds, and Gradle fingerprints content and paths rather than POSIX
+    modes, so a later chmod leaves the dmg `UP-TO-DATE` with a daemon nobody
+    can exec. All four consumers now take the edge, and the stale-directory
+    caveat is documented rather than left to be discovered.
+
+    The review's third finding, that the daemon-required guard should follow
+    `daemonAssetName` rather than the OS, was declined and the reasoning
+    pinned in a test: an Intel Mac has no `shoesd` asset, so that change would
+    make packaging *succeed* there and produce the daemon-less fake VPN the
+    guard exists to refuse. Failing is the intended outcome, and already was on
+    an unsupported Linux architecture.
+
 ## Global Constraints
 
 - **Never open a local SOCKS/HTTP proxy listener.** The founding rule; nothing in this plan adds a listener of any kind.

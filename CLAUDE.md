@@ -224,7 +224,20 @@ Host prerequisites, not something the project can carry.
 
 A build on macOS or Linux fails rather than producing a daemon-less artifact:
 without `shoesd` the installed app offers no install and quietly runs
-`SimulatedEngine`, which reports Connected and tunnels nothing.
+`SimulatedEngine`, which reports Connected and tunnels nothing. That guard is
+keyed on the OS, not on whether this host's *architecture* has a release asset
+— so packaging on an Intel Mac, or on a Linux architecture outside
+x86_64/arm64, fails by design. Keying it on the asset would let exactly those
+hosts ship the fake VPN the guard exists to refuse. `:desktopApp:run` is
+unaffected; it does not package.
+
+Everything that reads a finished app image — `runDistributable` and, on macOS,
+`packageDmg` — takes an explicit dependency on that image's repair, because
+`finalizedBy` does not order a finalizer ahead of the finalized task's own
+consumers. Losing that race used to be sticky: Gradle fingerprints file
+content, not POSIX modes, so a later chmod leaves the built artifact
+`UP-TO-DATE` and the bad copy in place. A build directory that predates this
+wiring will not repair itself — run `clean` once.
 
 ## Key Technical Decisions
 
