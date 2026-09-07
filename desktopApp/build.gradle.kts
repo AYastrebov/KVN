@@ -1,6 +1,7 @@
 import com.google.protobuf.gradle.id
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.reload.gradle.AbstractComposeHotRun
 
 plugins {
     alias(libs.plugins.compose.compiler)
@@ -18,6 +19,49 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+}
+
+// The desktop app runs on, and ships, JetBrains Runtime rather than a stock
+// JDK. Only JBR reads the X11 `Xft.dpi` / XSETTINGS scale factor: every stock
+// build measured — Corretto 17 and 24, Temurin 17, GraalVM 25, distro OpenJDK
+// 25 — reports scale 1.0 on a fractionally-scaled Linux desktop, so Compose
+// gets density 1.0 and the whole UI renders at roughly half size. JBR reports
+// 2.0 there and the window comes out the size the desktop asked for. The
+// reading of `Xft.dpi` is a JetBrains patch that has never been upstreamed,
+// which is why this is a vendor choice and not a version one; `sun.java2d.uiScale`
+// is no substitute, because X11 stores the scale as an int and silently
+// truncates any fractional value to 1.
+//
+// This is the runtime end users get: jpackage jlinks it into the installer, so
+// whatever builds the .deb/.dmg is what ships and the user's own JDK is never
+// consulted.
+//
+// 21 rather than 25 because `sun.misc.Unsafe`'s memory-access methods are
+// terminally deprecated from JDK 24 and slated for removal, and the
+// `ksafe` → `datastore` chain below depends on them (see `modules` in
+// nativeDistributions). 17 is not an option either: that JBR line's last
+// release was 2025-02. This is deliberately independent of the Java 17 the
+// project compiles against — only the runtime moves, the bytecode target does
+// not.
+val desktopRuntimeJdk =
+    libs.versions.desktopRuntimeJdk
+        .get()
+        .toInt()
+
+val desktopRuntime =
+    javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(desktopRuntimeJdk)
+        vendor = JvmVendorSpec.JETBRAINS
+    }
+
+// `compose.desktop`'s `javaHome` covers `run`, `jlink` and `jpackage`, but the
+// hot-reload plugin's run tasks are ordinary JavaExec tasks that would
+// otherwise fall back to the project toolchain (Java 17) and reproduce the
+// half-size window this pins JBR to avoid. Targeting the task type rather than
+// every JavaExec matters: Compose's own `run` sets `executable`, and Gradle
+// rejects a task that has both `executable` and `javaLauncher`.
+tasks.withType<AbstractComposeHotRun>().configureEach {
+    javaLauncher.set(desktopRuntime)
 }
 
 dependencies {
@@ -70,6 +114,11 @@ tasks.named<ProcessResources>("processResources") {
 compose.desktop {
     application {
         mainClass = "com.github.kvn.desktopApp.MainKt"
+        javaHome =
+            desktopRuntime
+                .get()
+                .metadata
+                .installationPath.asFile.absolutePath
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
