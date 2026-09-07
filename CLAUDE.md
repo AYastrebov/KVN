@@ -21,7 +21,7 @@ KVN/
 │   └── src/iosMain/      # iOS entry point (MainViewController), VPN bridge
 ├── androidApp/           # Android app (Activity + VpnService + shoes AAR)
 │   └── libs/             # shoes-release.aar (gitignored, fetched by downloadShoesAndroid)
-├── desktopApp/           # Desktop app (Compose for Desktop window, `DesktopVpnController` + `SimulatedEngine`)
+├── desktopApp/           # Desktop app (Compose for Desktop window, `DesktopVpnController` + `ShoesDaemonEngine` / `SimulatedEngine`)
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
 │   └── KVNTunnel/        # Network Extension (pure Swift, subclasses ShoesPacketTunnelProvider)
@@ -210,13 +210,34 @@ the stock x86_64 emulator image works; there is no 32-bit x86 slice, and on
 such an image `System.loadLibrary` fails at startup. The XCFramework ships the
 iOS device and Apple Silicon simulator slices.
 
-`packageRpm` shells out to `rpmbuild`, so the build machine needs it —
-`dnf install rpm-build` on Fedora, `apt install rpm` on Debian and Ubuntu.
-It also needs `rpmrebuild` (and `packageDeb` needs `dpkg-deb`): Compose's
-jpackage task stages app resources with a plain copy that drops file modes,
-so the built packages are post-processed to restore `shoesd`'s execute bit —
-a root daemon at 644 cannot be exec'd even by root. Host prerequisites, not
-something the project can carry.
+Compose's jpackage task stages app resources with a plain copy that drops file
+modes, so every packaged artifact is post-processed to restore `shoesd`'s
+execute bit — a root daemon at 644 cannot be exec'd even by root, and `shoesd
+install` never starts. The repair is per-artifact because the formats differ:
+on macOS `packageDmg` consumes `createDistributable`'s `KVN.app`, so fixing
+that app image (and making the dmg wait for the fix) is the whole of it; on
+Linux `packageDeb`/`packageRpm` each run jpackage themselves and have to be
+unpacked and rebuilt. Hence the Linux-only host prerequisites: `packageRpm`
+shells out to `rpmbuild` (`dnf install rpm-build` on Fedora, `apt install rpm`
+on Debian and Ubuntu) and to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
+Host prerequisites, not something the project can carry.
+
+A build on macOS or Linux fails rather than producing a daemon-less artifact:
+without `shoesd` the installed app offers no install and quietly runs
+`SimulatedEngine`, which reports Connected and tunnels nothing. That guard is
+keyed on the OS, not on whether this host's *architecture* has a release asset
+— so packaging on an Intel Mac, or on a Linux architecture outside
+x86_64/arm64, fails by design. Keying it on the asset would let exactly those
+hosts ship the fake VPN the guard exists to refuse. `:desktopApp:run` is
+unaffected; it does not package.
+
+Everything that reads a finished app image — `runDistributable` and, on macOS,
+`packageDmg` — takes an explicit dependency on that image's repair, because
+`finalizedBy` does not order a finalizer ahead of the finalized task's own
+consumers. Losing that race used to be sticky: Gradle fingerprints file
+content, not POSIX modes, so a later chmod leaves the built artifact
+`UP-TO-DATE` and the bad copy in place. A build directory that predates this
+wiring will not repair itself — run `clean` once.
 
 ## Key Technical Decisions
 
@@ -511,7 +532,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | KSafe | 3.1.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
 | material3-adaptive | 1.3.0-beta02 | Window size class (`currentWindowAdaptiveInfoV2`) |
-| shoes | 0.4.0 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
+| shoes | 0.4.1 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
 | desktopRuntimeJdk | 21 | JetBrains Runtime the desktop app runs on and bundles — not a dependency, a toolchain pin |
 
 ## Static analysis gate

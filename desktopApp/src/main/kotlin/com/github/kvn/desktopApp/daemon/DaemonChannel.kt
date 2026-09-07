@@ -2,12 +2,13 @@ package com.github.kvn.desktopApp.daemon
 
 import io.grpc.ManagedChannel
 import io.grpc.netty.NettyChannelBuilder
+import io.netty.channel.MultiThreadIoEventLoopGroup
 import io.netty.channel.epoll.Epoll
 import io.netty.channel.epoll.EpollDomainSocketChannel
-import io.netty.channel.epoll.EpollEventLoopGroup
+import io.netty.channel.epoll.EpollIoHandler
 import io.netty.channel.kqueue.KQueue
 import io.netty.channel.kqueue.KQueueDomainSocketChannel
-import io.netty.channel.kqueue.KQueueEventLoopGroup
+import io.netty.channel.kqueue.KQueueIoHandler
 import io.netty.channel.unix.DomainSocketAddress
 import java.nio.file.Path
 
@@ -34,6 +35,12 @@ import java.nio.file.Path
  * rather than by TLS. Adding TLS here would secure nothing and add a
  * certificate to manage.
  *
+ * The group is a `MultiThreadIoEventLoopGroup` over the transport's own
+ * `IoHandlerFactory`, not the transport-named `EpollEventLoopGroup` /
+ * `KQueueEventLoopGroup`. Those are Netty 4.2 deprecations — 4.2 unified every
+ * transport behind one group type that takes the handler as a parameter, and
+ * the named subclasses survive only as thin aliases of exactly this call.
+ *
  * [open] is once-per-process: the event loop group it creates is
  * caller-supplied as far as grpc-java is concerned, so `shutdownNow` on the
  * channel never stops it — its threads die with the process, which is fine
@@ -48,12 +55,12 @@ object DaemonChannel {
         return when {
             Epoll.isAvailable() ->
                 builder
-                    .eventLoopGroup(EpollEventLoopGroup())
+                    .eventLoopGroup(MultiThreadIoEventLoopGroup(EpollIoHandler.newFactory()))
                     .channelType(EpollDomainSocketChannel::class.java)
 
             KQueue.isAvailable() ->
                 builder
-                    .eventLoopGroup(KQueueEventLoopGroup())
+                    .eventLoopGroup(MultiThreadIoEventLoopGroup(KQueueIoHandler.newFactory()))
                     .channelType(KQueueDomainSocketChannel::class.java)
 
             else ->
