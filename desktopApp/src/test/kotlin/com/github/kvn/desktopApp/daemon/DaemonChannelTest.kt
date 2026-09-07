@@ -32,10 +32,17 @@ class DaemonChannelTest {
     private val socketDir = Files.createTempDirectory("kvn-daemon-test")
     private val socketPath = socketDir.resolve("test.sock")
     private var server: Server? = null
+    private var serverGroup: EventLoopGroup? = null
 
     @AfterTest
     fun cleanUp() {
         server?.shutdownNow()
+        // The group is ours, not gRPC's: a caller-supplied `EventLoopGroup` is
+        // never shut down by the server or channel it was handed to (the same
+        // rule `DaemonChannel`'s KDoc states for the production side), so
+        // without this every run of this class leaks its Netty threads for the
+        // life of the test JVM.
+        serverGroup?.shutdownGracefully()
         socketPath.deleteIfExists()
         socketDir.deleteIfExists()
     }
@@ -50,7 +57,7 @@ class DaemonChannelTest {
                 .build()
     }
 
-    private fun serverGroup(): EventLoopGroup =
+    private fun newServerGroup(): EventLoopGroup =
         if (Epoll.isAvailable()) EpollEventLoopGroup() else KQueueEventLoopGroup()
 
     private fun serverChannelType(): Class<out ServerDomainSocketChannel> =
@@ -70,7 +77,7 @@ class DaemonChannelTest {
 
     @Test
     fun connectsToAUnixSocketAndCompletesAnRpc() {
-        val group = serverGroup()
+        val group = newServerGroup().also { serverGroup = it }
         server =
             NettyServerBuilder
                 .forAddress(DomainSocketAddress(socketPath.toFile()))

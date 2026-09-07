@@ -22,6 +22,24 @@ class EngineSelectionTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
 
     @Test
+    fun aTransportThatCannotOpenFallsBackInsteadOfKillingTheApp() {
+        // DaemonChannel.open throws when Netty loaded no native Unix-socket
+        // transport for this host. That runs inside main(), before there is a
+        // window, so an uncaught throw means the app never opens at all — the
+        // user cannot even reach the logs to find out why. A daemon problem
+        // must not be an app problem.
+        val engine =
+            selectEngine(
+                "Linux",
+                socketExists = true,
+                scope = scope,
+                openChannel = { error("no native transport for this architecture") },
+            )
+
+        assertIs<SimulatedEngine>(engine)
+    }
+
+    @Test
     fun linuxWithADaemonGetsTheRealEngine() {
         assertIs<ShoesDaemonEngine>(selectEngine("Linux", socketExists = true, scope = scope))
     }
