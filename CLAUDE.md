@@ -296,11 +296,32 @@ something the project can carry.
   future shoes release adds that option. See
   `docs/superpowers/specs/2026-09-04-macos-daemon-engine-design.md` and
   `docs/superpowers/specs/2026-09-04-linux-daemon-engine-design.md`.
+- **The desktop app runs on JetBrains Runtime 21, and ships it** — pinned by
+  `desktopRuntimeJdk` in the catalog and resolved as a `JvmVendorSpec.JETBRAINS`
+  toolchain in `desktopApp/build.gradle.kts`, which sets `compose.desktop`'s
+  `javaHome` (covering `run`, `jlink` and `jpackage`) and the hot-reload run
+  tasks' `javaLauncher`. This is a **vendor** choice, not a version one: only
+  JBR reads the X11 `Xft.dpi`/XSETTINGS scale factor. Every stock build
+  measured — Corretto 17/24, Temurin 17, GraalVM 25, distro OpenJDK 25 —
+  reports scale 1.0 on a fractionally-scaled Linux desktop, so Compose takes
+  density 1.0 and the UI renders at roughly half size; JBR reports 2.0 and the
+  window comes out as asked. `sun.java2d.uiScale` is no substitute — X11 stores
+  the scale as an `int`, so a fractional value silently truncates to 1. Since
+  jpackage jlinks this runtime into the installer, the build machine's choice
+  is what every end user gets; their own JDK is never consulted. **21, not
+  25**, because `sun.misc.Unsafe`'s memory-access methods are terminally
+  deprecated from JDK 24 and the `ksafe` → `datastore` chain (the reason
+  `modules("jdk.unsupported")` is there) depends on them; not 17, because that
+  JBR line's last release was 2025-02. macOS and Windows resolve HiDPI
+  correctly on stock JDKs, so this is a Linux fix that the other two inherit
+  harmlessly. `settings.gradle.kts` applies the foojay resolver so a machine
+  without JBR provisions it rather than failing configuration.
 
 ## Coding Conventions
 
 - Package: `com.github.kvn.engine` (shared), `com.github.kvn` (sharedUI)
-- JVM target: Java 17
+- JVM target: Java 17 — including `desktopApp`, whose bytecode target is
+  deliberately independent of the JBR 21 it runs on and ships
 - Min Android SDK: 24, Compile SDK: 37, Target SDK: 36
 - Compose Material 3 theming with Material Kolor
 - ktlint + detekt pre-commit hook
@@ -491,6 +512,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
 | material3-adaptive | 1.3.0-beta02 | Window size class (`currentWindowAdaptiveInfoV2`) |
 | shoes | 0.4.0 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
+| desktopRuntimeJdk | 21 | JetBrains Runtime the desktop app runs on and bundles — not a dependency, a toolchain pin |
 
 ## Static analysis gate
 
