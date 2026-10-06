@@ -62,6 +62,26 @@ class ShoesConfigGeneratorTest {
     }
 
     @Test
+    fun `IPv6 is blocked outright, not left to shoes' default`() {
+        // The allow rule is `0.0.0.0/0`, so a v6 destination matches no rule and
+        // the outcome would otherwise depend on shoes' default for an unmatched
+        // packet. A leak guard must not rest on that. See
+        // docs/known-issues-ipv6-leak.md.
+        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1)
+        val v6Block = yaml.indexOf("- masks: \"::/0\"")
+        val v4Allow = yaml.indexOf("- masks: \"0.0.0.0/0\"")
+        assertTrue(v6Block != -1, "No ::/0 rule — IPv6 reaching the tunnel would be unhandled")
+        assertTrue(
+            v6Block < v4Allow,
+            "The ::/0 block must precede the v4 allow rule, or ordering decides the outcome",
+        )
+        assertTrue(
+            yaml.substring(v6Block).startsWith("- masks: \"::/0\"\n      action: block"),
+            "The ::/0 rule must block; proxying v6 is a different change entirely",
+        )
+    }
+
+    @Test
     fun `VLESS plain TLS YAML snapshot`() {
         val yaml = ShoesConfigGenerator.generate(tlsConfig, tunFd = 7)
         val expected = """
@@ -80,6 +100,8 @@ class ShoesConfigGeneratorTest {
                     - "169.254.0.0/16"
                     - "::1/128"
                     - "fc00::/7"
+                  action: block
+                - masks: "::/0"
                   action: block
                 - masks: "0.0.0.0/0"
                   action: allow

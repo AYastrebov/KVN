@@ -2,27 +2,31 @@
 
 ## Known defects
 
-- [ ] **IPv6 bypasses the tunnel on Android.** `KVNVpnService` installs
-      `0.0.0.0/0` and no `::/0`, so on a dual-stack network v6 traffic leaves
-      over the physical interface carrying the real address while the app
-      reports Connected — and Happy Eyeballs *prefers* v6, so it is the common
-      path. This discloses the exit IP, which is the thing KVN exists to
-      prevent. iOS is unverified. See `docs/known-issues-ipv6-leak.md` for the
-      analysis and both fixes; the cheap one is to route v6 into the tunnel and
-      let shoes drop it.
+- [x] **IPv6 bypassed the tunnel on Android.** Fixed in code: the tunnel now
+      carries an IPv6 address and a `::/0` route so v6 is captured rather than
+      ignored, and the generated config blocks `::/0` so captured v6 is
+      dropped. Any build before 2026-10-06 — including the first signed beta
+      APK — still leaks.
+- [ ] **Verify the IPv6 fix on a device.** `curl -6 https://ifconfig.co` with
+      the tunnel up must fail rather than return the real address. Fixed by
+      construction and covered by unit tests, but never observed on hardware.
+- [ ] **iOS IPv6 is still unverified.** `makeNetworkSettings` sets
+      `ipv4Settings` and never `ipv6Settings`; the bridge does set
+      `includeAllNetworks`, and whether that alone prevents a v6 leak is not
+      known either way. See `docs/known-issues-ipv6-leak.md`.
 
 ## Priorities
 
 Ordered by what is most wrong, not by what is most fun. The sections below
 stay grouped by theme; this is the order to take them in.
 
-### 1. Make the central claim true — IPv6 leak
+### 1. Make the central claim true — IPv6 leak *(Android done, unverified)*
 
-The one thing KVN exists to prevent currently happens. See **Known defects**
-above. The cheap fix is to route v6 into the tunnel and let shoes drop it,
-which is the Android analogue of what the desktop daemon already does with its
-`::/1` and `8000::/1` reject routes. **This should land before any build goes
-to a tester**, because the APK's headline property is false without it.
+Fixed in code on Android: v6 is captured by the tunnel and dropped by the
+config. What remains is to *observe* it — `curl -6` with the tunnel up — and to
+settle whether iOS leaks too, which nobody has checked. A fix by construction
+on the one property the product is sold on is worth confirming on hardware
+before testers rely on it.
 
 ### 2. Make the claim testable — no-listener test
 

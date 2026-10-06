@@ -183,12 +183,15 @@ class KVNVpnService : VpnService() {
         chainRebindsInPlace = cfg is WireGuardConfig || cfg is AmneziaWgConfig
 
         val pfd = try {
-            val builder = Builder()
-                .addAddress(TUN_ADDRESS, TUN_PREFIX_LENGTH)
-                .addRoute(TUN_DEFAULT_ROUTE, TUN_DEFAULT_ROUTE_PREFIX)
-                .apply { activeDns.advertisedIps().forEach(::addDnsServer) }
-                .setMtu(TUN_MTU)
-                .setBlocking(false)
+            val builder = Builder().apply {
+                // Both families, from one description -- see TunInterface for why
+                // IPv6 is captured rather than left alone.
+                TunInterface.addresses.forEach { addAddress(it.address, it.prefixLength) }
+                TunInterface.routes.forEach { addRoute(it.address, it.prefixLength) }
+                activeDns.advertisedIps().forEach(::addDnsServer)
+                setMtu(TunInterface.MTU)
+                setBlocking(false)
+            }
 
             // Exclude the proxy server's IP from the TUN routes so shoes' own
             // upstream socket bypasses the tunnel. Otherwise shoes' proxy
@@ -373,11 +376,5 @@ class KVNVpnService : VpnService() {
         const val EXTRA_SHARE_LINK   = "com.github.kvn.extra.VLESS_URL"
         const val EXTRA_DNS_PROVIDER = "com.github.kvn.extra.DNS_PROVIDER"
         const val EXTRA_DNS_CUSTOM = "com.github.kvn.extra.DNS_CUSTOM"
-
-        private const val TUN_ADDRESS              = "10.0.0.2"
-        private const val TUN_PREFIX_LENGTH        = 24
-        private const val TUN_DEFAULT_ROUTE        = "0.0.0.0"
-        private const val TUN_DEFAULT_ROUTE_PREFIX = 0
-        private const val TUN_MTU                  = 9000
     }
 }
