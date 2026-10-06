@@ -80,10 +80,11 @@ import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.displayNameMasked
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -202,11 +203,11 @@ fun MainScreen(
     val hazeState = remember { HazeState() }
 
     val scrimHazeStyle =
-        HazeStyle(
-            blurRadius = 18.dp,
-            tints = listOf(HazeTint(Color(0xFFB8B5B0).copy(alpha = 0.32f))),
-            noiseFactor = 0f,
-        )
+        HazeBlurStyle {
+            blurRadius(18.dp)
+            noiseFactor(0f)
+            colorEffects(listOf(HazeColorEffect.tint(Color(0xFFB8B5B0).copy(alpha = 0.32f))))
+        }
 
     val sheetState =
         rememberModalBottomSheetState(
@@ -469,14 +470,14 @@ private fun BoxScope.CompactShell(
 private fun ServerSheet(
     sheetState: ModalBottomSheetState,
     hazeState: HazeState,
-    scrimHazeStyle: HazeStyle,
+    scrimHazeStyle: HazeBlurStyle,
     panel: @Composable () -> Unit,
 ) {
     UnstyledModalBottomSheet(
         state = sheetState,
         overlay = {
             Scrim(
-                modifier = Modifier.hazeEffect(hazeState, style = scrimHazeStyle),
+                modifier = Modifier.hazeBlur(input = HazeInput.Sources(hazeState), style = scrimHazeStyle),
                 scrimColor = Color.Transparent,
                 enter = fadeIn(),
                 exit = fadeOut(),
