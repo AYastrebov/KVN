@@ -1,6 +1,6 @@
 package com.github.kvn.desktopApp.daemon
 
-import java.nio.file.Paths
+import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ElevationTest {
-    private val binary = Paths.get("/opt/kvn/lib/app/resources/shoesd")
+    private val binary = "/opt/kvn/lib/app/resources/shoesd"
 
     @Test
     fun linuxGetsPkexec() {
@@ -34,7 +34,7 @@ class ElevationTest {
 
     @Test
     fun aPathWithAQuoteSurvivesPkexecUnmangled() {
-        val odd = Paths.get("""/tmp/we"ird/shoesd""")
+        val odd = """/tmp/we"ird/shoesd"""
         assertEquals(listOf("pkexec", """/tmp/we"ird/shoesd""", "install"), PkexecElevation.command(odd))
     }
 
@@ -51,7 +51,7 @@ class ElevationTest {
 
     @Test
     fun aPathWithAQuoteCannotEscapeTheOsascriptString() {
-        val command = OsascriptElevation.command(Paths.get("""/tmp/we"ird/shoesd"""))
+        val command = OsascriptElevation.command("""/tmp/we"ird/shoesd""")
 
         assertEquals(false, Regex("""[^\\]"we""").containsMatchIn(command[2]), command[2])
     }
@@ -131,5 +131,102 @@ class ElevationTest {
     @Test
     fun theManualCommandIsRunnableAsTyped() {
         assertEquals("sudo /opt/kvn/lib/app/resources/shoesd install", PkexecElevation.manualCommand(binary))
+    }
+
+    private val windowsBinary = """C:\Program Files\KVN\app\resources\shoesd.exe"""
+
+    /** What PowerShell will actually run: the `-EncodedCommand` argument, decoded. */
+    private fun decodedScript(command: List<String>): String {
+        assertEquals("-EncodedCommand", command[command.size - 2])
+        return String(Base64.getDecoder().decode(command.last()), Charsets.UTF_16LE)
+    }
+
+    @Test
+    fun windowsGetsUac() {
+        assertIs<UacElevation>(Elevation.forOs("Windows 11"))
+    }
+
+    @Test
+    fun uacRaisesTheConsentPromptThroughRunAs() {
+        val command = UacElevation.command(windowsBinary)
+
+        assertEquals("powershell.exe", command.first())
+        val script = decodedScript(command)
+        assertTrue("Verb         = 'RunAs'" in script, script)
+        assertTrue("ArgumentList = 'install'" in script, script)
+        assertTrue("""'C:\Program Files\KVN\app\resources\shoesd.exe'""" in script, script)
+    }
+
+    @Test
+    fun theEncodedArgumentIsExactlyTheScript() {
+        // A test that read `script()` alone would pass with a broken encoder.
+        assertEquals(UacElevation.script(windowsBinary), decodedScript(UacElevation.command(windowsBinary)))
+    }
+
+    @Test
+    fun aPathWithAQuoteCannotEscapeThePowerShellLiteral() {
+        // `'` is legal in a Windows path; inside a single-quoted PowerShell
+        // literal the only escape is doubling it.
+        val script = UacElevation.script("""C:\Users\o'brien\shoesd.exe""")
+
+        assertTrue("""'C:\Users\o''brien\shoesd.exe'""" in script, script)
+    }
+
+    @Test
+    fun noArgumentNeedsWindowsCommandLineQuoting() {
+        // ProcessBuilder re-quotes any argument with a space or a quote, and
+        // PowerShell re-parses it by rules of its own. Base64 has neither.
+        for (argument in UacElevation.command(windowsBinary)) {
+            assertFalse(argument.any { it == ' ' || it == '"' }, argument)
+        }
+    }
+
+    @Test
+    fun aDismissedUacPromptIsACancel() {
+        // ERROR_CANCELLED, which the script maps the Win32Exception onto.
+        assertEquals("Installation was cancelled.", UacElevation.describe(RunOutcome.Exited(1223)))
+    }
+
+    @Test
+    fun aUacLaunchFailureIsNotBlamedOnTheInstaller() {
+        val message =
+            assertNotNull(
+                UacElevation.describe(
+                    RunOutcome.Exited(1, "KVN-ELEVATION-FAILED: This command cannot be run due to the error: x"),
+                ),
+            )
+
+        assertTrue("could not be shown" in message, message)
+        assertFalse("exited with code" in message, message)
+    }
+
+    @Test
+    fun aUacInstallerFailureNamesItsCode() {
+        val message = assertNotNull(UacElevation.describe(RunOutcome.Exited(5)))
+
+        assertTrue("5" in message, message)
+    }
+
+    @Test
+    fun uacSuccessIsNotAFailure() {
+        assertNull(UacElevation.describe(RunOutcome.Exited(0)))
+    }
+
+    @Test
+    fun theUacManualCommandQuotesThePathForPowerShell() {
+        val manual = UacElevation.manualCommand(windowsBinary)
+
+        assertTrue("""& 'C:\Program Files\KVN\app\resources\shoesd.exe' install""" in manual, manual)
+    }
+
+    @Test
+    fun theScriptAndTheDescriptionAgreeOnWhatItsExitsMean() {
+        // The script is a resource and the meanings live in Kotlin; nothing
+        // but this ties the two together.
+        val script = UacElevation.script(windowsBinary)
+
+        assertTrue("exit 1223" in script, script)
+        assertTrue("'KVN-ELEVATION-FAILED: '" in script, script)
+        assertFalse("__BINARY__" in script, script)
     }
 }

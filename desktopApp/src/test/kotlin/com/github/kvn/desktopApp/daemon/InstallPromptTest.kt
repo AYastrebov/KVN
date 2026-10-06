@@ -28,7 +28,12 @@ class InstallPromptTest {
     }
 
     @Test
-    fun staysQuietOnWindows() {
-        assertFalse(shouldOfferInstall("Windows 11", socketExists = false, bundledBinaryPresent = true))
+    fun offersOnWindowsWithNoSocketAndABundledBinary() {
+        assertTrue(shouldOfferInstall("Windows 11", socketExists = false, bundledBinaryPresent = true))
+    }
+
+    @Test
+    fun staysQuietOnAnOsWithNoDaemon() {
+        assertFalse(shouldOfferInstall("FreeBSD", socketExists = false, bundledBinaryPresent = true))
     }
 }

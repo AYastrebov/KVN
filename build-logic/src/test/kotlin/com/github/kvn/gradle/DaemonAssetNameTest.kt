@@ -23,8 +23,14 @@ class DaemonAssetNameTest {
         assertEquals("shoesd-macos-arm64.tar.gz", daemonAssetName("Mac OS X", "aarch64"))
     }
 
+    /**
+     * Not because the app has no Windows engine — it has — but because shoes
+     * publishes no Windows `shoesd` yet, and naming a missing asset would put
+     * a 404 in front of every `:desktopApp:run` on Windows. See the KDoc on
+     * [daemonAssetName]; flip this test when the asset exists.
+     */
     @Test
-    fun windowsHasNoDaemon() {
+    fun windowsHasNoAssetYet() {
         assertNull(daemonAssetName("Windows 11", "amd64"))
     }
 

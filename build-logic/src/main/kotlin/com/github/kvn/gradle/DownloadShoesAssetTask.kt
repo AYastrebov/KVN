@@ -213,33 +213,53 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
         logger.lifecycle("shoes → ${installed.absolutePath}")
     }
 
-    /** Streams [input] into this file, returning the SHA-256 of the bytes written. */
-    private fun File.writeHashed(input: InputStream): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        outputStream().use { output ->
-            val buffer = ByteArray(BUFFER_BYTES)
-            var read = input.read(buffer)
-            while (read >= 0) {
-                digest.update(buffer, 0, read)
-                output.write(buffer, 0, read)
-                read = input.read(buffer)
-            }
-        }
-        return digest.digest().toHex()
-    }
-
-    private fun ByteArray.toHex(): String =
-        joinToString("") { byte ->
-            (byte.toInt() and BYTE_MASK).toString(HEX_RADIX).padStart(2, '0')
-        }
-
     private companion object {
-        const val BUFFER_BYTES = 1 shl 16
         const val TIMEOUT_MILLIS = 60_000
-        const val BYTE_MASK = 0xFF
-        const val HEX_RADIX = 16
     }
 }
+
+private const val BUFFER_BYTES = 1 shl 16
+private const val BYTE_MASK = 0xFF
+private const val HEX_RADIX = 16
+
+/**
+ * Streams [input] into this file, returning the SHA-256 of the bytes written.
+ *
+ * Top-level so every download task hashes the same way: the shoes assets
+ * verify against the digest GitHub publishes, wintun against a pinned one.
+ */
+internal fun File.writeHashed(input: InputStream): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    outputStream().use { output ->
+        val buffer = ByteArray(BUFFER_BYTES)
+        var read = input.read(buffer)
+        while (read >= 0) {
+            digest.update(buffer, 0, read)
+            output.write(buffer, 0, read)
+            read = input.read(buffer)
+        }
+    }
+    return digest.digest().toHex()
+}
+
+/** The SHA-256 of a file already on disk, for re-checking a cached download. */
+internal fun File.sha256(): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    inputStream().use { input ->
+        val buffer = ByteArray(BUFFER_BYTES)
+        var read = input.read(buffer)
+        while (read >= 0) {
+            digest.update(buffer, 0, read)
+            read = input.read(buffer)
+        }
+    }
+    return digest.digest().toHex()
+}
+
+private fun ByteArray.toHex(): String =
+    joinToString("") { byte ->
+        (byte.toInt() and BYTE_MASK).toString(HEX_RADIX).padStart(2, '0')
+    }
 
 /**
  * The one thing an unpacked archive is expected to contain.
