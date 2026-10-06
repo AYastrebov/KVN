@@ -74,9 +74,25 @@
 - IPC: App Group files (config, advertised DNS servers, errors, traffic stats, logs) + Darwin notifications + sendProviderMessage
 - Swift Export bridge: `createIosVpnBridge()` closure-based factory — Swift can't implement Kotlin interfaces
 
-### Desktop
-- shoes binary as subprocess via ProcessBuilder
-- YAML config written to temp file
+### Desktop (macOS, Linux)
+- **Not a subprocess.** `shoesd` is a privileged system daemon under launchd or
+  systemd, owning the tunnel device, routes and DNS. The app reaches it over
+  gRPC on a Unix domain socket at `/var/run/shoesd/shoesd.sock`, authenticated
+  by peer credentials — no token, no TLS, never TCP
+- The tunnel outlives the app: closing the window does not drop the VPN, and a
+  relaunch adopts the running session
+- The app bundles the binary but never executes it from the bundle.
+  `shoesd install`, raised through `pkexec` on Linux and the administrator
+  dialog on macOS, copies it to a root-owned path first — a root daemon running
+  from a user-writable path is a privilege escalation
+- `DaemonChannel` picks epoll or kqueue by asking Netty which one loaded, not by
+  reading `os.name`: grpc-java's own Unix-socket provider is epoll-only, so
+  naming the transport is what lets one code path serve both
+- `selectEngine` in `Main.kt` is the only place that branches on the operating
+  system. Windows has no daemon asset and stays on `SimulatedEngine`
+- The vendored `daemon.proto` sets no `option java_multiple_files`, so protoc
+  nests everything under `DaemonOuterClass`; `DaemonTypes.kt` aliases the nested
+  types back and deletes wholesale if a future shoes release adds that option
 
 **Rules:**
 1. On Android, pass `protect` + `trafficCallback` lambdas to `ShoesNative.start()`.
@@ -105,12 +121,19 @@
 - Artifacts come from GitHub releases of `github.com/AYastrebov/shoes` — KVN does not compile Rust
 - Version pinned by `shoes` in `gradle/libs.versions.toml`
 - Android output: `androidApp/libs/shoes-release.aar` (asset `shoes-release.aar`),
-  ABIs `arm64-v8a`, `armeabi-v7a`, `x86_64` — no 32-bit x86 slice
+  ABIs `arm64-v8a`, `armeabi-v7a`, `x86_64` — no 32-bit x86 slice, which is why
+  `androidApp` sets `ndk.abiFilters` to exactly those three: other dependencies
+  do ship an x86 slice, and without the filter the APK installs on a 32-bit x86
+  image and then dies in `System.loadLibrary("shoes")`
+- Desktop output: `desktopApp/daemon/<macos|linux>/shoesd` (asset
+  `shoesd-<os>-<arch>.tar.gz`). macOS arm64 and Linux x86_64/arm64 only — there
+  is no Windows daemon
 - iOS is not Gradle's: the Xcode project's `ShoesTunnel` package dependency pulls `Shoes.xcframework.zip` itself
 - Toolchain: JDK only
 
 **Gradle tasks:**
 - `./gradlew downloadShoesAndroid` — AAR
+- `./gradlew downloadShoesDaemon` — `shoesd` for this host
 
 **Configuration** (root `build.gradle.kts`, only when overriding the catalog):
 ```kotlin
@@ -134,11 +157,14 @@ shoesBinary {
 
 ## Code quality
 
-A pre-commit hook runs ktlint and detekt on every commit.
+A pre-commit hook runs ktlint and detekt on every commit — as **two**
+invocations, because `build-logic` is an included build that a root
+`ktlintCheck detekt` does not reach.
 
 | Command | Purpose |
 |---------|---------|
-| `./gradlew ktlintCheck detekt` | Same checks the hook runs |
+| `./gradlew ktlintCheck detekt` | The root build only — not the whole gate |
+| `./gradlew -p build-logic ktlintCheck detekt` | The other half the hook runs |
 | `./gradlew ktlintFormat` | Auto-fix whitespace, indentation, import order |
 | `./gradlew regenerateAnalysisBaselines` | Refresh baselines after paying down debt |
 

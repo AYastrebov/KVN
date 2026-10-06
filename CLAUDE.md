@@ -178,7 +178,8 @@ Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loa
 ./gradlew :desktopApp:packageDeb                  # Debian/Ubuntu installer
 
 # App builds
-./gradlew :androidApp:assembleDebug              # Android APK
+./gradlew :androidApp:assembleDebug               # Android APK (debug-signed)
+./gradlew :androidApp:assembleRelease             # signed release APK — see below
 ./gradlew :desktopApp:run                         # Run desktop app
 ./gradlew :desktopApp:hotRun                      # Compose Hot Reload
 ./gradlew :desktopApp:packageDmg                  # macOS .dmg
@@ -206,9 +207,28 @@ Building shoes from source is done in the shoes repo itself — KVN no longer
 carries the Rust/NDK/cbindgen toolchain plumbing.
 
 The AAR ships `arm64-v8a`, `armeabi-v7a` and `x86_64` (since shoes 0.2.10), so
-the stock x86_64 emulator image works; there is no 32-bit x86 slice, and on
-such an image `System.loadLibrary` fails at startup. The XCFramework ships the
-iOS device and Apple Silicon simulator slices.
+the stock x86_64 emulator image works; there is no 32-bit x86 slice. Other
+dependencies do ship one, so `androidApp` pins `ndk.abiFilters` to exactly the
+three the engine has — without it the APK grows a `lib/x86/` directory holding
+every native library *except* `libshoes.so`, installs happily on a 32-bit x86
+image, and dies in `System.loadLibrary("shoes")` at startup. Refusing to
+install is the honest failure. The XCFramework ships the iOS device and Apple
+Silicon simulator slices.
+
+Release builds are signed from a keystore that is deliberately not in the
+repository: `*.jks` is gitignored and the password lives in
+`local.properties`, so a checkout alone cannot sign anything claiming to be
+KVN. A machine without the keystore still builds — `release` comes out
+unsigned rather than failing configuration, which keeps `assembleDebug`, the
+tests and the gate working on CI and fresh clones. R8 is off: the engine binds
+through JNI by name and configs go through kotlinx.serialization, so shrinking
+needs keep rules that have never been written or tested. Every build handed to
+a tester must raise `versionCode`, or Android treats it as a downgrade and
+recovering means an uninstall, which costs the tester their saved servers.
+
+`BuildConfig.DEBUG_VLESS_URL` is read from `local.properties` into debug
+builds. It is a real credential compiled into the APK — a debug build made on
+a machine where `kvn.debug.vless.url` is set must never be shared.
 
 Compose's jpackage task stages app resources with a plain copy that drops file
 modes, so every packaged artifact is post-processed to restore `shoesd`'s
@@ -531,15 +551,27 @@ and goes stale between updates — check the catalog before relying on a number.
 | Material Kolor | 5.0.1 | Dynamic theming |
 | KSafe | 3.3.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
+| grpc / netty | 1.84.0 / 4.2.19.Final | Desktop daemon transport. Applied as `platform(libs.netty.bom)`: grpc-netty pulls `netty-handler` and `netty-codec-http2` transitively and pins them to what it was built against, so bumping the catalog alone moves only the native-transport artifacts we name and leaves the modules carrying the published advisories behind |
 | material3-adaptive | 1.3.0 | Window size class (`currentWindowAdaptiveInfoV2`) |
 | shoes | 0.5.1 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
 | desktopRuntimeJdk | 21 | JetBrains Runtime the desktop app runs on and bundles — not a dependency, a toolchain pin |
 
 ## Static analysis gate
 
-A pre-commit hook runs `./gradlew ktlintCheck detekt` on every commit. The
-hook is installed automatically by `./gradlew build` / `check` / `assemble` /
-`test` (idempotent — a no-op if already up to date).
+A pre-commit hook runs the gate on every commit. The hook is installed
+automatically by `./gradlew build` / `check` / `assemble` / `test`
+(idempotent — a no-op if already up to date).
+
+It is **two** invocations, not one:
+
+```bash
+./gradlew ktlintCheck detekt && ./gradlew -p build-logic ktlintCheck detekt
+```
+
+`build-logic` is an *included build*, so a root `ktlintCheck detekt` does not
+reach it. Running only the root command and concluding the gate is green is a
+reliable way to be surprised at commit time — and `build-logic` is where the
+build's logic lives, so it is exactly the code that needs checking.
 
 **On hook failure:**
 
@@ -559,6 +591,15 @@ hook is installed automatically by `./gradlew build` / `check` / `assemble` /
 baseline files at `<module>/config/baselines/`. Only
 `./gradlew regenerateAnalysisBaselines` should regenerate baselines, in a
 deliberate "paying down debt" commit — never silently drift them.
+
+That task regenerates *every* module, including ones whose gate was already
+green, so read its output before staging. It currently produces a
+`desktopApp/config/baselines/` that did not previously exist and contains
+nothing but generated protobuf and gRPC DSL code (`DaemonOuterClass`, the
+`*Kt.kt` builders) that the check task does not scan. Committing it would
+absorb findings nothing was reporting and mask later ones in hand-written
+`desktopApp` source, so delete it rather than stage it. Baselines that shrink
+are fine: that is debt paid down.
 
 The ktlint baseline keys each suppression by file + line + column, so inserting
 or deleting lines in a baselined file un-anchors every entry below the edit and

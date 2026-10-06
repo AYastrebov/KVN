@@ -1,8 +1,11 @@
 # IPv6 bypasses the tunnel on Android
 
 **Found:** 2026-09-04, while scoping the macOS desktop engine.
-**Affects:** shipped Android code. Not caused by, and not fixed by, the
-macOS daemon milestone.
+**Status:** still open as of 2026-10-06. Re-confirmed by reading
+`KVNVpnService` after the desktop daemon milestone merged: the route setup is
+unchanged, and still installs `0.0.0.0/0` with no `::/0`.
+**Affects:** shipped Android code, including the signed beta APK. Not caused
+by, and not fixed by, the macOS or Linux daemon milestones.
 **Severity:** privacy defect. It defeats the thing KVN exists to prevent.
 
 ## What happens
@@ -40,9 +43,15 @@ route.
   The bridge does set `includeAllNetworks`, which is Apple's instruction to
   capture everything; whether that alone stops a v6 leak with no v6 settings
   present is **not verified** and should be, rather than assumed either way.
-- **macOS (planned):** the shoes daemon installs `::/1` and `8000::/1` as
-  reject routes for the life of a session, so v6 fails immediately and Happy
-  Eyeballs falls back to v4. Strictly better than Android's behaviour.
+- **macOS and Linux (shipped):** the shoes daemon installs `::/1` and
+  `8000::/1` as reject routes for the life of a session, so v6 fails
+  immediately and Happy Eyeballs falls back to v4. Strictly better than
+  Android's behaviour by design — though note no daemon has yet carried
+  traffic, so this is read from the daemon's contract rather than observed.
+  The same contract is why `StartRequest.exclude` and `dns` reject IPv6
+  addresses with `INVALID_ARGUMENT` instead of ignoring them: an advertised v6
+  resolver would be unreachable behind those reject routes, and every lookup
+  would fail while the session reported RUNNING.
 
 ## Fixes, cheapest first
 

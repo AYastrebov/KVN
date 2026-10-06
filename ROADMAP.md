@@ -1,5 +1,16 @@
 # KVN Roadmap
 
+## Known defects
+
+- [ ] **IPv6 bypasses the tunnel on Android.** `KVNVpnService` installs
+      `0.0.0.0/0` and no `::/0`, so on a dual-stack network v6 traffic leaves
+      over the physical interface carrying the real address while the app
+      reports Connected — and Happy Eyeballs *prefers* v6, so it is the common
+      path. This discloses the exit IP, which is the thing KVN exists to
+      prevent. iOS is unverified. See `docs/known-issues-ipv6-leak.md` for the
+      analysis and both fixes; the cheap one is to route v6 into the tunnel and
+      let shoes drop it.
+
 ## Completed
 
 ### shared module
@@ -62,6 +73,14 @@
 ### Build tooling
 - [x] Gradle convention plugin (`build-logic/`) for shoes native artifacts
 - [x] `downloadShoesAndroid` → AAR (arm64-v8a + armeabi-v7a + x86_64) from GitHub releases
+- [x] `downloadShoesDaemon` → `shoesd` for the host (macOS arm64, Linux x86_64/arm64)
+- [x] `com.github.kvn.desktop-packaging` convention plugin — dmg/deb/rpm, each
+      post-processed to restore the daemon's execute bit, and a guard that fails
+      the build rather than shipping a daemon-less app
+- [x] Android release signing from a gitignored keystore; `abiFilters` pinned to
+      the ABIs shoes actually ships
+- [x] Desktop runs and bundles JetBrains Runtime 21 (only JBR reads the X11
+      scale factor, so Linux HiDPI renders at the right size)
 - [x] Xcode build phase: `./gradlew :sharedUI:embedSwiftExportForXcode`
 - [x] ktlint + detekt pre-commit hook with baselines
 
@@ -90,8 +109,9 @@
 - [x] Persist server list (KSafe `ConfigSnapshot` blob)
 - [x] Latency test (TCP connect RTT to host:port)
 - [x] Sort servers by latency
-- [ ] Custom DNS resolver (Plain/DoT/DoH) — spec and plan in
-      `docs/superpowers/` (2026-08-31), not yet implemented
+- [x] Custom DNS resolver (Plain/DoT/DoH) — the `DnsChoice` sealed interface:
+      presets plus one user-defined resolver, IP-literal only because shoes
+      rejects a hostname DNS URL without `bootstrap_url` in TUN mode
 
 ### Subscription support
 - [ ] Fetch subscription URL → decode base64 → parse share links
@@ -104,14 +124,32 @@
 - [x] Camera permission handling (Android + iOS)
 
 ### Desktop app
-- [ ] shoes subprocess lifecycle (`ProcessBuilder`)
-- [ ] YAML config → temp file → shoes binary
-- [ ] System proxy configuration (macOS `networksetup`)
+Shipped, but not the way this section originally planned. There is no
+subprocess and no system-proxy configuration: a local proxy is the
+vulnerability KVN exists to remove, so the desktop drives a privileged
+daemon that owns a real tunnel device instead.
+- [x] `shoesd` as a privileged system daemon (launchd / systemd), reached over
+      gRPC on a Unix socket authenticated by peer credentials
+- [x] `ShoesDaemonEngine` behind the `DesktopEngine` seam; `SimulatedEngine`
+      still serves Windows, which has no daemon asset
+- [x] Install flow: `shoesd install` raised through the macOS administrator
+      dialog or `pkexec`, copying the binary somewhere root-owned first
+- [x] Packaging: `packageDmg` (macOS), `packageDeb` / `packageRpm` (Linux),
+      each post-processed to restore the daemon's execute bit
+- [ ] **Never run against a live tunnel on any platform.** No `shoesd` has
+      carried traffic yet — install, connect, watch counters, disconnect, and
+      confirm `netstat -rn` / `scutil --dns` come back unchanged
+- [ ] Adopted sessions show frozen counters (`WatchStats` only starts from this
+      client's own `start()`)
+- [ ] A second client stopping the session leaves this UI reporting Connected
 
 ### UI improvements
-- [ ] Navigation: server list → connect → settings → logs
+- [x] Navigation: server list → connect → settings → logs (`SettingsScreen`
+      holds the DNS selector and the way in to `LogsScreen`)
+- [x] Adaptive layout by window size class — node bar plus sheet at compact
+      width, two-pane status | server list when `fitsTwoPane` allows it
 - [x] Connection statistics display (live up/down rates via `rememberTrafficRates` + cumulative bytes while Connected)
-- [ ] Connection log viewer
+- [x] Connection log viewer (`LogsScreen`, over the engine log)
 
 ---
 
@@ -135,7 +173,7 @@
 ### Testing
 - [ ] Integration test: start VPN → verify traffic → stop
 - [ ] UI tests for critical flows
-- [ ] Test across Android API 23–36, iOS 16–18
+- [ ] Test across Android API 24–36 (24 is minSdk), iOS 16–18
 
 ---
 
@@ -176,7 +214,6 @@
 | Snell v3 | — | ✅ | ✅ |
 | AnyTLS | — | ✅ | ✅ |
 | TUIC v5 | — | ✅ | ✅ |
-| TUIC v5 | — | — | ✅ |
 
 ## Platform Support
 
@@ -184,5 +221,9 @@
 |----------|--------|
 | Android | Done (MVP) |
 | iOS | Done (MVP) |
-| Desktop (macOS) | Planned (Alpha) |
-| Desktop (Linux/Windows) | Planned (Beta) |
+| Desktop (macOS) | Built and packaged; never run against a live tunnel |
+| Desktop (Linux) | Built and packaged; never run against a live tunnel |
+| Desktop (Windows) | Simulated only — no daemon asset, `SimulatedEngine` |
+
+"Built and packaged" is not "works". The desktop daemon has never carried
+traffic, so its route and DNS handling, and its route monitor, are unexercised.
