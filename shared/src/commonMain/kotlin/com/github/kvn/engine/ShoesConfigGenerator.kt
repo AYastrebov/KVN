@@ -50,6 +50,21 @@ object ShoesConfigGenerator {
             PRIVATE_CIDRS.forEach { appendLine("        - \"$it\"") }
             appendLine("      action: block")
 
+            // Everything IPv6, dropped. The allow rule below is `0.0.0.0/0`, so a
+            // v6 destination matches no rule at all and the outcome would rest on
+            // shoes' default for an unmatched packet -- which is not something a
+            // leak guard should depend on. Stating it makes the behaviour the
+            // same on every shoes release: v6 that reaches the tunnel dies here,
+            // and Happy Eyeballs falls back to v4 through the proxy.
+            //
+            // This is the engine half of the fix. It only bites once the platform
+            // actually routes v6 *into* the tunnel -- on Android that is the
+            // IPv6 address and `::/0` route in KVNVpnService; without those, v6
+            // never reaches shoes and leaves over the physical interface instead.
+            // See docs/known-issues-ipv6-leak.md.
+            appendLine("    - masks: \"::/0\"")
+            appendLine("      action: block")
+
             appendLine("    - masks: \"0.0.0.0/0\"")
             appendLine("      action: allow")
             appendLine("      client_chain:")

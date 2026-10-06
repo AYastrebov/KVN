@@ -1,11 +1,15 @@
 # IPv6 bypasses the tunnel on Android
 
 **Found:** 2026-09-04, while scoping the macOS desktop engine.
-**Status:** still open as of 2026-10-06. Re-confirmed by reading
-`KVNVpnService` after the desktop daemon milestone merged: the route setup is
-unchanged, and still installs `0.0.0.0/0` with no `::/0`.
-**Affects:** shipped Android code, including the signed beta APK. Not caused
-by, and not fixed by, the macOS or Linux daemon milestones.
+**Status:** **fixed in code 2026-10-06, not yet verified on a device.** Option
+1 below was taken: the tunnel now carries an IPv6 address and a `::/0` route,
+so v6 is captured instead of ignored, and the generated shoes config blocks
+`::/0` outright so captured v6 is dropped rather than left to shoes' default
+for an unmatched packet. Happy Eyeballs then falls back to v4 through the
+proxy. **The curl check at the bottom of this file has not been run** — until
+it has, this is a fix by construction, not an observed one.
+**Affects:** Android. Any build before 2026-10-06, including the first signed
+beta APK, still leaks.
 **Severity:** privacy defect. It defeats the thing KVN exists to prevent.
 
 ## What happens
@@ -55,10 +59,14 @@ route.
 
 ## Fixes, cheapest first
 
-1. **Block it.** Add an IPv6 address and route to the builder so v6 enters the
-   tunnel, where shoes has no v6 upstream and drops it. Closes the leak
-   without carrying v6. This is the Android analogue of the daemon's reject
-   routes.
+1. **Block it.** *Done.* An IPv6 address and route on the builder so v6 enters
+   the tunnel, plus an explicit `::/0` block rule in the generated config so it
+   is dropped there. The explicit rule matters: the allow rule is `0.0.0.0/0`,
+   so a v6 destination matches nothing and the outcome would otherwise rest on
+   shoes' default for an unmatched packet, which a leak guard must not depend
+   on. `TunInterface` holds the addressing, with `TunInterfaceTest` pinning
+   that both families are routed. This is the Android analogue of the daemon's
+   reject routes.
 2. **Carry it.** Route v6 into the tunnel and let shoes carry it to the proxy.
    The proxy server needs no v6 connectivity — VLESS carries the destination
    address in the protocol — and shoes' netstack already handles v6
@@ -73,8 +81,15 @@ On a dual-stack network with the tunnel up, from the device:
 
 ```
 curl -4 https://ifconfig.co     # must show the proxy's address
-curl -6 https://ifconfig.co     # today: the real address. Must fail (1) or show the proxy (2)
+curl -6 https://ifconfig.co     # must now fail outright; before the fix it showed the real address
 ```
+
+With fix 1 in place the v6 request should fail rather than resolve, because v6
+is routed into the tunnel and dropped there. If it still returns the real
+address, the route is not being installed — check `establish()` did not throw
+and that the v6 address was accepted. If it returns the *proxy's* address,
+something is carrying v6 after all, which would mean fix 2 landed by accident
+and the block rule is not matching.
 
 ## Related
 
