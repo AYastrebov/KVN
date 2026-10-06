@@ -178,4 +178,32 @@ class DesktopPackagingTargetTest {
             assertEquals(names.size, names.toSet().size, os)
         }
     }
+
+    @Test
+    fun theDaemonSitsWhereEachPlatformsAppImagePutsResources() {
+        assertEquals("lib/app/resources/shoesd", appImageDaemonPath("shoesd", "Linux"))
+        assertEquals("Contents/app/resources/shoesd", appImageDaemonPath("shoesd", "Mac OS X"))
+        // No `lib/` on Windows: jpackage puts `app/` beside KVN.exe.
+        assertEquals("app/resources/shoesd.exe", appImageDaemonPath("shoesd.exe", "Windows 11"))
+    }
+
+    @Test
+    fun theDaemonIsAnExeOnlyOnWindows() {
+        assertEquals("shoesd", daemonBinaryFileName("Linux"))
+        assertEquals("shoesd", daemonBinaryFileName("Mac OS X"))
+        assertEquals("shoesd.exe", daemonBinaryFileName("Windows 11"))
+    }
+
+    /**
+     * Both MSI tasks, debug and release: the release installer is the one a
+     * user gets, and leaving it unchecked is the gap this rule exists for.
+     * Other hosts check their installers after the fact, or through the app
+     * image, so nothing is staged-checked there.
+     */
+    @Test
+    fun onlyWindowsChecksTheStagedResourcesAndCoversBothMsiTasks() {
+        assertEquals(setOf("packageMsi", "packageReleaseMsi"), stagedDaemonCheckedBy("Windows 11"))
+        assertTrue(stagedDaemonCheckedBy("Linux").isEmpty())
+        assertTrue(stagedDaemonCheckedBy("Mac OS X").isEmpty())
+    }
 }

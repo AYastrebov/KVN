@@ -4,18 +4,23 @@ import io.grpc.Server
 import io.grpc.netty.NettyServerBuilder
 import io.netty.channel.EventLoopGroup
 import io.netty.channel.MultiThreadIoEventLoopGroup
+import io.netty.channel.ServerChannel
 import io.netty.channel.epoll.Epoll
 import io.netty.channel.epoll.EpollIoHandler
 import io.netty.channel.epoll.EpollServerDomainSocketChannel
 import io.netty.channel.kqueue.KQueue
 import io.netty.channel.kqueue.KQueueIoHandler
 import io.netty.channel.kqueue.KQueueServerDomainSocketChannel
+import io.netty.channel.nio.NioIoHandler
+import io.netty.channel.socket.nio.NioServerDomainSocketChannel
 import io.netty.channel.unix.DomainSocketAddress
-import io.netty.channel.unix.ServerDomainSocketChannel
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeFalse
 import shoes.daemon.v1.DaemonGrpcKt
 import shoes.daemon.v1.HelloReply
 import shoes.daemon.v1.HelloRequest
+import java.net.SocketAddress
+import java.net.UnixDomainSocketAddress
 import java.nio.file.Files
 import kotlin.io.path.deleteIfExists
 import kotlin.test.AfterTest
@@ -23,14 +28,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** What both the assertion and the transport selection say when nothing loaded. */
+/** What the assertion says when no native transport loaded on a host that should have one. */
 private const val NO_TRANSPORT = "neither epoll nor kqueue loaded — the classifier for this platform is missing"
 
 /**
  * The transport cannot be faked, so this is the one test that binds a real
  * Unix socket. Unlike the macOS plan's version it is not skipped off its
  * platform: grpc-java's Unix-socket support is epoll-based, so Linux is where
- * it is best supported, and the same test proves the kqueue branch on a Mac.
+ * it is best supported, the same test proves the kqueue branch on a Mac, and
+ * on Windows — which has neither — the JDK's own AF_UNIX channel.
  */
 class DaemonChannelTest {
     private val socketDir = Files.createTempDirectory("kvn-daemon-test")
@@ -62,22 +68,21 @@ class DaemonChannelTest {
     }
 
     /**
-     * Which native transport this host actually loaded, resolved once.
+     * Which transport this host actually loaded, resolved once.
      *
-     * Mirrors `DaemonChannel.open`'s epoll → kqueue → error shape rather than
-     * an `if/else` that treats "not epoll" as "kqueue". On a host where
-     * neither loaded, the else-branch built a kqueue group and died inside
-     * Netty with an `UnsatisfiedLinkError` whose text depends on which library
-     * was probed first — burying
-     * [aNativeTransportIsAvailableOnThisHost]'s sentence, which is the one
-     * that says what is actually wrong.
+     * Mirrors `DaemonChannel.open`'s epoll → kqueue → NIO order rather than an
+     * `if/else` that treats "not epoll" as "kqueue". On a host where neither
+     * native transport loaded, that else-branch used to build a kqueue group
+     * and die inside Netty with an `UnsatisfiedLinkError` whose text depended
+     * on which library was probed first.
      *
-     * Resolved once, and not per helper, so the event loop group and the
-     * channel type cannot disagree about which transport this is.
+     * Resolved once, and not per helper, so the event loop group, the channel
+     * type and the address cannot disagree about which transport this is.
      */
     private enum class ServerTransport {
         EPOLL,
         KQUEUE,
+        NIO,
         ;
 
         companion object {
@@ -85,7 +90,7 @@ class DaemonChannelTest {
                 when {
                     Epoll.isAvailable() -> EPOLL
                     KQueue.isAvailable() -> KQUEUE
-                    else -> error(NO_TRANSPORT)
+                    else -> NIO
                 }
         }
     }
@@ -95,17 +100,33 @@ class DaemonChannelTest {
             when (transport) {
                 ServerTransport.EPOLL -> EpollIoHandler.newFactory()
                 ServerTransport.KQUEUE -> KQueueIoHandler.newFactory()
+                ServerTransport.NIO -> NioIoHandler.newFactory()
             },
         )
 
-    private fun serverChannelType(transport: ServerTransport): Class<out ServerDomainSocketChannel> =
+    private fun serverChannelType(transport: ServerTransport): Class<out ServerChannel> =
         when (transport) {
             ServerTransport.EPOLL -> EpollServerDomainSocketChannel::class.java
             ServerTransport.KQUEUE -> KQueueServerDomainSocketChannel::class.java
+            ServerTransport.NIO -> NioServerDomainSocketChannel::class.java
         }
 
+    /** Netty's own address type for the native channels; the JDK's for NIO. */
+    private fun serverAddress(transport: ServerTransport): SocketAddress =
+        when (transport) {
+            ServerTransport.NIO -> UnixDomainSocketAddress.of(socketPath)
+            ServerTransport.EPOLL, ServerTransport.KQUEUE -> DomainSocketAddress(socketPath.toFile())
+        }
+
+    /**
+     * The NIO fallback would carry a Linux or macOS host whose native
+     * classifier is missing, so a dropped classifier would pass every other
+     * test here and quietly cost the native transport. This is what notices.
+     * Windows has no native transport to lose.
+     */
     @Test
     fun aNativeTransportIsAvailableOnThisHost() {
+        assumeFalse(System.getProperty("os.name").orEmpty().startsWith("Windows"))
         assertTrue(Epoll.isAvailable() || KQueue.isAvailable(), NO_TRANSPORT)
     }
 
@@ -115,7 +136,7 @@ class DaemonChannelTest {
         val group = newServerGroup(transport).also { serverGroup = it }
         server =
             NettyServerBuilder
-                .forAddress(DomainSocketAddress(socketPath.toFile()))
+                .forAddress(serverAddress(transport))
                 .channelType(serverChannelType(transport))
                 .bossEventLoopGroup(group)
                 .workerEventLoopGroup(group)

@@ -22,7 +22,14 @@ class DaemonResourceSubdirTest {
     }
 
     @Test
-    fun windowsHasNoSubdirSinceItHasNoDaemon() {
-        assertNull(daemonResourceSubdir("Windows 11"))
+    fun windowsGetsTheWindowsSubdir() {
+        // Ready before the asset is: the subdirectory only has to agree with
+        // Compose's own `Os.getId()` once there is something to put in it.
+        assertEquals("windows", daemonResourceSubdir("Windows 11"))
+    }
+
+    @Test
+    fun anOsWithNoDaemonHasNoSubdir() {
+        assertNull(daemonResourceSubdir("FreeBSD"))
     }
 }

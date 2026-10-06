@@ -6,13 +6,14 @@ import javax.swing.SwingUtilities
 private const val TITLE = "Install the KVN network helper"
 
 /**
- * Deliberately does not name a platform's password dialog. The same sentence
- * has to be true under polkit on GNOME, polkit on KDE, and the macOS
- * administrator prompt.
+ * Deliberately does not name a platform's prompt, or promise a password. The same
+ * sentence has to be true under polkit on GNOME, polkit on KDE, the macOS
+ * administrator prompt, and Windows' UAC — where an administrator account is
+ * asked only to confirm, not for a password.
  */
 private const val MESSAGE =
     "KVN needs a small background helper to create the VPN interface and manage routes and DNS.\n\n" +
-        "It is installed once, and you will be asked for your administrator password."
+        "It is installed once, and you will be asked to approve it as an administrator."
 
 /**
  * Whether to offer the install at startup.
@@ -27,7 +28,7 @@ fun shouldOfferInstall(
     socketExists: Boolean,
     bundledBinaryPresent: Boolean,
 ): Boolean =
-    (osName.startsWith("Mac") || osName.startsWith("Linux")) &&
+    hasDaemon(osName) &&
         !socketExists &&
         bundledBinaryPresent
 

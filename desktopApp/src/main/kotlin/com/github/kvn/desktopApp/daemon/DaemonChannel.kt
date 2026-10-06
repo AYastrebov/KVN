@@ -9,7 +9,10 @@ import io.netty.channel.epoll.EpollIoHandler
 import io.netty.channel.kqueue.KQueue
 import io.netty.channel.kqueue.KQueueDomainSocketChannel
 import io.netty.channel.kqueue.KQueueIoHandler
+import io.netty.channel.nio.NioIoHandler
+import io.netty.channel.socket.nio.NioDomainSocketChannel
 import io.netty.channel.unix.DomainSocketAddress
+import java.net.UnixDomainSocketAddress
 import java.nio.file.Path
 
 /**
@@ -63,11 +66,37 @@ object DaemonChannel {
                     .eventLoopGroup(MultiThreadIoEventLoopGroup(KQueueIoHandler.newFactory()))
                     .channelType(KQueueDomainSocketChannel::class.java)
 
-            else ->
-                error(
-                    "No native Unix-socket transport is available. Netty's epoll and kqueue " +
-                        "artifacts are both absent or unloadable for ${System.getProperty("os.arch")}.",
-                )
+            else -> return openNio(socketPath)
         }.usePlaintext().build()
     }
+
+    /**
+     * The JDK's own AF_UNIX support (JDK 16+), through Netty's NIO channel.
+     *
+     * This is the Windows transport: Windows 10 1803 and later have AF_UNIX
+     * sockets, and neither epoll nor kqueue exists there. It is also the
+     * fallback on a Linux or macOS host whose native artifact did not load,
+     * which used to be a hard failure here.
+     *
+     * A different address type from the native branches — the JDK's
+     * [UnixDomainSocketAddress], not Netty's `DomainSocketAddress` — because
+     * `NioDomainSocketChannel` hands the address straight to a JDK
+     * `SocketChannel`. The authority is pinned to `localhost`: grpc-java
+     * otherwise derives it from the address's `toString()`, and a Windows
+     * path (`C:\…`) is not a legal HTTP/2 `:authority`.
+     *
+     * Throws when the JDK cannot open an AF_UNIX channel at all — a Windows
+     * older than 1803 — which `selectEngine` already turns into the simulated
+     * engine rather than a dead app.
+     */
+    private fun openNio(socketPath: Path): ManagedChannel =
+        NettyChannelBuilder
+            .forAddress(UnixDomainSocketAddress.of(socketPath))
+            .eventLoopGroup(MultiThreadIoEventLoopGroup(NioIoHandler.newFactory()))
+            .channelType(NioDomainSocketChannel::class.java)
+            .overrideAuthority(AUTHORITY)
+            .usePlaintext()
+            .build()
+
+    private const val AUTHORITY = "localhost"
 }
