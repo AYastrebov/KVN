@@ -102,7 +102,7 @@ kotlin {
             implementation(libs.compose.unstyled)
             implementation(libs.material3.adaptive)
             implementation(libs.haze)
-            implementation(libs.haze.materials)
+            implementation(libs.haze.blur)
             implementation(libs.ksafe)
             implementation(projects.shared)
         }
