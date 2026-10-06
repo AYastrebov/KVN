@@ -65,13 +65,19 @@ tasks.withType<AbstractComposeHotRun>().configureEach {
 }
 
 dependencies {
-    implementation(project(":shared"))
-    implementation(project(":sharedUI"))
+    implementation(projects.shared)
+    implementation(projects.sharedUI)
     implementation(compose.desktop.currentOs)
     implementation(libs.kermit)
     implementation(libs.ksafe)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.kotlinx.io.core)
+    // grpc-netty pulls netty-handler and netty-codec-http2 transitively, and
+    // pins them to whatever it was built against -- older than the version we
+    // declare for the native transports. The BOM aligns every netty module on
+    // one version, so a netty bump actually reaches the modules carrying the
+    // published advisories rather than only the two we name directly.
+    implementation(platform(libs.netty.bom))
     implementation(libs.grpc.netty)
     implementation(libs.grpc.stub)
     implementation(libs.grpc.protobuf)

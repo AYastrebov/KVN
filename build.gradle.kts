@@ -90,7 +90,7 @@ subprojects {
 // Run build-logic baselines as a subprocess so its ktlint tasks (which the
 // plugin can't serialize for the configuration cache) don't poison this
 // build's cache when reached via gradle.includedBuild().
-val regenerateBuildLogicBaselines by tasks.registering(Exec::class) {
+val regenerateBuildLogicBaselines = tasks.register<Exec>("regenerateBuildLogicBaselines") {
     workingDir = file("build-logic")
     // Windows has no executable `gradlew`; the wrapper there is the .bat.
     val wrapper =
@@ -112,7 +112,7 @@ tasks.register("regenerateAnalysisBaselines") {
     )
 }
 
-val installGitHooks by tasks.registering {
+val installGitHooks = tasks.register("installGitHooks") {
     group = "build setup"
     description = "Copies .githooks/pre-commit into .git/hooks/ so the hook is active locally."
 

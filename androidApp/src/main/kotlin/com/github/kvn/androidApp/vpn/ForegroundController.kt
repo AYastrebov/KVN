@@ -79,18 +79,16 @@ class ForegroundController(
     fun exit(keepNotification: Boolean) {
         refreshJob?.cancel()
         refreshJob = null
-        @Suppress("DEPRECATION")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            service.stopForeground(
-                if (keepNotification) {
-                    Service.STOP_FOREGROUND_DETACH
-                } else {
-                    Service.STOP_FOREGROUND_REMOVE
-                },
-            )
-        } else {
-            service.stopForeground(!keepNotification)
-        }
+        // No SDK_INT guard: minSdk is 24, which is N itself, so the int
+        // overload is always available and the boolean one it replaced --
+        // deprecated since N -- was unreachable.
+        service.stopForeground(
+            if (keepNotification) {
+                Service.STOP_FOREGROUND_DETACH
+            } else {
+                Service.STOP_FOREGROUND_REMOVE
+            },
+        )
     }
 
     /**

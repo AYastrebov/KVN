@@ -103,8 +103,8 @@ android {
 }
 
 dependencies {
-    implementation(project(":shared"))
-    implementation(project(":sharedUI"))
+    implementation(projects.shared)
+    implementation(projects.sharedUI)
     implementation(libs.androidx.activityCompose)
     implementation(libs.kermit)
     implementation(libs.ksafe)
