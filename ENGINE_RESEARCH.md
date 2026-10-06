@@ -1,6 +1,12 @@
 # KVN — VPN Engine Research
 
-Research into proxy engines and open-source client architectures. Updated August 2026 to reflect current shoes capabilities (shoes 0.2.19, `mobile` branch), xray-core v26.x, and sing-box v1.13+.
+Research into proxy engines and open-source client architectures. Updated August 2026 to reflect shoes capabilities as of 0.2.19 (`mobile` branch), xray-core v26.x, and sing-box v1.13+.
+
+> This is a dated decision record, not a living reference. The engine choice it
+> argues for still stands, but the version numbers and capability notes below are
+> frozen at the time of writing — KVN now runs a much later shoes, and the desktop
+> has since moved to an out-of-process privileged daemon rather than an in-process
+> engine. `CLAUDE.md` and `gradle/libs.versions.toml` are the current sources of truth.
 
 ---
 
