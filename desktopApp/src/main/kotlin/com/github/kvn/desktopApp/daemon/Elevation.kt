@@ -1,6 +1,6 @@
 package com.github.kvn.desktopApp.daemon
 
-import java.nio.file.Path
+import java.util.Base64
 
 /**
  * How much of a child's output is worth putting in a dialog. Enough for a
@@ -39,16 +39,23 @@ internal sealed interface RunOutcome {
 /**
  * How this platform raises a one-off administrator prompt.
  *
- * An interface with two implementations rather than a branch inside the
- * installer, because elevation is the one thing that genuinely differs
- * between the platforms and because both arms are then testable on either.
+ * An interface with one implementation per platform rather than a branch
+ * inside the installer, because elevation is the one thing that genuinely
+ * differs between the platforms and because every arm is then testable on
+ * any of them.
+ *
+ * That is also why `binary` is a string and not a `Path`: the installer
+ * resolves it to an absolute path once, on the host it runs on, and each arm
+ * only quotes it. A `Path` here would be resolved against whichever host ran
+ * the *test* — `/opt/kvn/…` becomes `C:\opt\kvn\…` on Windows, and a path
+ * holding a `"` cannot be constructed there at all.
  */
 internal interface Elevation {
-    /** The argv to run. Never a shell string. */
-    fun command(binary: Path): List<String>
+    /** The argv to run for the absolute path `binary`. Never a shell string. */
+    fun command(binary: String): List<String>
 
     /** What to tell a user who has to do it themselves. */
-    fun manualCommand(binary: Path): String
+    fun manualCommand(binary: String): String
 
     /**
      * A message for a failed [outcome], or null when it succeeded.
@@ -60,7 +67,12 @@ internal interface Elevation {
     fun describe(outcome: RunOutcome): String?
 
     companion object {
-        fun forOs(osName: String): Elevation = if (osName.startsWith("Mac")) OsascriptElevation else PkexecElevation
+        fun forOs(osName: String): Elevation =
+            when {
+                osName.startsWith("Mac") -> OsascriptElevation
+                osName.startsWith("Windows") -> UacElevation
+                else -> PkexecElevation
+            }
     }
 }
 
@@ -96,9 +108,9 @@ internal object PkexecElevation : Elevation {
     /** `pkexec(1)`: authorization failed with an error, or the program could not be executed. */
     private const val AUTHORIZATION_FAILED = 127
 
-    override fun command(binary: Path): List<String> = listOf("pkexec", binary.toAbsolutePath().toString(), "install")
+    override fun command(binary: String): List<String> = listOf("pkexec", binary, "install")
 
-    override fun manualCommand(binary: Path): String = "sudo ${binary.toAbsolutePath()} install"
+    override fun manualCommand(binary: String): String = "sudo $binary install"
 
     override fun describe(outcome: RunOutcome): String? =
         when (outcome) {
@@ -149,8 +161,8 @@ internal object OsascriptElevation : Elevation {
      */
     private val CANCEL_MARKERS = listOf("-128", "user canceled", "user cancelled")
 
-    override fun command(binary: Path): List<String> {
-        val inner = "${shellQuote(binary.toAbsolutePath().toString())} install"
+    override fun command(binary: String): List<String> {
+        val inner = "${shellQuote(binary)} install"
         return listOf(
             "osascript",
             "-e",
@@ -158,7 +170,7 @@ internal object OsascriptElevation : Elevation {
         )
     }
 
-    override fun manualCommand(binary: Path): String = "sudo ${binary.toAbsolutePath()} install"
+    override fun manualCommand(binary: String): String = "sudo $binary install"
 
     override fun describe(outcome: RunOutcome): String? =
         when (outcome) {
@@ -182,4 +194,106 @@ internal object OsascriptElevation : Elevation {
     private fun shellQuote(value: String): String = "'" + value.replace("'", """'\''""") + "'"
 
     private fun appleScriptQuote(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
+}
+
+/**
+ * Windows' UAC consent prompt, raised the way an unelevated process has to:
+ * `ShellExecute` with the `runas` verb, which from PowerShell is
+ * `Start-Process -Verb RunAs`. There is no `pkexec`-style helper that takes
+ * an argv, so — like the macOS arm — there is a script string, and the same
+ * rule holds: the only value interpolated is our own bundled binary's
+ * absolute path, quoted rather than trusted.
+ *
+ * One layer of quoting, not two. The script travels as `-EncodedCommand`
+ * (base64 of UTF-16LE, as PowerShell defines it), so Windows' command-line
+ * quoting — which `ProcessBuilder` applies to every argument and which
+ * PowerShell then re-parses by rules of its own — never sees it. What is left
+ * is a PowerShell single-quoted literal, in which nothing expands and the
+ * only escape is a doubled quote.
+ *
+ * Two things `RunAs` takes away. The elevated child's output cannot be
+ * captured: `-RedirectStandardOutput` is in a parameter set that excludes
+ * `-Verb`, because the consent broker, not this process, starts the child.
+ * So unlike the other arms, a failed install is described by its exit code
+ * and not by what `shoesd install` printed. And a dismissed prompt is not an
+ * exit code at all but an exception from `Start-Process` — a
+ * `Win32Exception` with `ERROR_CANCELLED` somewhere down its chain — which
+ * the script turns into [CANCELLED] rather than letting this side match the
+ * message text, which is localised.
+ */
+internal object UacElevation : Elevation {
+    /** `ERROR_CANCELLED`: the user answered No, or closed the consent prompt. */
+    private const val CANCELLED = 1223
+
+    /**
+     * Printed by the script when `Start-Process` itself failed for any reason
+     * other than a cancel — no consent UI on a locked-down session, a binary
+     * that vanished. The installer never ran, so its exit code would be a
+     * lie; the marker separates the two the way [OsascriptElevation]'s
+     * cancel markers do.
+     */
+    private const val LAUNCH_FAILED_MARKER = "KVN-ELEVATION-FAILED:"
+
+    override fun command(binary: String): List<String> =
+        listOf(
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-EncodedCommand",
+            encode(script(binary)),
+        )
+
+    /**
+     * The script itself, from `daemon/uac-install.ps1` with the binary's path
+     * substituted. `internal` so a test can read what is about to run as an
+     * administrator rather than reverse the base64.
+     *
+     * A resource rather than a Kotlin string so the PowerShell reads as
+     * PowerShell: every `$` in it would otherwise need escaping out of
+     * Kotlin's string templates, in the one script that runs elevated.
+     * Its exit codes are [CANCELLED] and [LAUNCH_FAILED_MARKER]'s, and must
+     * stay in step with them.
+     */
+    internal fun script(binary: String): String = scriptTemplate.replace(BINARY_PLACEHOLDER, powerShellQuote(binary))
+
+    private const val BINARY_PLACEHOLDER = "__BINARY__"
+
+    private val scriptTemplate: String by lazy {
+        val resource = "/daemon/uac-install.ps1"
+        checkNotNull(UacElevation::class.java.getResourceAsStream(resource)) { "$resource is not on the classpath" }
+            .use { it.readBytes().toString(Charsets.UTF_8) }
+    }
+
+    override fun manualCommand(binary: String): String =
+        "Open PowerShell as Administrator and run:  & ${powerShellQuote(binary)} install"
+
+    override fun describe(outcome: RunOutcome): String? =
+        when (outcome) {
+            is RunOutcome.Exited ->
+                when {
+                    outcome.code == 0 -> null
+                    outcome.code == CANCELLED -> "Installation was cancelled."
+                    // The marker's own line only: PowerShell can put serialised
+                    // progress records on the same merged stream around it.
+                    LAUNCH_FAILED_MARKER in outcome.output ->
+                        "The administrator prompt could not be shown: " +
+                            outcome.output
+                                .substringAfter(LAUNCH_FAILED_MARKER)
+                                .lineSequence()
+                                .first()
+                                .trim()
+                    else -> "The installer exited with code ${outcome.code}."
+                }
+
+            RunOutcome.TimedOut -> "The administrator prompt was not answered in time."
+        }
+
+    private fun powerShellQuote(value: String): String = "'" + value.replace("'", "''") + "'"
+
+    private fun encode(script: String): String =
+        Base64
+            .getEncoder()
+            .encodeToString(script.toByteArray(Charsets.UTF_16LE))
 }

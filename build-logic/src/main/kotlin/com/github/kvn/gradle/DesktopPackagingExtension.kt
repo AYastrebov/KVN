@@ -41,7 +41,9 @@ abstract class DesktopPackagingExtension {
     /**
      * Name of the privileged daemon executable bundled in `app/resources`.
      *
-     * Convention: `shoesd`.
+     * Convention: `shoesd`, or `shoesd.exe` on a Windows host — set by
+     * [DesktopPackagingPlugin] from [daemonBinaryFileName], which overrides the
+     * `shoesd` set below.
      */
     abstract val daemonBinaryName: Property<String>
 

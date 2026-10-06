@@ -15,6 +15,7 @@ import com.github.kvn.desktopApp.daemon.DaemonInstaller
 import com.github.kvn.desktopApp.daemon.DaemonPaths
 import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
 import com.github.kvn.desktopApp.daemon.askToInstall
+import com.github.kvn.desktopApp.daemon.hasDaemon
 import com.github.kvn.desktopApp.daemon.reportInstallFailure
 import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
@@ -93,11 +94,13 @@ private fun appScope(dispatcher: CoroutineDispatcher = Dispatchers.Default): Cor
  * name — sanctioned by the design's install-flow carve-out — but they choose
  * how to raise a password prompt, not what the app does.
  *
- * Windows stays simulated: there is no daemon for it, so `socketExists` there
- * would be a socket belonging to something else. macOS and Linux both get the
- * real engine when a daemon is listening, and both fall back to the simulation
- * when one is not — falling back rather than failing is what lets the app open
- * and offer to install one.
+ * Every OS [hasDaemon] names gets the real engine when a daemon is listening,
+ * and falls back to the simulation when one is not — falling back rather than
+ * failing is what lets the app open and offer to install one. Windows reaches
+ * the same daemon protocol over the same kind of socket: an AF_UNIX socket,
+ * which `DaemonChannel` opens through the JDK where Netty has no native
+ * transport. Anything else stays simulated, since a socket at that path there
+ * would belong to something else.
  *
  * Nothing below this line asks what OS it is on. When the engine needs to know
  * whether routes and DNS are managed, it reads `capabilities` from `Hello`,
@@ -109,12 +112,12 @@ internal fun selectEngine(
     scope: CoroutineScope,
     openChannel: () -> ManagedChannel = { DaemonChannel.open(DaemonPaths.socket) },
 ): DesktopEngine {
-    if (!(osName.startsWith("Mac") || osName.startsWith("Linux")) || !socketExists) {
+    if (!hasDaemon(osName) || !socketExists) {
         return SimulatedEngine(scope)
     }
-    // `DaemonChannel.open` throws when Netty has no native Unix-socket
-    // transport for this host — an architecture whose classifier is not
-    // declared, or a native library that will not load. Uncaught, that
+    // `DaemonChannel.open` throws when no Unix-socket transport works on this
+    // host — no native one loaded and the JDK cannot open AF_UNIX either, as
+    // on a Windows older than 1803. Uncaught, that
     // propagates out of `main()` and the app never opens a window: the user
     // cannot reach the logs, the settings, or anything else, because a
     // *daemon* problem killed the *app*. Falling back keeps the promise the
@@ -163,13 +166,18 @@ internal fun awaitDaemonSocket(
  * What to say when the installer succeeded but nothing came up listening.
  *
  * Distinct from an install *failure*: the files are in place and the unit is
- * enabled, so "try installing again" is the wrong advice and the systemd
- * command is the right one.
+ * enabled, so "try installing again" is the wrong advice and the service
+ * manager's own status is the right place to look. Each platform's command is
+ * named, because the user reading this is on exactly one of them and the
+ * dialog has no other way to say which — except macOS, where shoes does not
+ * document the launchd label and a guessed `launchctl` line would send the
+ * user after a job that does not exist.
  */
 private const val DAEMON_DID_NOT_START =
     "The helper was installed, but it did not start listening.\n\n" +
         "KVN will run without it for now — the VPN switch will not carry any traffic. " +
-        "Check `systemctl status shoesd` for why the service did not come up, then restart KVN."
+        "Check why the shoesd service did not come up — `systemctl status shoesd` on Linux, " +
+        "`sc.exe query shoesd` on Windows, the system log on macOS — then restart KVN."
 
 fun main() {
     val paths = DesktopPaths.forCurrentUser().ensureExists()

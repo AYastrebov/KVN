@@ -103,8 +103,45 @@ class ShoesBinaryPlugin : Plugin<Project> {
                 installDir.set(rootDir.resolve("desktopApp/daemon/$subdir"))
             }
         }
+
+        registerWintunDownload(project)
+    }
+
+    /**
+     * shoes does not ship wintun.dll and `shoesd install` copies it from
+     * beside `shoesd.exe`, so the Windows installer carries it. Registered on
+     * every Windows host now, ahead of the shoesd asset: the zip exists and is
+     * pinned, so unlike a missing release asset it cannot 404 a development
+     * run. See [DownloadWintunTask].
+     */
+    private fun registerWintunDownload(project: Project) {
+        val wintun =
+            wintunArch(
+                osName = System.getProperty("os.name").orEmpty(),
+                arch = System.getProperty("os.arch").orEmpty(),
+            ) ?: return
+        val subdir = wintunResourceSubdir(wintun)
+        project.tasks.register(WINTUN_DOWNLOAD_TASK, DownloadWintunTask::class.java) {
+            group = "shoes"
+            description = "Download WireGuard's signed wintun.dll → desktopApp/daemon/$subdir/"
+            url.set(WINTUN_URL)
+            sha256.set(WINTUN_SHA256)
+            arch.set(wintun)
+            cacheDir.set(project.gradle.gradleUserHomeDir.resolve("caches/kvn-wintun"))
+            installDir.set(project.rootDir.resolve("desktopApp/daemon/$subdir"))
+        }
     }
 }
+
+/** Registered on Windows hosts only; see [wintunArch]. */
+internal const val WINTUN_DOWNLOAD_TASK = "downloadWintun"
+
+/**
+ * The official release, and the SHA-256 WireGuard's own build scripts pin for
+ * it. Bump both together; the task refuses a zip that does not match.
+ */
+internal const val WINTUN_URL = "https://www.wintun.net/builds/wintun-0.14.1.zip"
+internal const val WINTUN_SHA256 = "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51"
 
 /**
  * Which `shoesd` asset this build machine needs, or null where there is none.
@@ -117,6 +154,16 @@ class ShoesBinaryPlugin : Plugin<Project> {
  * downloads a binary that cannot execute, and the failure surfaces at the
  * install prompt as a permissions error instead of at build time as a missing
  * release asset.
+ *
+ * Windows is null for now, and not because the app lacks a Windows engine —
+ * it has one — but because shoes publishes no Windows `shoesd` yet
+ * (`docs/shoes-agent-prompt-windows-daemon.md` asks for it). Naming the asset
+ * before it exists would not merely fail packaging, which fails anyway (see
+ * `daemonRequiredInPackages`): `:desktopApp:run` depends on
+ * `prepareAppResources`, which depends on the download, so every development
+ * run on Windows would die on a 404. Once a release carries
+ * `shoesd-windows-x86_64.tar.gz` (and `-arm64`), add both here; the resource
+ * subdirectory, the binary's name and the packaging check are already in place.
  */
 internal fun daemonAssetName(
     osName: String,
@@ -146,5 +193,6 @@ internal fun daemonResourceSubdir(osName: String): String? =
     when {
         osName.startsWith("Mac") -> "macos"
         osName.startsWith("Linux") -> "linux"
+        osName.startsWith("Windows") -> "windows"
         else -> null
     }

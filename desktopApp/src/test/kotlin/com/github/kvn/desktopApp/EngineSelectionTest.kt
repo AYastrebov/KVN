@@ -61,9 +61,22 @@ class EngineSelectionTest {
     }
 
     @Test
-    fun windowsIsAlwaysSimulated() {
-        // There is no Windows daemon to talk to, and no asset to install.
-        assertIs<SimulatedEngine>(selectEngine("Windows 11", socketExists = true, scope = scope))
+    fun windowsWithADaemonGetsTheRealEngine() {
+        // Same protocol, same kind of socket: AF_UNIX, opened through the JDK
+        // rather than a native Netty transport.
+        assertIs<ShoesDaemonEngine>(selectEngine("Windows 11", socketExists = true, scope = scope))
+    }
+
+    @Test
+    fun windowsWithoutADaemonFallsBackToTheSimulation() {
+        assertIs<SimulatedEngine>(selectEngine("Windows 11", socketExists = false, scope = scope))
+    }
+
+    @Test
+    fun anOsWithNoDaemonIsSimulatedEvenWithASocket() {
+        // No shoesd exists for it, so whatever is listening at that path is
+        // not ours to send a config to.
+        assertIs<SimulatedEngine>(selectEngine("FreeBSD", socketExists = true, scope = scope))
     }
 
     /**

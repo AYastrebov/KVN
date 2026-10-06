@@ -200,7 +200,10 @@ protobuf {
 // match a file's path *relative to its source root*, and the generated proto
 // directory is registered as a source root in its own right, so a file inside
 // it never has a "build" segment left in its relative path. A path-based
-// Spec, matched against the absolute path, is what actually works.
+// Spec, matched against the absolute path, is what actually works — with
+// `invariantSeparatorsPath`, not `path`: on Windows `path` has backslashes,
+// the pattern never matched, and the gate failed there on exactly those
+// ~100 findings.
 //
 // The ktlint filter is defensive only: the ktlint plugin's source-set
 // discovery does not pick up the protobuf plugin's generated source root
@@ -210,10 +213,10 @@ protobuf {
 // code, and this is the one line that would already be catching it.
 ktlint {
     filter {
-        exclude { it.file.path.contains("/build/generated/sources/proto/") }
+        exclude { it.file.invariantSeparatorsPath.contains("/build/generated/sources/proto/") }
     }
 }
 
 tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
-    exclude { it.file.path.contains("/build/generated/sources/proto/") }
+    exclude { it.file.invariantSeparatorsPath.contains("/build/generated/sources/proto/") }
 }

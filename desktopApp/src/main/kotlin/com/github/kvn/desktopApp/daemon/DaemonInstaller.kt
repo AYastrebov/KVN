@@ -56,14 +56,15 @@ internal class DaemonInstaller(
                     )
 
             runCatching {
-                val outcome = runner(elevation.command(bundled))
+                val absolute = bundled.toAbsolutePath().toString()
+                val outcome = runner(elevation.command(absolute))
                 val failure = elevation.describe(outcome)
                 if (failure != null) {
                     // The manual command travels with every failure. A user
                     // whose desktop runs no authentication agent has no other
                     // way in, and one who cancelled may simply want to read
                     // what they are about to run first.
-                    error("$failure\n\nYou can install it yourself with:\n    ${elevation.manualCommand(bundled)}")
+                    error("$failure\n\nYou can install it yourself with:\n    ${elevation.manualCommand(absolute)}")
                 }
             }.onFailure { log.w(it) { "shoesd install failed" } }
         }

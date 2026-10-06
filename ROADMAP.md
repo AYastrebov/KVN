@@ -195,7 +195,8 @@ daemon that owns a real tunnel device instead.
 - [x] `shoesd` as a privileged system daemon (launchd / systemd), reached over
       gRPC on a Unix socket authenticated by peer credentials
 - [x] `ShoesDaemonEngine` behind the `DesktopEngine` seam; `SimulatedEngine`
-      still serves Windows, which has no daemon asset
+      serves any host with no daemon installed — on Windows, every host until
+      shoes publishes a Windows `shoesd`
 - [x] Install flow: `shoesd install` raised through the macOS administrator
       dialog or `pkexec`, copying the binary somewhere root-owned first
 - [x] Packaging: `packageDmg` (macOS), `packageDeb` / `packageRpm` (Linux),
@@ -206,6 +207,12 @@ daemon that owns a real tunnel device instead.
 - [ ] Adopted sessions show frozen counters (`WatchStats` only starts from this
       client's own `start()`)
 - [ ] A second client stopping the session leaves this UI reporting Connected
+- [x] Windows client: `hasDaemon` includes Windows, `DaemonChannel` reaches an
+      AF_UNIX socket through the JDK (measured on Windows 11), UAC install
+      (`UacElevation`), and an MSI that refuses to build without `shoesd.exe`
+- [ ] Windows `shoesd` (service, wintun, routes, NRPT DNS, release assets) —
+      asked of shoes in `docs/shoes-agent-prompt-windows-daemon.md`; then name
+      the assets in `daemonAssetName`
 
 ### UI improvements
 - [x] Navigation: server list → connect → settings → logs (`SettingsScreen`
@@ -301,7 +308,7 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 | iOS | Done (MVP) |
 | Desktop (macOS) | Built and packaged; never run against a live tunnel |
 | Desktop (Linux) | Built and packaged; never run against a live tunnel |
-| Desktop (Windows) | Simulated only — no daemon asset, `SimulatedEngine` |
+| Desktop (Windows) | Client built; waits on a Windows `shoesd` release — simulated until then, and an MSI refuses to build |
 
 "Built and packaged" is not "works". The desktop daemon has never carried
 traffic, so its route and DNS handling, and its route monitor, are unexercised.

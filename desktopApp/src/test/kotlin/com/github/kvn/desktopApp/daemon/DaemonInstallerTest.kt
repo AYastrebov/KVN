@@ -12,6 +12,13 @@ import kotlin.test.assertTrue
 class DaemonInstallerTest {
     private val bundled: Path = Paths.get("/opt/kvn/lib/app/resources/shoesd")
 
+    /**
+     * What the installer hands its elevation: the path resolved on *this*
+     * host, once. On Windows that is `C:\opt\kvn\…`, which is the point —
+     * the elevation arms only ever quote what they are given.
+     */
+    private val absolute: String = bundled.toAbsolutePath().toString()
+
     private fun installer(
         outcome: RunOutcome,
         recorded: MutableList<List<String>> = mutableListOf(),
@@ -36,7 +43,7 @@ class DaemonInstallerTest {
             val recorded = mutableListOf<List<String>>()
             installer(RunOutcome.Exited(0), recorded).install()
 
-            assertEquals(listOf(listOf("pkexec", "/opt/kvn/lib/app/resources/shoesd", "install")), recorded)
+            assertEquals(listOf(listOf("pkexec", absolute, "install")), recorded)
         }
 
     @Test
@@ -46,7 +53,7 @@ class DaemonInstallerTest {
 
             val message = assertNotNull(failure?.message)
             assertTrue("agent" in message, message)
-            assertTrue("sudo /opt/kvn/lib/app/resources/shoesd install" in message, message)
+            assertTrue("sudo $absolute install" in message, message)
         }
 
     @Test

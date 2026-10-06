@@ -4,7 +4,7 @@
 
 **KVN** stands for **Kotlin VPN Network**.
 
-KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop (macOS, Linux) it runs out-of-process as `shoesd`, a privileged daemon reached over gRPC on a Unix socket, behind the same `DesktopEngine` seam — Windows still runs the simulation.
+KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop it runs out-of-process as `shoesd`, a privileged daemon reached over gRPC on a Unix socket, behind the same `DesktopEngine` seam — on macOS and Linux today; the Windows client is built and waits on a Windows `shoesd` release (`docs/shoes-agent-prompt-windows-daemon.md`), running the simulation until one is installed.
 
 **Key motivation:** Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP. KVN eliminates this vulnerability by design.
 
@@ -33,7 +33,9 @@ KVN/
 │       ├── DesktopPackagingPlugin.kt   # `com.github.kvn.desktop-packaging`, applied by desktopApp
 │       ├── DesktopPackagingExtension.kt        # appName / installRoot / daemonBinaryName
 │       ├── FixDaemonExecuteBitInAppImage.kt    # chmod +x shoesd in a finished app image
-│       └── FixDaemonExecuteBitInLinuxPackage.kt # …and inside a finished .deb / .rpm
+│       ├── FixDaemonExecuteBitInLinuxPackage.kt # …and inside a finished .deb / .rpm
+│       ├── DownloadWintunTask.kt               # wintun.dll for the Windows installer, pinned SHA-256
+│       └── VerifyStagedDaemon.kt               # MSI refuses to build without shoesd.exe + wintun.dll staged
 ```
 
 ## Platform Architecture
@@ -67,7 +69,7 @@ KVN/
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
 | iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (device Release: 14.3 MB file, 7.5 MB mapped `__TEXT`+`__DATA`); the app links `ShoesTunnelHost`, which has no engine |
 | Desktop (macOS, Linux) | Separate process (`shoesd`, a privileged system daemon) over gRPC on a Unix socket | `shoesd-<os>-<arch>.tar.gz`, fetched by `downloadShoesDaemon` and bundled in the app | desktopApp |
-| Desktop (Windows) | Simulated (`SimulatedEngine`) | none bundled | desktopApp |
+| Desktop (Windows) | `shoesd` as a Windows service, same gRPC over an AF_UNIX socket — client built, daemon in AYastrebov/shoes#42, not yet released; `SimulatedEngine` until one is installed | `shoesd-windows-<arch>.tar.gz` once shoes publishes it (none today, so an MSI refuses to build), plus `wintun.dll` beside it — shoes does not ship it, so `downloadWintun` fetches it with a pinned SHA-256 | desktopApp |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension: the device Release executable is 14.3 MB on disk with 7.5 MB of loadable segments (measured with shoes 0.2.16), leaving ample headroom. Main app communicates via NEVPNManager + App Group IPC.
 
@@ -172,10 +174,12 @@ Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loa
 ./gradlew downloadShoesAndroid                    # → androidApp/libs/shoes-release.aar
 # iOS: nothing to fetch — Xcode resolves the ShoesTunnel package (and its XCFramework)
 
-# Fetch the privileged desktop daemon (macOS and Linux only; no Windows asset)
+# Fetch the privileged desktop daemon (macOS and Linux; no Windows asset published yet)
 ./gradlew downloadShoesDaemon                     # → desktopApp/daemon/linux|macos/shoesd
 ./gradlew :desktopApp:packageRpm                  # Fedora/openSUSE installer
 ./gradlew :desktopApp:packageDeb                  # Debian/Ubuntu installer
+./gradlew downloadWintun                          # Windows: WireGuard's signed wintun.dll → desktopApp/daemon/windows-<arch>/
+./gradlew :desktopApp:packageMsi                  # Windows installer — fails until a Windows shoesd exists
 
 # App builds
 ./gradlew :androidApp:assembleDebug               # Android APK (debug-signed)
@@ -242,9 +246,16 @@ shells out to `rpmbuild` (`dnf install rpm-build` on Fedora, `apt install rpm`
 on Debian and Ubuntu) and to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
 Host prerequisites, not something the project can carry.
 
-A build on macOS or Linux fails rather than producing a daemon-less artifact:
-without `shoesd` the installed app offers no install and quietly runs
-`SimulatedEngine`, which reports Connected and tunnels nothing. That guard is
+A build on macOS, Linux or Windows fails rather than producing a daemon-less
+artifact: without `shoesd` the installed app offers no install and quietly
+runs `SimulatedEngine`, which reports Connected and tunnels nothing. On
+Windows that is every packaging build today — `createDistributable` and
+`packageMsi` both refuse, the MSI before jpackage runs (`VerifyStagedDaemon`,
+since an MSI cannot be opened afterwards to check) — and stays so until shoes
+publishes a Windows `shoesd` and `daemonAssetName` names it. It is deliberately
+not named before then: `:desktopApp:run` depends on `prepareAppResources`,
+which depends on the download, so a missing asset would 404 every development
+run on Windows. That guard is
 keyed on the OS, not on whether this host's *architecture* has a release asset
 — so packaging on an Intel Mac, or on a Linux architecture outside
 x86_64/arm64, fails by design. Keying it on the asset would let exactly those
@@ -320,11 +331,26 @@ wiring will not repair itself — run `clean` once.
   `shoesd install`, raised through `pkexec` on Linux and the administrator
   dialog on macOS, copies it somewhere root-owned first, because a root daemon
   running from a user-writable path is a privilege escalation. `selectEngine`
-  in `Main.kt` is the only place that branches on the operating system;
-  Windows stays on `SimulatedEngine`. `DaemonChannel` picks epoll or kqueue by
+  in `Main.kt` is the only place that branches on the operating system, and
+  `hasDaemon` is its list. `DaemonChannel` picks epoll or kqueue by
   asking Netty which loaded rather than by reading `os.name` — grpc-java's own
   Unix-socket provider is epoll-only, so naming the transport is what lets one
-  code path serve both. Two gaps are recorded rather than fixed, both
+  code path serve both — and falls back to the JDK's own AF_UNIX channel
+  (Netty's `NioDomainSocketChannel`) where neither loaded.
+  **Windows is the same design, not a different one**: `shoesd` as a
+  `LocalSystem` service, the same gRPC on an AF_UNIX socket (Windows 10 1803+)
+  through that NIO branch — measured: `DaemonChannelTest` completes an RPC on
+  Windows 11. Not a named pipe, because grpc-java and Netty have no pipe
+  transport. The socket lives at `%ProgramFiles%\shoesd\shoesd.sock` because
+  a standard user cannot create anything there, where `%ProgramData%` would
+  let one pre-create `shoesd\` and squat the socket; a client-side owner
+  check was the alternative and cannot be done robustly (no SID lookup in the
+  JDK, localised account names). Install is UAC via `Start-Process -Verb
+  RunAs` (`UacElevation`, script in `resources/daemon/uac-install.ps1`), which
+  cannot capture the child's output, so a failure is reported by exit code and
+  1223 means the prompt was dismissed. The daemon itself does not exist yet —
+  `docs/shoes-agent-prompt-windows-daemon.md` is the contract. Two gaps are
+  recorded rather than fixed, both
   single-client posture: an adopted session (the app relaunched over a tunnel
   that was already running) shows frozen counters, because the status watch
   sees the session but `WatchStats` only starts from this client's own

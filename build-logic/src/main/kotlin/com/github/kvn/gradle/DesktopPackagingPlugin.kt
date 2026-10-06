@@ -17,10 +17,12 @@ import org.gradle.api.tasks.TaskProvider
  * }
  * ```
  *
- * Two things are wired up here, both documented in full where they happen:
+ * Three things are wired up here, all documented in full where they happen:
  *  - every Compose packaging task gets a finalizer that repairs the daemon's
  *    execute bit in its finished output ([FixDaemonExecuteBitInAppImage],
  *    [FixDaemonExecuteBitInLinuxPackage]);
+ *  - on Windows, the MSI tasks first check that the staged resources carry
+ *    the daemon at all ([VerifyStagedDaemon]);
  *  - `prepareAppResources` is made to depend on the root project's
  *    `downloadShoesDaemon`, so a clean checkout cannot package a daemon-less
  *    app.
@@ -34,6 +36,7 @@ class DesktopPackagingPlugin : Plugin<Project> {
         val ext = project.extensions.create("desktopPackaging", DesktopPackagingExtension::class.java)
 
         val osName = System.getProperty("os.name").orEmpty()
+        ext.daemonBinaryName.convention(daemonBinaryFileName(osName))
 
         // Whether a packaged artifact from *this* host must contain the daemon.
         val requireDaemon = daemonRequiredInPackages(osName)
@@ -76,7 +79,41 @@ class DesktopPackagingPlugin : Plugin<Project> {
         }
 
         wireAppImageConsumers(project, fixTasks, osName)
+        wireStagedDaemonCheck(project, ext, osName, requireDaemon)
         wireDaemonDownload(project)
+    }
+
+    /**
+     * Puts [VerifyStagedDaemon] between `prepareAppResources` and the
+     * installer tasks that cannot be checked afterwards
+     * ([stagedDaemonCheckedBy]) — on Windows, the two MSI tasks.
+     *
+     * The edge to `prepareAppResources` is by name: Compose registers it
+     * lazily, and a string dependency is resolved when the graph is built
+     * rather than now. The edges *from* the MSI tasks are `dependsOn` from
+     * inside their own `configureEach`, the one kind of mutation the
+     * container allows there (see the note on `finalizedBy` above).
+     */
+    private fun wireStagedDaemonCheck(
+        project: Project,
+        ext: DesktopPackagingExtension,
+        osName: String,
+        requireDaemon: Boolean,
+    ) {
+        val checked = stagedDaemonCheckedBy(osName)
+        if (checked.isEmpty()) return
+        val verify =
+            project.tasks.register("verifyStagedDaemon", VerifyStagedDaemon::class.java) {
+                description = "Fail the installer build if the staged app resources carry no daemon"
+                dependsOn("prepareAppResources")
+                stagedDir.set(project.layout.buildDirectory.dir(STAGED_APP_RESOURCES))
+                daemonBinaryName.set(ext.daemonBinaryName)
+                this.requireDaemon.set(requireDaemon)
+                companions.set(stagedDaemonCompanions(osName))
+            }
+        project.tasks.matching { it.name in checked }.configureEach {
+            dependsOn(verify)
+        }
     }
 
     private fun registerFix(
@@ -167,17 +204,21 @@ class DesktopPackagingPlugin : Plugin<Project> {
      * one edge covers all six artifacts. `tasks.matching {}` rather than
      * `tasks.named(...)` because Compose registers it lazily.
      * `downloadShoesDaemon` is only registered where a `shoesd` asset exists
-     * for the host (never on Windows), hence the guard; `tasks.names` does not
+     * for the host (not yet on Windows), hence the guard; `tasks.names` does not
      * realize anything.
+     *
+     * `downloadWintun` rides the same edge on a Windows host: `wintun.dll` is
+     * as much a part of a working Windows install as `shoesd.exe`, since
+     * `shoesd install` copies it from beside the daemon and fails without it.
      */
     private fun wireDaemonDownload(project: Project) {
-        val shoesDaemonDownload =
-            DAEMON_DOWNLOAD_TASK
-                .takeIf { it in project.rootProject.tasks.names }
-                ?.let { project.rootProject.tasks.named(it) }
-                ?: return
+        val downloads =
+            listOf(DAEMON_DOWNLOAD_TASK, WINTUN_DOWNLOAD_TASK)
+                .filter { it in project.rootProject.tasks.names }
+                .map { project.rootProject.tasks.named(it) }
+        if (downloads.isEmpty()) return
         project.tasks.matching { it.name == "prepareAppResources" }.configureEach {
-            dependsOn(shoesDaemonDownload)
+            dependsOn(downloads)
         }
     }
 
@@ -246,8 +287,10 @@ internal data class DesktopPackagingTarget(
  * installer — the exact artifact a user gets, and the exact failure this whole
  * plugin exists to prevent.
  *
- * The two installer formats are Linux's alone, and for opposite reasons. Msi
- * has no daemon to fix. Dmg has one, but needs no task of its own: unlike
+ * The installer formats here are Linux's alone, and the other two stay out for
+ * different reasons. Msi has a daemon but no execute bit to repair — Windows
+ * has no such bit — so its only check is that one is there at all, made before
+ * jpackage runs by [VerifyStagedDaemon]. Dmg needs no task of its own: unlike
  * `packageDeb`/`packageRpm`, which run jpackage themselves from
  * `createRuntimeImage` + `prepareAppResources`, `packageDmg` *consumes*
  * `createDistributable`'s finished app image (confirmed with `--dry-run`), so
@@ -299,11 +342,14 @@ internal fun appImageConsumers(osName: String): Map<String, String> =
 /**
  * Whether an artifact packaged on this host must contain the daemon.
  *
- * Every host that has a daemon at all, which is to say not Windows. macOS was
+ * Every host the app runs a daemon on: macOS, Linux and Windows. macOS was
  * excluded while [appImageDaemonPath] knew only the Linux layout — asserting
  * against a path that is wrong on macOS would have failed a correct build —
  * and the exclusion outlived the reason: it meant a macOS build with no daemon
  * shipped in silence, which is the failure this check exists to prevent.
+ * Windows was excluded for as long as the app itself ran only the simulation
+ * there. It does not any more — `selectEngine` drives a daemon on Windows —
+ * so an MSI without one is the same fake VPN as a daemon-less `.deb`.
  *
  * Deliberately keyed on the OS and not on `daemonAssetName(osName, arch) !=
  * null`, which would read as the tighter rule and is the wrong one. There is
@@ -314,25 +360,64 @@ internal fun appImageConsumers(osName: String): Map<String, String> =
  * Failing the packaging tasks is the intended outcome on such a host, and is
  * what already happened on an unsupported Linux architecture before macOS
  * joined the rule. `:desktopApp:run` is unaffected; it does not package.
+ *
+ * Windows is that case today on every architecture: shoes publishes no
+ * Windows `shoesd` yet, so [daemonAssetName] has nothing to name and every
+ * MSI build fails here until it does. That is the rule working.
  */
-internal fun daemonRequiredInPackages(osName: String): Boolean = osName.startsWith("Linux") || osName.startsWith("Mac")
+internal fun daemonRequiredInPackages(osName: String): Boolean =
+    osName.startsWith("Linux") || osName.startsWith("Mac") || osName.startsWith("Windows")
 
 /**
  * Where the daemon sits inside a Compose/jpackage app image.
  *
  * macOS wraps the whole layout in `Contents/`, so the two differ by more than
- * the bundle suffix [appImageSuffix] adds to the directory name. Measured
- * against a built image on both, not read off a document.
+ * the bundle suffix [appImageSuffix] adds to the directory name. Windows has
+ * no `lib/`: jpackage puts `app/` at the image root, beside `KVN.exe` and
+ * `runtime/`. Measured against a built image on all three, not read off a
+ * document.
  */
 internal fun appImageDaemonPath(
     daemonBinaryName: String,
     osName: String,
 ): String =
-    if (osName.startsWith("Mac")) {
-        "Contents/app/resources/$daemonBinaryName"
-    } else {
-        "lib/app/resources/$daemonBinaryName"
+    when {
+        osName.startsWith("Mac") -> "Contents/app/resources/$daemonBinaryName"
+        osName.startsWith("Windows") -> "app/resources/$daemonBinaryName"
+        else -> "lib/app/resources/$daemonBinaryName"
     }
+
+/**
+ * The daemon's file name on [osName]: `shoesd.exe` on Windows, where the
+ * loader will not run a file without its extension, `shoesd` elsewhere. The
+ * convention for [DesktopPackagingExtension.daemonBinaryName], and the name
+ * the app's `DaemonPaths` looks for.
+ */
+internal fun daemonBinaryFileName(osName: String): String = if (osName.startsWith("Windows")) "shoesd.exe" else "shoesd"
+
+/**
+ * Where Compose's `prepareAppResources` stages `appResourcesRootDir`, relative
+ * to the build directory — the `--resource-dir` every jpackage task on the
+ * host is then handed. Measured on Windows, where `packageMsi` reads it.
+ */
+internal const val STAGED_APP_RESOURCES = "compose/tmp/resources"
+
+/**
+ * The installer tasks that run jpackage straight from the staged resources
+ * and whose output cannot reasonably be opened afterwards to look for the
+ * daemon — an MSI is a database, not an archive — so the check runs on what
+ * they are about to be given instead. See [VerifyStagedDaemon].
+ */
+internal fun stagedDaemonCheckedBy(osName: String): Set<String> =
+    if (osName.startsWith("Windows")) setOf("packageMsi", "packageReleaseMsi") else emptySet()
+
+/**
+ * What must be staged beside the daemon for it to install: on Windows,
+ * `wintun.dll` -- shoes does not ship it, and `shoesd install` copies it from
+ * beside `shoesd.exe`. See `DownloadWintunTask`.
+ */
+internal fun stagedDaemonCompanions(osName: String): List<String> =
+    if (osName.startsWith("Windows")) listOf("wintun.dll") else emptyList()
 
 /**
  * Absolute path the daemon is installed to by a Linux package — the app image

@@ -74,22 +74,29 @@
 - IPC: App Group files (config, advertised DNS servers, errors, traffic stats, logs) + Darwin notifications + sendProviderMessage
 - Swift Export bridge: `createIosVpnBridge()` closure-based factory — Swift can't implement Kotlin interfaces
 
-### Desktop (macOS, Linux)
-- **Not a subprocess.** `shoesd` is a privileged system daemon under launchd or
-  systemd, owning the tunnel device, routes and DNS. The app reaches it over
-  gRPC on a Unix domain socket at `/var/run/shoesd/shoesd.sock`, authenticated
-  by peer credentials — no token, no TLS, never TCP
+### Desktop (macOS, Linux, Windows)
+- **Not a subprocess.** `shoesd` is a privileged system daemon under launchd,
+  systemd or the Windows SCM, owning the tunnel device, routes and DNS. The app
+  reaches it over gRPC on a Unix domain socket at `/var/run/shoesd/shoesd.sock`
+  (`%ProgramFiles%\shoesd\shoesd.sock` on Windows — AF_UNIX there too, never a
+  named pipe), authenticated by peer credentials — no token, no TLS, never TCP
+- Windows: the client is built (`UacElevation`, `hasDaemon`, the NIO transport)
+  and waits on a Windows `shoesd` release; until one is installed it runs
+  `SimulatedEngine`, and an MSI refuses to build. Contract:
+  `docs/shoes-agent-prompt-windows-daemon.md`
 - The tunnel outlives the app: closing the window does not drop the VPN, and a
   relaunch adopts the running session
 - The app bundles the binary but never executes it from the bundle.
-  `shoesd install`, raised through `pkexec` on Linux and the administrator
-  dialog on macOS, copies it to a root-owned path first — a root daemon running
-  from a user-writable path is a privilege escalation
+  `shoesd install`, raised through `pkexec` on Linux, the administrator
+  dialog on macOS and UAC on Windows, copies it to an admin-only path first — a
+  privileged daemon running from a user-writable path is a privilege escalation
 - `DaemonChannel` picks epoll or kqueue by asking Netty which one loaded, not by
   reading `os.name`: grpc-java's own Unix-socket provider is epoll-only, so
-  naming the transport is what lets one code path serve both
+  naming the transport is what lets one code path serve both. Where neither
+  loaded — always on Windows — it uses the JDK's AF_UNIX channel through
+  Netty's `NioDomainSocketChannel`
 - `selectEngine` in `Main.kt` is the only place that branches on the operating
-  system. Windows has no daemon asset and stays on `SimulatedEngine`
+  system; `hasDaemon` is the list of OSes it gives the real engine
 - The vendored `daemon.proto` sets no `option java_multiple_files`, so protoc
   nests everything under `DaemonOuterClass`; `DaemonTypes.kt` aliases the nested
   types back and deletes wholesale if a future shoes release adds that option
@@ -126,8 +133,16 @@
   do ship an x86 slice, and without the filter the APK installs on a 32-bit x86
   image and then dies in `System.loadLibrary("shoes")`
 - Desktop output: `desktopApp/daemon/<macos|linux>/shoesd` (asset
-  `shoesd-<os>-<arch>.tar.gz`). macOS arm64 and Linux x86_64/arm64 only — there
-  is no Windows daemon
+  `shoesd-<os>-<arch>.tar.gz`). macOS arm64 and Linux x86_64/arm64 only — no
+  Windows asset is published yet. When `shoesd-windows-<arch>.tar.gz` exists,
+  name it in `daemonAssetName`; the `windows` subdirectory, `shoesd.exe` and
+  the MSI check are already wired. Not before: `:desktopApp:run` depends on the
+  download, so naming a missing asset breaks every dev run on Windows
+- Windows also needs `wintun.dll` beside `shoesd.exe`: shoes deliberately does
+  not ship it, and `shoesd install` copies it from there. `downloadWintun`
+  fetches the official zip from wintun.net against a pinned SHA-256 (bump the
+  URL and hash together) into `desktopApp/daemon/windows-<x64|arm64>/`, with
+  its license beside it
 - iOS is not Gradle's: the Xcode project's `ShoesTunnel` package dependency pulls `Shoes.xcframework.zip` itself
 - Toolchain: JDK only
 
