@@ -11,6 +11,66 @@
       analysis and both fixes; the cheap one is to route v6 into the tunnel and
       let shoes drop it.
 
+## Priorities
+
+Ordered by what is most wrong, not by what is most fun. The sections below
+stay grouped by theme; this is the order to take them in.
+
+### 1. Make the central claim true — IPv6 leak
+
+The one thing KVN exists to prevent currently happens. See **Known defects**
+above. The cheap fix is to route v6 into the tunnel and let shoes drop it,
+which is the Android analogue of what the desktop daemon already does with its
+`::/1` and `8000::/1` reject routes. **This should land before any build goes
+to a tester**, because the APK's headline property is false without it.
+
+### 2. Make the claim testable — no-listener test
+
+"Never open a local SOCKS/HTTP proxy listener" is the project's founding rule
+and nothing enforces it. It lives in `CLAUDE.md` as prose, checked by review.
+A generated-config assertion plus a socket scan after start is small, and it
+protects the one property that must never regress. Pairs with 1: together they
+move the security story from *we are careful* to *it is verified*.
+
+### 3. Run the desktop against a live tunnel
+
+Two specs, two plans, a daemon milestone, packaging for three formats — and no
+`shoesd` has ever carried a packet. Route handling, the DNS backend choice and
+the route monitor have never executed. Until this happens, desktop support is
+a claim about code that compiles. Needs an administrator password, so it is
+blocked on a human rather than on work.
+
+### 4. Integration test: start → verify traffic → stop
+
+The generalisation of 3, and the only test that catches "reports Connected,
+tunnels nothing" — a failure this project has already shipped once, when a
+stalled AmneziaWG drain loop read as an idle tunnel.
+
+### 5. Continuous integration
+
+Not previously on this roadmap. Every gate run, every test run and every
+artifact today depends on one machine and a pre-commit hook. CI is also a
+prerequisite for the Distribution items and the only way the API-matrix
+testing item is reachable.
+
+### 6. Subscription support
+
+The largest functional gap. For this class of client a subscription URL is how
+people actually receive servers; manual entry is the fallback. Expect it to be
+the first thing testers ask for.
+
+### 7. Finish the translations
+
+19 strings in each of three locales. Hours, not days, and immediately visible.
+
+### Then
+
+Retry with backoff and fallback server selection; the two recorded desktop
+gaps (adopted sessions show frozen counters, a second client's stop leaves
+this UI on Connected); after those, split tunneling, the `ws` and gRPC
+transports, iOS Network Extension memory profiling, UI tests, the API matrix,
+store distribution, certificate pinning and Simplified Chinese.
+
 ## Completed
 
 ### shared module
@@ -170,6 +230,14 @@ daemon that owns a real tunnel device instead.
 - [ ] Fallback server selection on connection failure
 - [ ] Profile memory usage in iOS Network Extension
 
+### Continuous integration
+There is no CI: no `.github/workflows`, nothing. A green gate today means "it
+passed on one laptop", every artifact is built by hand, and the Distribution
+items below cannot be automated without this.
+- [ ] Run the gate (both halves — root *and* `build-logic`) on every push
+- [ ] Run the test suites on every push
+- [ ] Build the Android APK and the desktop artifacts on a clean checkout
+
 ### Testing
 - [ ] Integration test: start VPN → verify traffic → stop
 - [ ] UI tests for critical flows
@@ -187,14 +255,20 @@ daemon that owns a real tunnel device instead.
 - [ ] GitHub Releases (desktop binaries)
 
 ### Localization
-- [ ] English (default)
-- [ ] Russian
+Strings are externalised and four locales exist. The gap is uniform: the same
+19 keys are missing from every translation (`back`, `sort_by_latency`,
+`reality_*`, `sni_*`, `deeplink_import_*`, `not_editable_*`, `obfs_password_*`,
+`security_hint`, `server_unreachable`, `vision_label`).
+- [x] English (default) — 136 strings
+- [~] Russian, German, Dutch — 117 of 136 each
 - [ ] Chinese (Simplified)
 
 ### Security hardening
-- [ ] Certificate pinning for subscription URLs
-- [ ] Automated test: verify no localhost listeners
-- [ ] Secure storage for credentials (Keystore/Keychain)
+- [ ] Automated test: verify no localhost listeners — see Priority 2
+- [ ] Certificate pinning for subscription URLs (wants subscriptions first)
+- [x] Secure storage for credentials — `KSafeConfigStore`: Android
+      Keystore-wrapped AES-256-GCM, iOS Keychain-wrapped AES-256-GCM, JVM
+      software-backed
 
 ---
 
