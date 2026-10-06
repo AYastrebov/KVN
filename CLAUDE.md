@@ -515,24 +515,24 @@ and goes stale between updates — check the catalog before relying on a number.
 
 | Library | Version | Purpose |
 |---------|---------|---------|
-| Kotlin | 2.4.10 | Language (Swift Export) |
+| Kotlin | 2.4.20 | Language (Swift Export) |
 | AGP | 9.1.0 | Android build (built-in Kotlin) |
-| Gradle | 9.6.1 | Build tool |
-| Compose Multiplatform | 1.12.0 | UI framework |
-| Material 3 | 1.12.0-alpha03 | Compose Material — must track `compose-multiplatform` |
+| Gradle | 9.7.1 | Build tool |
+| Compose Multiplatform | 1.12.1 | UI framework |
+| Material 3 | 1.12.0-alpha03 | Compose Material — tracks `compose-multiplatform` as closely as upstream publishes; `1.12.0-alpha03` is still the newest release, so it lags 1.12.1 by design |
 | kotlinx-serialization | 1.11.0 | JSON serialization |
 | kotlinx-coroutines | 1.11.0 | Async |
 | kotlinx-datetime | 0.8.0 | Timestamps |
-| Ktor | 3.5.2 | HTTP client |
-| Kermit | 2.1.0 | Logging |
+| Ktor | 3.6.0 | HTTP client |
+| Kermit | 2.2.0 | Logging |
 | Multiplatform Settings | 1.3.0 | Key-value storage |
 | Androidx Lifecycle | 2.11.0 | ViewModel/lifecycle |
-| Androidx Navigation3 | 1.1.1 | Navigation |
-| Material Kolor | 5.0.0 | Dynamic theming |
-| KSafe | 3.1.0 | Secure storage |
+| Androidx Navigation3 | 1.1.2 | Navigation |
+| Material Kolor | 5.0.1 | Dynamic theming |
+| KSafe | 3.3.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
-| material3-adaptive | 1.3.0-beta02 | Window size class (`currentWindowAdaptiveInfoV2`) |
-| shoes | 0.4.1 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
+| material3-adaptive | 1.3.0 | Window size class (`currentWindowAdaptiveInfoV2`) |
+| shoes | 0.5.0 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
 | desktopRuntimeJdk | 21 | JetBrains Runtime the desktop app runs on and bundles — not a dependency, a toolchain pin |
 
 ## Static analysis gate

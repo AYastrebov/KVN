@@ -3,13 +3,13 @@
 agp = "9.1.0"
 androidx-activityCompose = "1.13.0"
 androidx-lifecycle = "2.11.0"
-androidx-nav3 = "1.1.1"
+androidx-nav3 = "1.1.2"
 androidx-navigationEvent = "1.1.0"
-buildConfig = "6.0.10"
-compose-multiplatform = "1.12.0"
+buildConfig = "6.1.2"
+compose-multiplatform = "1.12.1"
 composeHotReload = "1.2.0"
-composeUnstyled = "2.9.2"
-material3Adaptive = "1.3.0-beta02"
+composeUnstyled = "2.10.0"
+material3Adaptive = "1.3.0"
 # The JDK the desktop app runs on and ships inside its installer — see the
 # comment over `desktopRuntime` in desktopApp/build.gradle.kts for why this is
 # JetBrains Runtime 21 specifically, and why it is pinned apart from the Java 17
@@ -18,19 +18,23 @@ desktopRuntimeJdk = "21"
 detekt = "1.23.8"
 grpc = "1.84.0"
 grpcKotlin = "1.5.0"
-haze = "1.7.3"
-kermit = "2.1.0"
-kotlin = "2.4.10"
-kotlinTestJunit = "2.4.10"
+# Haze 2.x moved blur out of the core artifact: the effect API lives in
+# `haze-blur` (HazeBlurStyle / HazeColorEffect / hazeBlur), while HazeState and
+# HazeInput stay in `haze`. `haze-materials` was discontinued at 1.7.3 and is
+# replaced by `haze-blur-materials` — we use no presets, so it is simply gone.
+haze = "2.0.1"
+kermit = "2.2.0"
+kotlin = "2.4.20"
+kotlinTestJunit = "2.4.20"
 kotlinx-coroutines = "1.11.0"
 kotlinx-datetime = "0.8.0"
 kotlinx-io = "0.9.1"
 kotlinx-serialization = "1.11.0"
-ksafe = "3.1.0"
+ksafe = "3.3.0"
 ktlintGradle = "14.2.0"
-ktor = "3.5.2"
+ktor = "3.6.0"
 netty = "4.2.16.Final"
-protobuf = "4.36.1"
+protobuf = "4.36.2"
 # grpc-gradle-plugin's own catalog names this "protobufPlugin"; the plan pins
 # 0.10.0, which resolved cleanly against Gradle 9.6.1 and this Kotlin/JVM
 # (non-AGP) module, so no substitution was needed.
@@ -44,7 +48,7 @@ material3 = "1.12.0-alpha03"
 materialKolor = "5.0.1"
 mlkitCodeScanner = "16.1.0"
 multiplatformSettings = "1.3.0"
-shoes = "0.4.1"
+shoes = "0.5.0"
 
 [libraries]
 
@@ -72,7 +76,7 @@ grpc-protoc-gen-java = { module = "io.grpc:protoc-gen-grpc-java", version.ref = 
 grpc-testing = { module = "io.grpc:grpc-testing", version.ref = "grpc" }
 grpc-inprocess = { module = "io.grpc:grpc-inprocess", version.ref = "grpc" }
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
-haze-materials = { module = "dev.chrisbanes.haze:haze-materials", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlinTestJunit" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
