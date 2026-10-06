@@ -5,6 +5,29 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// Read once, used for both the debug VLESS URL and the release signing material.
+// Absent on a fresh clone and on CI, which every consumer below has to tolerate.
+val localProps: Properties =
+    Properties().apply {
+        rootProject
+            .file("local.properties")
+            .takeIf { it.exists() }
+            ?.inputStream()
+            ?.use { load(it) }
+    }
+
+// The release keystore is deliberately not in the repository (`*.jks` is
+// gitignored) and its password lives in local.properties, so a checkout alone
+// cannot sign anything that claims to be KVN. A machine without it still
+// builds: `release` simply comes out unsigned rather than failing configuration,
+// which keeps `assembleDebug`, `test` and the gate working for everyone.
+val releaseKeystore: File? =
+    localProps
+        .getProperty("kvn.release.storeFile")
+        ?.takeIf { it.isNotBlank() }
+        ?.let { rootProject.file(it) }
+        ?.takeIf { it.exists() }
+
 android {
     namespace = "com.github.kvn.androidApp"
     compileSdk = 37
@@ -14,18 +37,29 @@ android {
         targetSdk = 36
 
         applicationId = "com.github.kvn.androidApp"
+
+        // The shoes AAR carries arm64-v8a, armeabi-v7a and x86_64 -- there is
+        // no 32-bit x86 slice. Other dependencies do ship one, so without this
+        // filter the APK grows a lib/x86/ directory holding everything except
+        // the engine, installs happily on a 32-bit x86 image, and then dies in
+        // System.loadLibrary("shoes") at startup. Refusing to install is the
+        // honest failure; a VPN that launches and cannot tunnel is not.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+
+        // Every build handed to a tester must raise versionCode, or Android
+        // refuses it as a downgrade and the tester has to uninstall first --
+        // which on this app means losing their saved servers.
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "1.0.0-beta1"
 
         // Debug-only VLESS URL pulled from local.properties so it stays out of git.
         // The Activity reads BuildConfig.DEBUG_VLESS_URL and disables Start when blank.
-        val vlessUrl: String = Properties().run {
-            rootProject.file("local.properties")
-                .takeIf { it.exists() }
-                ?.inputStream()
-                ?.use { load(it) }
-            getProperty("kvn.debug.vless.url", "").trim()
-        }
+        //
+        // Debug-only in the strict sense: this bakes a real credential into
+        // BuildConfig, so a debug APK carrying it must never be shared.
+        val vlessUrl: String = localProps.getProperty("kvn.debug.vless.url", "").trim()
         // BuildConfig is generated as Java; escape backslash and double-quote
         // so the value embeds safely inside a normal Java string literal.
         val escaped = vlessUrl.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -34,6 +68,32 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = localProps.getProperty("kvn.release.storePassword")
+                keyAlias = localProps.getProperty("kvn.release.keyAlias")
+                keyPassword = localProps.getProperty("kvn.release.keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Null when the keystore is absent, which leaves an unsigned APK
+            // rather than a build failure -- see `releaseKeystore` above.
+            signingConfig = signingConfigs.findByName("release")
+
+            // R8 stays off. The engine is reached through JNI (ShoesNative's
+            // external funs are bound by name) and config models go through
+            // kotlinx.serialization, so shrinking needs keep rules that have
+            // never been written or tested. Turning it on belongs in its own
+            // change, with a run against a real tunnel, not in a beta build.
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
