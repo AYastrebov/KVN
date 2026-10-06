@@ -52,10 +52,6 @@ val developerDir: Provider<String> =
 kotlin {
     jvmToolchain(17)
 
-    compilerOptions {
-        freeCompilerArgs.add("-Xexplicit-backing-fields")
-    }
-
     android {
         namespace = "com.github.ayastrebov.kvn"
         compileSdk = 37
@@ -123,14 +119,14 @@ kotlin {
             implementation(libs.ktor.client.darwin)
         }
 
-        val desktopMain by getting {
+        getByName("desktopMain") {
             dependencies {
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.ktor.client.okhttp)
             }
         }
 
-        val desktopTest by getting {
+        getByName("desktopTest") {
             dependencies {
                 // The Compose UI tests render for real on this target. The
                 // Skiko native runtime that renders them ships in the

@@ -33,7 +33,7 @@ kotlinx-serialization = "1.11.0"
 ksafe = "3.3.0"
 ktlintGradle = "14.2.0"
 ktor = "3.6.0"
-netty = "4.2.16.Final"
+netty = "4.2.19.Final"
 protobuf = "4.36.2"
 # grpc-gradle-plugin's own catalog names this "protobufPlugin"; the plan pins
 # 0.10.0, which resolved cleanly against Gradle 9.6.1 and this Kotlin/JVM
@@ -104,6 +104,7 @@ materialKolor = { module = "com.materialkolor:material-kolor", version.ref = "ma
 mlkit-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "mlkitCodeScanner" }
 multiplatformSettings = { module = "com.russhwolf:multiplatform-settings-no-arg", version.ref = "multiplatformSettings" }
 navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "androidx-navigationEvent" }
+netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
 netty-transport-native-epoll = { module = "io.netty:netty-transport-native-epoll", version.ref = "netty" }
 netty-transport-native-kqueue = { module = "io.netty:netty-transport-native-kqueue", version.ref = "netty" }
 protobuf-kotlin = { module = "com.google.protobuf:protobuf-kotlin", version.ref = "protobuf" }

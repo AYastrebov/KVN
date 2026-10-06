@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
-    <file name="build.gradle.kts">
-        <error line="22" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="23" column="24" source="standard:chain-method-continuation" />
-    </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/KvnApplication.kt">
         <error line="21" column="1" source="standard:no-empty-first-line-in-class-body" />
         <error line="34" column="53" source="standard:function-signature" />

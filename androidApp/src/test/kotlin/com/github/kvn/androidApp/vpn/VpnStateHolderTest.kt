@@ -37,7 +37,7 @@ class VpnStateHolderTest {
         VpnStateHolder.update(VpnState.Error("nope", null))
         val s = VpnStateHolder.state.value
         assertTrue(s is VpnState.Error)
-        assertEquals("nope", (s as VpnState.Error).reason)
+        assertEquals("nope", s.reason)
     }
 
     @Test

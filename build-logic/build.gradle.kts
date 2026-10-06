@@ -4,9 +4,12 @@ plugins {
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+// A toolchain rather than bare source/target compatibility: `kotlin-dsl` pins
+// the Kotlin tasks' jvmTarget to the JVM running Gradle, so setting only the
+// Java side left compileJava on 17 and compileKotlin on 21 and the Kotlin
+// plugin warned about the mismatch on every build. One toolchain sets both.
+kotlin {
+    jvmToolchain(17)
 }
 
 val ktlintBuildDirPath = layout.buildDirectory.asFile.get().absolutePath + File.separator
