@@ -733,7 +733,7 @@
 			repositoryURL = "https://github.com/AYastrebov/shoes.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.5.1;
+				version = 0.6.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

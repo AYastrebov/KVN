@@ -31,8 +31,9 @@ class DaemonRequiredInPackagesTest {
 
     /**
      * The app drives a daemon on Windows, so an MSI without one is the same
-     * fake VPN as a daemon-less `.deb`. With no Windows `shoesd` asset yet,
-     * this fails every MSI build, and that is intended.
+     * fake VPN as a daemon-less `.deb`. Satisfiable since shoes 0.5.2, which
+     * published the asset; before that it failed every MSI build, which was
+     * the intended outcome rather than an oversight.
      */
     @Test
     fun windowsRequiresTheDaemonToo() {
@@ -61,6 +62,12 @@ class DaemonRequiredInPackagesTest {
             daemonAssetName("Mac OS X", "aarch64") != null,
             "macOS/aarch64 requires a daemon but has no release asset",
         )
+        for (arch in listOf("aarch64", "amd64", "x86_64")) {
+            assertTrue(
+                daemonAssetName("Windows 11", arch) != null,
+                "Windows/$arch requires a daemon but has no release asset",
+            )
+        }
     }
 
     /**

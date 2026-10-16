@@ -24,14 +24,20 @@ class DaemonAssetNameTest {
     }
 
     /**
-     * Not because the app has no Windows engine — it has — but because shoes
-     * publishes no Windows `shoesd` yet, and naming a missing asset would put
-     * a 404 in front of every `:desktopApp:run` on Windows. See the KDoc on
-     * [daemonAssetName]; flip this test when the asset exists.
+     * Published from shoes 0.5.2. Until then this asserted null, because
+     * naming an asset no release carries puts a 404 in front of every
+     * `:desktopApp:run` on Windows — `prepareAppResources` depends on the
+     * download. Named, Windows gets the real daemon instead of
+     * `SimulatedEngine`.
      */
     @Test
-    fun windowsHasNoAssetYet() {
-        assertNull(daemonAssetName("Windows 11", "amd64"))
+    fun windowsOnIntel() {
+        assertEquals("shoesd-windows-x86_64.tar.gz", daemonAssetName("Windows 11", "amd64"))
+    }
+
+    @Test
+    fun windowsOnArm() {
+        assertEquals("shoesd-windows-arm64.tar.gz", daemonAssetName("Windows 11", "aarch64"))
     }
 
     @Test
