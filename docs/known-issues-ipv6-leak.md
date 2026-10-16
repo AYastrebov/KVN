@@ -8,21 +8,24 @@ so v6 is captured instead of ignored, and the generated shoes config blocks
 for an unmatched packet. Happy Eyeballs then falls back to v4 through the
 proxy. **The curl check at the bottom of this file has not been run** — until
 it has, this is a fix by construction, not an observed one.
-**Affects:** Android. Any build before 2026-10-06, including the first signed
-beta APK, still leaks.
+**Affects:** Android. Any build before 2026-10-06, including beta1 (the first
+signed beta APK), still leaks. The fix first shipped in beta2
+(`versionCode` 2, `1.0.0-beta2`).
 **Severity:** privacy defect. It defeats the thing KVN exists to prevent.
 
 ## What happens
 
-`KVNVpnService` builds the tunnel with exactly one address and one route:
+`KVNVpnService` built the tunnel with exactly one address and one route:
 
 ```kotlin
 .addAddress(TUN_ADDRESS, TUN_PREFIX_LENGTH)   // 10.0.0.2/24
 .addRoute(TUN_DEFAULT_ROUTE, TUN_DEFAULT_ROUTE_PREFIX)  // 0.0.0.0/0
 ```
 
-`androidApp/src/main/kotlin/com/github/kvn/androidApp/vpn/KVNVpnService.kt:187-188`,
-constants at `:377-380`.
+Those constants are gone; the builder now reads both families out of
+`androidApp/src/main/kotlin/com/github/kvn/androidApp/vpn/TunInterface.kt`.
+The paragraphs below describe what the code did before that, which is what
+every build up to and including beta1 shipped.
 
 Android's `VpnService` routes into the tunnel only what the route table it is
 given covers. With no IPv6 address and no IPv6 route, IPv6 traffic is not
@@ -74,6 +77,19 @@ route.
    the desktop follow-up.
 
 Option 1 is small and should not wait for option 2.
+
+## What fix 1 broke
+
+Capturing v6 changed what happens when the *proxy's own hostname* resolves to
+an IPv6 address. `resolveHost` pre-resolves with `InetAddress.getByName`,
+which on a dual-stack device returns the AAAA address under RFC 6724, and
+`KVNVpnService` then excludes it from the tunnel with a hardcoded
+`IpPrefix(proxyAddr, 32)`. That prefix length is right for v4 and legal but
+wrong for v6: it excludes a /32 of IPv6 space — on the order of 2^96
+addresses — from the tunnel, so a large swath of the internet bypasses the
+VPN in the clear. Shipped in beta2. Both halves need fixing: prefer the A
+record when resolving, since the tunnel drops v6 anyway, and take the prefix
+length from the address family instead of hardcoding 32.
 
 ## Verify before and after
 

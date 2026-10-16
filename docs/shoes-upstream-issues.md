@@ -2,6 +2,8 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
+Each section carries its own status note; **KVN pins shoes 0.6.0** as of
+2026-10-16, and no measurement in this file has been repeated against it.
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
 > fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
@@ -17,10 +19,21 @@ client on a Pixel 10 over WiFi.
 
 ---
 
-## 6. Planned FFI log rotation will collide with the host's
+## 6. FFI log rotation collides with the host's
 
-**Severity: medium**, and not yet real — this is a heads-up before the change
-lands, not a bug in a shipped release.
+> **Landed in shoes 0.5.2** (2026-10-10, PR 47), and none of the three
+> accommodations below were taken: rotation is unconditional, the cap is
+> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.6.0
+> and still rotates at 1 MiB on both platforms, so the host's rotation fires
+> first and the engine's almost never does. The cost of the rare case where it
+> does is one lost previous segment; nothing corrupts, because a rename does
+> not invalidate the writer's open handle and KVN re-points the engine
+> immediately after. **The remaining work is on the KVN side**, not here:
+> delete the host's rotation and accept the engine's ~8 MiB pair, or keep the
+> tighter cap and accept two mechanisms for one job. See the Apple
+> integration section of `CLAUDE.md`.
+
+**Severity: medium**, written as a heads-up before the change landed.
 
 shoes' FFI log sink appends without bound: `setup_log_file`
 (`src/ffi/common.rs:103`) is `OpenOptions::new().create(true).append(true)`,
@@ -48,12 +61,23 @@ rotation would delete the one shoes just produced.
    already uses) and announce it in the changelog. That turns a silent
    double-rotation into a name KVN can simply stop colliding with.
 
-There is no rush: KVN is correct against 0.2.20 and will stay correct until
-this lands.
+~~There is no rush: KVN is correct against 0.2.20 and will stay correct until
+this lands.~~ It landed in 0.5.2, as option 3's opposite — see the note at the
+top of this section.
 
 ---
 
 ## 5. Per-connection throughput caps far below the configured windows
+
+> **Not re-measured since 0.2.20.** shoes 0.5.0 put a performance pass through
+> the TUN stack, the UDP tunnels and the relay (PRs 25, 33, 34, 36, 38 —
+> `docs/specs/2026-10-01-tunnel-throughput-and-latency.md` upstream), batching
+> smoltcp ingress, giving the stack thread a real wakeup, parking idle sockets
+> and deepening the UDP ingress queue. That work was measured on Linux in
+> Docker against sing-box, not on a phone over AmneziaWG, which is the
+> configuration below. Whether the download ceiling recorded here survived it
+> is unknown, and the reading has to be retaken before anything in this
+> section is treated as current.
 
 > **Diagnosed 2026-09-01 with upstream instrumentation** (`ab0371a`, CI run
 > 33508291008). The loss is shoes' own, on the **outbound** queue: a 4-stream

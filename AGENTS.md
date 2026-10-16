@@ -80,10 +80,11 @@
   reaches it over gRPC on a Unix domain socket at `/var/run/shoesd/shoesd.sock`
   (`%ProgramFiles%\shoesd\shoesd.sock` on Windows — AF_UNIX there too, never a
   named pipe), authenticated by peer credentials — no token, no TLS, never TCP
-- Windows: the client is built (`UacElevation`, `hasDaemon`, the NIO transport)
-  and waits on a Windows `shoesd` release; until one is installed it runs
-  `SimulatedEngine`, and an MSI refuses to build. Contract:
-  `docs/shoes-agent-prompt-windows-daemon.md`
+- Windows: the client (`UacElevation`, `hasDaemon`, the NIO transport) and the
+  daemon both exist — shoes 0.5.2 published `shoesd.exe` against
+  `docs/shoes-agent-prompt-windows-daemon.md`. They have not yet been run
+  against each other; the client was measured against a Rust tonic server over
+  AF_UNIX. `SimulatedEngine` still serves a host with no daemon installed
 - The tunnel outlives the app: closing the window does not drop the VPN, and a
   relaunch adopts the running session
 - The app bundles the binary but never executes it from the bundle.
@@ -132,12 +133,12 @@
   `androidApp` sets `ndk.abiFilters` to exactly those three: other dependencies
   do ship an x86 slice, and without the filter the APK installs on a 32-bit x86
   image and then dies in `System.loadLibrary("shoes")`
-- Desktop output: `desktopApp/daemon/<macos|linux>/shoesd` (asset
-  `shoesd-<os>-<arch>.tar.gz`). macOS arm64 and Linux x86_64/arm64 only — no
-  Windows asset is published yet. When `shoesd-windows-<arch>.tar.gz` exists,
-  name it in `daemonAssetName`; the `windows` subdirectory, `shoesd.exe` and
-  the MSI check are already wired. Not before: `:desktopApp:run` depends on the
-  download, so naming a missing asset breaks every dev run on Windows
+- Desktop output: `desktopApp/daemon/<macos|linux|windows>/shoesd[.exe]`
+  (asset `shoesd-<os>-<arch>.tar.gz`). macOS arm64, Linux x86_64/arm64 and —
+  since shoes 0.5.2 — Windows x86_64/arm64. An asset may be named in
+  `daemonAssetName` only while the pinned release carries it:
+  `:desktopApp:run` depends on the download, so a name with nothing behind it
+  404s every dev run on that OS
 - Windows also needs `wintun.dll` beside `shoesd.exe`: shoes deliberately does
   not ship it, and `shoesd install` copies it from there. `downloadWintun`
   fetches the official zip from wintun.net against a pinned SHA-256 (bump the

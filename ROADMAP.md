@@ -5,11 +5,24 @@
 - [x] **IPv6 bypassed the tunnel on Android.** Fixed in code: the tunnel now
       carries an IPv6 address and a `::/0` route so v6 is captured rather than
       ignored, and the generated config blocks `::/0` so captured v6 is
-      dropped. Any build before 2026-10-06 — including the first signed beta
-      APK — still leaks.
+      dropped. Any build before 2026-10-06 — including beta1 — still leaks;
+      beta2 is the first build with the fix. See the defect below it
+      introduced.
 - [ ] **Verify the IPv6 fix on a device.** `curl -6 https://ifconfig.co` with
       the tunnel up must fail rather than return the real address. Fixed by
       construction and covered by unit tests, but never observed on hardware.
+- [ ] **The IPv6 fix breaks a proxy whose hostname resolves to IPv6
+      (Android, shipped in beta2).** `resolveHost` pre-resolves with
+      `InetAddress.getByName`, which on a dual-stack device returns the AAAA
+      address under RFC 6724; `KVNVpnService` then calls
+      `excludeRoute(IpPrefix(proxyAddr, 32))` with a hardcoded /32. On a v6
+      address that is legal and wrong: it excludes a /32 of IPv6 space — some
+      2^96 addresses — from the tunnel, so a large swath of the internet
+      bypasses the VPN in the clear. Before the `::/0` route was added, v6 was
+      not captured and this did not arise. Fix is both halves: resolve
+      preferring A records, since the tunnel drops v6 anyway, and derive the
+      prefix length from the address family (32 / 128) rather than hardcoding
+      it. Needs a test per half.
 - [ ] **iOS IPv6 is still unverified.** `makeNetworkSettings` sets
       `ipv4Settings` and never `ipv6Settings`; the bridge does set
       `includeAllNetworks`, and whether that alone prevents a v6 leak is not
@@ -195,8 +208,7 @@ daemon that owns a real tunnel device instead.
 - [x] `shoesd` as a privileged system daemon (launchd / systemd), reached over
       gRPC on a Unix socket authenticated by peer credentials
 - [x] `ShoesDaemonEngine` behind the `DesktopEngine` seam; `SimulatedEngine`
-      serves any host with no daemon installed — on Windows, every host until
-      shoes publishes a Windows `shoesd`
+      serves any host with no daemon installed
 - [x] Install flow: `shoesd install` raised through the macOS administrator
       dialog or `pkexec`, copying the binary somewhere root-owned first
 - [x] Packaging: `packageDmg` (macOS), `packageDeb` / `packageRpm` (Linux),
@@ -210,9 +222,13 @@ daemon that owns a real tunnel device instead.
 - [x] Windows client: `hasDaemon` includes Windows, `DaemonChannel` reaches an
       AF_UNIX socket through the JDK (measured on Windows 11), UAC install
       (`UacElevation`), and an MSI that refuses to build without `shoesd.exe`
-- [ ] Windows `shoesd` (service, wintun, routes, NRPT DNS, release assets) —
-      asked of shoes in `docs/shoes-agent-prompt-windows-daemon.md`; then name
-      the assets in `daemonAssetName`
+- [x] Windows `shoesd` (service, wintun, routes, NRPT DNS, release assets) —
+      shipped in shoes 0.5.2 against
+      `docs/shoes-agent-prompt-windows-daemon.md`; `daemonAssetName` names
+      `shoesd-windows-x86_64.tar.gz` and `-arm64`, so an MSI packages a real
+      daemon instead of refusing
+- [ ] The Windows client has been measured against a Rust tonic server over
+      AF_UNIX, never against the released `shoesd.exe`
 
 ### UI improvements
 - [x] Navigation: server list → connect → settings → logs (`SettingsScreen`
@@ -308,7 +324,7 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 | iOS | Done (MVP) |
 | Desktop (macOS) | Built and packaged; never run against a live tunnel |
 | Desktop (Linux) | Built and packaged; never run against a live tunnel |
-| Desktop (Windows) | Client built; waits on a Windows `shoesd` release — simulated until then, and an MSI refuses to build |
+| Desktop (Windows) | Client built and the daemon published (shoes 0.5.2); the two have never been run against each other |
 
 "Built and packaged" is not "works". The desktop daemon has never carried
 traffic, so its route and DNS handling, and its route monitor, are unexercised.
