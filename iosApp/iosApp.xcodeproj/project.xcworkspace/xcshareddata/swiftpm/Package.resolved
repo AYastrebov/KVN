@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AYastrebov/shoes.git",
       "state" : {
-        "revision" : "c3a5f2784ed78418f0201648d9457795a746f20b",
-        "version" : "0.5.1"
+        "revision" : "6705b77830440ff889399ec3ebfb09431fe7c915",
+        "version" : "0.6.0"
       }
     }
   ],

@@ -155,15 +155,15 @@ internal const val WINTUN_SHA256 = "07c256185d6ee3652e09fa55c0b673e2624b565e02c4
  * install prompt as a permissions error instead of at build time as a missing
  * release asset.
  *
- * Windows is null for now, and not because the app lacks a Windows engine —
- * it has one — but because shoes publishes no Windows `shoesd` yet
- * (`docs/shoes-agent-prompt-windows-daemon.md` asks for it). Naming the asset
- * before it exists would not merely fail packaging, which fails anyway (see
- * `daemonRequiredInPackages`): `:desktopApp:run` depends on
- * `prepareAppResources`, which depends on the download, so every development
- * run on Windows would die on a 404. Once a release carries
- * `shoesd-windows-x86_64.tar.gz` (and `-arm64`), add both here; the resource
- * subdirectory, the binary's name and the packaging check are already in place.
+ * Windows was null until shoes 0.5.2, which published the Windows daemon this
+ * client was written against (`docs/shoes-agent-prompt-windows-daemon.md` is
+ * the contract it answers). It is named here now, which is what stops a
+ * Windows install falling back to `SimulatedEngine` — the fake VPN that
+ * reports Connected and tunnels nothing. The asset must stay named only while
+ * the pinned release actually carries it: `:desktopApp:run` depends on
+ * `prepareAppResources`, which depends on the download, so a name with no
+ * asset behind it 404s every development run on Windows rather than only
+ * failing packaging.
  */
 internal fun daemonAssetName(
     osName: String,
@@ -173,6 +173,8 @@ internal fun daemonAssetName(
         osName.startsWith("Mac") && arch == "aarch64" -> "shoesd-macos-arm64.tar.gz"
         osName.startsWith("Linux") && arch == "aarch64" -> "shoesd-linux-arm64.tar.gz"
         osName.startsWith("Linux") && arch in setOf("amd64", "x86_64") -> "shoesd-linux-x86_64.tar.gz"
+        osName.startsWith("Windows") && arch == "aarch64" -> "shoesd-windows-arm64.tar.gz"
+        osName.startsWith("Windows") && arch in setOf("amd64", "x86_64") -> "shoesd-windows-x86_64.tar.gz"
         else -> null
     }
 
