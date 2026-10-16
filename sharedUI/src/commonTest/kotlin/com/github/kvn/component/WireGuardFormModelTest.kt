@@ -162,7 +162,7 @@ class WireGuardFormModelTest {
     }
 
     @Test
-    fun `an mtu that fragments is a hint, not an error that blocks saving`() {
+    fun `an mtu that fragments is a hint rather than an error that blocks saving`() {
         // Amnezia's own generator pairs MTU 1420 with S4 up to 27: 1420 + 27 + 60
         // = 1507, past a 1500-byte path. shoes only warns at startup, because a
         // jumbo or sub-1500 path is the operator's to know -- so neither do we.
@@ -189,7 +189,7 @@ class WireGuardFormModelTest {
     }
 
     @Test
-    fun `s4 counts toward the wire size, so the same mtu can go either way`() {
+    fun `s4 counts toward the wire size so the same mtu can go either way`() {
         assertNull(input(s4 = "20").copy(mtu = "1420").fragmentationHint())
         assertNotNull(input(s4 = "21").copy(mtu = "1420").fragmentationHint())
     }
@@ -209,7 +209,7 @@ class WireGuardFormModelTest {
     }
 
     @Test
-    fun `a blank mtu is the default, which fits`() {
+    fun `a blank mtu is the default and fits`() {
         assertNull(input().copy(mtu = "").fragmentationHint())
     }
 }
