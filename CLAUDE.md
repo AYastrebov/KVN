@@ -4,7 +4,7 @@
 
 **KVN** stands for **Kotlin VPN Network**.
 
-KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop it runs out-of-process as `shoesd`, a privileged daemon reached over gRPC on a Unix socket, behind the same `DesktopEngine` seam — on macOS and Linux today; the Windows client is built and waits on a Windows `shoesd` release (`docs/shoes-agent-prompt-windows-daemon.md`), running the simulation until one is installed.
+KVN is a minimal, secure VLESS/proxy client for iOS, Android, and Desktop built with Kotlin Multiplatform + Compose Multiplatform. The core VPN engine is **shoes** (Rust), integrated as a native library: AAR on Android, static lib in Swift Network Extension on iOS; on Desktop it runs out-of-process as `shoesd`, a privileged daemon reached over gRPC on a Unix socket, behind the same `DesktopEngine` seam, on macOS, Linux and Windows alike.
 
 **Key motivation:** Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP. KVN eliminates this vulnerability by design.
 
@@ -69,7 +69,7 @@ KVN/
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
 | iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (device Release: 14.3 MB file, 7.5 MB mapped `__TEXT`+`__DATA`); the app links `ShoesTunnelHost`, which has no engine |
 | Desktop (macOS, Linux) | Separate process (`shoesd`, a privileged system daemon) over gRPC on a Unix socket | `shoesd-<os>-<arch>.tar.gz`, fetched by `downloadShoesDaemon` and bundled in the app | desktopApp |
-| Desktop (Windows) | `shoesd` as a Windows service, same gRPC over an AF_UNIX socket — client built, daemon in AYastrebov/shoes#42, not yet released; `SimulatedEngine` until one is installed | `shoesd-windows-<arch>.tar.gz` once shoes publishes it (none today, so an MSI refuses to build), plus `wintun.dll` beside it — shoes does not ship it, so `downloadWintun` fetches it with a pinned SHA-256 | desktopApp |
+| Desktop (Windows) | `shoesd` as a `LocalSystem` Windows service, same gRPC over an AF_UNIX socket; `SimulatedEngine` only until one is installed | `shoesd-windows-<arch>.tar.gz`, published from shoes 0.5.2, plus `wintun.dll` beside it — shoes does not ship that, so `downloadWintun` fetches it with a pinned SHA-256 | desktopApp |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension: the device Release executable is 14.3 MB on disk with 7.5 MB of loadable segments (measured with shoes 0.2.16), leaving ample headroom. Main app communicates via NEVPNManager + App Group IPC.
 
@@ -135,8 +135,20 @@ engine log: `loadConfiguration` points shoes at `shoes.log` in the App Group
 and starts a 30 s timer that renames it to `shoes.log.1` past 1 MiB and
 re-points the engine. A timer, not the traffic callback — shoes suppresses
 that callback when neither counter moved, and an idle tunnel that keeps
-failing handshakes is the one logging fastest. Everything else is inherited
-from the package:
+failing handshakes is the one logging fastest.
+
+**Since shoes 0.5.2 the engine rotates that file too**, at 4 MiB, to the same
+`<path>.1` name, and there is no way to decline it — the collision predicted
+in `docs/shoes-upstream-issues.md` issue 6. It is survivable rather than
+broken, because KVN's 1 MiB cap fires first and so the engine's 4 MiB is
+almost never reached; the cost of a rare engine rotation is one lost previous
+segment, not a corrupted log. Android runs the same two-mechanism arrangement
+through `AndroidLogFiles` and the shared `LogFileStore`. Dropping KVN's half
+and letting the engine own it is the simplification, at the price of raising
+the on-disk budget from ~2 MiB to ~8 MiB on both platforms; it has not been
+done.
+
+Everything else is inherited from the package:
 - **Timeout guard** (14s) on `startTunnel`, raced by continuation
 - **`stopTunnel` awaits `shoes_stop`** off the main actor, so the descriptor is released before the system reclaims it
 - **Network change handling** — `NWPathMonitor` → `shoes_network_changed()` first; a debounced full
@@ -174,12 +186,12 @@ Wraps `ShoesTunnelManager` from `ShoesTunnelHost`, which does Apple TN3120: `loa
 ./gradlew downloadShoesAndroid                    # → androidApp/libs/shoes-release.aar
 # iOS: nothing to fetch — Xcode resolves the ShoesTunnel package (and its XCFramework)
 
-# Fetch the privileged desktop daemon (macOS and Linux; no Windows asset published yet)
+# Fetch the privileged desktop daemon (macOS, Linux and Windows)
 ./gradlew downloadShoesDaemon                     # → desktopApp/daemon/linux|macos/shoesd
 ./gradlew :desktopApp:packageRpm                  # Fedora/openSUSE installer
 ./gradlew :desktopApp:packageDeb                  # Debian/Ubuntu installer
 ./gradlew downloadWintun                          # Windows: WireGuard's signed wintun.dll → desktopApp/daemon/windows-<arch>/
-./gradlew :desktopApp:packageMsi                  # Windows installer — fails until a Windows shoesd exists
+./gradlew :desktopApp:packageMsi                  # Windows installer — refuses without a staged shoesd.exe + wintun.dll
 
 # App builds
 ./gradlew :androidApp:assembleDebug               # Android APK (debug-signed)
@@ -249,13 +261,15 @@ Host prerequisites, not something the project can carry.
 A build on macOS, Linux or Windows fails rather than producing a daemon-less
 artifact: without `shoesd` the installed app offers no install and quietly
 runs `SimulatedEngine`, which reports Connected and tunnels nothing. On
-Windows that is every packaging build today — `createDistributable` and
-`packageMsi` both refuse, the MSI before jpackage runs (`VerifyStagedDaemon`,
-since an MSI cannot be opened afterwards to check) — and stays so until shoes
-publishes a Windows `shoesd` and `daemonAssetName` names it. It is deliberately
-not named before then: `:desktopApp:run` depends on `prepareAppResources`,
-which depends on the download, so a missing asset would 404 every development
-run on Windows. That guard is
+Windows the MSI checks before jpackage runs (`VerifyStagedDaemon`, since an
+MSI cannot be opened afterwards to check) and wants `wintun.dll` staged as
+well. Every Windows packaging build refused until shoes 0.5.2, which published
+`shoesd-windows-x86_64.tar.gz` and `-arm64`; `daemonAssetName` names them, so
+Windows now packages a real daemon. An asset must stay named only while the
+pinned release carries it — `:desktopApp:run` depends on
+`prepareAppResources`, which depends on the download, so a name with nothing
+behind it 404s every development run rather than only failing packaging. That
+guard is
 keyed on the OS, not on whether this host's *architecture* has a release asset
 — so packaging on an Intel Mac, or on a Linux architecture outside
 x86_64/arm64, fails by design. Keying it on the asset would let exactly those
@@ -348,8 +362,10 @@ wiring will not repair itself — run `clean` once.
   JDK, localised account names). Install is UAC via `Start-Process -Verb
   RunAs` (`UacElevation`, script in `resources/daemon/uac-install.ps1`), which
   cannot capture the child's output, so a failure is reported by exit code and
-  1223 means the prompt was dismissed. The daemon itself does not exist yet —
-  `docs/shoes-agent-prompt-windows-daemon.md` is the contract. Two gaps are
+  1223 means the prompt was dismissed. The daemon shipped in shoes 0.5.2,
+  against the contract in `docs/shoes-agent-prompt-windows-daemon.md`; the
+  client here has been measured against a Rust tonic server over AF_UNIX, not
+  yet against that released `shoesd.exe`. Two gaps are
   recorded rather than fixed, both
   single-client posture: an adopted session (the app relaunched over a tunnel
   that was already running) shows frozen counters, because the status watch
@@ -414,8 +430,12 @@ int shoes_stop(long handle);                      // since 0.2.18: 1 = descripto
                                                   // 0 = timed out — prefer leaking the fd to closing it
 bool shoes_is_running(void);
 const char *shoes_get_version(void);
-int shoes_set_log_file(const char *path);
+int shoes_set_log_file(const char *path);         // since 0.5.2 the engine rotates this
+                                                  // itself at 4 MiB to `<path>.1`
 int shoes_set_log_level(const char *log_level);   // init reads the level once; this changes it live
+const char *shoes_max_log_level(void);            // since 0.5.2; the build's ceiling, static,
+                                                  // do not free. "info" in every published build,
+                                                  // so setLogLevel("debug") is accepted and does nothing
 int shoes_network_changed(void);                  // rebinds UDP tunnel endpoints in place
 char *shoes_get_last_error(void);
 char *shoes_get_stats(void);                     // JSON counters; NULL without control-stats
@@ -423,7 +443,7 @@ void shoes_free_string(char *ptr);               // frees both of the above
 ```
 
 ```kotlin
-// Android JNI (ShoesNative.kt)
+// Android JNI — `com.shoesproxy.ShoesNative`, from the AAR, not a file in this repo
 object ShoesNative {
     external fun init(logLevel: String): Int
     external fun start(configYaml: String,
@@ -434,8 +454,9 @@ object ShoesNative {
     external fun isRunning(): Boolean
     external fun getVersion(): String
     external fun getLastError(): String?
-    external fun setLogFile(logPath: String): Int
+    external fun setLogFile(logPath: String): Int   // since 0.5.2 shoes rotates it at 4 MiB to `.1`
     external fun setLogLevel(logLevel: String): Int
+    external fun maxLogLevel(): String    // since 0.5.2; the build's ceiling, "info" as published
     external fun networkChanged(): Int
     external fun getStats(): String?      // JSON; null without control-stats or on a failed read
 }
@@ -579,7 +600,7 @@ and goes stale between updates — check the catalog before relying on a number.
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
 | grpc / netty | 1.84.0 / 4.2.19.Final | Desktop daemon transport. Applied as `platform(libs.netty.bom)`: grpc-netty pulls `netty-handler` and `netty-codec-http2` transitively and pins them to what it was built against, so bumping the catalog alone moves only the native-transport artifacts we name and leaves the modules carrying the published advisories behind |
 | material3-adaptive | 1.3.0 | Window size class (`currentWindowAdaptiveInfoV2`) |
-| shoes | 0.5.1 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
+| shoes | 0.6.0 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
 | desktopRuntimeJdk | 21 | JetBrains Runtime the desktop app runs on and bundles — not a dependency, a toolchain pin |
 
 ## Static analysis gate

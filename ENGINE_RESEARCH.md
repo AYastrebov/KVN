@@ -12,7 +12,7 @@ Research into proxy engines and open-source client architectures. Updated August
 
 ## Engine Decision: shoes (Rust) — Final
 
-**Fork:** [github.com/AYastrebov/shoes](https://github.com/AYastrebov/shoes) branch `kvn`
+**Fork:** [github.com/AYastrebov/shoes](https://github.com/AYastrebov/shoes), branch `mobile` — the default branch, and where every release KVN pins is cut. The `kvn` branch this originally named has not moved since 2026-04-30; do not check it out.
 **Upstream:** [github.com/cfal/shoes](https://github.com/cfal/shoes)
 
 **Why shoes:**
@@ -65,7 +65,7 @@ Research into proxy engines and open-source client architectures. Updated August
 | Feature | Status | Notes |
 |---------|--------|-------|
 | TLS 1.2/1.3 | ✅ | Via rustls + aws-lc-rs |
-| REALITY | ✅ | Full Xray-core compatibility (3 fixes on kvn branch) |
+| REALITY | ✅ | Full Xray-core compatibility (3 fixes, now on `mobile`) |
 | Vision (xtls-rprx-vision) | ✅ | TLS-in-TLS zero-copy optimization |
 | Certificate pinning | ✅ | SHA256 fingerprints |
 | Mutual TLS (mTLS) | ✅ | Client certs |
@@ -93,7 +93,7 @@ Research into proxy engines and open-source client architectures. Updated August
 | XUDP | ✅ | Auto-enabled for VMess/VLESS UDP |
 | smux/yamux | ❌ | sing-box protocols, not supported |
 
-### KVN-specific enhancements (kvn branch)
+### KVN-specific enhancements (all long since on `mobile`)
 
 - `ShoesTrafficCallback` — periodic upload/download byte counters (iOS + Android)
 - `shoes_get_last_error()` / `shoes_free_string()` — error reporting from Rust to app
@@ -344,7 +344,12 @@ multi-port `hysteria2://` authority); mieru client (KVN, via `mierus://`).
 
 ---
 
-## shoes FFI API (current)
+## shoes FFI API (as of 0.2.19 — see `CLAUDE.md` for the current surface)
+
+> Frozen with the rest of this document. Both lists below are missing
+> `shoes_get_stats` / `getStats` (0.2.14) and `shoes_max_log_level` /
+> `maxLogLevel` (0.5.2), and `setLogFile` now rotates at 4 MiB on the engine's
+> own account.
 
 ### iOS — C functions via `shoes.h` (wrapped by `ShoesEngine` in the Swift package)
 
@@ -412,6 +417,10 @@ The `shared` module generates YAML from `ServerConfig` Kotlin data classes. On i
         - "169.254.0.0/16"
         - "::1/128"
         - "fc00::/7"
+      action: block
+    # Since 2026-10-06. The allow rule below is v4-only, so without this a v6
+    # destination matches no rule at all. See docs/known-issues-ipv6-leak.md.
+    - masks: "::/0"
       action: block
     - masks: "0.0.0.0/0"
       action: allow
