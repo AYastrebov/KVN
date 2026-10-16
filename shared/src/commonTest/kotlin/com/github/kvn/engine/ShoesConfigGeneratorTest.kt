@@ -62,7 +62,7 @@ class ShoesConfigGeneratorTest {
     }
 
     @Test
-    fun `IPv6 is blocked outright, not left to shoes' default`() {
+    fun `IPv6 is blocked outright rather than left to the shoes default`() {
         // The allow rule is `0.0.0.0/0`, so a v6 destination matches no rule and
         // the outcome would otherwise depend on shoes' default for an unmatched
         // packet. A leak guard must not rest on that. See
