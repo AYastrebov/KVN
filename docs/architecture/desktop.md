@@ -23,7 +23,13 @@ credentials: no token, no TLS, never TCP.
   asking Netty which loaded rather than by reading `os.name` — grpc-java's own
   Unix-socket provider is epoll-only, so naming the transport is what lets one
   code path serve both — and falls back to the JDK's own AF_UNIX channel
-  (Netty's `NioDomainSocketChannel`) where neither loaded.
+  (Netty's `NioDomainSocketChannel`) where neither loaded. Every branch pins
+  the HTTP/2 `:authority` to `localhost`: grpc-java otherwise derives it from
+  the address, which for a Unix socket is its path, and hyper's h2 resets a
+  stream whose authority is not a URI authority before tonic sees it. The
+  native branches lacked the override until the first live run, when every
+  RPC failed with `RST_STREAM PROTOCOL_ERROR` and the daemon logged nothing;
+  grpc-java's own server, which the unit tests use, accepts any authority.
   **Windows is the same design, not a different one**: `shoesd` as a
   `LocalSystem` service, the same gRPC on an AF_UNIX socket (Windows 10 1803+)
   through that NIO branch — measured: `DaemonChannelTest` completes an RPC on
@@ -52,6 +58,29 @@ credentials: no token, no TLS, never TCP.
   future shoes release adds that option. See
   `docs/superpowers/specs/2026-09-04-macos-daemon-engine-design.md` and
   `docs/superpowers/specs/2026-09-04-linux-daemon-engine-design.md`.
+
+## What has run
+
+Linux carried traffic on 2026-10-23 — `shoesd 0.8.0` on Fedora 44 against a
+VLESS + REALITY server: connect, exit address changed, counters moved, stop,
+routes and `resolvectl` state byte-identical to before, `kill -9` of the
+daemon recovered by its restart. The record, with the two defects it found,
+is `docs/superpowers/plans/notes/2026-10-23-linux-daemon-live-run.md`; the
+run itself is `desktopApp`'s `LiveTunnelTest`, which is skipped unless
+`KVN_LIVE_LINK_FILE` names a file holding a share link *and* the daemon's
+socket exists, because it reroutes the whole host for its duration:
+
+```bash
+KVN_LIVE_LINK_FILE=/path/to/link ./gradlew :desktopApp:test --tests '*LiveTunnelTest*' --rerun
+```
+
+Two things that run taught which the design did not say: after a `kill -9`
+the exclusion host route is not the only survivor — the `::/1` and `8000::/1`
+reject routes hang off `lo`, not the tunnel device, and outlive it too, so
+the recovery record has to cover them (it does); and shoes logs a rule-level
+drop at debug, which `release_max_level_info` compiles out, so a tunnel that
+"reports Connected, carries nothing" leaves the daemon's log silent and a
+packet capture is the tool. macOS and Windows have still carried nothing.
 
 ## DNS on Linux
 

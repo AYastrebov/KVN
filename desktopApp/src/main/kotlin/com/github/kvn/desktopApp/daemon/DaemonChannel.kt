@@ -38,6 +38,18 @@ import java.nio.file.Path
  * rather than by TLS. Adding TLS here would secure nothing and add a
  * certificate to manage.
  *
+ * Every branch pins the HTTP/2 `:authority` to [AUTHORITY]. Without it
+ * grpc-java derives one from the address's `toString()`, which for a Unix
+ * socket is its path — and `/var/run/shoesd/shoesd.sock` is not a URI
+ * authority. hyper's h2 server parses the pseudo-header as one and answers a
+ * stream it cannot parse with `RST_STREAM(PROTOCOL_ERROR)` before tonic ever
+ * sees the request, so every RPC — `Hello` included — failed with that error
+ * and nothing reached the daemon's log. Measured against shoesd 0.8.0 on
+ * Fedora, the first time this client met the real daemon; the in-process
+ * grpc-java server the unit tests use accepts any authority, which is why
+ * they never caught it. The NIO branch below carried the override from the
+ * start for the Windows path; the native branches did not.
+ *
  * The group is a `MultiThreadIoEventLoopGroup` over the transport's own
  * `IoHandlerFactory`, not the transport-named `EpollEventLoopGroup` /
  * `KQueueEventLoopGroup`. Those are Netty 4.2 deprecations — 4.2 unified every
@@ -67,7 +79,7 @@ object DaemonChannel {
                     .channelType(KQueueDomainSocketChannel::class.java)
 
             else -> return openNio(socketPath)
-        }.usePlaintext().build()
+        }.overrideAuthority(AUTHORITY).usePlaintext().build()
     }
 
     /**
@@ -81,9 +93,8 @@ object DaemonChannel {
      * A different address type from the native branches — the JDK's
      * [UnixDomainSocketAddress], not Netty's `DomainSocketAddress` — because
      * `NioDomainSocketChannel` hands the address straight to a JDK
-     * `SocketChannel`. The authority is pinned to `localhost`: grpc-java
-     * otherwise derives it from the address's `toString()`, and a Windows
-     * path (`C:\…`) is not a legal HTTP/2 `:authority`.
+     * `SocketChannel`. The authority override is the same one every branch
+     * applies; see [open].
      *
      * Throws when the JDK cannot open an AF_UNIX channel at all — a Windows
      * older than 1803 — which `selectEngine` already turns into the simulated

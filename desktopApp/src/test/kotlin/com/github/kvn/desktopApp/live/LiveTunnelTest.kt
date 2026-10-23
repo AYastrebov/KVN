@@ -1,0 +1,317 @@
+package com.github.kvn.desktopApp.live
+
+import com.github.kvn.desktopApp.daemon.DaemonChannel
+import com.github.kvn.desktopApp.daemon.DaemonClient
+import com.github.kvn.desktopApp.daemon.DaemonPaths
+import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
+import com.github.kvn.desktopApp.vpn.DesktopPaths
+import com.github.kvn.desktopApp.vpn.DesktopVpnController
+import com.github.kvn.desktopApp.vpn.EngineLog
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.LogFileStore
+import com.github.kvn.engine.VpnState
+import com.github.kvn.engine.advertisedIps
+import com.github.kvn.engine.parseShareLink
+import com.github.kvn.engine.resolveHostForDesktop
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.buffered
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.readString
+import org.junit.Assume.assumeTrue
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.time.Duration
+import kotlin.io.path.readText
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlinx.io.files.Path as KPath
+
+/**
+ * Names a file holding one share link. Unset — the normal case, including
+ * every gate and CI run — and this test is skipped, not failed.
+ */
+private const val LINK_FILE_ENV = "KVN_LIVE_LINK_FILE"
+
+/**
+ * Optional: how long to keep the tunnel up once traffic has been seen, in
+ * milliseconds, so a shell beside the test can look at the host or kill the
+ * daemon while a session is live. Unset means stop as soon as the counters
+ * moved.
+ */
+private const val HOLD_MS_ENV = "KVN_LIVE_HOLD_MS"
+
+private const val CONNECT_TIMEOUT_MS = 45_000L
+private const val TRAFFIC_TIMEOUT_MS = 15_000L
+private const val STOP_TIMEOUT_MS = 20_000L
+
+/** IPv4-only by design: `api64` would answer over v6, which the daemon rejects for the session. */
+private const val EXIT_IP_URL = "https://api.ipify.org"
+private val HTTP_TIMEOUT: Duration = Duration.ofSeconds(15)
+
+/**
+ * The one test that puts packets through a tunnel: the real
+ * [DesktopVpnController] over the real [ShoesDaemonEngine], against the
+ * `shoesd` installed on this host. Everything else in this module proves the
+ * client against a fake daemon; this is what proves "Connected" means
+ * connected — the failure a simulation cannot catch is a tunnel that reports
+ * healthy and carries nothing, and KVN has shipped that once already.
+ *
+ * Opt-in, and deliberately heavy-handed about it: it reroutes the whole host
+ * for its duration, so it runs only when [LINK_FILE_ENV] names a link *and*
+ * the daemon's socket exists. The link is read from a file rather than the
+ * environment so a credential never appears in a process listing.
+ *
+ * Linux-shaped for now: routes are read with `ip` and DNS with `resolvectl`,
+ * which is the systemd-resolved backend. The resolv.conf backend and macOS
+ * each want their own snapshot; see the live-run notes under
+ * `docs/superpowers/plans/notes/`.
+ *
+ * What it asserts, in order: the controller reaches Connected; the tunnel
+ * routes (`0.0.0.0/1`, `128.0.0.0/1`, the v6 reject pair, the exclusion host
+ * route) are in the table; the selected resolvers sit on the *tunnel* link
+ * with a `~.` routing domain and no other link changed; the public exit
+ * address changed; the counters move; and after stop, routes, DNS and the
+ * exit address are exactly what they were. Each is a `curl` from the plan's
+ * Task 9, made repeatable.
+ */
+class LiveTunnelTest {
+    // This test is the composition root of its own run, exactly as `main()` is
+    // of the app's, so the dispatcher is decided here rather than injected.
+    @Suppress("InjectDispatcher")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Test
+    fun aRealTunnelCarriesTrafficAndRevertsTheHost() {
+        val link = liveLinkOrSkip()
+        val dns = DnsChoice.Preset(DnsProvider.Cloudflare)
+        val before = HostSnapshot.takeOrSkip()
+        val exitBefore = exitIp()
+        report("exit address before: $exitBefore")
+
+        val root = Files.createTempDirectory("kvn-live")
+        val paths = DesktopPaths(KPath(root.toString())).ensureExists()
+        val store = LogFileStore(paths.logDir)
+        val channel = DaemonChannel.open(DaemonPaths.socket)
+        val engine = ShoesDaemonEngine(DaemonClient(channel), scope)
+        val controller = DesktopVpnController(engine, paths, EngineLog(store), scope)
+        try {
+            runBlocking {
+                val excluded = resolveHostForDesktop(parseShareLink(link).host)
+                controller.start(link, dns)
+                controller.awaitConnected()
+                val during = HostSnapshot.take()
+                during.assertTunnelApplied(before, excluded, dns.advertisedIps())
+                val exitDuring = exitIp()
+                report("exit address through the tunnel: $exitDuring")
+                assertNotEquals(exitBefore, exitDuring, "the public address did not change — traffic is not tunnelled")
+                val counters = controller.awaitTraffic()
+                report("counters while connected: up ${counters.uploadBytes} B, down ${counters.downloadBytes} B")
+                System.getenv(HOLD_MS_ENV)?.toLongOrNull()?.let { hold ->
+                    report("holding the tunnel for $hold ms")
+                    delay(hold)
+                }
+                controller.stop()
+                controller.awaitDisconnected()
+            }
+        } finally {
+            runBlocking { controller.ensureStopped() }
+            report("engine log:\n" + readEngineLog(store))
+            scope.cancel()
+            channel.shutdownNow()
+        }
+
+        assertEquals(before, HostSnapshot.take(), "routes or DNS did not come back to their pre-tunnel state")
+        assertEquals(exitBefore, exitIp(), "the exit address did not come back after stop")
+    }
+
+    private fun liveLinkOrSkip(): String {
+        val file = System.getenv(LINK_FILE_ENV)
+        assumeTrue("$LINK_FILE_ENV is not set; skipping the live tunnel run", file != null)
+        val socket = DaemonPaths.socket
+        assumeTrue("no daemon socket at $socket; skipping the live tunnel run", Files.exists(socket))
+        return Paths.get(checkNotNull(file)).readText().trim()
+    }
+}
+
+@Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
+private suspend fun DesktopVpnController.awaitConnected() {
+    val reached =
+        withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+            state.first { it is VpnState.Connected || it is VpnState.Error }
+        } ?: fail("not Connected after ${CONNECT_TIMEOUT_MS} ms; last state ${state.value}")
+    if (reached is VpnState.Error) fail("the controller reported an error: ${reached.reason}", reached.cause)
+}
+
+/** Counters are decoration on Connected, so this waits for the first non-zero download. */
+@Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
+private suspend fun DesktopVpnController.awaitTraffic(): VpnState.Connected =
+    withTimeoutOrNull(TRAFFIC_TIMEOUT_MS) {
+        state.first { it is VpnState.Connected && it.downloadBytes > 0 } as VpnState.Connected
+    } ?: fail("the counters never moved within ${TRAFFIC_TIMEOUT_MS} ms: ${state.value}")
+
+@Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
+private suspend fun DesktopVpnController.awaitDisconnected() {
+    val reached =
+        withTimeoutOrNull(STOP_TIMEOUT_MS) {
+            state.first { it is VpnState.Disconnected || it is VpnState.Error }
+        } ?: fail("not Disconnected after ${STOP_TIMEOUT_MS} ms; last state ${state.value}")
+    if (reached is VpnState.Error) fail("stop ended in an error: ${reached.reason}", reached.cause)
+}
+
+/**
+ * The `finally` arm: whatever an assertion left behind, the host must not
+ * stay rerouted because a test failed. Best effort, and it says so.
+ */
+@Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
+private suspend fun DesktopVpnController.ensureStopped() {
+    if (state.value is VpnState.Disconnected) return
+    stop()
+    val settled =
+        withTimeoutOrNull(STOP_TIMEOUT_MS) {
+            state.first { it is VpnState.Disconnected || it is VpnState.Error }
+        }
+    if (settled !is VpnState.Disconnected) {
+        report("WARNING: the tunnel may still be up after this test; check `systemctl status shoesd`")
+    }
+}
+
+private fun readEngineLog(store: LogFileStore): String =
+    runCatching { SystemFileSystem.source(store.currentPath()).buffered().use { it.readString() } }
+        .getOrElse { "(no engine log: ${it.message})" }
+
+private fun exitIp(): String {
+    val client = HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build()
+    val request =
+        HttpRequest
+            .newBuilder(URI.create(EXIT_IP_URL))
+            .timeout(HTTP_TIMEOUT)
+            .GET()
+            .build()
+    val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+    check(response.statusCode() == 200) { "$EXIT_IP_URL answered ${response.statusCode()}" }
+    return response.body().trim()
+}
+
+private fun report(line: String) {
+    println("[live-tunnel] $line")
+}
+
+/**
+ * What the daemon is allowed to change, read the way an administrator would
+ * read it. `resolvectl dns` and `resolvectl domain` rather than `resolvectl
+ * status`: the status output carries "Current DNS Server", which resolved
+ * rotates on its own and would make the before/after comparison flaky.
+ */
+private data class HostSnapshot(
+    val routes4: String,
+    val routes6: String,
+    val dns: String,
+    val domains: String,
+    val resolvConf: String,
+) {
+    fun tunnelInterface(): String? = TUNNEL_ROUTE.find(routes4)?.groupValues?.get(1)
+
+    fun assertTunnelApplied(
+        before: HostSnapshot,
+        excluded: String,
+        resolvers: List<String>,
+    ) {
+        val tun = tunnelInterface() ?: fail("no 0.0.0.0/1 route in the table while Connected:\n$routes4")
+        report("tunnel interface: $tun")
+        report("IPv4 routes while connected:\n$routes4")
+        report("IPv6 routes while connected:\n$routes6")
+        report("resolvers while connected:\n$dns$domains")
+        assertTrue("128.0.0.0/1 dev $tun" in routes4, "the upper half-route is missing:\n$routes4")
+        val gateway = DEFAULT_GATEWAY.find(before.routes4)?.groupValues?.get(1)
+        if (gateway != null) {
+            assertTrue(
+                Regex("""^${Regex.escape(excluded)} via ${Regex.escape(gateway)}\b""", RegexOption.MULTILINE)
+                    .containsMatchIn(routes4),
+                "no host route keeping $excluded outside the tunnel via $gateway:\n$routes4",
+            )
+        }
+        assertTrue("unreachable ::/1" in routes6, "the ::/1 reject route is missing:\n$routes6")
+        assertTrue("unreachable 8000::/1" in routes6, "the 8000::/1 reject route is missing:\n$routes6")
+        assertDnsOnTunnelLink(before, tun, resolvers)
+    }
+
+    private fun assertDnsOnTunnelLink(
+        before: HostSnapshot,
+        tun: String,
+        resolvers: List<String>,
+    ) {
+        val tunDns = dns.lines().firstOrNull { "($tun)" in it } ?: fail("resolved has no DNS entry for $tun:\n$dns")
+        resolvers.forEach { assertTrue(it in tunDns, "$it is not a resolver on $tun: $tunDns") }
+        val tunDomain =
+            domains.lines().firstOrNull { "($tun)" in it } ?: fail("resolved has no domain entry for $tun:\n$domains")
+        assertTrue("~." in tunDomain, "$tun does not carry the ~. routing domain: $tunDomain")
+        assertEquals(before.dns.lines(), dns.lines().filterNot { "($tun)" in it }, "another link's resolvers changed")
+        assertEquals(
+            before.domains.lines(),
+            domains.lines().filterNot { "($tun)" in it },
+            "another link's routing domains changed",
+        )
+        assertEquals(before.resolvConf, resolvConf, "/etc/resolv.conf changed under the resolved backend")
+    }
+
+    companion object {
+        private val TUNNEL_ROUTE = Regex("""^0\.0\.0\.0/1 dev (\S+)""", RegexOption.MULTILINE)
+        private val DEFAULT_GATEWAY = Regex("""^default via (\S+)""", RegexOption.MULTILINE)
+
+        /** The kernel counts a router-advertised route's lifetime down in `ip route show`; not a change. */
+        private val EXPIRES = Regex(""" expires \d+sec""")
+
+        fun take(): HostSnapshot =
+            HostSnapshot(
+                routes4 = sh("ip", "-4", "route", "show").replace(EXPIRES, ""),
+                routes6 = sh("ip", "-6", "route", "show").replace(EXPIRES, ""),
+                dns = sh("resolvectl", "dns"),
+                domains = sh("resolvectl", "domain"),
+                resolvConf = resolvConf(),
+            )
+
+        /**
+         * The first snapshot doubles as the precondition check: a host without
+         * `ip` or `resolvectl` cannot be asserted against by this test yet (the
+         * `resolv.conf` backend wants its own), and that is a skip, not a
+         * failure of the tunnel.
+         */
+        fun takeOrSkip(): HostSnapshot {
+            val attempt = runCatching { take() }
+            assumeTrue(
+                "cannot snapshot this host's routes and resolved state: ${attempt.exceptionOrNull()?.message}",
+                attempt.isSuccess,
+            )
+            return attempt.getOrThrow()
+        }
+
+        /** The link target where `/etc/resolv.conf` is one, else its contents — either must come back unchanged. */
+        private fun resolvConf(): String {
+            val path = Paths.get("/etc/resolv.conf")
+            return if (Files.isSymbolicLink(path)) Files.readSymbolicLink(path).toString() else path.readText()
+        }
+
+        private fun sh(vararg command: String): String {
+            val process = ProcessBuilder(command.toList()).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            val code = process.waitFor()
+            check(code == 0) { "${command.joinToString(" ")} exited $code:\n$output" }
+            return output
+        }
+    }
+}

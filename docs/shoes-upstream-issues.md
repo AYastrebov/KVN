@@ -19,6 +19,46 @@ client on a Pixel 10 over WiFi.
 
 ---
 
+## 7. A rule-level block is invisible, and a `/0` mask is not what it reads as
+
+> **Open.** Found 2026-10-23 on the first live desktop run, against
+> **shoes 0.8.0** (`shoesd-linux-x86_64`).
+
+**Severity: medium** — a config mistake presents as a tunnel that reports
+healthy and carries nothing, and the engine's own log says nothing about it.
+
+Two facts of `src/address.rs` / `src/client_proxy_selector.rs` combined:
+
+1. `AddressMask::from` keeps zero bits for `0.0.0.0/0` — the comment says so:
+   "even if it's IPv6, we want this rule to match it" — and, by the ordinary
+   arithmetic, for `::/0` as well. So both spellings mean "any address of
+   either family", and `match_rule` returns the first rule whose mask matches.
+   `CONFIG.md` documents neither: a reader who writes `::/0 block` ahead of
+   `0.0.0.0/0 allow` believes they have written "drop v6, proxy v4" and has
+   written "drop everything". KVN did exactly that for 17 days.
+2. When a rule blocks a TUN connection, the only log line is
+   `debug!("Found matching mask for …")` in `match_rule`, and the published
+   binaries are built with `log`'s `release_max_level_info`, so it does not
+   exist. The TUN side accepts the SYN and resets after the first payload; the
+   daemon logs nothing; `WatchStats` counts nothing. It took a packet capture
+   on both sides of the daemon to see that no packet ever left for the proxy.
+
+**Suggested fixes, in order of value:**
+
+1. **Say it when a rule blocks.** One `info!` the first time a destination is
+   blocked (rate-limited per destination or per rule), or a `blocked`
+   counter in `shoes_get_stats()` / the daemon's `Stats`, so a client can show
+   "N connections refused by rules" instead of Connected.
+2. **Document the `/0` semantics in `CONFIG.md`**, with the two-halves idiom
+   (`0.0.0.0/1` + `128.0.0.0/1`; `::/1` + `8000::/1`) as the way to say "all
+   of one family". Or add a spelling that means it, e.g. `ipv4` / `ipv6`
+   keywords in `masks`.
+3. **Consider refusing a config whose rule list has a `/0` mask before any
+   other mask**, at load time, the way unknown fields are refused since 0.7.0:
+   every rule after it is dead, which is never what was meant.
+
+---
+
 ## 6. FFI log rotation collides with the host's
 
 > **Landed in shoes 0.5.2** (2026-10-10, PR 47), and none of the three
