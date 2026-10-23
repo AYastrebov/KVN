@@ -82,6 +82,60 @@ drop at debug, which `release_max_level_info` compiles out, so a tunnel that
 "reports Connected, carries nothing" leaves the daemon's log silent and a
 packet capture is the tool. macOS and Windows have still carried nothing.
 
+## Status indicator
+
+A tray icon that shows the VPN's state, with Open / Connect / Disconnect /
+Quit, and a notification on every state change — on all three platforms,
+one implementation difference confined to Linux. The design is
+`docs/superpowers/specs/2026-10-24-desktop-status-indicator-design.md`; what
+follows is the shape and the two things to know when touching it.
+
+- **One value, two renderers.** `IndicatorState` (icon kind, tooltip, SNI
+  status, menu rows) is computed from `VpnState` by `indicatorStateFor` and
+  rendered either by `SniStatusIndicator` — a StatusNotifierItem plus a
+  `com.canonical.dbusmenu` on the session bus, through `dbus-java` — or by
+  Compose's `Tray()` in `AwtTrayIndicator`. `IndicatorController` feeds
+  whichever is live, sends `Announcement`s through a `Notifier`, and owns
+  the actions. Nothing below `Main.kt` knows which renderer it has.
+- **Chosen by capability, never by OS name.** `selectIndicatorKind` takes
+  "is there a `StatusNotifierWatcher` on the session bus" and "does AWT
+  report a tray" and answers SNI, AWT or none; `SessionBus.connectOrNull` is
+  null wherever there is no session bus, which is how macOS and Windows land
+  on AWT without being named. `selectEngine` stays the only OS-name branch.
+  The choice and its reason go to the engine log as one line — on GNOME
+  without the AppIndicator extension that line is how a user finds out why
+  there is no icon; notifications still arrive there through the bus.
+- **Close hides, Quit asks.** With an indicator live, closing the window
+  hides it and the icon stays; with none, closing exits. Quit over a live
+  tunnel asks whether to disconnect first, because `shoesd` keeps the
+  session after the app is gone and with the app goes the only icon that
+  showed it. Connect from the menu reads the persisted snapshot
+  (`ConfigSnapshot.selectedConfig()` and `.dnsChoice()`), since the view
+  model lives inside the window and the tray outlives it.
+- **Plasma shaped the SNI half.** `Status` is never `Passive` (Plasma hides
+  Passive items in its overflow), `ItemIsMenu` is set so a left click opens
+  the menu on both hosts, every property states its D-Bus signature (Plasma
+  drops an item whose `GetAll` carries one wrong type), and the menu emits
+  both `LayoutUpdated` and `ItemsPropertiesUpdated` because libdbusmenu-qt
+  listens to the second. The item re-registers when the watcher's name
+  changes owner, which is what a shell restart looks like.
+- **Two library facts that cost time.** `dbus-java` marshals a multi-value
+  return only from a `Tuple` subclass that is generic over its fields, and
+  a struct received inside a variant arrives as `Object[]` with any `ay`
+  as a `List<Byte>`. Its JDK-socket transport cannot open abstract sockets,
+  so the tests start their own `dbus-daemon` on a path address.
+- **AWT limits that are documented, not fixed.** macOS gets no template
+  image, so the icon is a mid grey that reads on both bar appearances, and
+  AWT notifications there show only from a packaged app. Windows puts a new
+  icon in the overflow until the user pins it.
+
+Verified on GNOME with the AppIndicator extension on 2026-10-24 (the item
+registers with `gnome-shell`'s watcher, `GetAll` and `GetLayout` read back
+as designed, a menu click over the bus reaches the controller); on GNOME
+with the extension disabled the log line names the reason and no icon is
+shown. Plasma, macOS and Windows have not been run — see the notes under
+`docs/superpowers/plans/notes/`.
+
 ## DNS on Linux
 
 - **On Linux the daemon picks a DNS backend at startup** — systemd-resolved
