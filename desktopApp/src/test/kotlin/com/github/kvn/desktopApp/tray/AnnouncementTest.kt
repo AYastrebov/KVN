@@ -53,6 +53,9 @@ class AnnouncementTest {
 
     @Test
     fun aSessionFoundAtStartupIsAdoptedNotConnected() {
-        assertEquals(Announcement("Already connected", "was running via srv"), announce(null, VpnState.Connected(5, 5)))
+        val adopted = Announcement("Already connected", "was running via srv")
+        assertEquals(adopted, announce(null, VpnState.Connected(5, 5)))
+        // The controller starts Disconnected and adopts asynchronously, so this is the usual shape.
+        assertEquals(adopted, announce(VpnState.Disconnected, VpnState.Connected(5, 5)))
     }
 }
