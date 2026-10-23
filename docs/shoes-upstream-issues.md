@@ -30,8 +30,8 @@ client on a Pixel 10 over WiFi.
 > not invalidate the writer's open handle and KVN re-points the engine
 > immediately after. **The remaining work is on the KVN side**, not here:
 > delete the host's rotation and accept the engine's ~8 MiB pair, or keep the
-> tighter cap and accept two mechanisms for one job. See the Apple
-> integration section of `CLAUDE.md`.
+> tighter cap and accept two mechanisms for one job. See the Network
+> Extension section of `docs/architecture/ios.md`.
 
 **Severity: medium**, written as a heads-up before the change landed.
 
@@ -350,7 +350,7 @@ this.
 
 **Severity: low** (diagnostic quality).
 
-The recovery documented in `CLAUDE.md` — flipping `random_trailers` after 15 s
+The recovery documented in `docs/shoes-engine.md` — flipping `random_trailers` after 15 s
 without a handshake — fired repeatedly here:
 
 ```

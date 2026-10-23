@@ -21,14 +21,19 @@ cat <<EOF
 
 ✗ Static analysis failed after ${ELAPSED}s.
 
-If failures are mechanical (formatting / import order), run:
-    ./gradlew ktlintFormat
-… then re-stage the changed files and commit again.
+If failures are mechanical (formatting / import order), format only the
+module that failed:
+    ./gradlew :<module>:ktlintFormat
+… then re-stage the changed files and commit again. A bare
+\`./gradlew ktlintFormat\` reformats every Kotlin file in the repo, shifts
+lines in baselined files and turns this into a bigger red.
 
 For detekt code-smell rules (no auto-fix available), open the report at:
     <module>/build/reports/detekt/detekt.html
 … fix by hand, re-stage, commit.
 
-To bypass for a real emergency, use \`git commit --no-verify\` — but please don't.
+Do not bypass this with \`--no-verify\`, and do not make it pass by
+regenerating a baseline or loosening a rule. If the gate itself is wrong, fix
+the gate. See docs/static-analysis.md.
 EOF
 exit 1

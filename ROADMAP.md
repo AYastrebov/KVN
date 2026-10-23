@@ -44,7 +44,7 @@ before testers rely on it.
 ### 2. Make the claim testable — no-listener test
 
 "Never open a local SOCKS/HTTP proxy listener" is the project's founding rule
-and nothing enforces it. It lives in `CLAUDE.md` as prose, checked by review.
+and nothing enforces it. It lives in `AGENTS.md` as prose, checked by review.
 A generated-config assertion plus a socket scan after start is small, and it
 protects the one property that must never regress. Pairs with 1: together they
 move the security story from *we are careful* to *it is verified*.

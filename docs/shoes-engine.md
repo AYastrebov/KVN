@@ -1,0 +1,208 @@
+# The shoes engine
+
+KVN's VPN engine is shoes (Rust), released from `github.com/AYastrebov/shoes`.
+The pinned release is the `shoes` entry in `gradle/libs.versions.toml`.
+
+## Why shoes, and what `shared` does with it
+
+- **shoes (Rust) as VPN engine** — ~14 MB extension executable on iOS, 7.5 MB mapped (vs 77 MB for libXray), 11 MB AAR on Android
+- **No engine code in shared KMP** — shoes integrates at app level. `shared` generates YAML config strings only
+- **iOS: pure Swift Network Extension** — no Kotlin/Compose in the NE (memory budget)
+- **Swift Export** (Kotlin 2.5) — closure-based factory for iOS bridge (no ObjC interop)
+- **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
+- **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) plus one custom resolver (Plain UDP / DoT / DoH, IP-literal only) via the sealed `DnsChoice`; emitted in shoes YAML `dns:` section (custom entries may add `server_name`). Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` issue 4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. On iOS the selected provider's `ip`/`secondaryIp` travel to the extension in the App Group's `dns-servers.txt` (written beside `config.yaml` by `writeConfig`), which `makeNetworkSettings` advertises as the tunnel's `NEDNSSettings` — Cloudflare when the file is missing; Android advertises the same value via `addDnsServer`
+- **Routing is server-side** — client blocks private IPs and routes everything else to proxy
+- **One engine, one config format** — shoes on all three platforms
+
+## Writing config: what shoes will accept
+
+KVN emits YAML from `ShoesConfigGenerator` only. The never-violate security
+rules for that YAML are in `AGENTS.md`. These are the rules about getting the
+YAML *accepted*:
+
+- **Emit only fields shoes accepts at the pinned release.** Since shoes 0.7.0
+  every protocol block refuses an unknown field, so a stale or invented key
+  fails config load outright rather than being ignored.
+- **`CONFIG.md` is not the authority — the config structs are.** CONFIG.md is
+  incomplete: it documents no `ip_strategy` or `timeout_secs` under a DNS
+  server, and KVN emits both because both are live. Check a key against
+  `src/config/types/*.rs` at the pinned tag (`client.rs`, `tun.rs`,
+  `rules.rs`, `dns.rs`) before relying on it, and say so when shoes has no
+  such field rather than inventing one.
+- **TLS verification.** KVN writes `verify: true` for its own TLS and
+  NaiveProxy layers, always. The one exception is Hysteria2: a
+  `hysteria2://` link carrying `insecure=1` becomes `verify: false`
+  (`ShareLinkParser.kt`), because the link asked for it.
+- **REALITY** always carries `public_key` and `short_id`; `sni_hostname` is
+  written only when the link has one. shoes 0.8.0 accepts REALITY without an
+  SNI.
+- **Reference material:** upstream shoes is https://github.com/cfal/shoes;
+  KVN builds on the `AYastrebov/shoes` fork, so read its `CONFIG.md`,
+  `examples/` and config structs at the pinned tag, and
+  https://xtls.github.io/llms-full.txt for the VLESS and Shadowsocks wire
+  specifications.
+
+## Protocol notes, by release
+
+- Supported protocols are VLESS(+REALITY), Hysteria2, AmneziaWG 2.0/3.0/3.1, Shadowsocks 2022,
+  NaiveProxy, mieru and plain WireGuard. VMess and Trojan were removed as structurally unviable
+  (VLESS supersedes VMess; Trojan is TLS-in-TLS detectable), and Shadowsocks accepts only
+  `2022-blake3-*` ciphers. Do not reintroduce them without revisiting that decision.
+- Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
+  `protocol:`, never in a wrapping TLS layer, and shoes rejects `transport:`/`tcp_settings:`
+  for it. Port hopping is modelled: a `hysteria2://` authority may carry the multi-port
+  form (`host:20000-50000`, `host:1234,5000-6000`), which becomes a `port_hopping:` block
+  beside `password:`. shoes accepts it only with a literal IP in `address` — Android
+  resolves before generating the config, iOS does not and rejects such a config up front.
+  No interval is written: the authority carries none, so shoes' default (30 s, floor 5 s)
+  stands. There is still no Brutal congestion control.
+- AmneziaWG 3.1's `random_trailers` must match the server; one-sided, the handshake
+  fails in the direction that grew. shoes recovers on its own — it flips the setting
+  after 15 s without a handshake and alternates until one works — so a mismatch costs
+  a delay, not an outage. `disable_cookies` only changes what this peer sends, so the
+  two ends need not agree. Both default to off and are written by omission.
+- AmneziaWG 3.1 only carries traffic reliably from shoes 0.2.13, which moved the awgtun
+  pin past v0.9.0: before it, a data packet could be misparsed as a handshake (~3.5% of
+  received packets dropped with Amnezia's own generator ranges), and a production `I1`
+  chain padded to a TLS record's size was rejected at config load by an invented 1000-byte
+  cap. KVN passes `I1`-`I5` through as opaque strings, so neither needed a client change.
+- Since shoes 0.2.17 the AmneziaWG receive path survives recv errors (an `EMSGSIZE`
+  echo of an oversized send is logged, shrinks the trailer window and the loop
+  continues), and a receive path that produces nothing but errors for ~5 s stops the
+  engine with a reason — the iOS stopped callback fires, Android sees
+  `shoes_is_running()` go false with the reason in `shoes_get_last_error`. Before
+  0.2.17 that failure left the engine claiming healthy over a deaf tunnel
+  (`docs/shoes-upstream-issues.md`).
+- shoes 0.2.19 sizes the AmneziaWG receive window apart from the send buffer and
+  per platform, roughly tripling download (47.5 → ~136 Mbit/s at 26 ms RTT). The
+  window is the ceiling on download — `window / RTT`, never auto-tuned — and it
+  costs real memory: unlike the other buffers it goes fully resident under a
+  sustained transfer. **Android takes 1 MiB** (a `VpnService` has an ordinary
+  heap, no jetsam); **iOS stays at 256 KiB** — the budget is keyed off a
+  `network-extension` build feature rather than `target_os`, so the macOS
+  extension slice stopped silently taking desktop's 4 MiB.
+- shoes 0.2.20 corrects 0.2.19 on the send side: the send buffer is the same
+  `window / RTT` ceiling on *upload*, and what made raising it measure worse
+  (49 → 16.6 Mbit/s) was never pacing in the abstract. smoltcp dumps an opened
+  window into the tunnel's 256-slot outbound channel in one poll, the channel
+  overflowed, and the stack's own dropped segments read back to Cubic as path
+  congestion — the outbound drops KVN measured on the Pixel under aggregate
+  load. The virtual device now refuses transmit tokens past the channel's free
+  slots, so a burst waits in the socket buffer instead of being dropped, and the
+  send window scales per platform like the receive window: **512 KiB on
+  Android**, 1 MiB desktop, 256 KiB in a Network Extension. Single stream at
+  24 ms measured 56 / 102 / 136 / 156 Mbit/s at 256 KiB / 512 KiB / 768 KiB /
+  1 MiB with zero drops at every size. Android's worst case at 256 bulk
+  connections is now 432 MiB allocated — but the send buffer, unlike the receive
+  window, is lazy, resident only to the extent an upload fills it. Neither has a
+  config knob; shoes' ROADMAP carries measuring them on a low-RAM device.
+- A full-size AmneziaWG packet reaches the wire at `mtu + S4 + 60` bytes, and
+  S4 is never clamped against the MTU. Amnezia's generator pairs `MTU = 1420`
+  with `S4` drawn up to 27, so an imported config silently fragments every large
+  packet at S4 ≥ 21. shoes 0.2.20 warns at startup when the sum crosses 1500;
+  KVN's parser passes `MTU` through verbatim (default 1280) and does not, so an
+  imported Amnezia config can cross it without a word from the UI. Keep
+  `mtu ≤ 1440 - S4`. Separately, with `RandomTrailers` on, `S1`–`S4` should be
+  equal *on the server*: unequal values trip a classifier defect in unpatched
+  amneziawg-go peers that drops ~3.5% of transport packets
+  (amnezia-vpn/amneziawg-go#183). shoes is immune in both directions, but only
+  one end of a tunnel is ever shoes.
+- shoes 0.2.20 also stops a stalled AmneziaWG drain loop from reading as an idle
+  tunnel. The liveness watchdog sampled demand from a counter the drain loop
+  itself incremented, so a loop that stopped took the watchdog's evidence with
+  it — the ten-minute emulator stall KVN reproduced, with the app reporting
+  Connected over a tunnel carrying zero bytes. Demand is now counted at the
+  netstack's push site, delivered or dropped. Same release caps UDP sessions
+  (`initiate_udp` had no ceiling, so a QUIC-heavy page could allocate without
+  limit against the extension's ~50 MB kill), stops the UDP send loop
+  discarding datagrams it had already dequeued, and lets the netstack exit when
+  its tunnel is gone rather than polling smoltcp at 100 Hz forever — a wakeup
+  source that never stopped, on a phone.
+- WireGuard and AmneziaWG configs are stored as their `.conf` text in
+  `SavedConfig.shareLink` and edited through `WireGuardFields` (the protocol
+  dropdown offers both), not the share-link form. `writeWireGuardConfig` is
+  the mirror of `parseWireGuardConfig` and the third place the
+  write-by-omission rule applies, after the parser and `ShoesConfigGenerator`.
+  A config with every obfuscation field at its default writes plain WireGuard
+  — that is how one form serves both protocols with no version selector. The
+  form validates what shoes would otherwise reject at load: 32-byte keys,
+  `S1`–`S4` ≥ 12 under `HeaderProtectionKey`, number-or-range shapes, and the
+  AmneziaWG size bounds — every 2.0 size is 16-bit where the reference parses
+  it, `Jc` stops at the kernel module's 128, and with junk on `Jmin` must not
+  exceed `Jmax`, which must not exceed `mtu + S4 + 32`, the tunnel's own
+  largest datagram. The constants and the arithmetic live on
+  `AmneziaWgConfig`; the form reads them so the message lands at the field
+  rather than arriving as a tunnel that will not start. Not the ranges
+  Amnezia documents, which are narrower than what real servers issue — `S2`
+  above 255 is ordinary.
+- mieru is TCP-only in shoes — its UDP transport, session multiplexing, low-entropy
+  encoding, port ranges and 0-RTT handshake are refused rather than ignored. KVN reads
+  the `mierus://` simple link (the `mieru://` standard link is base64 protobuf and is
+  refused with the command that produces the readable form); `port` and `protocol`
+  repeat there and pair by position, so the first TCP pair is what gets used. The
+  purely local settings a link may carry — `multiplexing`, `handshake-mode`, `mtu`,
+  `traffic-pattern` — are dropped, not rejected: they shape this client's own
+  behaviour, not the wire, and `multiplexing` defaults to on, so rejecting it would
+  refuse nearly every real link. mieru derives its key from the password, the username
+  and the clock rounded to two minutes, so more than ~4 minutes of skew means no
+  connection at all.
+- shoes 0.2.14 reports runtime counters as JSON via `shoes_get_stats()` /
+  `ShoesNative.getStats()`, freed with `shoes_free_string`. The one figure the traffic
+  callback does not already deliver is a live connection count; the per-outbound entries
+  shadow the totals while KVN generates one outbound per tunnel. A null return is not a
+  verdict on the build — a library without `control-stats` returns null always, but so
+  does a momentary allocation failure, so poll rather than latch. Unknown keys must be
+  ignored: shoes documents that later releases may add them.
+
+## The FFI surface
+
+```c
+// iOS C API (shoes.h) — KVN does not call it directly; ShoesEngine in the
+// ShoesTunnel package does. Listed so a header diff can be read against it.
+int shoes_init(const char *log_level);
+long shoes_start(const char *config_yaml,              // device_fd from the YAML; no stopped callback
+                 ProtectSocketCallback protect_callback,
+                 ShoesTrafficCallback traffic_callback);
+long shoes_start_with_fd(const char *config_yaml,      // since 0.2.15; the package's entry point
+                         int device_fd,                // overrides/fills the YAML's device_fd
+                         ProtectSocketCallback protect_callback,
+                         ShoesTrafficCallback traffic_callback,
+                         ShoesStoppedCallback stopped_callback);  // since 0.2.16; may be NULL
+// ShoesStoppedCallback(const char *reason): once, from a worker thread, when the
+// engine stops without shoes_stop — reason or NULL; never for a requested stop or
+// a failed start; shoes_is_running() is already false; must not block.
+int shoes_stop(long handle);                      // since 0.2.18: 1 = descriptor released,
+                                                  // 0 = timed out — prefer leaking the fd to closing it
+bool shoes_is_running(void);
+const char *shoes_get_version(void);
+int shoes_set_log_file(const char *path);         // since 0.5.2 the engine rotates this
+                                                  // itself at 4 MiB to `<path>.1`
+int shoes_set_log_level(const char *log_level);   // init reads the level once; this changes it live
+const char *shoes_max_log_level(void);            // since 0.5.2; the build's ceiling, static,
+                                                  // do not free. "info" in every published build,
+                                                  // so setLogLevel("debug") is accepted and does nothing
+int shoes_network_changed(void);                  // rebinds UDP tunnel endpoints in place
+char *shoes_get_last_error(void);
+char *shoes_get_stats(void);                     // JSON counters; NULL without control-stats
+void shoes_free_string(char *ptr);               // frees both of the above
+```
+
+```kotlin
+// Android JNI — `com.shoesproxy.ShoesNative`, from the AAR, not a file in this repo
+object ShoesNative {
+    external fun init(logLevel: String): Int
+    external fun start(configYaml: String,
+                       protectCallback: SocketProtector,
+                       trafficCallback: TrafficListener): Long
+    external fun stop(handle: Long): Boolean   // since 0.2.18: false = engine may still
+                                               // read the TUN fd — leak it, don't close it
+    external fun isRunning(): Boolean
+    external fun getVersion(): String
+    external fun getLastError(): String?
+    external fun setLogFile(logPath: String): Int   // since 0.5.2 shoes rotates it at 4 MiB to `.1`
+    external fun setLogLevel(logLevel: String): Int
+    external fun maxLogLevel(): String    // since 0.5.2; the build's ceiling, "info" as published
+    external fun networkChanged(): Int
+    external fun getStats(): String?      // JSON; null without control-stats or on a failed read
+}
+```

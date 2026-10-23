@@ -37,11 +37,10 @@ destination reachable over IPv6 sees the user's real IP while the app reports
 Connected. Happy Eyeballs *prefers* IPv6 when it is available, so this is the
 common path rather than the rare one.
 
-This is the exact failure the project's founding rule is about. `CLAUDE.md`:
-"Existing VLESS clients expose an unauthenticated local SOCKS5 proxy, allowing
-any app on the device to discover the VPN exit IP. KVN eliminates this
-vulnerability by design." A v6 leak discloses the same fact by a different
-route.
+This is the exact failure the project's founding rule is about. `AGENTS.md`:
+"Most VLESS clients expose an unauthenticated local SOCKS5 proxy that lets any
+app on the device learn the VPN's exit IP. KVN exists to not do that." A v6
+leak discloses the same fact by a different route.
 
 ## The other platforms
 

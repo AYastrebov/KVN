@@ -6,7 +6,7 @@ Research into proxy engines and open-source client architectures. Updated August
 > argues for still stands, but the version numbers and capability notes below are
 > frozen at the time of writing — KVN now runs a much later shoes, and the desktop
 > has since moved to an out-of-process privileged daemon rather than an in-process
-> engine. `CLAUDE.md` and `gradle/libs.versions.toml` are the current sources of truth.
+> engine. `AGENTS.md` (and the `docs/` it indexes) and `gradle/libs.versions.toml` are the current sources of truth.
 
 ---
 
@@ -344,7 +344,7 @@ multi-port `hysteria2://` authority); mieru client (KVN, via `mierus://`).
 
 ---
 
-## shoes FFI API (as of 0.2.19 — see `CLAUDE.md` for the current surface)
+## shoes FFI API (as of 0.2.19 — see `docs/shoes-engine.md` for the current surface)
 
 > Frozen with the rest of this document. Both lists below are missing
 > `shoes_get_stats` / `getStats` (0.2.14) and `shoes_max_log_level` /
