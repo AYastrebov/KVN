@@ -554,7 +554,15 @@ Official docs: https://github.com/cfal/shoes — see `CONFIG.md` and `examples/`
   A config with every obfuscation field at its default writes plain WireGuard
   — that is how one form serves both protocols with no version selector. The
   form validates what shoes would otherwise reject at load: 32-byte keys,
-  `S1`–`S4` ≥ 12 under `HeaderProtectionKey`, and number-or-range shapes.
+  `S1`–`S4` ≥ 12 under `HeaderProtectionKey`, number-or-range shapes, and the
+  AmneziaWG size bounds — every 2.0 size is 16-bit where the reference parses
+  it, `Jc` stops at the kernel module's 128, and with junk on `Jmin` must not
+  exceed `Jmax`, which must not exceed `mtu + S4 + 32`, the tunnel's own
+  largest datagram. The constants and the arithmetic live on
+  `AmneziaWgConfig`; the form reads them so the message lands at the field
+  rather than arriving as a tunnel that will not start. Not the ranges
+  Amnezia documents, which are narrower than what real servers issue — `S2`
+  above 255 is ordinary.
 - mieru is TCP-only in shoes — its UDP transport, session multiplexing, low-entropy
   encoding, port ranges and 0-RTT handshake are refused rather than ignored. KVN reads
   the `mierus://` simple link (the `mieru://` standard link is base64 protobuf and is

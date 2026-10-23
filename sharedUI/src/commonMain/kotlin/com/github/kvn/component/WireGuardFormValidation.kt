@@ -39,14 +39,18 @@ private fun WireGuardFormInput.identityErrors(): Map<WgField, String> =
 private fun WireGuardFormInput.obfuscationErrors(): Map<WgField, String> =
     buildMap {
         countFields().forEach { (field, value) ->
-            if (value.isNotBlank() && value.toIntOrNull()?.let { it >= 0 } != true) {
-                put(field, "Must be a whole number")
-            }
+            sizeError(value, ceilingFor(field))?.let { put(field, it) }
         }
 
         rangeFields().forEach { (field, value) ->
             if (value.isNotBlank() && !isNumberOrRange(value)) put(field, "A number or low-high range")
         }
+
+        // The junk rules read Jc, Jmin, Jmax and S4 as numbers, so they are
+        // worth checking only once each of those is a number shoes would
+        // take -- otherwise the message would be about a value that already
+        // has one of its own.
+        if (keys.none { it in JUNK_INPUTS }) putAll(junkErrors())
 
         if (headerProtectionKey.isNotBlank()) {
             listOf(WgField.S1 to s1, WgField.S2 to s2, WgField.S3 to s3, WgField.S4 to s4)
@@ -77,7 +81,7 @@ internal fun WireGuardFormInput.fragmentationHint(): String? {
     // A blank box is the value the config will actually be written with; a box
     // holding something that is not a number has no arithmetic to offer, and
     // validate() is already saying so at the field.
-    val mtuValue = (if (mtu.isBlank()) DEFAULT_WG_MTU else mtu.trim().toIntOrNull())?.takeIf { it > 0 }
+    val mtuValue = effectiveMtu()
     val s4Value = (if (s4.isBlank()) 0 else s4.trim().toIntOrNull())?.takeIf { it >= 0 }
     if (mtuValue == null || s4Value == null) return null
 
