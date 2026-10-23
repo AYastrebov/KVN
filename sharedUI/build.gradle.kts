@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.swiftexport.ExperimentalSwiftExportDsl
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
@@ -64,8 +65,29 @@ kotlin {
         withHostTest {}
     }
 
-    swiftExport {
-        flattenPackage = "com.github.kvn"
+    // `export { swift { } }` replaces the `swiftExport { }` block, which is
+    // deprecated in Kotlin 2.5.0, an error in 2.5.20 and gone in 2.6.0.
+    //
+    // Two differences beyond the rename of `flattenPackage` to `rootPackage`.
+    // The Xcode integration is now explicit: the old block switched it on by
+    // existing, the new one needs `xcodeIntegration()`, because an exported
+    // module need not be the one Xcode consumes. And configuring both blocks
+    // is a build error rather than a silent winner, so this is a replacement
+    // and not an addition.
+    //
+    // `rootPackage` is what lets Swift write `MainViewController(...)` instead
+    // of `com.github.kvn.MainViewController(...)`; the module keeps its
+    // derived name, `SharedUI`, which is what `iosApp.swift` imports.
+    //
+    // The task Xcode's build phase invokes is still
+    // `:sharedUI:embedSwiftExportForXcode` — the name is composed from the
+    // extension's own constant and did not move with the DSL.
+    @OptIn(ExperimentalSwiftExportDsl::class)
+    export {
+        swift {
+            rootPackage.set("com.github.kvn")
+            xcodeIntegration()
+        }
     }
 
     iosArm64()
