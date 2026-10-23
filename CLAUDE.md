@@ -582,25 +582,25 @@ and goes stale between updates — check the catalog before relying on a number.
 
 | Library | Version | Purpose |
 |---------|---------|---------|
-| Kotlin | 2.4.20 | Language (Swift Export) |
-| AGP | 9.1.0 | Android build (built-in Kotlin) |
-| Gradle | 9.7.1 | Build tool |
-| Compose Multiplatform | 1.12.1 | UI framework |
-| Material 3 | 1.12.0-alpha03 | Compose Material — tracks `compose-multiplatform` as closely as upstream publishes; `1.12.0-alpha03` is still the newest release, so it lags 1.12.1 by design |
-| kotlinx-serialization | 1.11.0 | JSON serialization |
+| Kotlin | 2.5.0-Beta2 | Language (Swift Export). A deliberate prerelease pin: the whole build, tests and gate are green on it, and the Compose compiler plugin ships from the same release, so it moves in step |
+| AGP | 9.4.1 | Android build (built-in Kotlin) |
+| Gradle | 9.8.2 | Build tool. The wrapper pins `distributionSha256Sum`, so a version bump needs the published checksum passed to the `wrapper` task — it refuses rather than dropping the pin |
+| Compose Multiplatform | 1.12.2 | UI framework |
+| Material 3 | 1.12.0-alpha03 | Compose Material — tracks `compose-multiplatform` as closely as upstream publishes; `1.12.0-alpha03` is still the newest release in the 1.12 line, so it lags 1.12.2 by design — the next one published is 1.13.0-beta01, which belongs with compose-multiplatform 1.13 |
+| kotlinx-serialization | 1.12.0 | JSON serialization |
 | kotlinx-coroutines | 1.11.0 | Async |
 | kotlinx-datetime | 0.8.0 | Timestamps |
 | Ktor | 3.6.0 | HTTP client |
 | Kermit | 2.2.0 | Logging |
 | Multiplatform Settings | 1.3.0 | Key-value storage |
 | Androidx Lifecycle | 2.11.0 | ViewModel/lifecycle |
-| Androidx Navigation3 | 1.1.2 | Navigation |
+| Androidx Navigation3 | 1.2.0 | Navigation |
 | Material Kolor | 5.0.1 | Dynamic theming |
 | KSafe | 3.3.0 | Secure storage |
 | detekt / ktlint-gradle | 1.23.8 / 14.2.0 | Static analysis |
-| grpc / netty | 1.84.0 / 4.2.19.Final | Desktop daemon transport. Applied as `platform(libs.netty.bom)`: grpc-netty pulls `netty-handler` and `netty-codec-http2` transitively and pins them to what it was built against, so bumping the catalog alone moves only the native-transport artifacts we name and leaves the modules carrying the published advisories behind |
+| grpc / netty | 1.85.1 / 4.2.19.Final | Desktop daemon transport. Applied as `platform(libs.netty.bom)`: grpc-netty pulls `netty-handler` and `netty-codec-http2` transitively and pins them to what it was built against, so bumping the catalog alone moves only the native-transport artifacts we name and leaves the modules carrying the published advisories behind |
 | material3-adaptive | 1.3.0 | Window size class (`currentWindowAdaptiveInfoV2`) |
-| shoes | 0.6.0 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
+| shoes | 0.8.0 | VPN engine (AAR via Gradle; iOS via the `ShoesTunnel` Swift package, pinned in the Xcode project); the same release also names the `shoesd-<os>-<arch>.tar.gz` daemon assets the desktop fetch uses |
 | desktopRuntimeJdk | 21 | JetBrains Runtime the desktop app runs on and bundles — not a dependency, a toolchain pin |
 
 ## Static analysis gate
