@@ -14,9 +14,10 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
 - The proxy hostname is pre-resolved before the TUN is installed (a DNS lookup
   through a tunnel that does not exist yet would loop), and on API 33+ the
   proxy's address is `excludeRoute`d from the tunnel as the `protect_socket`
-  workaround. **That exclusion currently has a known defect** — an AAAA answer
-  is excluded as a /32 of IPv6 space; see `docs/known-issues-ipv6-leak.md`,
-  section "What fix 1 broke".
+  workaround. `ProxyAddress` chooses that address — the first A record, AAAA
+  only when it is all there is — and the prefix length by family, `/32` or
+  `/128`; an AAAA answer used to be excluded as a `/32` of IPv6 space (see
+  `docs/known-issues-ipv6-leak.md`, "What fix 1 broke").
 - The tunnel's addressing (both families, and the `::/0` route that captures
   IPv6 so it can be dropped) lives in `TunInterface.kt`.
 
