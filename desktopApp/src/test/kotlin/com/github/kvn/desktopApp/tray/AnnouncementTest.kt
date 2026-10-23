@@ -1,0 +1,58 @@
+package com.github.kvn.desktopApp.tray
+
+import com.github.kvn.engine.VpnState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+private val strings =
+    AnnouncementStrings(
+        connectedTitle = "Connected",
+        connectedBody = { "via $it" },
+        disconnectedTitle = "Disconnected",
+        disconnectedBody = "direct again",
+        errorTitle = "VPN error",
+        adoptedTitle = "Already connected",
+        adoptedBody = { "was running via $it" },
+    )
+
+class AnnouncementTest {
+    private fun announce(
+        previous: VpnState?,
+        current: VpnState,
+    ) = announcementFor(previous, current, "srv", strings)
+
+    @Test
+    fun connectingToConnectedAnnouncesTheServer() {
+        assertEquals(Announcement("Connected", "via srv"), announce(VpnState.Connecting, VpnState.Connected()))
+    }
+
+    @Test
+    fun countersTickingIsNotATransition() {
+        assertNull(announce(VpnState.Connected(1, 1), VpnState.Connected(2, 2)))
+    }
+
+    @Test
+    fun aRequestedStopAnnouncesDisconnected() {
+        val stopped = announce(VpnState.Disconnecting, VpnState.Disconnected)
+        assertEquals(Announcement("Disconnected", "direct again"), stopped)
+    }
+
+    @Test
+    fun startingUpDisconnectedSaysNothing() {
+        assertNull(announce(null, VpnState.Disconnected))
+        assertNull(announce(VpnState.Disconnected, VpnState.Connecting))
+    }
+
+    @Test
+    fun anErrorCarriesTheEnginesReason() {
+        val died = announce(VpnState.Connected(), VpnState.Error("the engine stopped"))
+        assertEquals(Announcement("VPN error", "the engine stopped"), died)
+        assertNull(announce(VpnState.Error("a"), VpnState.Error("a")))
+    }
+
+    @Test
+    fun aSessionFoundAtStartupIsAdoptedNotConnected() {
+        assertEquals(Announcement("Already connected", "was running via srv"), announce(null, VpnState.Connected(5, 5)))
+    }
+}
