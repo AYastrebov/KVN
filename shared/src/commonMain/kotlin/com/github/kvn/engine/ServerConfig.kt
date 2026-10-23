@@ -173,6 +173,54 @@ data class AmneziaWgConfig(
 
         /** The largest MTU that still fits a standard path at this S4. */
         fun maxMtuForS4(s4: Int): Int = STANDARD_PATH_MTU - WIRE_OVERHEAD - s4
+
+        /**
+         * The most junk packets shoes accepts before a handshake.
+         *
+         * The AmneziaWG kernel module's ceiling. amneziawg-go has none, so a
+         * larger `Jc` works against one implementation and not the other,
+         * and shoes refuses it at config load rather than letting the tunnel
+         * depend on which the server runs.
+         */
+        const val MAX_JUNK_COUNT = 128
+
+        /**
+         * The ceiling on every 2.0 size parameter -- `Jc`, `Jmin`, `Jmax` and
+         * `S1`-`S4`.
+         *
+         * 16-bit because that is how amneziawg-go, the kernel module and
+         * amneziawg-tools all parse them, so shoes does too: a larger value
+         * fails to deserialize and takes the whole config down. Not the
+         * documented ranges from Amnezia, which are narrower than what real
+         * servers issue -- `S2` above 255 is ordinary.
+         */
+        const val MAX_OBFUSCATION_SIZE = 65535
+
+        /**
+         * What a junk packet carries past the MTU and the S4 prefix: the
+         * 16-byte transport header and the 16-byte AEAD tag.
+         *
+         * Less than [WIRE_OVERHEAD], which also counts the UDP and IPv4
+         * headers. The difference is deliberate: [wireSize] asks whether a
+         * datagram fits the *path*, where those headers are on the wire,
+         * while this asks whether junk is larger than the tunnel's own
+         * largest datagram, which is a question about the tunnel alone.
+         */
+        const val JUNK_OVERHEAD = 32
+
+        /**
+         * The largest junk packet shoes accepts at this MTU and S4.
+         *
+         * A junk packet past the size of a full transport packet is one the
+         * path fragments, or drops, when nothing else does -- so unlike the
+         * S4 arithmetic in [wireSize], shoes refuses this rather than
+         * warning. Only when `Jc` is above zero: with junk off, `Jmax` is
+         * never read.
+         */
+        fun largestJunkPacket(
+            mtu: Int,
+            s4: Int,
+        ): Int = mtu + s4 + JUNK_OVERHEAD
     }
 }
 

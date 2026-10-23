@@ -79,6 +79,48 @@ class WireGuardFormModelTest {
     }
 
     @Test
+    fun `a padding size past 16 bits is rejected at the field`() {
+        // shoes parses S1-S4 as u16, as amneziawg-go and the kernel module do,
+        // so 65536 fails to deserialize and takes the whole config down.
+        assertTrue(input(s2 = "65535").validate().isEmpty())
+
+        val errors = input(s2 = "65536").validate()
+        assertEquals("0-65535", errors[WgField.S2])
+        assertNull(errors[WgField.S1])
+    }
+
+    @Test
+    fun `jc stops at the kernel module's ceiling`() {
+        // amneziawg-go has no limit, so a larger Jc works against one
+        // implementation and not the other; shoes refuses it by name.
+        assertTrue(input(jc = "128").copy(jmin = "40", jmax = "70").validate().isEmpty())
+        assertEquals("0-128", input(jc = "129").validate()[WgField.JC])
+    }
+
+    @Test
+    fun `junk smaller at its maximum than its minimum is rejected`() {
+        val errors = input(jc = "4").copy(jmin = "80", jmax = "70").validate()
+
+        assertEquals("Must not exceed Jmax", errors[WgField.JMIN])
+    }
+
+    @Test
+    fun `junk larger than the tunnel's own datagrams is rejected`() {
+        // The ceiling is mtu + s4 + 32: a full transport packet, and no larger.
+        val fits = input(jc = "4", s4 = "16").copy(mtu = "1420", jmin = "40", jmax = "1468")
+        assertTrue(fits.validate().isEmpty())
+
+        val errors = fits.copy(jmax = "1469").validate()
+        assertEquals("At most 1468 at this MTU and S4", errors[WgField.JMAX])
+    }
+
+    @Test
+    fun `junk sizes are not read at all with junk turned off`() {
+        // shoes gates both rules on Jc, so nonsense that is never used loads.
+        assertTrue(input().copy(jmin = "900", jmax = "70").validate().isEmpty())
+    }
+
+    @Test
     fun `a range is accepted where a range is allowed and rubbish is not`() {
         assertTrue(input(h1 = "205127846-255127846").validate().isEmpty())
         assertTrue(input(h1 = "1000").validate().isEmpty())
