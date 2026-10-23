@@ -2,8 +2,8 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
-Each section carries its own status note; **KVN pins shoes 0.6.0** as of
-2026-10-16, and no measurement in this file has been repeated against it.
+Each section carries its own status note; **KVN pins shoes 0.8.0** as of
+2026-10-23, and no measurement in this file has been repeated against it.
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
 > fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
@@ -23,7 +23,7 @@ client on a Pixel 10 over WiFi.
 
 > **Landed in shoes 0.5.2** (2026-10-10, PR 47), and none of the three
 > accommodations below were taken: rotation is unconditional, the cap is
-> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.6.0
+> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.8.0
 > and still rotates at 1 MiB on both platforms, so the host's rotation fires
 > first and the engine's almost never does. The cost of the rare case where it
 > does is one lost previous segment; nothing corrupts, because a rename does
