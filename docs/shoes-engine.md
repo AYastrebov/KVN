@@ -34,12 +34,14 @@ YAML *accepted*:
   keeps zero bits for `0.0.0.0/0` *and* `::/0` — deliberately, with a comment
   saying so — so either one matches every address of either family, and rules
   are tried in order with the first match winning. The generator therefore
-  writes the allow rule as `0.0.0.0/1` + `128.0.0.0/1` (two /97 masks over the
-  IPv4-mapped range, which cannot match a native v6 address) and puts the
-  `::/0` block **last**. From 2026-10-06 to 2026-10-23 it wrote `::/0 block`
-  ahead of a `0.0.0.0/0 allow`, which blocked every connection on every
-  platform; the first live desktop run found it. Do not "simplify" the two
-  halves back into `0.0.0.0/0`, and do not move the `::/0` rule up.
+  writes the allow rule as halves — `0.0.0.0/1` + `128.0.0.0/1` (two /97 masks
+  over the IPv4-mapped range, which cannot match a native v6 address), joined
+  by `::/1` + `8000::/1` when the caller asks for IPv6 to be carried — and,
+  when IPv6 is dropped instead, puts the `::/0` block **last**. From
+  2026-10-06 to 2026-10-23 it wrote `::/0 block` ahead of a `0.0.0.0/0
+  allow`, which blocked every connection on every platform; the first live
+  desktop run found it. Do not "simplify" the halves back into a `/0`, and do
+  not move the `::/0` rule up.
 - **TLS verification.** KVN writes `verify: true` for its own TLS and
   NaiveProxy layers, always. The one exception is Hysteria2: a
   `hysteria2://` link carrying `insecure=1` becomes `verify: false`

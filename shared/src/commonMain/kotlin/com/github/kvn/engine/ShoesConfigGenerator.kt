@@ -24,6 +24,16 @@ object ShoesConfigGenerator {
     /** All of IPv4 without the /0 that shoes reads as "any address of either family". */
     private val IPV4_HALVES = listOf("0.0.0.0/1", "128.0.0.0/1")
 
+    /** All of IPv6, likewise as halves — the daemon's own route shape, in the other family. */
+    private val IPV6_HALVES = listOf("::/1", "8000::/1")
+
+    /**
+     * Blocked in addition to [PRIVATE_CIDRS] when IPv6 is carried: once the
+     * platform routes v6 into the tunnel, link-local and multicast arrive too,
+     * and neither has any business reaching a proxy.
+     */
+    private val IPV6_LOCAL_CIDRS = listOf("fe80::/10", "ff00::/8")
+
     /** Generate shoes YAML for a VLESS config. */
     fun generate(
         config: VlessConfig,
@@ -31,11 +41,21 @@ object ShoesConfigGenerator {
         dns: DnsProvider = DnsProvider.System,
     ): String = generate(config as ServerConfig, tunFd, DnsChoice.Preset(dns))
 
-    /** Generate shoes YAML for any supported protocol. */
+    /**
+     * Generate shoes YAML for any supported protocol.
+     *
+     * [carryIpv6] chooses between two rule shapes. `true`: IPv6 destinations
+     * are proxied like IPv4 — for a platform that routes v6 into the tunnel
+     * and has somewhere to send it (Android; desktop when the daemon reports
+     * the `ipv6` capability). `false`: v6 is captured and dropped — desktop
+     * against a daemon whose routes reject v6, where proxying it would send
+     * packets the daemon's own routes never deliver.
+     */
     fun generate(
         config: ServerConfig,
         tunFd: Int,
         dns: DnsChoice = DnsChoice.Default,
+        carryIpv6: Boolean = false,
     ): String =
         buildString {
             appendLine("- device_fd: $tunFd")
@@ -49,7 +69,7 @@ object ShoesConfigGenerator {
             }
             appendLine("  rules:")
 
-            appendMaskRule(PRIVATE_CIDRS, action = "block")
+            appendMaskRule(if (carryIpv6) PRIVATE_CIDRS + IPV6_LOCAL_CIDRS else PRIVATE_CIDRS, action = "block")
 
             // All of IPv4, as two halves, never as `0.0.0.0/0`. In shoes a
             // zero-length prefix is special: `AddressMask::from` makes both
@@ -61,8 +81,10 @@ object ShoesConfigGenerator {
             // connection reset by the engine with nothing reaching the proxy.
             // `0.0.0.0/1` and `128.0.0.0/1` are /97 masks over the mapped range
             // and cannot match a native v6 address. Same trick as the desktop
-            // daemon's `::/1` + `8000::/1` reject routes, in the other family.
-            appendMaskRule(IPV4_HALVES, action = "allow")
+            // daemon's `::/1` + `8000::/1` routes, in the other family — and
+            // when IPv6 is carried, those two halves join the allow rule, so
+            // neither shape ever contains a /0.
+            appendMaskRule(if (carryIpv6) IPV4_HALVES + IPV6_HALVES else IPV4_HALVES, action = "allow")
             appendLine("      client_chain:")
             appendLine("        address: \"${config.host}:${config.port}\"")
             appendLine("        protocol:")
@@ -73,22 +95,20 @@ object ShoesConfigGenerator {
             // anything is emitted at chain level after the protocol block.
             appendQuicSettings(config, indent = "        ")
 
-            // Everything else — which, after the two v4 halves, is every IPv6
-            // destination — dropped. Rules are tried in order and the first
-            // match wins, so this catch-all must come last: it matches v4 too
-            // (see above), and ahead of the allow rule it would block the
-            // tunnel. Stating the drop rather than leaving v6 to shoes' default
-            // for an unmatched packet is what makes the behaviour the same on
-            // every shoes release; Happy Eyeballs then falls back to v4
-            // through the proxy.
-            //
-            // This is the engine half of the IPv6 fix. It only bites once the
-            // platform routes v6 *into* the tunnel — on Android that is the
-            // IPv6 address and `::/0` route in `TunInterface`; without those,
-            // v6 never reaches shoes and leaves over the physical interface
-            // instead. See docs/known-issues-ipv6-leak.md.
-            appendLine("    - masks: \"::/0\"")
-            appendLine("      action: block")
+            // Dropping v6: everything else — which, after the two v4 halves,
+            // is every IPv6 destination — is blocked. Rules are tried in order
+            // and the first match wins, so this catch-all must come last: it
+            // matches v4 too (see above), and ahead of the allow rule it would
+            // block the tunnel. Stating the drop rather than leaving v6 to
+            // shoes' default for an unmatched packet is what makes the
+            // behaviour the same on every shoes release; Happy Eyeballs then
+            // falls back to v4 through the proxy. Carrying v6, there is
+            // nothing left to catch and no /0 is written at all.
+            // See docs/known-issues-ipv6-leak.md.
+            if (!carryIpv6) {
+                appendLine("    - masks: \"::/0\"")
+                appendLine("      action: block")
+            }
         }
 
     /** One `rules:` entry with a list of masks; the allow rule's `client_chain:` follows it. */

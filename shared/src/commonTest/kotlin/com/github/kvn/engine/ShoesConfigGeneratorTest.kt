@@ -91,6 +91,30 @@ class ShoesConfigGeneratorTest {
     }
 
     @Test
+    fun `carrying IPv6 allows both families as halves and writes no catch-all`() {
+        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, carryIpv6 = true)
+        val allow = yaml.indexOf("      action: allow")
+        val allowMasks = yaml.substring(yaml.lastIndexOf("    - masks:", allow), allow)
+        listOf("0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1").forEach {
+            assertTrue("\"$it\"" in allowMasks, "$it missing from the allow rule: $allowMasks")
+        }
+        assertFalse("::/0" in yaml, "carrying v6 leaves nothing for a ::/0 catch-all")
+        assertFalse("0.0.0.0/0" in yaml)
+        assertTrue("\"fe80::/10\"" in yaml && "\"ff00::/8\"" in yaml, "link-local and multicast v6 must be blocked")
+    }
+
+    @Test
+    fun `dropping IPv6 is the default and unchanged`() {
+        assertEquals(
+            ShoesConfigGenerator.generate(plainConfig, tunFd = 1),
+            ShoesConfigGenerator.generate(plainConfig, tunFd = 1, carryIpv6 = false),
+        )
+        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1)
+        assertFalse("::/1" in yaml)
+        assertFalse("fe80::/10" in yaml)
+    }
+
+    @Test
     fun `the allow rule never uses a zero-length mask`() {
         // `0.0.0.0/0` is not "all of IPv4" to shoes: `AddressMask::from` keeps
         // zero bits for it so that it also matches IPv6. The two /1 halves are
