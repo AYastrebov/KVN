@@ -1,0 +1,127 @@
+# Desktop (macOS, Linux, Windows)
+
+The engine is not a subprocess. `shoesd` is a privileged system daemon — under
+launchd, systemd or the Windows SCM — that owns the tunnel device, routes and
+DNS. The app reaches it over gRPC on a Unix domain socket,
+`/var/run/shoesd/shoesd.sock` (`%ProgramFiles%\shoesd\shoesd.sock` on
+Windows, AF_UNIX there too and never a named pipe), authenticated by peer
+credentials: no token, no TLS, never TCP.
+
+## The daemon design
+
+- **Desktop drives a privileged daemon, not an in-process engine** —
+  `shoesd` runs as root under launchd or systemd, owns the tunnel device,
+  routes and DNS, and is reached over gRPC on a Unix domain socket
+  authenticated by peer credentials. The tunnel outlives the app, so closing
+  the window does not drop the VPN and a relaunch adopts the running session.
+  The app bundles the binary but never executes it from the bundle —
+  `shoesd install`, raised through `pkexec` on Linux and the administrator
+  dialog on macOS, copies it somewhere root-owned first, because a root daemon
+  running from a user-writable path is a privilege escalation. `selectEngine`
+  in `Main.kt` is the only place that branches on the operating system, and
+  `hasDaemon` is its list. `DaemonChannel` picks epoll or kqueue by
+  asking Netty which loaded rather than by reading `os.name` — grpc-java's own
+  Unix-socket provider is epoll-only, so naming the transport is what lets one
+  code path serve both — and falls back to the JDK's own AF_UNIX channel
+  (Netty's `NioDomainSocketChannel`) where neither loaded.
+  **Windows is the same design, not a different one**: `shoesd` as a
+  `LocalSystem` service, the same gRPC on an AF_UNIX socket (Windows 10 1803+)
+  through that NIO branch — measured: `DaemonChannelTest` completes an RPC on
+  Windows 11. Not a named pipe, because grpc-java and Netty have no pipe
+  transport. The socket lives at `%ProgramFiles%\shoesd\shoesd.sock` because
+  a standard user cannot create anything there, where `%ProgramData%` would
+  let one pre-create `shoesd\` and squat the socket; a client-side owner
+  check was the alternative and cannot be done robustly (no SID lookup in the
+  JDK, localised account names). Install is UAC via `Start-Process -Verb
+  RunAs` (`UacElevation`, script in `resources/daemon/uac-install.ps1`), which
+  cannot capture the child's output, so a failure is reported by exit code and
+  1223 means the prompt was dismissed. The daemon shipped in shoes 0.5.2,
+  against the contract in `docs/shoes-agent-prompt-windows-daemon.md`; the
+  client here has been measured against a Rust tonic server over AF_UNIX, not
+  yet against that released `shoesd.exe`. Two gaps are
+  recorded rather than fixed, both
+  single-client posture: an adopted session (the app relaunched over a tunnel
+  that was already running) shows frozen counters, because the status watch
+  sees the session but `WatchStats` only starts from this client's own
+  `start()`; and the state mapping trusts an in-stream `STOPPED("requested")`
+  as this client's own stop, so a second client (the daemon's own CLI)
+  stopping the session leaves this UI reporting Connected. The vendored
+  `daemon.proto` sets no `option java_multiple_files`, so protoc nests every
+  message under a `DaemonOuterClass` wrapper; `DaemonTypes.kt` aliases the
+  nested types back to their plan-level names and deletes wholesale if a
+  future shoes release adds that option. See
+  `docs/superpowers/specs/2026-09-04-macos-daemon-engine-design.md` and
+  `docs/superpowers/specs/2026-09-04-linux-daemon-engine-design.md`.
+
+## DNS on Linux
+
+- **On Linux the daemon picks a DNS backend at startup** — systemd-resolved
+  where it is running (Fedora, Ubuntu), configuring the *tunnel's* link with a
+  `~.` routing domain so nothing else competes for it, and a backed-up
+  `/etc/resolv.conf` rewrite with an inotify watcher everywhere else (Debian,
+  openSUSE, a default Arch install), because NetworkManager and `netconfig`
+  both rewrite that file on their own schedule. Which one was chosen is
+  logged, not inferred by the client.
+
+## The runtime
+
+- **The desktop app runs on JetBrains Runtime 21, and ships it** — pinned by
+  `desktopRuntimeJdk` in the catalog and resolved as a `JvmVendorSpec.JETBRAINS`
+  toolchain in `desktopApp/build.gradle.kts`, which sets `compose.desktop`'s
+  `javaHome` (covering `run`, `jlink` and `jpackage`) and the hot-reload run
+  tasks' `javaLauncher`. This is a **vendor** choice, not a version one: only
+  JBR reads the X11 `Xft.dpi`/XSETTINGS scale factor. Every stock build
+  measured — Corretto 17/24, Temurin 17, GraalVM 25, distro OpenJDK 25 —
+  reports scale 1.0 on a fractionally-scaled Linux desktop, so Compose takes
+  density 1.0 and the UI renders at roughly half size; JBR reports 2.0 and the
+  window comes out as asked. `sun.java2d.uiScale` is no substitute — X11 stores
+  the scale as an `int`, so a fractional value silently truncates to 1. Since
+  jpackage jlinks this runtime into the installer, the build machine's choice
+  is what every end user gets; their own JDK is never consulted. **21, not
+  25**, because `sun.misc.Unsafe`'s memory-access methods are terminally
+  deprecated from JDK 24 and the `ksafe` → `datastore` chain (the reason
+  `modules("jdk.unsupported")` is there) depends on them; not 17, because that
+  JBR line's last release was 2025-02. macOS and Windows resolve HiDPI
+  correctly on stock JDKs, so this is a Linux fix that the other two inherit
+  harmlessly. `settings.gradle.kts` applies the foojay resolver so a machine
+  without JBR provisions it rather than failing configuration.
+
+## Packaging
+
+Compose's jpackage task stages app resources with a plain copy that drops file
+modes, so every packaged artifact is post-processed to restore `shoesd`'s
+execute bit — a root daemon at 644 cannot be exec'd even by root, and `shoesd
+install` never starts. The repair is per-artifact because the formats differ:
+on macOS `packageDmg` consumes `createDistributable`'s `KVN.app`, so fixing
+that app image (and making the dmg wait for the fix) is the whole of it; on
+Linux `packageDeb`/`packageRpm` each run jpackage themselves and have to be
+unpacked and rebuilt. Hence the Linux-only host prerequisites: `packageRpm`
+shells out to `rpmbuild` (`dnf install rpm-build` on Fedora, `apt install rpm`
+on Debian and Ubuntu) and to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
+Host prerequisites, not something the project can carry.
+
+A build on macOS, Linux or Windows fails rather than producing a daemon-less
+artifact: without `shoesd` the installed app offers no install and quietly
+runs `SimulatedEngine`, which reports Connected and tunnels nothing. On
+Windows the MSI checks before jpackage runs (`VerifyStagedDaemon`, since an
+MSI cannot be opened afterwards to check) and wants `wintun.dll` staged as
+well. Every Windows packaging build refused until shoes 0.5.2, which published
+`shoesd-windows-x86_64.tar.gz` and `-arm64`; `daemonAssetName` names them, so
+Windows now packages a real daemon. An asset must stay named only while the
+pinned release carries it — `:desktopApp:run` depends on
+`prepareAppResources`, which depends on the download, so a name with nothing
+behind it 404s every development run rather than only failing packaging. That
+guard is
+keyed on the OS, not on whether this host's *architecture* has a release asset
+— so packaging on an Intel Mac, or on a Linux architecture outside
+x86_64/arm64, fails by design. Keying it on the asset would let exactly those
+hosts ship the fake VPN the guard exists to refuse. `:desktopApp:run` is
+unaffected; it does not package.
+
+Everything that reads a finished app image — `runDistributable` and, on macOS,
+`packageDmg` — takes an explicit dependency on that image's repair, because
+`finalizedBy` does not order a finalizer ahead of the finalized task's own
+consumers. Losing that race used to be sticky: Gradle fingerprints file
+content, not POSIX modes, so a later chmod leaves the built artifact
+`UP-TO-DATE` and the bad copy in place. A build directory that predates this
+wiring will not repair itself — run `clean` once.
