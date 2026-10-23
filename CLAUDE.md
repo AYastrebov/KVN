@@ -75,7 +75,22 @@ KVN/
 
 ## iOS Architecture Details
 
-### Swift Export bridge (Kotlin 2.4)
+### Swift Export bridge (Kotlin 2.5)
+
+Configured in `sharedUI/build.gradle.kts` as `export { swift { } }` inside
+`kotlin { }`, holding `rootPackage` and an `xcodeIntegration()` call. That
+block replaced `swiftExport { flattenPackage = ... }`, which Kotlin 2.5.0
+deprecates, 2.5.20 makes an error and 2.6.0 removes; configuring both is a
+build error rather than one silently winning, so there is no overlap period
+to sit in. The integration is explicit now because an exported module need
+not be the one Xcode consumes — without `xcodeIntegration()` nothing embeds.
+`rootPackage` is what lets Swift write `MainViewController(...)` rather than
+`com.github.kvn.MainViewController(...)`. `moduleName` is left unset, so the
+module keeps its derived name `SharedUI`, which is what `iosApp.swift`
+imports. The task the Xcode build phase invokes is unchanged —
+`:sharedUI:embedSwiftExportForXcode` — because its name is composed from the
+extension's own constant and did not move with the DSL. The DSL is
+`@ExperimentalSwiftExportDsl` and opted into at the call site.
 
 Swift Export cannot implement Kotlin interfaces from Swift. The bridge uses a **closure-based factory pattern**:
 
@@ -289,7 +304,7 @@ wiring will not repair itself — run `clean` once.
 - **shoes (Rust) as VPN engine** — ~14 MB extension executable on iOS, 7.5 MB mapped (vs 77 MB for libXray), 11 MB AAR on Android
 - **No engine code in shared KMP** — shoes integrates at app level. `shared` generates YAML config strings only
 - **iOS: pure Swift Network Extension** — no Kotlin/Compose in the NE (memory budget)
-- **Swift Export** (Kotlin 2.4) — closure-based factory for iOS bridge (no ObjC interop)
+- **Swift Export** (Kotlin 2.5) — closure-based factory for iOS bridge (no ObjC interop)
 - **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
 - **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) plus one custom resolver (Plain UDP / DoT / DoH, IP-literal only) via the sealed `DnsChoice`; emitted in shoes YAML `dns:` section (custom entries may add `server_name`). Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` issue 4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. On iOS the selected provider's `ip`/`secondaryIp` travel to the extension in the App Group's `dns-servers.txt` (written beside `config.yaml` by `writeConfig`), which `makeNetworkSettings` advertises as the tunnel's `NEDNSSettings` — Cloudflare when the file is missing; Android advertises the same value via `addDnsServer`
 - **On Linux the daemon picks a DNS backend at startup** — systemd-resolved
