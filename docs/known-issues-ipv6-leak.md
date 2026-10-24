@@ -53,8 +53,8 @@ leak discloses the same fact by a different route.
   capture everything; whether that alone stops a v6 leak with no v6 settings
   present is **not verified** and should be, rather than assumed either way.
 - **macOS and Linux:** carried, where the daemon says it can
-  (`Hello.capabilities` lists `ipv6`; the shoes release after 0.8.0 on Linux
-  and macOS): a ULA on the device, the two v6 halves routed via it, and the
+  (`Hello.capabilities` lists `ipv6`; shoes 0.8.1 and later on Linux and
+  macOS): a ULA on the device, the two v6 halves routed via it, and the
   generated config proxying v6 like v4. Observed on Linux on 2026-10-24: a
   v6-only site answered with the proxy's v6 address through the tunnel.
   Against an older daemon the halves are reject routes, v6 fails at once,

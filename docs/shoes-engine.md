@@ -166,6 +166,14 @@ YAML *accepted*:
   verdict on the build — a library without `control-stats` returns null always, but so
   does a momentary allocation failure, so poll rather than latch. Unknown keys must be
   ignored: shoes documents that later releases may add them.
+- shoes 0.8.1's `shoesd` carries IPv6 on Linux and macOS and says so: `Hello` lists
+  `ipv6` in `capabilities`, the daemon puts a ULA (`fd00:6b76:6e00::2/64`) on the device
+  and routes `::/1` + `8000::/1` through it instead of rejecting them, and a v6 resolver
+  in `StartRequest.dns` is accepted there (still `INVALID_ARGUMENT` without the
+  capability; `exclude` stays IPv4-only in every build, since gateway discovery reads the
+  IPv4 table). KVN's controller asks `capabilities()` before generating and emits the
+  carrying shape only on that word — `docs/architecture/desktop.md`. Windows omits the
+  capability. No config field, FFI or AAR surface changed between 0.8.0 and 0.8.1.
 
 ## The FFI surface
 

@@ -150,8 +150,8 @@ shown. Plasma, macOS and Windows have not been run — see the notes under
 ## IPv6
 
 Carried or dropped, per session, on the daemon's word. `Hello.capabilities`
-lists `ipv6` where the daemon routes v6 into the tunnel — shoes ≥ the release
-after 0.8.0, on Linux and macOS — and the controller asks
+lists `ipv6` where the daemon routes v6 into the tunnel — shoes ≥ 0.8.1, on
+Linux and macOS — and the controller asks
 `DesktopEngine.capabilities()` before it generates the config:
 
 - **Carried:** the allow rule is the four `/1` halves (`0.0.0.0/1`,

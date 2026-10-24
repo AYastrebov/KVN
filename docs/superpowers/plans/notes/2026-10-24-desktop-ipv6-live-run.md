@@ -62,6 +62,16 @@ With a session held (`KVN_LIVE_HOLD_MS=30000`), `kill -9` on the daemon:
 - An Android device: Android now generates the carrying shape too
   (`carryIpv6 = true` in `KVNVpnService`), unobserved there — the roadmap
   keeps that item.
-- The pin bump (Task 6) waits on the shoes release that carries this; until
-  then a stock 0.8.0 daemon makes the client take the dropping branch, which
-  the same test passed earlier in the day.
+
+## Against the released daemon (shoes 0.8.1, later the same day)
+
+shoes 0.8.1 shipped the daemon work (`v0.8.1`, tag 4aa8981). The three pins
+moved to it (Task 6), `downloadShoesDaemon` fetched `shoesd-linux-x86_64`
+(reports `shoesd 0.8.1`), the locally built daemon was uninstalled and the
+released one installed in its place, and `LiveTunnelTest` ran again on this
+host: `ipv6: carried`, the v4 exit became the VPS's address and the v6 exit
+`2a0f:f01:210:f1::`, counters moved (17 KiB up, 48 KiB down), and routes,
+DNS and both exit addresses came back after stop. The AAR's JNI classes are
+byte-for-byte the same as 0.8.0's (`javap` on `classes.jar`), and the
+vendored `daemon.proto` was refreshed from the tag — comments only, no field
+changed.
