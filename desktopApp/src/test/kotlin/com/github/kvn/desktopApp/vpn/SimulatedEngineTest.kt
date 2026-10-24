@@ -1,11 +1,13 @@
 package com.github.kvn.desktopApp.vpn
 
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.session.EngineEvent
+import com.github.kvn.session.TunnelPlan
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.io.files.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -15,7 +17,12 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SimulatedEngineTest {
-    private val paths = DesktopPaths(Path("/tmp/unused"))
+    private val plan =
+        TunnelPlan.of(
+            TunnelPlan.parse("vless://00000000-0000-0000-0000-000000000000@203.0.113.7:443?security=none"),
+            DnsChoice.Default,
+            platformCarriesIpv6 = false,
+        )
 
     @Test
     fun emitsRunningAfterTheConnectDelayThenTraffic() =
@@ -23,7 +30,7 @@ class SimulatedEngineTest {
             val engine = SimulatedEngine(backgroundScope, connectDelay = 1500.milliseconds, tick = 1.seconds)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.collect { seen += it } }
-            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1")))
+            engine.start(plan)
             advanceTimeBy(1499)
             runCurrent()
             assertTrue(seen.isEmpty(), "nothing before the delay: $seen")
@@ -48,7 +55,7 @@ class SimulatedEngineTest {
             val engine = SimulatedEngine(backgroundScope, connectDelay = 100.milliseconds, tick = 1.seconds)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.collect { seen += it } }
-            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1")))
+            engine.start(plan)
             advanceTimeBy(2500)
             runCurrent()
             val before = seen.size
@@ -67,12 +74,12 @@ class SimulatedEngineTest {
             backgroundScope.launch { engine.events.collect { seen += it } }
             engine.stop()
             engine.stop()
-            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1")))
+            engine.start(plan)
             advanceTimeBy(100)
             runCurrent()
             assertEquals(1, seen.count { it is EngineEvent.Running })
             engine.stop()
-            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1")))
+            engine.start(plan)
             advanceTimeBy(100)
             runCurrent()
             assertEquals(2, seen.count { it is EngineEvent.Running })

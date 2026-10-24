@@ -225,8 +225,9 @@ vulnerability KVN exists to remove, so the desktop drives a privileged
 daemon that owns a real tunnel device instead.
 - [x] `shoesd` as a privileged system daemon (launchd / systemd), reached over
       gRPC on a Unix socket authenticated by peer credentials
-- [x] `ShoesDaemonEngine` behind the `DesktopEngine` seam; `SimulatedEngine`
-      serves any host with no daemon installed
+- [x] `ShoesDaemonEngine` behind the engine seam (`DesktopEngine` then, the shared
+      `TunnelEngine` since the shared-core refactor); `SimulatedEngine` serves any
+      host with no daemon installed
 - [x] Install flow: `shoesd install` raised through the macOS administrator
       dialog or `pkexec`, copying the binary somewhere root-owned first
 - [x] Packaging: `packageDmg` (macOS), `packageDeb` / `packageRpm` (Linux),

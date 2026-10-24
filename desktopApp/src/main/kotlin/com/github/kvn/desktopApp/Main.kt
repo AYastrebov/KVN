@@ -24,12 +24,12 @@ import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
 import com.github.kvn.desktopApp.tray.StatusIndicatorHost
 import com.github.kvn.desktopApp.tray.setUpIndicator
-import com.github.kvn.desktopApp.vpn.DesktopEngine
 import com.github.kvn.desktopApp.vpn.DesktopPaths
-import com.github.kvn.desktopApp.vpn.DesktopVpnController
 import com.github.kvn.desktopApp.vpn.EngineLog
 import com.github.kvn.desktopApp.vpn.SimulatedEngine
 import com.github.kvn.engine.LogFileStore
+import com.github.kvn.session.TunnelController
+import com.github.kvn.session.TunnelEngine
 import com.github.kvn.storage.KSafeConfigStore
 import eu.anifantakis.lib.ksafe.KSafe
 import io.grpc.ManagedChannel
@@ -116,8 +116,9 @@ internal fun selectEngine(
     osName: String,
     socketExists: Boolean,
     scope: CoroutineScope,
+    paths: DesktopPaths,
     openChannel: () -> ManagedChannel = { DaemonChannel.open(DaemonPaths.socket) },
-): DesktopEngine {
+): TunnelEngine {
     if (!hasDaemon(osName) || !socketExists) {
         return SimulatedEngine(scope)
     }
@@ -133,7 +134,7 @@ internal fun selectEngine(
     // connection and carries nothing, so the reason has to reach the log
     // rather than only this branch.
     return try {
-        ShoesDaemonEngine(DaemonClient(openChannel()), scope)
+        ShoesDaemonEngine(DaemonClient(openChannel()), scope, paths)
     } catch (
         @Suppress("TooGenericExceptionCaught") e: Exception,
     ) {
@@ -232,9 +233,10 @@ fun main() {
             osName = osName,
             socketExists = Files.exists(DaemonPaths.socket),
             scope = scope,
+            paths = paths,
         )
     val engineLog = EngineLog(store)
-    val controller = DesktopVpnController(engine, paths, engineLog, scope)
+    val controller = TunnelController(engine, engineLog, scope)
     val configStore = KSafeConfigStore(KSafe())
     val diagnostics = DesktopDiagnosticsLog(store)
     val appIcon = loadAppIcon()
