@@ -105,11 +105,6 @@ kotlin {
             api(libs.compose.material3)
             implementation(libs.kermit)
             implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.client.serialization)
-            implementation(libs.ktor.serialization.json)
-            implementation(libs.ktor.client.logging)
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.runtime)
             implementation(libs.compose.nav3)
@@ -121,6 +116,7 @@ kotlin {
             implementation(libs.material3.adaptive)
             implementation(libs.haze)
             implementation(libs.haze.blur)
+            // Constructed in the iOS entry point; the store itself lives in shared.
             implementation(libs.ksafe)
             implementation(projects.shared)
         }
@@ -133,18 +129,12 @@ kotlin {
 
         androidMain.dependencies {
             implementation(libs.kotlinx.coroutines.android)
-            implementation(libs.ktor.client.okhttp)
             implementation(libs.mlkit.code.scanner)
-        }
-
-        iosMain.dependencies {
-            implementation(libs.ktor.client.darwin)
         }
 
         getByName("desktopMain") {
             dependencies {
                 implementation(libs.kotlinx.coroutines.swing)
-                implementation(libs.ktor.client.okhttp)
             }
         }
 

@@ -88,11 +88,12 @@ fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
     val a = configOrNull()
     val b = other.configOrNull()
     if (a == null || b == null) return shareLink.trim() == other.shareLink.trim()
-    if (!a.host.equals(b.host, ignoreCase = true) || a.port != b.port) return false
+    val sameEndpoint = a.host.equals(b.host, ignoreCase = true) && a.port == b.port
     // Different VLESS accounts on the same server are distinct servers to the user
     val uuidA = (a as? VlessConfig)?.uuid
     val uuidB = (b as? VlessConfig)?.uuid
-    return if (uuidA != null && uuidB != null) uuidA == uuidB else true
+    val sameAccount = uuidA == null || uuidB == null || uuidA == uuidB
+    return sameEndpoint && sameAccount
 }
 
 /**

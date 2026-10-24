@@ -8,7 +8,7 @@ import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
-import com.github.kvn.engine.resolveHostForDesktop
+import com.github.kvn.engine.resolveProxyHost
 import com.github.kvn.engine.supportsIpv6
 import com.github.kvn.engine.withResolvedHost
 import com.github.kvn.vpn.VpnController
@@ -156,22 +156,6 @@ class DesktopVpnController(
             val daemonCarriesIpv6 = CAPABILITY_IPV6 in engine.capabilities()
             val prepared = prepare(myGeneration, shareLink, dns, daemonCarriesIpv6) ?: return@launch
 
-            // A v6 resolver is refused here, before the daemon sees it,
-            // wherever v6 is not carried — by the daemon's routes or by the
-            // peer: it would be advertised and then unreachable while the
-            // session reports healthy. shoesd refuses it too (for its own
-            // reason), but its error names the wire field, not the setting
-            // the user should change. Where v6 is carried the resolver is
-            // reachable through the tunnel and goes through. Desktop-only by
-            // construction — this controller is the desktop pipeline — so
-            // iOS keeps accepting v6 resolvers, which its extension
-            // advertises without a daemon in the way.
-            val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
-            if (!prepared.carryIpv6 && ipv6Resolver != null) {
-                fail(myGeneration, resolverRefusal(ipv6Resolver, peerHasIpv6 = prepared.config.supportsIpv6()))
-                return@launch
-            }
-
             engineLog.append(
                 "start requested for ${prepared.named}:${prepared.config.port} " +
                     "(ipv6: ${prepared.ipv6Note(daemonCarriesIpv6)})",
@@ -311,27 +295,48 @@ class DesktopVpnController(
      * `ServerConfig.withResolvedHost` keeps the hostname as SNI where TLS
      * needs it. Returns null on failure, after publishing the error through
      * [fail] — kept out of [start] to stay within detekt's `ReturnCount`.
+     *
+     * A v6 resolver is refused before the lookup, wherever v6 is not carried
+     * — by the daemon's routes or by the peer: it would be advertised and
+     * then unreachable while the session reports healthy. shoesd refuses it
+     * too (for its own reason), but its error names the wire field, not the
+     * setting the user should change. The decision needs only the parsed
+     * link, so it does not wait on the network. Desktop-only by construction
+     * — this controller is the desktop pipeline — so iOS keeps accepting v6
+     * resolvers, which its extension advertises without a daemon in the way.
      */
-    @Suppress("RedundantSuspendModifier") // false positive: resolveHostForDesktop suspends inside runCatching
+    @Suppress("RedundantSuspendModifier") // false positive: resolveProxyHost suspends inside runCatching
     private suspend fun prepare(
         generation: Long,
         shareLink: String,
         dns: DnsChoice,
         daemonCarriesIpv6: Boolean,
-    ): Prepared? =
-        runCatching {
-            val parsed = parseShareLink(shareLink)
-            requirePortHoppingHasLiteralIp(parsed)
-            val config = parsed.withResolvedHost(resolveHostForDesktop(parsed.host))
-            val carryIpv6 = daemonCarriesIpv6 && config.supportsIpv6()
-            val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6)
-            Prepared(config, yaml, carryIpv6, originalHost = parsed.host)
-        }.getOrElse { failure ->
-            if (failure is CancellationException) throw failure
-            log.e(failure) { "Failed to prepare the tunnel" }
-            fail(generation, "Failed to start: ${failure.message}", failure)
+    ): Prepared? {
+        val parsed =
+            runCatching { parseShareLink(shareLink).also(::requirePortHoppingHasLiteralIp) }
+                .getOrElse { failure ->
+                    log.e(failure) { "Failed to parse the share link" }
+                    fail(generation, "Failed to start: ${failure.message}", failure)
+                    return null
+                }
+        val carryIpv6 = daemonCarriesIpv6 && parsed.supportsIpv6()
+        val refusal = refusedResolver(parsed, dns, carryIpv6)
+        if (refusal != null) fail(generation, refusal)
+        return if (refusal != null) {
             null
+        } else {
+            runCatching {
+                val config = parsed.withResolvedHost(resolveProxyHost(parsed.host))
+                val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6)
+                Prepared(config, yaml, carryIpv6, originalHost = parsed.host)
+            }.getOrElse { failure ->
+                if (failure is CancellationException) throw failure
+                log.e(failure) { "Failed to prepare the tunnel" }
+                fail(generation, "Failed to start: ${failure.message}", failure)
+                null
+            }
         }
+    }
 
     /**
      * Publishes a start failure found before the lock — a refused resolver,
@@ -437,6 +442,20 @@ class DesktopVpnController(
             throw it
         }
     }
+}
+
+/**
+ * The refusal for a v6 resolver that would be unreachable, or null when the
+ * choice is fine: v6 is carried, or no v6 resolver was chosen. Decided from
+ * the parsed link alone, before any lookup.
+ */
+private fun refusedResolver(
+    config: ServerConfig,
+    dns: DnsChoice,
+    carryIpv6: Boolean,
+): String? {
+    val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
+    return if (carryIpv6 || ipv6Resolver == null) null else resolverRefusal(ipv6Resolver, config.supportsIpv6())
 }
 
 /** Why a v6 resolver is refused: the daemon's routes, or a peer that has no v6 side to reach it through. */

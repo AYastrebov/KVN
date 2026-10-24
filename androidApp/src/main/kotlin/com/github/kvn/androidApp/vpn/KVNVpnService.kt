@@ -18,6 +18,7 @@ import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.decodeCustomDnsOrNull
 import com.github.kvn.engine.parseShareLink
+import com.github.kvn.engine.resolveProxyHost
 import com.github.kvn.engine.withResolvedHost
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,6 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
 /**
@@ -170,7 +170,7 @@ class KVNVpnService : VpnService() {
         // own upstream host. Keep the original hostname as TLS SNI so the
         // server-cert validation still works.
         val cfg = try {
-            withContext(Dispatchers.IO) { resolveHost(parsed) }
+            resolveHost(parsed)
         } catch (t: Throwable) {
             currentCoroutineContext().ensureActive()
             return failWith("Failed to resolve proxy host '${parsed.host}': ${t.message}", t)
@@ -332,11 +332,12 @@ class KVNVpnService : VpnService() {
      * is the one that costs nothing, and `getByName` on a dual-stack network
      * would have returned the AAAA answer. See [ProxyAddress].
      */
-    private fun resolveHost(parsed: ServerConfig): ServerConfig {
+    private suspend fun resolveHost(parsed: ServerConfig): ServerConfig {
         val originalHost = parsed.host
-        val resolved = ProxyAddress.resolve(originalHost).hostAddress ?: originalHost
+        // Shared with desktop: the resolver prefers IPv4 and is strict about
+        // a name that does not resolve; the rewrite keeps the hostname as SNI.
+        val resolved = resolveProxyHost(originalHost)
         log.i { "Resolved $originalHost → $resolved" }
-        // The rewrite itself is shared with desktop: see ServerConfig.withResolvedHost.
         return parsed.withResolvedHost(resolved)
     }
 

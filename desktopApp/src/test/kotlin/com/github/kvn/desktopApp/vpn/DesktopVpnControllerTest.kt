@@ -38,7 +38,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-private const val VLESS = "vless://00000000-0000-0000-0000-000000000000@example.com:443?security=tls&sni=example.com"
+/** Named `localhost` so no test needs the network: the controller resolves the proxy before it generates. */
+private const val VLESS = "vless://00000000-0000-0000-0000-000000000000@localhost:443?security=tls&sni=example.com"
 
 /** A WireGuard peer with an IPv4 interface address only: it cannot deliver a v6 packet whatever the daemon offers. */
 private val WIREGUARD_V4_ONLY =
@@ -140,7 +141,7 @@ class DesktopVpnControllerTest {
                 VLESS,
                 DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"),
             )
-            // The link is parsed and its host resolved (off-thread) before the resolver is judged.
+            // Judged from the parsed link, before any lookup — but the start's coroutine still has to run.
             awaitCondition { controller.state.value is VpnState.Error }
 
             val state = controller.state.value

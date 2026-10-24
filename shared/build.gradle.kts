@@ -8,7 +8,7 @@ plugins {
 
 version = "0.0.1-SNAPSHOT"
 group = "com.github.ayastrebov.kvn"
-description = "KVN shared models and engine logic — no UI, no engine integration code"
+description = "KVN shared models, session logic and services — no UI, no engine integration code"
 
 kotlin {
     jvmToolchain(17)
@@ -40,6 +40,14 @@ kotlin {
             // surface and every consumer needs it resolvable too.
             api(libs.kotlinx.io.core)
             implementation(libs.ktor.network)
+            // ConfigStore's KSafe parameter is part of this module's surface,
+            // and the apps construct the KSafe themselves — api.
+            api(libs.ksafe)
+            // PublicIpInfoFetcher's client; the engines are per platform below.
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.client.serialization)
+            implementation(libs.ktor.serialization.json)
         }
 
         commonTest.dependencies {
@@ -49,6 +57,17 @@ kotlin {
 
         androidMain.dependencies {
             implementation(libs.kotlinx.coroutines.android)
+            implementation(libs.ktor.client.okhttp)
+        }
+
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+        }
+
+        getByName("desktopMain") {
+            dependencies {
+                implementation(libs.ktor.client.okhttp)
+            }
         }
     }
 }

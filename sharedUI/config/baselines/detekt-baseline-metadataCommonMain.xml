@@ -12,9 +12,7 @@
     <ID>MagicNumber:PowerButton.kt$0.38f</ID>
     <ID>MagicNumber:PowerButton.kt$0.3f</ID>
     <ID>MagicNumber:PowerButton.kt$0.55f</ID>
-    <ID>MagicNumber:PublicIpInfoFetcher.kt$PublicIpInfoFetcher$5_000</ID>
     <ID>MaxLineLength:DeepLinkImportDialog.kt$PendingImport$/** Pending deeplink waiting for user confirmation. Display fields parsed up front, URL kept verbatim for persistence. */</ID>
-    <ID>ReturnCount:SavedConfig.kt$fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean</ID>
     <ID>TooManyFunctions:VpnViewModel.kt$VpnViewModel : ViewModel</ID>
   </CurrentIssues>
 </SmellBaseline>
