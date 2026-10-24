@@ -4,6 +4,7 @@ import com.github.kvn.desktopApp.daemon.DaemonChannel
 import com.github.kvn.desktopApp.daemon.DaemonClient
 import com.github.kvn.desktopApp.daemon.DaemonPaths
 import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
+import com.github.kvn.desktopApp.vpn.CAPABILITY_IPV6
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.DesktopVpnController
 import com.github.kvn.desktopApp.vpn.EngineLog
@@ -36,6 +37,7 @@ import java.time.Duration
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -59,8 +61,14 @@ private const val CONNECT_TIMEOUT_MS = 45_000L
 private const val TRAFFIC_TIMEOUT_MS = 15_000L
 private const val STOP_TIMEOUT_MS = 20_000L
 
-/** IPv4-only by design: `api64` would answer over v6, which the daemon rejects for the session. */
+/** IPv4-only by design, so the v4 path is measured on its own. */
 private const val EXIT_IP_URL = "https://api.ipify.org"
+
+/** IPv6-only, so a success here means a v6 connection went somewhere — through the tunnel, or around it. */
+private const val EXIT_IP6_URL = "https://api6.ipify.org"
+
+/** The ULA the daemon puts on the device where it carries v6 (`host::TUNNEL_IPV6` in shoes). */
+private const val TUNNEL_ULA = "fd00:6b76:6e00::2/64"
 private val HTTP_TIMEOUT: Duration = Duration.ofSeconds(15)
 
 /**
@@ -101,7 +109,8 @@ class LiveTunnelTest {
         val dns = DnsChoice.Preset(DnsProvider.Cloudflare)
         val before = HostSnapshot.takeOrSkip()
         val exitBefore = exitIp()
-        report("exit address before: $exitBefore")
+        val exitBefore6 = runCatching { exitIp6() }.getOrNull()
+        report("exit address before: $exitBefore (v6: ${exitBefore6 ?: "none"})")
 
         val root = Files.createTempDirectory("kvn-live")
         val paths = DesktopPaths(KPath(root.toString())).ensureExists()
@@ -124,11 +133,16 @@ class LiveTunnelTest {
                 controller.start(link, dns)
                 controller.awaitConnected()
                 run.owned = true
+                // The daemon decides whether v6 is carried or dropped; the
+                // assertions follow its word, which is the contract under test.
+                val carrying = CAPABILITY_IPV6 in engine.capabilities()
+                report("ipv6: ${if (carrying) "carried" else "dropped by the daemon's routes"}")
                 val during = HostSnapshot.take()
-                during.assertTunnelApplied(before, excluded, dns.advertisedIps())
+                during.assertTunnelApplied(before, excluded, dns.advertisedIps(), carrying)
                 val exitDuring = exitIp()
                 report("exit address through the tunnel: $exitDuring")
                 assertNotEquals(exitBefore, exitDuring, "the public address did not change — traffic is not tunnelled")
+                assertIpv6Exit(carrying, exitBefore6)
                 val counters = controller.awaitTraffic()
                 report("counters while connected: up ${counters.uploadBytes} B, down ${counters.downloadBytes} B")
                 System.getenv(HOLD_MS_ENV)?.toLongOrNull()?.let { hold ->
@@ -268,17 +282,43 @@ private fun readEngineLog(store: LogFileStore): String =
     runCatching { SystemFileSystem.source(store.currentPath()).buffered().use { it.readString() } }
         .getOrElse { "(no engine log: ${it.message})" }
 
-private fun exitIp(): String {
+private fun exitIp(): String = fetch(EXIT_IP_URL)
+
+private fun exitIp6(): String = fetch(EXIT_IP6_URL)
+
+private fun fetch(url: String): String {
     val client = HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build()
     val request =
         HttpRequest
-            .newBuilder(URI.create(EXIT_IP_URL))
+            .newBuilder(URI.create(url))
             .timeout(HTTP_TIMEOUT)
             .GET()
             .build()
     val response = client.send(request, HttpResponse.BodyHandlers.ofString())
-    check(response.statusCode() == 200) { "$EXIT_IP_URL answered ${response.statusCode()}" }
+    check(response.statusCode() == 200) { "$url answered ${response.statusCode()}" }
     return response.body().trim()
+}
+
+/**
+ * Carrying: a v6 connection goes through the tunnel and exits at the server,
+ * so the address a v6-only site sees changes. Dropping: the reject route
+ * answers the connection at once and nothing exits over v6 at all. A host
+ * with no v6 of its own can only show the second half of the carrying case.
+ */
+private fun assertIpv6Exit(
+    carrying: Boolean,
+    before6: String?,
+) {
+    val during6 = runCatching { exitIp6() }.getOrNull()
+    report("v6 exit address through the tunnel: ${during6 ?: "none"}")
+    if (carrying) {
+        assertTrue(during6 != null, "carrying v6, a v6 site must be reachable through the tunnel")
+        if (before6 != null) {
+            assertNotEquals(before6, during6, "the v6 exit address did not change — v6 is not tunnelled")
+        }
+    } else {
+        assertTrue(during6 == null, "dropping v6, no v6 connection may succeed: it exited at $during6")
+    }
 }
 
 private fun report(line: String) {
@@ -304,6 +344,7 @@ private data class HostSnapshot(
         before: HostSnapshot,
         excluded: String,
         resolvers: List<String>,
+        carrying: Boolean,
     ) {
         val tun = tunnelInterface() ?: fail("no 0.0.0.0/1 route in the table while Connected:\n$routes4")
         report("tunnel interface: $tun")
@@ -319,9 +360,25 @@ private data class HostSnapshot(
                 "no host route keeping $excluded outside the tunnel via $gateway:\n$routes4",
             )
         }
-        assertTrue("unreachable ::/1" in routes6, "the ::/1 reject route is missing:\n$routes6")
-        assertTrue("unreachable 8000::/1" in routes6, "the 8000::/1 reject route is missing:\n$routes6")
+        assertIpv6Routes(tun, carrying)
         assertDnsOnTunnelLink(before, tun, resolvers)
+    }
+
+    /** Via the device with the ULA on it when carried; rejects when dropped. Never neither. */
+    private fun assertIpv6Routes(
+        tun: String,
+        carrying: Boolean,
+    ) {
+        if (carrying) {
+            assertTrue("::/1 dev $tun" in routes6, "the ::/1 route via the device is missing:\n$routes6")
+            assertTrue("8000::/1 dev $tun" in routes6, "the 8000::/1 route via the device is missing:\n$routes6")
+            assertFalse("unreachable ::/1" in routes6, "a reject route is left beside the carried v6:\n$routes6")
+            val addresses = sh("ip", "-6", "addr", "show", "dev", tun)
+            assertTrue(TUNNEL_ULA in addresses, "the device has no ULA, so v6 has no source:\n$addresses")
+        } else {
+            assertTrue("unreachable ::/1" in routes6, "the ::/1 reject route is missing:\n$routes6")
+            assertTrue("unreachable 8000::/1" in routes6, "the 8000::/1 reject route is missing:\n$routes6")
+        }
     }
 
     private fun assertDnsOnTunnelLink(

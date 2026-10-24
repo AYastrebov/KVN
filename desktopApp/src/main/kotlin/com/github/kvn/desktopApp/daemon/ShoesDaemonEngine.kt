@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.io.buffered
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.readString
+import shoes.daemon.v1.HelloReply
 import shoes.daemon.v1.Status
 import shoes.daemon.v1.StatusState
 
@@ -71,6 +72,7 @@ private val log = Logger.withTag("KVN/Desktop/Daemon")
  * discover a session it did not start, rather than only [currentState]
  * finding out on request.
  */
+@Suppress("TooManyFunctions") // the seam's methods plus the status watch; splitting the watch out is its own change
 class ShoesDaemonEngine(
     private val client: DaemonClient,
     private val scope: CoroutineScope,
@@ -172,6 +174,29 @@ class ShoesDaemonEngine(
         sessionJob?.cancelAndJoin()
         sessionJob = null
         client.stop()
+    }
+
+    /**
+     * A fresh `Hello` every time, never a remembered one. The daemon behind
+     * the socket can change while this process runs — a package upgrade
+     * replaces it, the reconnect loop finds a new one — and a reply cached
+     * from the old daemon would keep an upgraded one's capabilities hidden
+     * until the app restarts (a custom IPv6 resolver refused for good, for
+     * one). The cost is one local round trip per start.
+     *
+     * A daemon that does not answer yields an empty set: "nothing" makes
+     * the controller generate the shape that promises least, which is the
+     * right default for one call — and the usual reason it did not answer is
+     * that it was restarting, so the next call asks again.
+     */
+    override suspend fun capabilities(): Set<String> {
+        val hello: HelloReply? =
+            runCatching { client.hello() }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    log.w(it) { "Could not ask the daemon what it can do" }
+                }.getOrNull()
+        return hello?.capabilitiesList.orEmpty().toSet()
     }
 
     override suspend fun currentState(): EngineState? =

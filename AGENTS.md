@@ -11,11 +11,13 @@ lets any app on the device learn the VPN's exit IP. KVN exists to not do that.
   listener in a generated config. TUN-only: configs use `device_fd`.
 - Always emit the private-range deny rules: `10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`.
-- The allow rule is `0.0.0.0/1` + `128.0.0.0/1`, never `0.0.0.0/0`, and the
-  `::/0` block comes last: in shoes a `/0` mask of either family matches every
-  address of both, and the first matching rule wins. A `::/0` block ahead of
-  the allow rule blocks the whole tunnel — it did, from 2026-10-06 to
-  2026-10-23. See `docs/shoes-engine.md`.
+- Never a `/0` mask in a generated config: in shoes a `/0` of either family
+  matches every address of both, and the first matching rule wins. The allow
+  rule is spelled as halves — `0.0.0.0/1` + `128.0.0.0/1`, plus `::/1` +
+  `8000::/1` where IPv6 is carried — and where IPv6 is dropped instead, the
+  `::/0` block comes last. A `::/0` block ahead of the allow rule blocks the
+  whole tunnel — it did, from 2026-10-06 to 2026-10-23. See
+  `docs/shoes-engine.md`.
 - Use encrypted DNS (DoH) when available, so the proxy's hostname never
   reaches the local ISP in plaintext. DoH URLs must be IP-based.
 - Prefer VLESS + TLS/REALITY with `vision: true`.

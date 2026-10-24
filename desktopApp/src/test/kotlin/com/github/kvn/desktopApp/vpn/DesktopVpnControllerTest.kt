@@ -7,8 +7,11 @@ import com.github.kvn.engine.LogFileStore
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -22,6 +25,9 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlinx.io.readString
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -34,8 +40,28 @@ import kotlin.test.assertTrue
 
 private const val VLESS = "vless://00000000-0000-0000-0000-000000000000@example.com:443?security=tls&sni=example.com"
 
+/** A WireGuard peer with an IPv4 interface address only: it cannot deliver a v6 packet whatever the daemon offers. */
+private val WIREGUARD_V4_ONLY =
+    """
+    [Interface]
+    PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+    Address = 10.0.0.2/32
+
+    [Peer]
+    PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+    Endpoint = 127.0.0.1:51820
+    AllowedIPs = 0.0.0.0/0, ::/0
+    """.trimIndent()
+
+/** Rounds for the contention test; each is a fresh controller on a real multi-threaded dispatcher. */
+private const val CONTENTION_ROUNDS = 150
+
 /** Real wall-clock budget for [DesktopVpnControllerTest.awaitCondition]. */
 private const val REAL_WAIT_TIMEOUT_MS = 5000L
+private const val POLL_MS = 2L
+
+/** How long a settled state is watched for a late write in the contention test. */
+private const val SETTLE_MS = 20L
 
 /**
  * A dispatcher genuinely backed by a real thread — see
@@ -123,6 +149,207 @@ class DesktopVpnControllerTest {
             assertEquals(0, engine.starts, "the engine must never see the request")
         }
 
+    /**
+     * The daemon's `ipv6` capability decides the config's shape: with it,
+     * IPv6 is proxied like IPv4 and a v6 resolver is reachable; without it,
+     * the config drops v6 as the daemon's routes do. See
+     * docs/superpowers/specs/2026-10-24-desktop-ipv6-design.md.
+     */
+    @Test
+    fun carriesIpv6WhenTheDaemonSaysItCan() =
+        runTest {
+            engine.capabilities = setOf(CAPABILITY_IPV6)
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+
+            val yaml = read(paths.configYaml)
+            assertTrue("\"::/1\"" in yaml && "\"8000::/1\"" in yaml, yaml)
+            assertFalse("::/0" in yaml, "carrying v6 writes no catch-all: $yaml")
+            assertTrue("ipv6: carried" in read(LogFileStore(paths.logDir).currentPath()))
+        }
+
+    @Test
+    fun dropsIpv6WhenTheDaemonDoesNotSayIt() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+
+            val yaml = read(paths.configYaml)
+            assertTrue("- masks: \"::/0\"" in yaml, yaml)
+            assertFalse("\"::/1\"" in yaml, yaml)
+            assertTrue("ipv6: dropped" in read(LogFileStore(paths.logDir).currentPath()))
+        }
+
+    /**
+     * The daemon's capability says the host can route v6 into the tunnel;
+     * it says nothing about whether the peer can deliver it. A WireGuard
+     * profile with only an IPv4 interface address drops v6 (the generator's
+     * shape) and keeps the resolver refusal, with wording that names the
+     * peer rather than the daemon.
+     */
+    @Test
+    fun anIpv4OnlyWireGuardPeerKeepsTheResolverRefusalAndDropsIpv6() =
+        runTest {
+            engine.capabilities = setOf(CAPABILITY_IPV6)
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(
+                WIREGUARD_V4_ONLY,
+                DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"),
+            )
+            runCurrent()
+            val state = controller.state.value
+            assertTrue(state is VpnState.Error, "$state")
+            assertTrue("no IPv6 address" in state.reason, state.reason)
+            assertEquals(0, engine.starts, "the engine must never see the request")
+
+            controller.start(WIREGUARD_V4_ONLY, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+            val yaml = read(paths.configYaml)
+            assertTrue("- masks: \"::/0\"" in yaml, yaml)
+            assertFalse("\"::/1\"" in yaml, yaml)
+            assertTrue("dropped: the peer has no IPv6 side" in read(LogFileStore(paths.logDir).currentPath()))
+        }
+
+    @Test
+    fun aCustomIpv6ResolverGoesThroughWhenIpv6IsCarried() =
+        runTest {
+            engine.capabilities = setOf(CAPABILITY_IPV6)
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(
+                VLESS,
+                DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"),
+            )
+            awaitCondition { engine.starts >= 1 }
+
+            assertEquals(listOf("2606:4700:4700::1111"), engine.lastSession?.dnsServers)
+        }
+
+    /**
+     * A start that resumes late from `capabilities()` must not overwrite the
+     * YAML a newer start produced: the newer one is what passes the
+     * generation check and starts the engine, and it must start with its own
+     * config, not the old request's under its own exclusion and DNS.
+     */
+    @Test
+    fun aSupersededStartNeverWritesItsYaml() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            val slowAnswer = CompletableDeferred<Unit>()
+            engine.capabilityGate = slowAnswer
+            controller.start(
+                "vless://00000000-0000-0000-0000-000000000000@localhost:443?security=tls&sni=old.example",
+                DnsChoice.Preset(DnsProvider.Cloudflare),
+            )
+            runCurrent()
+            engine.capabilityGate = null
+            controller.start(
+                "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:8443?security=tls&sni=new.example",
+                DnsChoice.Preset(DnsProvider.Quad9),
+            )
+            awaitCondition { engine.starts >= 1 }
+            assertTrue("127.0.0.1:8443" in read(paths.configYaml))
+
+            slowAnswer.complete(Unit)
+            runCurrent()
+            assertEquals(1, engine.starts, "the superseded start must not reach the engine")
+            val yaml = read(paths.configYaml)
+            assertTrue("127.0.0.1:8443" in yaml && "old.example" !in yaml, yaml)
+            assertEquals(VpnState.Connecting, controller.state.value)
+        }
+
+    /**
+     * A start that resumes late and then fails — an unparseable link, a
+     * refused resolver — must not publish Error over a stop() or a newer
+     * start() that took over meanwhile: Error is sticky, and the newer
+     * session's Running would then be ignored.
+     */
+    @Test
+    fun aSupersededStartsFailureDoesNotReplaceTheCurrentState() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            val slowAnswer = CompletableDeferred<Unit>()
+            engine.capabilityGate = slowAnswer
+            controller.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
+            runCurrent()
+            controller.stop()
+            runCurrent()
+            assertEquals(VpnState.Disconnected, controller.state.value)
+
+            slowAnswer.complete(Unit)
+            runCurrent()
+            assertEquals(VpnState.Disconnected, controller.state.value, "a stale failure must not land")
+
+            val slowRefusal = CompletableDeferred<Unit>()
+            engine.capabilityGate = slowRefusal
+            controller.start(VLESS, DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"))
+            runCurrent()
+            engine.capabilityGate = null
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+            slowRefusal.complete(Unit)
+            runCurrent()
+            assertEquals(VpnState.Connecting, controller.state.value)
+            engine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(VpnState.Connected(), controller.state.value)
+        }
+
+    /**
+     * The interleaving the request lock closes: a stale request checks its
+     * generation, a newer request publishes its state and bumps, and the
+     * stale request then writes Error on top. It cannot be forced from a
+     * test, so this drives it under real contention — a held capability
+     * answer released on one thread in the same instant a stop() or a newer
+     * start() is issued on another, many rounds — and holds the invariant
+     * the lock guarantees: the newer request's state is what remains.
+     */
+    @Test
+    fun aStaleFailureNeverLandsOverANewerRequestUnderContention() {
+        repeat(CONTENTION_ROUNDS) { round ->
+            val racer = FakeEngine()
+
+            // Real threads on purpose: the race is between them.
+            @Suppress("InjectDispatcher")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val controller = DesktopVpnController(racer, paths, log, scope)
+            val held = CompletableDeferred<Unit>()
+            racer.capabilityGate = held
+            controller.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
+            racer.capabilityGate = null
+            val supersedeWithStop = round % 2 == 0
+            val together = CyclicBarrier(2)
+            val releaser =
+                thread {
+                    together.await()
+                    held.complete(Unit)
+                }
+            together.await()
+            if (supersedeWithStop) {
+                controller.stop()
+            } else {
+                controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            }
+            releaser.join()
+            val expected = if (supersedeWithStop) VpnState.Disconnected else VpnState.Connecting
+            assertTrue(
+                awaitReal { controller.state.value == expected && (supersedeWithStop || racer.starts == 1) },
+                "round $round: ${controller.state.value} (expected $expected, starts ${racer.starts})",
+            )
+            // The state must stay put once the stale request's failure has been dropped.
+            Thread.sleep(SETTLE_MS)
+            assertEquals(expected, controller.state.value, "round $round")
+            scope.cancel()
+        }
+    }
+
+    private fun awaitReal(condition: () -> Boolean): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REAL_WAIT_TIMEOUT_MS)
+        while (!condition() && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
+        return condition()
+    }
+
     @Test
     fun startWritesTheFilesAndReachesConnectedOnRunning() =
         runTest {
@@ -177,7 +404,8 @@ class DesktopVpnControllerTest {
         runTest {
             val controller = DesktopVpnController(engine, paths, log, backgroundScope)
             controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
-            runCurrent()
+            // The YAML lands right before the engine starts, not at prepare().
+            awaitCondition { engine.starts >= 1 }
 
             val names = SystemFileSystem.list(root).map { it.name }.toSet()
             assertTrue(DesktopPaths.CONFIG_YAML in names, "$names")
@@ -526,6 +754,10 @@ class DesktopVpnControllerTest {
         var stops = 0
         var current: EngineState? = null
         var lastSession: SessionRequest? = null
+        var capabilities: Set<String> = emptySet()
+
+        /** When set, the next [capabilities] call waits on it — a daemon slow to answer `Hello`. */
+        var capabilityGate: CompletableDeferred<Unit>? = null
 
         override suspend fun start(
             paths: DesktopPaths,
@@ -540,6 +772,11 @@ class DesktopVpnControllerTest {
         }
 
         override suspend fun currentState() = current
+
+        override suspend fun capabilities(): Set<String> {
+            capabilityGate?.await()
+            return capabilities
+        }
 
         fun emit(event: EngineEvent) {
             check(flow.tryEmit(event))

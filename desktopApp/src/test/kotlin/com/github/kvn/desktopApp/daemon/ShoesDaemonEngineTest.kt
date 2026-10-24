@@ -543,4 +543,62 @@ class ShoesDaemonEngineTest {
             awaitCondition { activeStatsCollectors.get() >= 1 }
             assertEquals(1, activeStatsCollectors.get(), "the first cycle's collector must not still be counted")
         }
+
+    /**
+     * The config's shape depends on what the daemon can do, so the controller
+     * asks before it generates — and asks the daemon that is there *now*. A
+     * remembered answer would outlive the daemon it came from: after a
+     * package upgrade behind the same socket, the same engine instance must
+     * report what the new daemon can do, not what the old one could.
+     */
+    @Test
+    fun capabilitiesAreAskedOfTheDaemonEachTimeNotRemembered() =
+        runTest {
+            helloReply = {
+                HelloReply
+                    .newBuilder()
+                    .setProtocol(PROTOCOL_VERSION)
+                    .addAllCapabilities(listOf("routes", "dns"))
+                    .build()
+            }
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            assertEquals(setOf("routes", "dns"), engine.capabilities())
+
+            // The daemon was replaced by one that carries IPv6.
+            helloReply = {
+                HelloReply
+                    .newBuilder()
+                    .setProtocol(PROTOCOL_VERSION)
+                    .addAllCapabilities(listOf("routes", "dns", "ipv6"))
+                    .build()
+            }
+            assertEquals(setOf("routes", "dns", "ipv6"), engine.capabilities())
+            assertEquals(2, helloCalls.get(), "each ask must reach the daemon")
+        }
+
+    /**
+     * A daemon that is not answering — restarting, usually — reports nothing,
+     * and is asked again next time rather than being remembered as unable:
+     * "nothing" makes the controller generate the shape that promises least,
+     * which is the right default for one call and the wrong memory for a
+     * session.
+     */
+    @Test
+    fun aDaemonThatDoesNotAnswerHasNoCapabilitiesUntilItDoes() =
+        runTest {
+            helloReply = { throw StatusException(GrpcStatus.UNAVAILABLE) }
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+
+            assertEquals(emptySet(), engine.capabilities())
+
+            helloReply = {
+                HelloReply
+                    .newBuilder()
+                    .setProtocol(PROTOCOL_VERSION)
+                    .addCapabilities("ipv6")
+                    .build()
+            }
+            assertEquals(setOf("ipv6"), engine.capabilities())
+            assertEquals(2, helloCalls.get())
+        }
 }
