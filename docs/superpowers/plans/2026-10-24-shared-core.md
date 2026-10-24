@@ -46,8 +46,8 @@
 - Modify: `desktopApp/.../DesktopVpnController.kt`, `LiveTunnelTest.kt` (call `resolveProxyHost`; `resolveHostForDesktop` goes)
 - Modify: `androidApp/.../KVNVpnService.kt` (`resolveProxyHost` + `withResolvedHost`), `ProxyAddress.kt` keeps only `prefixLength`; `ProxyAddressTest` keeps the prefix test, the A-record tests move to `shared/src/desktopTest/.../HostResolverTest.kt` for the JVM behaviour
 
-- [x] **Step 1:** Android `actual` mirrors desktop's: `getAllByName`, first `Inet4Address`, else first; returns the host on failure.
-- [x] **Step 2:** `resolveProxyHost(host)`: returns `resolveHost(host)`; if the result equals the input and the input is not an IP literal, throws `IllegalStateException("could not resolve $host")`. KDoc: iOS's `actual` is a pass-through, so this must not be called on iOS until it has a real one.
+- [x] **Step 1:** one `expect` `lookupHost(host): List<String>` that throws what the platform throws and runs on `Dispatchers.IO` in the JVM actuals (Android and desktop are the same ten lines; a `jvmShared` intermediate source set would hold one copy — follow-up); iOS's actual throws `UnsupportedOperationException`. `preferIpv4(literals)` is the pure, commonTest-ed choice. `resolveHost` (lenient, the probe's) is built on both and never swallows cancellation.
+- [x] **Step 2:** `resolveProxyHost(host)`: `isStrictIpLiteral` passes a literal through; otherwise `preferIpv4(lookupHost(host))`, so an `UnknownHostException` keeps its reason and cancellation propagates. Not to be called on iOS until it resolves.
 - [x] **Step 3:** Call sites and tests as above. `KVNVpnService.resolveHost` becomes `parsed.withResolvedHost(resolveProxyHost(parsed.host))`.
 - [x] **Step 4: Verify** as Task 1.
 

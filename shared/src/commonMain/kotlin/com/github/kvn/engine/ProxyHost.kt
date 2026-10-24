@@ -7,16 +7,19 @@ package com.github.kvn.engine
  * Every connect pipeline resolves the proxy before the tunnel is up, excludes
  * that literal from the tunnel, and hands the engine the same literal
  * ([withResolvedHost]). A name that does not resolve must therefore fail
- * here, with the name in the message, rather than travel on as a hostname
- * the daemon refuses with a message about its wire field, or that the engine
- * resolves through the tunnel it is bringing up. IPv4 is preferred by the
- * platform actuals; see `HostResolver.kt` in each.
+ * here, with the platform's own reason (an `UnknownHostException` says why),
+ * rather than travel on as a hostname the daemon refuses with a message
+ * about its wire field, or that the engine resolves through the tunnel it
+ * is bringing up. Cancellation propagates: a stop that lands during the
+ * lookup must not be followed by a start.
  *
- * iOS's [resolveHost] is a pass-through today, so this throws for every
- * hostname there: not to be called on iOS until that actual resolves.
+ * A literal is recognised by [isStrictIpLiteral], a real address in either
+ * family — not by "contains a colon", which would wave `not:an:ip` through.
+ * IPv4 is preferred among the answers; see [preferIpv4].
+ *
+ * iOS's [lookupHost] throws: not to be called there until it resolves.
  */
 suspend fun resolveProxyHost(host: String): String {
-    val literal = resolveHost(host)
-    check(literal != host || isIpLiteral(host)) { "could not resolve $host" }
-    return literal
+    if (isStrictIpLiteral(host)) return host
+    return preferIpv4(lookupHost(host)) ?: error("no address for $host")
 }

@@ -1,8 +1,10 @@
 package com.github.kvn.engine
 
 import kotlinx.coroutines.test.runTest
+import java.net.UnknownHostException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 
 /**
@@ -29,5 +31,15 @@ class HostResolverTest {
         runTest {
             val name = "no-such-host.invalid"
             assertEquals(name, resolveHost(name))
+        }
+
+    /** The strict form keeps the platform's reason and refuses a colon-ish non-address. */
+    @Test
+    fun theStrictFormThrowsTheLookupsOwnError() =
+        runTest {
+            assertFailsWith<UnknownHostException> { resolveProxyHost("no-such-host.invalid") }
+            assertFailsWith<UnknownHostException> { resolveProxyHost("not:an:ip") }
+            assertEquals("203.0.113.7", resolveProxyHost("203.0.113.7"))
+            assertEquals("2001:db8::7", resolveProxyHost("2001:db8::7"))
         }
 }
