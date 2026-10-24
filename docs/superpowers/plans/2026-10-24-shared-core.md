@@ -64,10 +64,13 @@
 ## Phase 2 — extract the duplicated helpers
 
 ### Task 5: `TunnelPlan`
-`shared/.../session/TunnelPlan.kt`: `suspend fun planTunnel(shareLink, dns: DnsChoice, capabilities: TunnelCapabilities): TunnelPlan` where `TunnelCapabilities(carriesIpv6: Boolean, resolvesLiteral: Boolean)` and `TunnelPlan(config, yaml, excludeAddress, dnsServers, carryIpv6, originalHost)`. Lifted from `DesktopVpnController.prepare()`; the desktop, Android `runConnect` and iOS `start` call it. iOS passes `resolvesLiteral = false` until Task 2's caveat is lifted.
+- [x] `shared/.../session/TunnelPlan.kt`. Built in two steps so a platform can judge the parsed link before the one step that touches the network: `TunnelPlan.parse(link)`, then `TunnelPlan.of(parsed, dns, platformCarriesIpv6)` (no lookup; the engine gets the host as named; port hopping needs a literal in the link) or `suspend TunnelPlan.resolved(...)` (the proxy resolved through `resolveProxyHost`, hostname kept as SNI). The plan exposes `config`, `excludeAddress`, `dnsServers`, `carryIpv6`, `named`, `ipv6Note()` and `yaml(tunFd)` — a function rather than a stored string because Android generates after it has the TUN descriptor. Desktop `prepare()` and Android `runConnect()` use `resolved`, iOS `start()` uses `of` (its extension resolves for itself; `resolveProxyHost` is still not to be called on iOS). The desktop keeps its v6-resolver refusal between `parse` and `resolved`.
 
 ### Task 6: Small helpers
-`TrafficRateTracker` to `shared` (non-Compose; `rememberTrafficRates` wraps it). `StoreDiagnosticsLog(store, dispatcher, share)` base with tail/clear; the three platform classes keep only `share()`. `LogRotationTicker(store, interval, repoint)` used by `AndroidLogFiles` and the desktop `EngineLog`. The Android Intent-extras DNS protocol is replaced by the service loading `ConfigSnapshot.dnsChoice()` from the shared `ConfigStore`.
+- [x] `TrafficRateTracker` in `shared` (`engine`, injectable clock, commonTest); `rememberTrafficRates` wraps it; the Android copy is deleted.
+- [x] `StoreDiagnosticsLog(store, dispatcher)` abstract base in `shared` with `tail`/`clear`/`segments()`; Android, desktop and iOS keep only `share()`.
+- [x] `LogRotationTicker(store, repoint, intervalMs)` in `shared` (`engine`), used by `AndroidLogFiles`; the desktop `EngineLog` rotates per line and keeps doing so; the iOS extension's Swift loop stays by design.
+- [x] The Android Intent-extras DNS protocol is *kept* but no longer hand-rolled: `DnsChoice.providerName()`/`customJson()` and `decodeDnsChoice(name, json)` are the one codec, used by the snapshot (`ConfigSnapshot.dnsChoice()`), the view model's `persist()`, `AndroidVpnController.startService` and `KVNVpnService`. Loading the snapshot in the service instead was rejected: `VpnViewModel.connect()` persists asynchronously right before `start()`, so the service could read a stale DNS choice.
 
 ---
 

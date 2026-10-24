@@ -1,6 +1,6 @@
 package com.github.kvn.desktopApp.diagnostics
 
-import com.github.kvn.diagnostics.DiagnosticsLog
+import com.github.kvn.diagnostics.StoreDiagnosticsLog
 import com.github.kvn.engine.LogFileStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -10,8 +10,9 @@ import java.awt.Desktop
 import java.io.File
 
 /**
- * Reads the log the controller (and, one day, the engine) writes under the
- * desktop config directory. There is no share sheet on desktop; "share"
+ * The log the controller (and, one day, the engine) writes under the
+ * desktop config directory: reads and clears from the shared
+ * [StoreDiagnosticsLog]. There is no share sheet on desktop; "share"
  * reveals the directory in the file manager, which is what a user would do
  * with it next anyway.
  */
@@ -19,13 +20,7 @@ class DesktopDiagnosticsLog(
     private val store: LogFileStore,
     private val openDirectory: (Path) -> Unit = ::openInFileManager,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : DiagnosticsLog {
-    override suspend fun tail(maxBytes: Int): String = withContext(dispatcher) { store.tail(maxBytes) }
-
-    override suspend fun clear() {
-        withContext(dispatcher) { store.clear() }
-    }
-
+) : StoreDiagnosticsLog(store = { store }, dispatcher = dispatcher) {
     override suspend fun share() {
         val dir = store.currentPath().parent ?: return
         withContext(dispatcher) { openDirectory(dir) }

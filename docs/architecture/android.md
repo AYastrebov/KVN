@@ -11,8 +11,11 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   arguments; pass the `protect` and traffic lambdas. `ShoesNative.getLastError()`
   carries the engine's reason after a failure.
 - `NetworkObserver` restarts shoes on connectivity transitions.
-- The proxy hostname is pre-resolved before the TUN is installed (a DNS lookup
-  through a tunnel that does not exist yet would loop), and on API 33+ the
+- `KVNVpnService.runConnect` builds the shared `TunnelPlan` (`parse`, then
+  `resolved`): the proxy hostname is pre-resolved before the TUN is installed
+  (a DNS lookup through a tunnel that does not exist yet would loop), the
+  plan's `dnsServers` are what `addDnsServer` gets and `plan.yaml(tunFd)` is
+  the engine config once the descriptor exists; and on API 33+ the
   proxy's address is `excludeRoute`d from the tunnel as the `protect_socket`
   workaround. `ProxyAddress` chooses that address — the first A record, AAAA
   only when it is all there is — and the prefix length by family, `/32` or

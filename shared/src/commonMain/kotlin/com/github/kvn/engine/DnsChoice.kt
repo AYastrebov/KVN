@@ -88,3 +88,33 @@ fun decodeCustomDnsOrNull(json: String?): DnsChoice.Custom? {
     if (json.isNullOrBlank()) return null
     return runCatching { dnsJson.decodeFromString(DnsChoice.Custom.serializer(), json) }.getOrNull()
 }
+
+/**
+ * The two strings a [DnsChoice] travels as — in the settings snapshot and in
+ * the Android service's start intent: a preset's enum name, or
+ * [DNS_CHOICE_CUSTOM_NAME] with the custom resolver as JSON beside it.
+ * [decodeDnsChoice] is the one way back, so the writers cannot drift from
+ * the readers.
+ */
+fun DnsChoice.providerName(): String =
+    when (this) {
+        is DnsChoice.Preset -> provider.name
+        is DnsChoice.Custom -> DNS_CHOICE_CUSTOM_NAME
+    }
+
+/** The custom resolver as JSON; null for a preset. */
+fun DnsChoice.customJson(): String? = (this as? DnsChoice.Custom)?.encodeToJson()
+
+/** The pair back as a choice. Anything unknown or unparseable is [DnsChoice.Default]. */
+fun decodeDnsChoice(
+    providerName: String?,
+    customJson: String?,
+): DnsChoice =
+    if (providerName == DNS_CHOICE_CUSTOM_NAME) {
+        decodeCustomDnsOrNull(customJson) ?: DnsChoice.Default
+    } else {
+        DnsProvider.entries
+            .firstOrNull { it.name == providerName }
+            ?.let { DnsChoice.Preset(it) }
+            ?: DnsChoice.Default
+    }
