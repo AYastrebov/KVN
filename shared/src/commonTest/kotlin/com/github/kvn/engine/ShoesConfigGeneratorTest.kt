@@ -6,37 +6,41 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ShoesConfigGeneratorTest {
-    private val tlsConfig = VlessConfig(
-        uuid = "11111111-2222-3333-4444-555555555555",
-        host = "srv.example.com",
-        port = 443,
-        security = ServerConfig.Security.Tls,
-        flow = "xtls-rprx-vision",
-        sni = "srv.example.com",
-        fingerprint = "chrome",
-        tag = "tls-vision",
-    )
+    private val tlsConfig =
+        VlessConfig(
+            uuid = "11111111-2222-3333-4444-555555555555",
+            host = "srv.example.com",
+            port = 443,
+            security = ServerConfig.Security.Tls,
+            flow = "xtls-rprx-vision",
+            sni = "srv.example.com",
+            fingerprint = "chrome",
+            tag = "tls-vision",
+        )
 
-    private val realityConfig = VlessConfig(
-        uuid = "6f247fa1-aaaa-bbbb-cccc-deadbeef0000",
-        host = "srv.example.com",
-        port = 443,
-        security = ServerConfig.Security.Reality(
-            publicKey = "PUBLIC_KEY_VALUE",
-            shortId = "01ab",
-        ),
-        flow = "xtls-rprx-vision",
-        sni = "www.cloudflare.com",
-        fingerprint = "chrome",
-        tag = "reality",
-    )
+    private val realityConfig =
+        VlessConfig(
+            uuid = "6f247fa1-aaaa-bbbb-cccc-deadbeef0000",
+            host = "srv.example.com",
+            port = 443,
+            security =
+                ServerConfig.Security.Reality(
+                    publicKey = "PUBLIC_KEY_VALUE",
+                    shortId = "01ab",
+                ),
+            flow = "xtls-rprx-vision",
+            sni = "www.cloudflare.com",
+            fingerprint = "chrome",
+            tag = "reality",
+        )
 
-    private val plainConfig = VlessConfig(
-        uuid = "1-2-3-4-5",
-        host = "h.test",
-        port = 80,
-        security = ServerConfig.Security.None,
-    )
+    private val plainConfig =
+        VlessConfig(
+            uuid = "1-2-3-4-5",
+            host = "h.test",
+            port = 80,
+            security = ServerConfig.Security.None,
+        )
 
     @Test
     fun `TUN settings present in every output`() {
@@ -53,8 +57,13 @@ class ShoesConfigGeneratorTest {
     fun `private IP deny rules present in every output`() {
         val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1)
         listOf(
-            "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
-            "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "127.0.0.0/8",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
         ).forEach { cidr ->
             assertTrue("\"$cidr\"" in yaml, "Private CIDR $cidr missing from YAML")
         }
@@ -63,17 +72,17 @@ class ShoesConfigGeneratorTest {
 
     @Test
     fun `IPv6 is blocked outright rather than left to the shoes default`() {
-        // The allow rule is `0.0.0.0/0`, so a v6 destination matches no rule and
-        // the outcome would otherwise depend on shoes' default for an unmatched
-        // packet. A leak guard must not rest on that. See
-        // docs/known-issues-ipv6-leak.md.
+        // In shoes a /0 mask of either family matches every address of both
+        // families, so the v6 catch-all must come *after* the v4 allow rule or
+        // it blocks the tunnel — which it did, from 2026-10-06 until the first
+        // live desktop run. See docs/known-issues-ipv6-leak.md.
         val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1)
         val v6Block = yaml.indexOf("- masks: \"::/0\"")
-        val v4Allow = yaml.indexOf("- masks: \"0.0.0.0/0\"")
+        val v4Allow = yaml.indexOf("- \"128.0.0.0/1\"")
         assertTrue(v6Block != -1, "No ::/0 rule — IPv6 reaching the tunnel would be unhandled")
         assertTrue(
-            v6Block < v4Allow,
-            "The ::/0 block must precede the v4 allow rule, or ordering decides the outcome",
+            v4Allow != -1 && v4Allow < v6Block,
+            "The v4 allow rule must precede the ::/0 block — a /0 matches v4 too, and the first match wins",
         )
         assertTrue(
             yaml.substring(v6Block).startsWith("- masks: \"::/0\"\n      action: block"),
@@ -82,9 +91,25 @@ class ShoesConfigGeneratorTest {
     }
 
     @Test
+    fun `the allow rule never uses a zero-length mask`() {
+        // `0.0.0.0/0` is not "all of IPv4" to shoes: `AddressMask::from` keeps
+        // zero bits for it so that it also matches IPv6. The two /1 halves are
+        // /97 masks over the IPv4-mapped range and match nothing native-v6.
+        listOf(tlsConfig, realityConfig, plainConfig).forEach { cfg ->
+            val yaml = ShoesConfigGenerator.generate(cfg, tunFd = 1)
+            assertFalse("0.0.0.0/0" in yaml, "a /0 allow would carry IPv6 for $cfg")
+            val allow = yaml.indexOf("      action: allow")
+            assertTrue(allow != -1, "no allow rule for $cfg")
+            val allowMasks = yaml.substring(yaml.lastIndexOf("    - masks:", allow), allow)
+            assertTrue("\"0.0.0.0/1\"" in allowMasks && "\"128.0.0.0/1\"" in allowMasks, "allow masks: $allowMasks")
+        }
+    }
+
+    @Test
     fun `VLESS plain TLS YAML snapshot`() {
         val yaml = ShoesConfigGenerator.generate(tlsConfig, tunFd = 7)
-        val expected = """
+        val expected =
+            """
             - device_fd: 7
               address: "10.0.0.2"
               netmask: "255.255.255.0"
@@ -101,9 +126,9 @@ class ShoesConfigGeneratorTest {
                     - "::1/128"
                     - "fc00::/7"
                   action: block
-                - masks: "::/0"
-                  action: block
-                - masks: "0.0.0.0/0"
+                - masks:
+                    - "0.0.0.0/1"
+                    - "128.0.0.0/1"
                   action: allow
                   client_chain:
                     address: "srv.example.com:443"
@@ -116,7 +141,9 @@ class ShoesConfigGeneratorTest {
                         type: vless
                         user_id: "11111111-2222-3333-4444-555555555555"
                         udp_enabled: true
-        """.trimIndent()
+                - masks: "::/0"
+                  action: block
+            """.trimIndent()
         assertEquals(expected, yaml.trimEnd())
     }
 
@@ -129,8 +156,10 @@ class ShoesConfigGeneratorTest {
         assertTrue("short_id: \"01ab\"" in yaml)
         assertTrue("vision: true" in yaml, "REALITY+Vision puts vision on the reality layer")
         assertTrue("user_id: \"6f247fa1-aaaa-bbbb-cccc-deadbeef0000\"" in yaml)
-        assertTrue("type: tls" !in yaml,
-            "REALITY is its own protocol type, not nested under tls")
+        assertTrue(
+            "type: tls" !in yaml,
+            "REALITY is its own protocol type, not nested under tls",
+        )
     }
 
     @Test

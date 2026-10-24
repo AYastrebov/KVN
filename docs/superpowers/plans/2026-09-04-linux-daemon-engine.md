@@ -12,9 +12,13 @@
 
 **shoes side:** `docs/shoes-agent-prompt-linux-daemon.md`. That work happens in the shoes repo and is not part of this plan. Tasks 3 and 9 depend on it shipping a release asset; everything else does not.
 
-**Status:** executed, merged to `master`, except **Task 9 (live verification),
-which has not been done** — no `shoesd` has yet carried traffic on either
-platform. The task bodies below are the plan as written and are left intact as
+**Status:** executed, merged to `master`. **Task 9 (live verification) ran on
+Linux on 2026-10-23** — see `notes/2026-10-23-linux-daemon-live-run.md`. It
+found two defects no unit test could reach (the gRPC `:authority` on the
+native transports, and a `::/0` rule that blocked every connection) and both
+are fixed; its Steps 2 (install from a packaged run), 7 (adoption on
+relaunch) and 10 (the `resolv.conf` backend) remain. macOS has still carried
+nothing. The task bodies below are the plan as written and are left intact as
 that record. The shared divergence list lives in the macOS plan's
 "Divergences" section, since the two plans were implemented as one stretch of
 work; three Linux-specific ones are below.

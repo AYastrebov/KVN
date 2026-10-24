@@ -418,11 +418,13 @@ The `shared` module generates YAML from `ServerConfig` Kotlin data classes. On i
         - "::1/128"
         - "fc00::/7"
       action: block
-    # Since 2026-10-06. The allow rule below is v4-only, so without this a v6
-    # destination matches no rule at all. See docs/known-issues-ipv6-leak.md.
-    - masks: "::/0"
-      action: block
-    - masks: "0.0.0.0/0"
+    # All of IPv4 as two halves, never `0.0.0.0/0`: in shoes a /0 mask of
+    # either family matches every address of both families, so `0.0.0.0/0`
+    # would carry v6 and a `::/0` block ahead of it blocks v4 (which the
+    # generator did from 2026-10-06 to 2026-10-23).
+    - masks:
+        - "0.0.0.0/1"
+        - "128.0.0.0/1"
       action: allow
       client_chain:
         address: "server.example.com:443"
@@ -435,12 +437,18 @@ The `shared` module generates YAML from `ServerConfig` Kotlin data classes. On i
             type: vless
             user_id: "uuid-here"
             udp_enabled: true
+    # Everything else is IPv6: dropped, last, because the first match wins.
+    # See docs/known-issues-ipv6-leak.md.
+    - masks: "::/0"
+      action: block
 ```
 
 ### VLESS + REALITY + Vision
 
 ```yaml
-    - masks: "0.0.0.0/0"
+    - masks:
+        - "0.0.0.0/1"
+        - "128.0.0.0/1"
       action: allow
       client_chain:
         address: "server.example.com:443"

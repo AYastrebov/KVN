@@ -21,6 +21,9 @@ object ShoesConfigGenerator {
             "fc00::/7",
         )
 
+    /** All of IPv4 without the /0 that shoes reads as "any address of either family". */
+    private val IPV4_HALVES = listOf("0.0.0.0/1", "128.0.0.0/1")
+
     /** Generate shoes YAML for a VLESS config. */
     fun generate(
         config: VlessConfig,
@@ -46,27 +49,20 @@ object ShoesConfigGenerator {
             }
             appendLine("  rules:")
 
-            appendLine("    - masks:")
-            PRIVATE_CIDRS.forEach { appendLine("        - \"$it\"") }
-            appendLine("      action: block")
+            appendMaskRule(PRIVATE_CIDRS, action = "block")
 
-            // Everything IPv6, dropped. The allow rule below is `0.0.0.0/0`, so a
-            // v6 destination matches no rule at all and the outcome would rest on
-            // shoes' default for an unmatched packet -- which is not something a
-            // leak guard should depend on. Stating it makes the behaviour the
-            // same on every shoes release: v6 that reaches the tunnel dies here,
-            // and Happy Eyeballs falls back to v4 through the proxy.
-            //
-            // This is the engine half of the fix. It only bites once the platform
-            // actually routes v6 *into* the tunnel -- on Android that is the
-            // IPv6 address and `::/0` route in KVNVpnService; without those, v6
-            // never reaches shoes and leaves over the physical interface instead.
-            // See docs/known-issues-ipv6-leak.md.
-            appendLine("    - masks: \"::/0\"")
-            appendLine("      action: block")
-
-            appendLine("    - masks: \"0.0.0.0/0\"")
-            appendLine("      action: allow")
+            // All of IPv4, as two halves, never as `0.0.0.0/0`. In shoes a
+            // zero-length prefix is special: `AddressMask::from` makes both
+            // `0.0.0.0/0` and `::/0` match every address of either family
+            // (masks are IPv4-mapped 128-bit values, and a /0 keeps no bits).
+            // So `0.0.0.0/0` here would also allow IPv6, and a `::/0` block
+            // placed before it would block IPv4 — which is what this generator
+            // did from 2026-10-06 until the first live desktop run found every
+            // connection reset by the engine with nothing reaching the proxy.
+            // `0.0.0.0/1` and `128.0.0.0/1` are /97 masks over the mapped range
+            // and cannot match a native v6 address. Same trick as the desktop
+            // daemon's `::/1` + `8000::/1` reject routes, in the other family.
+            appendMaskRule(IPV4_HALVES, action = "allow")
             appendLine("      client_chain:")
             appendLine("        address: \"${config.host}:${config.port}\"")
             appendLine("        protocol:")
@@ -76,7 +72,34 @@ object ShoesConfigGenerator {
             // `transport:` / `tcp_settings:` for them. This is the only place
             // anything is emitted at chain level after the protocol block.
             appendQuicSettings(config, indent = "        ")
+
+            // Everything else — which, after the two v4 halves, is every IPv6
+            // destination — dropped. Rules are tried in order and the first
+            // match wins, so this catch-all must come last: it matches v4 too
+            // (see above), and ahead of the allow rule it would block the
+            // tunnel. Stating the drop rather than leaving v6 to shoes' default
+            // for an unmatched packet is what makes the behaviour the same on
+            // every shoes release; Happy Eyeballs then falls back to v4
+            // through the proxy.
+            //
+            // This is the engine half of the IPv6 fix. It only bites once the
+            // platform routes v6 *into* the tunnel — on Android that is the
+            // IPv6 address and `::/0` route in `TunInterface`; without those,
+            // v6 never reaches shoes and leaves over the physical interface
+            // instead. See docs/known-issues-ipv6-leak.md.
+            appendLine("    - masks: \"::/0\"")
+            appendLine("      action: block")
         }
+
+    /** One `rules:` entry with a list of masks; the allow rule's `client_chain:` follows it. */
+    private fun StringBuilder.appendMaskRule(
+        masks: List<String>,
+        action: String,
+    ) {
+        appendLine("    - masks:")
+        masks.forEach { appendLine("        - \"$it\"") }
+        appendLine("      action: $action")
+    }
 
     private fun StringBuilder.appendQuicSettings(
         config: ServerConfig,

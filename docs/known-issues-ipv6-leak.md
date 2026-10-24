@@ -1,13 +1,16 @@
 # IPv6 bypasses the tunnel on Android
 
 **Found:** 2026-09-04, while scoping the macOS desktop engine.
-**Status:** **fixed in code 2026-10-06, not yet verified on a device.** Option
-1 below was taken: the tunnel now carries an IPv6 address and a `::/0` route,
-so v6 is captured instead of ignored, and the generated shoes config blocks
-`::/0` outright so captured v6 is dropped rather than left to shoes' default
-for an unmatched packet. Happy Eyeballs then falls back to v4 through the
-proxy. **The curl check at the bottom of this file has not been run** — until
-it has, this is a fix by construction, not an observed one.
+**Status:** **fixed in code 2026-10-06; the engine half rewritten 2026-10-23
+after the first fix blocked IPv4 too — see "What fix 1 broke" — and still not
+verified on a device.** Option 1 below was taken: the tunnel now carries an
+IPv6 address and a `::/0` route, so v6 is captured instead of ignored, and the
+generated shoes config drops it with a `::/0` block rule placed *after* the v4
+allow rule. Happy Eyeballs then falls back to v4 through the proxy. **The curl
+check at the bottom of this file has not been run on Android** — until it has,
+this is a fix by construction, not an observed one. On Linux desktop the
+rewritten config has carried traffic (2026-10-23); the v6 drop there is also
+the daemon's own reject routes, so that run does not prove the rule.
 **Affects:** Android. Any build before 2026-10-06, including beta1 (the first
 signed beta APK), still leaks. The fix first shipped in beta2
 (`versionCode` 2, `1.0.0-beta2`).
@@ -63,12 +66,12 @@ leak discloses the same fact by a different route.
 
 1. **Block it.** *Done.* An IPv6 address and route on the builder so v6 enters
    the tunnel, plus an explicit `::/0` block rule in the generated config so it
-   is dropped there. The explicit rule matters: the allow rule is `0.0.0.0/0`,
-   so a v6 destination matches nothing and the outcome would otherwise rest on
-   shoes' default for an unmatched packet, which a leak guard must not depend
-   on. `TunInterface` holds the addressing, with `TunInterfaceTest` pinning
-   that both families are routed. This is the Android analogue of the daemon's
-   reject routes.
+   is dropped there rather than left to shoes' default for an unmatched
+   packet, which a leak guard must not depend on. The allow rule is
+   `0.0.0.0/1` + `128.0.0.0/1` and the `::/0` block comes after it — see the
+   next section for why that order is the whole fix. `TunInterface` holds the
+   addressing, with `TunInterfaceTest` pinning that both families are routed.
+   This is the Android analogue of the daemon's reject routes.
 2. **Carry it.** Route v6 into the tunnel and let shoes carry it to the proxy.
    The proxy server needs no v6 connectivity — VLESS carries the destination
    address in the protocol — and shoes' netstack already handles v6
@@ -79,7 +82,27 @@ Option 1 is small and should not wait for option 2.
 
 ## What fix 1 broke
 
-Capturing v6 changed what happens when the *proxy's own hostname* resolves to
+**Every connection, on every platform, from 2026-10-06 to 2026-10-23.** The
+first version of the engine half wrote `::/0 block` *before* `0.0.0.0/0 allow`,
+reasoning that a v6 destination could not match a v4 mask. In shoes it can:
+`AddressMask::from` (`src/address.rs`) special-cases a zero-length prefix of
+either family to keep no bits, so `::/0` and `0.0.0.0/0` both mean "any
+address of any family", and `match_rule` returns the first matching rule. The
+`::/0` block therefore matched every IPv4 destination first, and the engine
+reset each connection without ever contacting the proxy — the app reported
+Connected over a tunnel that carried nothing, the exact failure the roadmap's
+integration-test item exists to catch. Found on the first live desktop run,
+in a packet capture: the TUN side showed SYN, SYN-ACK, ClientHello, RST within
+15 µs; the physical interface showed no packet to the proxy at all. shoes logs
+the drop at debug level, which `release_max_level_info` compiles out, so the
+daemon's log was silent. Fixed by writing the allow rule as the two IPv4
+halves (`0.0.0.0/1`, `128.0.0.0/1` — /97 masks over the IPv4-mapped range, so
+a native v6 address cannot match them) and moving the `::/0` block last.
+`ShoesConfigGeneratorTest` now pins both the order and the absence of a `/0`
+allow mask. **beta2 shipped the broken order**; no build between those dates
+carried traffic.
+
+Capturing v6 also changed what happens when the *proxy's own hostname* resolves to
 an IPv6 address. `resolveHost` pre-resolved with `InetAddress.getByName`,
 which on a dual-stack device returns the AAAA address under RFC 6724, and
 `KVNVpnService` then excluded it from the tunnel with a hardcoded

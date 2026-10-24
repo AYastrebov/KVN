@@ -146,6 +146,15 @@ class DaemonChannelTest {
 
         val channel = DaemonChannel.open(socketPath)
         try {
+            // grpc-java's own server accepts any `:authority`, so an RPC
+            // completing here says nothing about the one the daemon sees.
+            // hyper's h2 does not: it resets a stream whose authority is a
+            // socket path, which is what grpc-java derives from the address
+            // when nothing overrides it, and that is how every RPC to shoesd
+            // 0.8.0 failed on the first live run. The channel reports the
+            // authority it will send, so this is the assertion that would
+            // have caught it.
+            assertEquals("localhost", channel.authority())
             val reply =
                 runBlocking {
                     DaemonGrpcKt.DaemonCoroutineStub(channel).hello(HelloRequest.getDefaultInstance())

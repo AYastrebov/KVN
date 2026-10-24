@@ -11,7 +11,8 @@ The pinned release is the `shoes` entry in `gradle/libs.versions.toml`.
 - **Swift Export** (Kotlin 2.5) — closure-based factory for iOS bridge (no ObjC interop)
 - **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
 - **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) plus one custom resolver (Plain UDP / DoT / DoH, IP-literal only) via the sealed `DnsChoice`; emitted in shoes YAML `dns:` section (custom entries may add `server_name`). Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` issue 4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. On iOS the selected provider's `ip`/`secondaryIp` travel to the extension in the App Group's `dns-servers.txt` (written beside `config.yaml` by `writeConfig`), which `makeNetworkSettings` advertises as the tunnel's `NEDNSSettings` — Cloudflare when the file is missing; Android advertises the same value via `addDnsServer`
-- **Routing is server-side** — client blocks private IPs and routes everything else to proxy
+- **Routing is server-side** — the client config blocks private ranges, sends all of IPv4
+  to the proxy and drops IPv6 (see the mask rule below)
 - **One engine, one config format** — shoes on all three platforms
 
 ## Writing config: what shoes will accept
@@ -29,6 +30,16 @@ YAML *accepted*:
   `src/config/types/*.rs` at the pinned tag (`client.rs`, `tun.rs`,
   `rules.rs`, `dns.rs`) before relying on it, and say so when shoes has no
   such field rather than inventing one.
+- **A `/0` mask matches both families.** `AddressMask::from` (`src/address.rs`)
+  keeps zero bits for `0.0.0.0/0` *and* `::/0` — deliberately, with a comment
+  saying so — so either one matches every address of either family, and rules
+  are tried in order with the first match winning. The generator therefore
+  writes the allow rule as `0.0.0.0/1` + `128.0.0.0/1` (two /97 masks over the
+  IPv4-mapped range, which cannot match a native v6 address) and puts the
+  `::/0` block **last**. From 2026-10-06 to 2026-10-23 it wrote `::/0 block`
+  ahead of a `0.0.0.0/0 allow`, which blocked every connection on every
+  platform; the first live desktop run found it. Do not "simplify" the two
+  halves back into `0.0.0.0/0`, and do not move the `::/0` rule up.
 - **TLS verification.** KVN writes `verify: true` for its own TLS and
   NaiveProxy layers, always. The one exception is Hysteria2: a
   `hysteria2://` link carrying `insecure=1` becomes `verify: false`

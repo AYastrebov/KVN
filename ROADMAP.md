@@ -8,6 +8,16 @@
       dropped. Any build before 2026-10-06 — including beta1 — still leaks;
       beta2 is the first build with the fix. See the defect below it
       introduced.
+- [x] **The IPv6 fix blocked every connection, on every platform, from
+      2026-10-06 to 2026-10-23 — beta2 shipped it.** The generated config put
+      `::/0 block` ahead of `0.0.0.0/0 allow`; in shoes a `/0` mask of either
+      family matches both families and the first match wins, so the engine
+      reset every connection without contacting the proxy, while the app
+      reported Connected. Found on the first live desktop run, by packet
+      capture. The allow rule is now `0.0.0.0/1` + `128.0.0.0/1` and the
+      `::/0` block comes last; `ShoesConfigGeneratorTest` pins it. beta2 does
+      not work and should be pulled; the next Android build is the first
+      since beta1 that carries traffic. See `docs/known-issues-ipv6-leak.md`.
 - [ ] **Verify the IPv6 fix on a device.** `curl -6 https://ifconfig.co` with
       the tunnel up must fail rather than return the real address. Fixed by
       construction and covered by unit tests, but never observed on hardware.
@@ -46,19 +56,27 @@ A generated-config assertion plus a socket scan after start is small, and it
 protects the one property that must never regress. Pairs with 1: together they
 move the security story from *we are careful* to *it is verified*.
 
-### 3. Run the desktop against a live tunnel
+### 3. Run the desktop against a live tunnel *(Linux done 2026-10-23; macOS and Windows open)*
 
-Two specs, two plans, a daemon milestone, packaging for three formats — and no
-`shoesd` has ever carried a packet. Route handling, the DNS backend choice and
-the route monitor have never executed. Until this happens, desktop support is
-a claim about code that compiles. Needs an administrator password, so it is
-blocked on a human rather than on work.
+Linux has: install, connect through VLESS + REALITY, exit address changed,
+counters moved, routes and resolved configuration reverted byte-for-byte,
+`kill -9` recovered by the restarted daemon — recorded in
+`docs/superpowers/plans/notes/2026-10-23-linux-daemon-live-run.md`, and
+repeatable as `desktopApp`'s opt-in `LiveTunnelTest`. It found two defects
+that no unit test could reach (the gRPC `:authority` and the rule order
+above), both fixed. Still unrun: the install through the app's own dialog
+(needs a person at the polkit prompt), adoption on relaunch, the
+`resolv.conf` DNS backend, Tailscale with an exit node, and **every packet on
+macOS and Windows** — both fixes apply there too and are untested there.
 
-### 4. Integration test: start → verify traffic → stop
+### 4. Integration test: start → verify traffic → stop *(desktop has one; mobile does not)*
 
-The generalisation of 3, and the only test that catches "reports Connected,
-tunnels nothing" — a failure this project has already shipped once, when a
-stalled AmneziaWG drain loop read as an idle tunnel.
+The only test that catches "reports Connected, tunnels nothing" — a failure
+this project has now shipped twice: a stalled AmneziaWG drain loop that read
+as an idle tunnel, and the `::/0` rule order above. `LiveTunnelTest` is that
+test for desktop, gated on `KVN_LIVE_LINK_FILE` and an installed daemon, so
+it never runs in the gate. Android and iOS have nothing equivalent, and the
+rule-order defect sat in beta2 because of it.
 
 ### 5. Continuous integration
 
@@ -210,9 +228,16 @@ daemon that owns a real tunnel device instead.
       dialog or `pkexec`, copying the binary somewhere root-owned first
 - [x] Packaging: `packageDmg` (macOS), `packageDeb` / `packageRpm` (Linux),
       each post-processed to restore the daemon's execute bit
-- [ ] **Never run against a live tunnel on any platform.** No `shoesd` has
-      carried traffic yet — install, connect, watch counters, disconnect, and
-      confirm `netstat -rn` / `scutil --dns` come back unchanged
+- [x] **Linux ran against a live tunnel (2026-10-23):** install, connect,
+      counters, disconnect, routes and `resolvectl` back to byte-identical;
+      `kill -9` recovered. `docs/superpowers/plans/notes/2026-10-23-linux-daemon-live-run.md`
+- [ ] **macOS and Windows have still never carried a packet** — install,
+      connect, watch counters, disconnect, and confirm `netstat -rn` /
+      `scutil --dns` (macOS) come back unchanged. Both of the Linux run's
+      fixes apply to them untested
+- [ ] Install through the app's own dialog (`pkexec` / the administrator
+      prompt / UAC) watched end to end, and adoption of a running session on
+      relaunch — neither has been observed; the Linux run installed with `sudo`
 - [ ] Adopted sessions show frozen counters (`WatchStats` only starts from this
       client's own `start()`)
 - [ ] A second client stopping the session leaves this UI reporting Connected
@@ -263,7 +288,8 @@ items below cannot be automated without this.
 - [ ] Build the Android APK and the desktop artifacts on a clean checkout
 
 ### Testing
-- [ ] Integration test: start VPN → verify traffic → stop
+- [~] Integration test: start VPN → verify traffic → stop — desktop:
+      `LiveTunnelTest` (opt-in); Android and iOS: nothing yet
 - [ ] UI tests for critical flows
 - [ ] Test across Android API 24–36 (24 is minSdk), iOS 16–18
 
@@ -320,8 +346,9 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 | Android | Done (MVP) |
 | iOS | Done (MVP) |
 | Desktop (macOS) | Built and packaged; never run against a live tunnel |
-| Desktop (Linux) | Built and packaged; never run against a live tunnel |
+| Desktop (Linux) | Carries traffic: verified against a live VLESS + REALITY tunnel on Fedora 44, 2026-10-23 (`LiveTunnelTest`); install via the app's dialog and adoption on relaunch not yet watched |
 | Desktop (Windows) | Client built and the daemon published (shoes 0.5.2); the two have never been run against each other |
 
-"Built and packaged" is not "works". The desktop daemon has never carried
-traffic, so its route and DNS handling, and its route monitor, are unexercised.
+"Built and packaged" is not "works". On macOS and Windows the desktop daemon
+has never carried traffic, so its route and DNS handling, and its route
+monitor, are unexercised there; Linux is the one platform where it has.
