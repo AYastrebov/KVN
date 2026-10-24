@@ -97,8 +97,8 @@ the first thing testers ask for.
 
 ### Then
 
-Retry with backoff and fallback server selection; the two recorded desktop
-gaps (adopted sessions show frozen counters, a second client's stop leaves
+Retry with backoff and fallback server selection; the desktop indicator on Plasma, macOS and
+Windows; the two recorded desktop gaps (adopted sessions show frozen counters, a second client's stop leaves
 this UI on Connected); after those, split tunneling, the `ws` and gRPC
 transports, iOS Network Extension memory profiling, UI tests, the API matrix,
 store distribution, certificate pinning and Simplified Chinese.
@@ -238,6 +238,15 @@ daemon that owns a real tunnel device instead.
 - [ ] Install through the app's own dialog (`pkexec` / the administrator
       prompt / UAC) watched end to end, and adoption of a running session on
       relaunch — neither has been observed; the Linux run installed with `sudo`
+- [x] **Status indicator (2026-10-24):** a tray icon with Open / Connect /
+      Disconnect / Quit and notifications on every state change —
+      StatusNotifierItem + dbusmenu on Linux, Compose's Tray on macOS and
+      Windows, chosen by capability. Close hides the window; Quit over a live
+      tunnel asks. Verified on GNOME with the AppIndicator extension (and
+      without it: log line, no icon). `docs/superpowers/specs/2026-10-24-desktop-status-indicator-design.md`
+- [ ] The indicator on Plasma (nested-session procedure in the plan), on
+      macOS and on Windows — not yet run; macOS template images are a
+      follow-up
 - [ ] Adopted sessions show frozen counters (`WatchStats` only starts from this
       client's own `start()`)
 - [ ] A second client stopping the session leaves this UI reporting Connected

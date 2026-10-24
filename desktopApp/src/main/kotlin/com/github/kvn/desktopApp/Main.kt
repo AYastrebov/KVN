@@ -1,5 +1,8 @@
 package com.github.kvn.desktopApp
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -19,6 +22,8 @@ import com.github.kvn.desktopApp.daemon.hasDaemon
 import com.github.kvn.desktopApp.daemon.reportInstallFailure
 import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
+import com.github.kvn.desktopApp.tray.StatusIndicatorHost
+import com.github.kvn.desktopApp.tray.setUpIndicator
 import com.github.kvn.desktopApp.vpn.DesktopEngine
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.DesktopVpnController
@@ -34,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import java.awt.Dimension
+import java.awt.Frame
 import java.nio.file.Files
 import javax.imageio.ImageIO
 
@@ -179,6 +185,40 @@ private const val DAEMON_DID_NOT_START =
         "Check why the shoesd service did not come up — `systemctl status shoesd` on Linux, " +
         "`sc.exe query shoesd` on Windows, the system log on macOS — then restart KVN."
 
+/**
+ * Offers the daemon install at startup where it applies, and blocks on it.
+ *
+ * Blocking on purpose: the engine choice depends on whether the socket exists
+ * afterwards, and there is no window yet to show progress in. A refusal or a
+ * failure is not fatal — the app opens on the simulation and the user can
+ * install later, which is why the failure is shown rather than thrown. The
+ * message carries the manual command.
+ */
+private fun offerDaemonInstall(osName: String) {
+    val offer =
+        shouldOfferInstall(
+            osName = osName,
+            socketExists = Files.exists(DaemonPaths.socket),
+            bundledBinaryPresent = DaemonPaths.bundledBinary() != null,
+        )
+    if (!offer || !askToInstall()) return
+    runBlocking { DaemonInstaller().install() }
+        .onFailure {
+            log.w(it) { "Daemon install did not complete" }
+            reportInstallFailure(it.message ?: "The helper could not be installed.")
+        }.onSuccess {
+            // A successful install is not yet a listening daemon — see
+            // [awaitDaemonSocket]. Without this wait the check below runs
+            // microseconds after `systemctl enable --now` returned, reads
+            // false, and the whole session runs on the simulation having
+            // told the user their install worked.
+            if (!awaitDaemonSocket()) {
+                log.w { "shoesd installed, but its socket never appeared" }
+                reportInstallFailure(DAEMON_DID_NOT_START)
+            }
+        }
+}
+
 fun main() {
     val paths = DesktopPaths.forCurrentUser().ensureExists()
     val store = LogFileStore(paths.logDir)
@@ -186,53 +226,42 @@ fun main() {
     // process exiting (window close → exitApplication) tears this down with it.
     val scope = appScope()
     val osName = System.getProperty("os.name").orEmpty()
-    if (shouldOfferInstall(
-            osName = osName,
-            socketExists = Files.exists(DaemonPaths.socket),
-            bundledBinaryPresent = DaemonPaths.bundledBinary() != null,
-        ) &&
-        askToInstall()
-    ) {
-        // Blocking on purpose: the engine choice below depends on whether the
-        // socket now exists, and there is no window yet to show progress in.
-        // A refusal or a failure is not fatal — the app opens on the
-        // simulation and the user can install later, which is why the failure
-        // is shown rather than thrown. The message carries the manual command.
-        runBlocking { DaemonInstaller().install() }
-            .onFailure {
-                log.w(it) { "Daemon install did not complete" }
-                reportInstallFailure(it.message ?: "The helper could not be installed.")
-            }.onSuccess {
-                // A successful install is not yet a listening daemon — see
-                // [awaitDaemonSocket]. Without this wait the check below runs
-                // microseconds after `systemctl enable --now` returned, reads
-                // false, and the whole session runs on the simulation having
-                // told the user their install worked.
-                if (!awaitDaemonSocket()) {
-                    log.w { "shoesd installed, but its socket never appeared" }
-                    reportInstallFailure(DAEMON_DID_NOT_START)
-                }
-            }
-    }
+    offerDaemonInstall(osName)
     val engine =
         selectEngine(
             osName = osName,
             socketExists = Files.exists(DaemonPaths.socket),
             scope = scope,
         )
-    val controller = DesktopVpnController(engine, paths, EngineLog(store), scope)
+    val engineLog = EngineLog(store)
+    val controller = DesktopVpnController(engine, paths, engineLog, scope)
     val configStore = KSafeConfigStore(KSafe())
     val diagnostics = DesktopDiagnosticsLog(store)
     val appIcon = loadAppIcon()
 
+    // The status indicator — see setUpIndicator for the choice it makes.
+    val indicator = setUpIndicator(controller, controller.adopted, configStore, engineLog, scope)
+
     application {
+        indicator.controller.exit = ::exitApplication
+        StatusIndicatorHost(indicator.kind, indicator.bus, indicator.trayState, indicator.controller)
+        val windowVisible by indicator.controller.windowVisible.collectAsState()
+        val openRequests by indicator.controller.openRequests.collectAsState()
         Window(
             title = "KVN",
             state = rememberWindowState(width = WINDOW_WIDTH_DP.dp, height = WINDOW_HEIGHT_DP.dp),
-            onCloseRequest = ::exitApplication,
+            visible = windowVisible,
+            onCloseRequest = indicator.controller::onCloseRequest,
             icon = appIcon,
         ) {
             window.minimumSize = Dimension(MIN_WIDTH_PX, MIN_HEIGHT_PX)
+            LaunchedEffect(openRequests) {
+                if (openRequests > 0) {
+                    // toFront() alone leaves a minimized frame minimized.
+                    window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+                    window.toFront()
+                }
+            }
             App(
                 configStore = configStore,
                 vpnController = controller,

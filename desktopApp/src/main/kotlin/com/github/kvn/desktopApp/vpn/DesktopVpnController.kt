@@ -53,6 +53,20 @@ class DesktopVpnController(
     /** Desktop has no runtime permissions to warn about — never emits. */
     override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow<VpnWarning>().asSharedFlow()
 
+    private val _adopted = MutableStateFlow(false)
+
+    /**
+     * True while [state]'s Connected describes a session found already
+     * running — the app relaunched over a tunnel — rather than one this
+     * process started. The status indicator words its notification from it
+     * ("already connected" against "connected"). Set before the adopted
+     * Connected is published and cleared before [start] publishes
+     * Connecting, so an observer always reads the flag that goes with the
+     * state it sees; it cannot tell the two apart from the states alone,
+     * since a conflated StateFlow may never show it the Connecting step.
+     */
+    val adopted: StateFlow<Boolean> = _adopted.asStateFlow()
+
     /**
      * Serialises [engine]'s `start`/`stop` calls so no implementation ever
      * sees them concurrently — see the contract on [DesktopEngine]. Without
@@ -96,6 +110,7 @@ class DesktopVpnController(
                     .getOrNull()
             if (existing != null && existing.running && _state.value == VpnState.Disconnected) {
                 engineLog.append("adopted a session already running")
+                _adopted.value = true
                 _state.value =
                     VpnState.Connected(
                         uploadBytes = existing.uploadBytes,
@@ -127,6 +142,7 @@ class DesktopVpnController(
             return
         }
 
+        _adopted.value = false
         _state.value = VpnState.Connecting
         // Captured synchronously, before prepare()'s file I/O and before this
         // request's coroutine is even launched — see requestGeneration's kdoc

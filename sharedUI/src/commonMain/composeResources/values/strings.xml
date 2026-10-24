@@ -139,4 +139,25 @@
     <string name="settings_platform">Platform</string>
     <string name="settings_copy_diagnostics">Copy diagnostics</string>
     <string name="settings_diagnostics_copied">Diagnostics copied</string>
+    <string name="tray_open">Open KVN</string>
+    <string name="tray_connect">Connect</string>
+    <string name="tray_disconnect">Disconnect</string>
+    <string name="tray_quit">Quit</string>
+    <string name="tray_tooltip_disconnected">KVN — not connected</string>
+    <string name="tray_tooltip_connecting">KVN — connecting to %1$s</string>
+    <string name="tray_tooltip_connected">KVN — connected to %1$s</string>
+    <string name="tray_tooltip_error">KVN — error</string>
+    <string name="notify_connected_title">Connected</string>
+    <string name="notify_connected_body">Traffic now goes through %1$s.</string>
+    <string name="notify_disconnected_title">Disconnected</string>
+    <string name="notify_disconnected_body">Traffic goes out directly again.</string>
+    <string name="notify_error_title">VPN error</string>
+    <string name="notify_adopted_title">Already connected</string>
+    <string name="notify_adopted_body">A session through %1$s was running before KVN opened.</string>
+    <string name="quit_title">Quit KVN</string>
+    <string name="quit_body_connected">The VPN is connected. The tunnel is run by the system helper and stays up if KVN quits without disconnecting — with no icon left to show it.</string>
+    <string name="quit_body_uncertain">KVN could not confirm that the VPN is down. The tunnel is run by the system helper and may still be up if KVN quits — with no icon left to show it.</string>
+    <string name="quit_disconnect_and_quit">Disconnect and quit</string>
+    <string name="quit_keep_tunnel">Quit, keep the tunnel</string>
+    <string name="quit_cancel">Cancel</string>
 </resources>

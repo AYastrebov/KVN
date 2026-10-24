@@ -105,3 +105,11 @@ adding a dependency. What follows is only what the catalog cannot record.
   there and leaves the modules carrying the published advisories behind.
 - **`desktopRuntimeJdk`** is a toolchain pin, not a dependency — see
   `docs/architecture/desktop.md`.
+- **`dbus-java`** (`desktopApp` only) carries the Linux status indicator and
+  is declared on every platform, like the Netty transports, so one build is
+  what gets tested; `slf4j-nop` is there because its transitive `slf4j-api`
+  prints a warning at every start without a provider. The D-Bus tests start
+  their own `dbus-daemon` and skip where none is on `PATH` (macOS, Windows).
+- **`sharedUI`'s `Res` is public** (`publicResClass = true`) because
+  `desktopApp` reads the tray and notification strings from the same four
+  locales.

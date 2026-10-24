@@ -217,3 +217,9 @@ buildConfig {
     // BuildConfig configuration here.
     // https://github.com/gmazzo/gradle-buildconfig-plugin#usage-in-kts
 }
+
+compose.resources {
+    // desktopApp reads the tray and notification strings from the same four
+    // locales; without this the generated Res class is internal to sharedUI.
+    publicResClass = true
+}

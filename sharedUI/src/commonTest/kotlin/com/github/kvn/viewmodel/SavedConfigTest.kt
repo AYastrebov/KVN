@@ -1,5 +1,9 @@
 package com.github.kvn.viewmodel
 
+import com.github.kvn.engine.CustomDnsType
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.encodeToJson
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
@@ -127,5 +131,32 @@ class SavedConfigTest {
 
         @OptIn(ExperimentalEncodingApi::class)
         fun base64(value: String): String = Base64.UrlSafe.encode(value.encodeToByteArray()).trimEnd('=')
+    }
+
+    @Test
+    fun aPresetNameDecodesToThatPreset() {
+        assertEquals(DnsChoice.Preset(DnsProvider.Cloudflare), ConfigSnapshot(dnsProvider = "Cloudflare").dnsChoice())
+    }
+
+    @Test
+    fun aCustomEntryDecodesItsJson() {
+        val custom = DnsChoice.Custom(CustomDnsType.DOT, "9.9.9.9", tlsName = "dns.quad9.net")
+        val snapshot = ConfigSnapshot(dnsProvider = "Custom", customDns = custom.encodeToJson())
+        assertEquals(custom, snapshot.dnsChoice())
+    }
+
+    @Test
+    fun anUnknownNameOrAMissingCustomBodyFallsBackToTheDefault() {
+        assertEquals(DnsChoice.Default, ConfigSnapshot(dnsProvider = "NoSuchProvider").dnsChoice())
+        assertEquals(DnsChoice.Default, ConfigSnapshot(dnsProvider = "Custom", customDns = null).dnsChoice())
+    }
+
+    @Test
+    fun selectedConfigIsTheSelectedIdThenTheFirstThenNull() {
+        val first = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
+        val second = saved("vless://bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb@example.com:443#second")
+        assertEquals(second, ConfigSnapshot(configs = listOf(first, second), selectedId = second.id).selectedConfig())
+        assertEquals(first, ConfigSnapshot(configs = listOf(first, second), selectedId = "gone").selectedConfig())
+        assertNull(ConfigSnapshot().selectedConfig())
     }
 }
