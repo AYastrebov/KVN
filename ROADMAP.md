@@ -18,9 +18,12 @@
       `::/0` block comes last; `ShoesConfigGeneratorTest` pins it. beta2 does
       not work and should be pulled; the next Android build is the first
       since beta1 that carries traffic. See `docs/known-issues-ipv6-leak.md`.
-- [ ] **Verify the IPv6 fix on a device.** `curl -6 https://ifconfig.co` with
-      the tunnel up must fail rather than return the real address. Fixed by
-      construction and covered by unit tests, but never observed on hardware.
+- [ ] **Verify IPv6 on an Android device.** Since 2026-10-24 Android carries
+      v6 through the proxy rather than dropping it: `curl -6
+      https://ifconfig.co` with the tunnel up must show the proxy's v6 address
+      (an older build without the fix shows the real one; a dropping build
+      fails outright). Covered by unit tests, observed on Linux desktop the
+      same day, never on an Android device.
 - [x] **The IPv6 fix broke a proxy whose hostname resolves to IPv6
       (Android, shipped in beta2; fixed 2026-10-24).** `resolveHost`
       pre-resolved with `InetAddress.getByName`, which on a dual-stack device

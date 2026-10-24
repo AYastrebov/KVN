@@ -147,6 +147,32 @@ with the extension disabled the log line names the reason and no icon is
 shown. Plasma, macOS and Windows have not been run — see the notes under
 `docs/superpowers/plans/notes/`.
 
+## IPv6
+
+Carried or dropped, per session, on the daemon's word. `Hello.capabilities`
+lists `ipv6` where the daemon routes v6 into the tunnel — shoes ≥ the release
+after 0.8.0, on Linux and macOS — and the controller asks
+`DesktopEngine.capabilities()` before it generates the config:
+
+- **Carried:** the allow rule is the four `/1` halves (`0.0.0.0/1`,
+  `128.0.0.0/1`, `::/1`, `8000::/1`), link-local and multicast v6 join the
+  private block, no `::/0` is written anywhere, and a custom v6 resolver is
+  accepted. The daemon puts a ULA (`fd00:6b76:6e00::2/64`) on the device and
+  routes the two v6 halves via it, so a v6 destination exits at the proxy.
+- **Dropped:** today's shape — `::/0 block` last, reject routes for the two
+  halves, a v6 resolver refused with the setting to change. Also what a
+  daemon that does not answer `Hello` gets: nothing promised, nothing
+  assumed.
+
+The proxy's own address stays IPv4 either way: `exclude` goes through the
+IPv4 default gateway, the desktop resolver prefers A records, and a v6-only
+proxy is refused by the daemon with that reason. The engine log says which
+shape a session got (`ipv6: carried` / `dropped by the daemon's routes`).
+A crash is simpler with v6 carried than dropped: the via-device routes and
+the ULA die with the device, so only the v4 exclusion route is left for the
+restarted daemon to undo. Design:
+`docs/superpowers/specs/2026-10-24-desktop-ipv6-design.md`.
+
 ## DNS on Linux
 
 - **On Linux the daemon picks a DNS backend at startup** — systemd-resolved

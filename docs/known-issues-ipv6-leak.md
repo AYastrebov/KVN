@@ -52,15 +52,16 @@ leak discloses the same fact by a different route.
   The bridge does set `includeAllNetworks`, which is Apple's instruction to
   capture everything; whether that alone stops a v6 leak with no v6 settings
   present is **not verified** and should be, rather than assumed either way.
-- **macOS and Linux (shipped):** the shoes daemon installs `::/1` and
-  `8000::/1` as reject routes for the life of a session, so v6 fails
-  immediately and Happy Eyeballs falls back to v4. Strictly better than
-  Android's behaviour by design — though note no daemon has yet carried
-  traffic, so this is read from the daemon's contract rather than observed.
-  The same contract is why `StartRequest.exclude` and `dns` reject IPv6
-  addresses with `INVALID_ARGUMENT` instead of ignoring them: an advertised v6
-  resolver would be unreachable behind those reject routes, and every lookup
-  would fail while the session reported RUNNING.
+- **macOS and Linux:** carried, where the daemon says it can
+  (`Hello.capabilities` lists `ipv6`; the shoes release after 0.8.0 on Linux
+  and macOS): a ULA on the device, the two v6 halves routed via it, and the
+  generated config proxying v6 like v4. Observed on Linux on 2026-10-24: a
+  v6-only site answered with the proxy's v6 address through the tunnel.
+  Against an older daemon the halves are reject routes, v6 fails at once,
+  and the config drops it — the shape Android had until the same day. The
+  proxy's own address stays IPv4 on every daemon: `StartRequest.exclude`
+  refuses v6 because the exclusion route goes through the IPv4 default
+  gateway. See `docs/architecture/desktop.md`, "IPv6".
 
 ## Fixes, cheapest first
 
@@ -72,13 +73,16 @@ leak discloses the same fact by a different route.
    next section for why that order is the whole fix. `TunInterface` holds the
    addressing, with `TunInterfaceTest` pinning that both families are routed.
    This is the Android analogue of the daemon's reject routes.
-2. **Carry it.** Route v6 into the tunnel and let shoes carry it to the proxy.
-   The proxy server needs no v6 connectivity — VLESS carries the destination
-   address in the protocol — and shoes' netstack already handles v6
-   (`src/tun/stack_common.rs`). This is the real fix and is the same work as
-   the desktop follow-up.
-
-Option 1 is small and should not wait for option 2.
+2. **Carry it.** *Done in code 2026-10-24 (Android), observed on desktop the
+   same day.* `KVNVpnService` generates the config with `carryIpv6 = true`:
+   the allow rule is the four `/1` halves and no `::/0` block is written, so
+   a v6 destination is proxied like a v4 one. The proxy server needs no v6
+   address of its own — the destination travels inside the protocol — only
+   v6 egress; shoes' netstack already handled v6 (`src/tun/stack_common.rs`).
+   The desktop reached this state through the daemon's `ipv6` capability
+   (`docs/architecture/desktop.md`). **Not observed on an Android device**:
+   the check at the bottom of this file now expects `curl -6` to show the
+   proxy's v6 address rather than fail.
 
 ## What fix 1 broke
 
@@ -127,12 +131,11 @@ curl -4 https://ifconfig.co     # must show the proxy's address
 curl -6 https://ifconfig.co     # must now fail outright; before the fix it showed the real address
 ```
 
-With fix 1 in place the v6 request should fail rather than resolve, because v6
-is routed into the tunnel and dropped there. If it still returns the real
-address, the route is not being installed — check `establish()` did not throw
-and that the v6 address was accepted. If it returns the *proxy's* address,
-something is carrying v6 after all, which would mean fix 2 landed by accident
-and the block rule is not matching.
+With fix 2 in place the v6 request should show the **proxy's** v6 address.
+If it returns the real address, the route is not being installed — check
+`establish()` did not throw and that the v6 address was accepted. If it fails
+outright, the proxy server has no v6 egress, and Happy Eyeballs will have
+fallen back to v4 for everything that has an A record.
 
 ## Related
 
