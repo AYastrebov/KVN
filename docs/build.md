@@ -23,6 +23,10 @@
 ./gradlew :shared:allTests                        # Shared module tests
 ./gradlew :sharedUI:build                         # UI module
 ./gradlew :sharedUI:desktopTest                   # Compose UI tests under Skiko
+
+# Desktop against a real tunnel: needs an installed shoesd and a share link in a
+# file; reroutes this host for ~2 s and asserts it was put back. Skipped otherwise.
+KVN_LIVE_LINK_FILE=/path/to/link ./gradlew :desktopApp:test --tests '*LiveTunnelTest*' --rerun
 ```
 
 The version comes from `shoes` in `gradle/libs.versions.toml`; bump it there to

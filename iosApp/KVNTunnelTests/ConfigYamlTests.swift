@@ -93,7 +93,9 @@ final class ConfigYamlTests: XCTestCase {
                 - "::1/128"
                 - "fc00::/7"
               action: block
-            - masks: "0.0.0.0/0"
+            - masks:
+                - "0.0.0.0/1"
+                - "128.0.0.0/1"
               action: allow
               client_chain:
                 - address: "\(serverAddress):\(port)"
@@ -105,6 +107,8 @@ final class ConfigYamlTests: XCTestCase {
                       user_id: "\(uuid)"
                       udp_enabled: true
                       vision: true
+            - masks: "::/0"
+              action: block
         """
     }
 }
