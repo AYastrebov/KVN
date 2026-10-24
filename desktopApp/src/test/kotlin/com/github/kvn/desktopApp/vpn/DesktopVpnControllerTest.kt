@@ -140,7 +140,8 @@ class DesktopVpnControllerTest {
                 VLESS,
                 DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"),
             )
-            runCurrent()
+            // The link is parsed and its host resolved (off-thread) before the resolver is judged.
+            awaitCondition { controller.state.value is VpnState.Error }
 
             val state = controller.state.value
             assertTrue(state is VpnState.Error, "$state")
@@ -198,7 +199,7 @@ class DesktopVpnControllerTest {
                 WIREGUARD_V4_ONLY,
                 DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"),
             )
-            runCurrent()
+            awaitCondition { controller.state.value is VpnState.Error }
             val state = controller.state.value
             assertTrue(state is VpnState.Error, "$state")
             assertTrue("no IPv6 address" in state.reason, state.reason)
@@ -361,7 +362,9 @@ class DesktopVpnControllerTest {
             assertEquals(1, engine.starts)
             val yaml = read(paths.configYaml)
             assertTrue(yaml.startsWith("- device_fd: 0"), yaml)
-            assertTrue("example.com:443" in yaml, yaml)
+            // The engine dials the literal the daemon excludes; the name stays as SNI.
+            assertTrue("address: \"${engine.lastSession?.excludeAddress}:443\"" in yaml, yaml)
+            assertTrue("sni_hostname: \"example.com\"" in yaml, yaml)
             engine.emit(EngineEvent.Running)
             runCurrent()
             assertEquals(VpnState.Connected(), controller.state.value)
@@ -383,6 +386,31 @@ class DesktopVpnControllerTest {
             assertNotNull(sent)
             assertNotEquals("localhost", sent.excludeAddress, "the daemon needs a literal, not a name")
             assertFalse(':' in sent.excludeAddress, "IPv6 is refused by the daemon: ${sent.excludeAddress}")
+            // The engine dials the same literal the route excludes, and TLS still greets the name.
+            val yaml = read(paths.configYaml)
+            assertTrue("address: \"${sent.excludeAddress}:443\"" in yaml, yaml)
+            assertFalse("localhost:443" in yaml, "a hostname in the YAML makes shoes resolve it through the tunnel")
+            assertTrue("sni_hostname: \"example.com\"" in yaml, yaml)
+        }
+
+    /**
+     * The AmneziaWG peer case that found this: an `Endpoint` by name. The
+     * engine must be handed the resolved literal, or it resolves the name
+     * itself through a resolver already pointed into the tunnel.
+     */
+    @Test
+    fun aWireGuardEndpointByNameIsHandedToTheEngineAsTheExcludedLiteral() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            val byName = WIREGUARD_V4_ONLY.replace("127.0.0.1:51820", "localhost:51820")
+            controller.start(byName, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.lastSession != null }
+            val sent = assertNotNull(engine.lastSession)
+            val yaml = read(paths.configYaml)
+            assertTrue("address: \"${sent.excludeAddress}:51820\"" in yaml, yaml)
+            assertFalse("localhost" in yaml, yaml)
+            val logged = read(LogFileStore(paths.logDir).currentPath())
+            assertTrue("start requested for localhost (${sent.excludeAddress}):51820" in logged, logged)
         }
 
     @Test

@@ -118,7 +118,7 @@ Recorded in `docs/superpowers/plans/notes/2026-10-24-desktop-ipv6-live-run.md`.
 - [ ] `curl -6 https://api6.ipify.org` → the VPS's address (`2a0f:f01:210:f1::` prefix); `curl -4 https://api.ipify.org` → the VPS's v4; both home addresses again after stop. Time a `curl -6` to a site with v6 and compare with the tunnel down — this is risk 2 measured.
 - [ ] Docker and Tailscale routes untouched (`ip -6 route get` to a tailnet address resolves to `tailscale0`).
 - [ ] `kill -9` the daemon: no v6 route survives (they went with the device); the v4 exclusion route is the only survivor and the restart undoes it.
-- [ ] A WireGuard or AmneziaWG server with a v6 interface address inside (`webdock`'s `amneziawg-31` has `fd0a:d0e::/64` + NAT66): `curl -6` exits through it. One without: the generator's check reports it (Task 1's follow-up if the check is wanted in v1).
+- [x] A WireGuard or AmneziaWG server with a v6 interface address inside (`webdock`'s `amneziawg-31` has `fd0a:d0e::/64` + NAT66): `curl -6` exits through it. *Done 2026-10-24, AmneziaWG 3.1, after fixing the hostname-endpoint defect it found — see the notes.* One without: `ServerConfig.supportsIpv6()` keeps it on the dropping shape (unit-tested, not run live).
 - [ ] macOS and Windows: not available here; the brief's own tests cover the arms.
 
 ---

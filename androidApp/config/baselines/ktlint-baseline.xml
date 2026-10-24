@@ -46,34 +46,31 @@
     </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/KVNVpnService.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="55" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="61" column="30" source="standard:multiline-expression-wrapping" />
-        <error line="68" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="69" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="70" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="71" column="1" source="standard:spacing-between-declarations-with-annotations" />
-        <error line="80" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="99" column="33" source="standard:function-signature" />
-        <error line="99" column="50" source="standard:function-signature" />
-        <error line="99" column="62" source="standard:function-signature" />
-        <error line="99" column="74" source="standard:function-signature" />
-        <error line="163" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="176" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="185" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="186" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="222" column="21" source="standard:chain-method-continuation" />
-        <error line="257" column="26" source="standard:function-signature" />
-        <error line="257" column="42" source="standard:function-signature" />
-        <error line="257" column="59" source="standard:function-signature" />
-        <error line="260" column="20" source="standard:no-multi-spaces" />
-        <error line="293" column="25" source="standard:condition-wrapping" />
-        <error line="345" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="349" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="353" column="36" source="standard:multiline-expression-wrapping" />
-        <error line="375" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="386" column="32" source="standard:no-multi-spaces" />
-        <error line="387" column="31" source="standard:no-multi-spaces" />
-        <error line="388" column="36" source="standard:no-multi-spaces" />
+        <error line="51" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="57" column="30" source="standard:multiline-expression-wrapping" />
+        <error line="64" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="65" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="66" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="67" column="1" source="standard:spacing-between-declarations-with-annotations" />
+        <error line="76" column="35" source="standard:multiline-expression-wrapping" />
+        <error line="95" column="33" source="standard:function-signature" />
+        <error line="95" column="50" source="standard:function-signature" />
+        <error line="95" column="62" source="standard:function-signature" />
+        <error line="95" column="74" source="standard:function-signature" />
+        <error line="159" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="172" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="181" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="182" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="218" column="21" source="standard:chain-method-continuation" />
+        <error line="253" column="26" source="standard:function-signature" />
+        <error line="253" column="42" source="standard:function-signature" />
+        <error line="253" column="59" source="standard:function-signature" />
+        <error line="256" column="20" source="standard:no-multi-spaces" />
+        <error line="289" column="25" source="standard:condition-wrapping" />
+        <error line="354" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="365" column="32" source="standard:no-multi-spaces" />
+        <error line="366" column="31" source="standard:no-multi-spaces" />
+        <error line="367" column="36" source="standard:no-multi-spaces" />
     </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/NetworkObserver.kt">
         <error line="39" column="1" source="standard:spacing-between-declarations-with-annotations" />

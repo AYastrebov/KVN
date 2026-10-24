@@ -9,20 +9,16 @@ import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
-import com.github.kvn.engine.Hysteria2Config
-import com.github.kvn.engine.MieruConfig
-import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.notification.loadNotificationStrings
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.ServerConfig
-import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.TrafficRates
-import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.decodeCustomDnsOrNull
 import com.github.kvn.engine.parseShareLink
+import com.github.kvn.engine.withResolvedHost
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -340,25 +336,8 @@ class KVNVpnService : VpnService() {
         val originalHost = parsed.host
         val resolved = ProxyAddress.resolve(originalHost).hostAddress ?: originalHost
         log.i { "Resolved $originalHost → $resolved" }
-        val needsSni = parsed.security is ServerConfig.Security.Tls
-        return when (parsed) {
-            is VlessConfig -> parsed.copy(
-                host = resolved,
-                sni = parsed.sni ?: if (needsSni) originalHost else null,
-            )
-            is Hysteria2Config -> parsed.copy(
-                host = resolved,
-                sni = parsed.sni ?: originalHost,
-            )
-            is NaiveProxyConfig -> parsed.copy(
-                host = resolved,
-                sni = parsed.sni ?: if (needsSni) originalHost else null,
-            )
-            is ShadowsocksConfig -> parsed.copy(host = resolved)
-            is MieruConfig -> parsed.copy(host = resolved)
-            is WireGuardConfig -> parsed.copy(host = resolved)
-            is AmneziaWgConfig -> parsed.copy(host = resolved)
-        }
+        // The rewrite itself is shared with desktop: see ServerConfig.withResolvedHost.
+        return parsed.withResolvedHost(resolved)
     }
 
     /**
