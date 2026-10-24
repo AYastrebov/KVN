@@ -13,21 +13,28 @@ package com.github.kvn.engine
  * Found on 2026-10-24 with an AmneziaWG peer named by hostname on desktop.
  *
  * SNI: a TLS or REALITY server validates the name, not the address, so a
- * config without an explicit SNI gets the hostname as one. Hysteria2 is
- * always TLS; Shadowsocks, mieru and the WireGuard family have no name to
- * keep. A [literal] equal to [host] (the link already named one) changes
- * nothing, SNI included.
+ * config without an explicit SNI gets the hostname as one. A blank SNI
+ * counts as absent: a share link with an empty `sni=` parses to `""`, which
+ * the generator writes as `sni_hostname: ""`, and shoes 0.8.1 treats an
+ * empty name as no SNI and verifies the certificate against the host it
+ * dials — once that host is the literal, a certificate issued for the
+ * hostname alone stops verifying. Hysteria2 is always TLS; Shadowsocks,
+ * mieru and the WireGuard family have no name to keep. A [literal] equal
+ * to [host] (the link already named one) changes nothing, SNI included.
  */
 fun ServerConfig.withResolvedHost(literal: String): ServerConfig {
     if (literal == host) return this
     val named = security !is ServerConfig.Security.None
     return when (this) {
-        is VlessConfig -> copy(host = literal, sni = sni ?: host.takeIf { named })
-        is Hysteria2Config -> copy(host = literal, sni = sni ?: host)
-        is NaiveProxyConfig -> copy(host = literal, sni = sni ?: host.takeIf { named })
+        is VlessConfig -> copy(host = literal, sni = sni.orHost(host.takeIf { named }))
+        is Hysteria2Config -> copy(host = literal, sni = sni.orHost(host))
+        is NaiveProxyConfig -> copy(host = literal, sni = sni.orHost(host.takeIf { named }))
         is ShadowsocksConfig -> copy(host = literal)
         is MieruConfig -> copy(host = literal)
         is WireGuardConfig -> copy(host = literal)
         is AmneziaWgConfig -> copy(host = literal)
     }
 }
+
+/** This SNI when it names something, else [host]: see the note on blank SNI above. */
+private fun String?.orHost(host: String?): String? = this?.takeIf { it.isNotBlank() } ?: host

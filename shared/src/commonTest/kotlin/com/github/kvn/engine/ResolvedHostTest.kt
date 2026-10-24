@@ -30,6 +30,25 @@ class ResolvedHostTest {
     }
 
     @Test
+    fun `an explicit empty SNI counts as absent and the hostname is kept for verification`() {
+        val emptySni =
+            parseShareLink(
+                "vless://00000000-0000-0000-0000-000000000000@proxy.example:443?security=tls&sni=",
+            )
+        assertEquals("", assertIs(emptySni).sni)
+        assertEquals("proxy.example", assertIs(emptySni.withResolvedHost("203.0.113.9")).sni)
+    }
+
+    @Test
+    fun `a Hysteria2 link with an empty SNI keeps the hostname for verification`() {
+        val emptySni = parseShareLink("hy2://s3cret@proxy.example:443?sni=") as Hysteria2Config
+        assertEquals("", emptySni.sni)
+        val resolved = emptySni.withResolvedHost("203.0.113.9") as Hysteria2Config
+        assertEquals("203.0.113.9", resolved.host)
+        assertEquals("proxy.example", resolved.sni)
+    }
+
+    @Test
     fun `REALITY without an SNI is greeted by the hostname too`() {
         val reality =
             parseShareLink(
