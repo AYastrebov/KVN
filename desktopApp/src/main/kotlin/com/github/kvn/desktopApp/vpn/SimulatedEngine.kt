@@ -1,5 +1,8 @@
 package com.github.kvn.desktopApp.vpn
 
+import com.github.kvn.session.EngineEvent
+import com.github.kvn.session.TunnelEngine
+import com.github.kvn.session.TunnelPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -27,17 +30,17 @@ class SimulatedEngine(
     private val tick: Duration = DEFAULT_TICK,
     private val random: Random = Random.Default,
     private val capabilities: Set<String> = emptySet(),
-) : DesktopEngine {
+) : TunnelEngine {
     private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = EVENT_BUFFER)
     override val events: Flow<EngineEvent> = _events.asSharedFlow()
 
+    /** A simulation dials nothing, so the controller must not look anything up for it — it may be offline. */
+    override val resolvesProxy: Boolean = false
+
     private var script: Job? = null
 
-    /** The simulation reads neither argument; a real engine's start is entirely about them. */
-    override suspend fun start(
-        paths: DesktopPaths,
-        session: SessionRequest,
-    ) {
+    /** The simulation reads nothing of the plan; a real engine's start is entirely about it. */
+    override suspend fun start(plan: TunnelPlan) {
         script?.cancelAndJoin()
         script =
             scope.launch {

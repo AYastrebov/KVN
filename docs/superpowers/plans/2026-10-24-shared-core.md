@@ -76,5 +76,14 @@
 
 ## Phase 3 — the shared state machine
 
-### Task 7: `TunnelEngine` and `TunnelController`
-`DesktopEngine`, `EngineEvent`, `EngineState`, `SessionRequest` move to `shared/.../session/` as `TunnelEngine`; `DesktopVpnController` moves to `shared` as `TunnelController` with its tests. `desktopApp` keeps the daemon engine; `androidApp` wraps `ShoesSession` + TUN builder as a `TunnelEngine` behind the `VpnService`; `IosVpnController` becomes an NE-bridge `TunnelEngine`. Live test on Linux and the Android/iOS manual checks in `docs/known-issues-ipv6-leak.md` are the acceptance.
+### Task 7a: `TunnelEngine` and `TunnelController`, desktop on them
+- [x] `shared/.../session/TunnelEngine.kt`: the seam (`events`, `resolvesProxy`, `start(plan)`, `stop()`, `currentState()`, `capabilities()`), `EngineEvent`, `EngineState`, `CAPABILITY_IPV6`, `SessionLog`. `start` takes the `TunnelPlan` rather than files and a request: the daemon engine writes its own diagnostic YAML, under the controller's lock and after its generation check, so the "a superseded start never overwrites a newer one's file" rule survives the move.
+- [x] `shared/.../session/TunnelController.kt`: the desktop controller, rules intact; `prepare` chooses `TunnelPlan.resolved` or `of` by `engine.resolvesProxy`. The request monitor is a spin lock over `kotlin.concurrent.atomics` — the only non-suspending lock common code has without a dependency, and the sections are a read and a write.
+- [x] Its tests moved to `shared/src/desktopTest` (JVM: they resolve `localhost`; the state machine they exercise is common) and assert on the plan the engine received instead of files. `ShoesDaemonEngineTest` gained the diagnostic-file case.
+- [x] `desktopApp`: `DesktopVpnController`, `DesktopEngine`, `Capabilities` gone; `ShoesDaemonEngine(client, scope, paths)` and `SimulatedEngine` implement `TunnelEngine`; `EngineLog` is a `SessionLog`; `Main` builds a `TunnelController`. Live test on Linux is the acceptance.
+
+### Task 7b: Android on the shared controller
+- [ ] `androidApp` wraps `ShoesSession` + the TUN builder as a `TunnelEngine` behind the `VpnService`; `VpnStateHolder` is fed by the controller's state; restart-on-network-change becomes an engine-level restart. Needs a device to verify (`docs/known-issues-ipv6-leak.md`'s checks).
+
+### Task 7c: iOS on the shared controller
+- [ ] `IosVpnController` becomes an NE-bridge `TunnelEngine` (`resolvesProxy = false`; NEVPNStatus → `Running`/`Died`, the stats file → `Traffic`, `currentStatus()` → `currentState()`). Needs Xcode and a device.

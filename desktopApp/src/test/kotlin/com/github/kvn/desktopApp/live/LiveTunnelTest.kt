@@ -4,9 +4,7 @@ import com.github.kvn.desktopApp.daemon.DaemonChannel
 import com.github.kvn.desktopApp.daemon.DaemonClient
 import com.github.kvn.desktopApp.daemon.DaemonPaths
 import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
-import com.github.kvn.desktopApp.vpn.CAPABILITY_IPV6
 import com.github.kvn.desktopApp.vpn.DesktopPaths
-import com.github.kvn.desktopApp.vpn.DesktopVpnController
 import com.github.kvn.desktopApp.vpn.EngineLog
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
@@ -15,6 +13,8 @@ import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.resolveProxyHost
+import com.github.kvn.session.CAPABILITY_IPV6
+import com.github.kvn.session.TunnelController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,7 +73,7 @@ private val HTTP_TIMEOUT: Duration = Duration.ofSeconds(15)
 
 /**
  * The one test that puts packets through a tunnel: the real
- * [DesktopVpnController] over the real [ShoesDaemonEngine], against the
+ * [TunnelController] over the real [ShoesDaemonEngine], against the
  * `shoesd` installed on this host. Everything else in this module proves the
  * client against a fake daemon; this is what proves "Connected" means
  * connected — the failure a simulation cannot catch is a tunnel that reports
@@ -116,7 +116,7 @@ class LiveTunnelTest {
         val paths = DesktopPaths(KPath(root.toString())).ensureExists()
         val store = LogFileStore(paths.logDir)
         val channel = DaemonChannel.open(DaemonPaths.socket)
-        val engine = ShoesDaemonEngine(DaemonClient(channel), scope)
+        val engine = ShoesDaemonEngine(DaemonClient(channel), scope, paths)
         val run = TunnelRun(engine)
         try {
             // The daemon's session is the host's, not this process's: one
@@ -126,7 +126,7 @@ class LiveTunnelTest {
             // the try, so the skip still closes the channel and cancels the
             // engine's status watcher instead of leaving both to the test JVM.
             runBlocking { assumeIdle(engine) }
-            val controller = DesktopVpnController(engine, paths, EngineLog(store), scope)
+            val controller = TunnelController(engine, EngineLog(store), scope)
             run.controller = controller
             runBlocking {
                 val excluded = resolveProxyHost(parseShareLink(link).host)
@@ -179,7 +179,7 @@ class LiveTunnelTest {
 }
 
 @Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
-private suspend fun DesktopVpnController.awaitConnected() {
+private suspend fun TunnelController.awaitConnected() {
     val reached =
         withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
             state.first { it is VpnState.Connected || it is VpnState.Error }
@@ -189,13 +189,13 @@ private suspend fun DesktopVpnController.awaitConnected() {
 
 /** Counters are decoration on Connected, so this waits for the first non-zero download. */
 @Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
-private suspend fun DesktopVpnController.awaitTraffic(): VpnState.Connected =
+private suspend fun TunnelController.awaitTraffic(): VpnState.Connected =
     withTimeoutOrNull(TRAFFIC_TIMEOUT_MS) {
         state.first { it is VpnState.Connected && it.downloadBytes > 0 } as VpnState.Connected
     } ?: fail("the counters never moved within ${TRAFFIC_TIMEOUT_MS} ms: ${state.value}")
 
 @Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
-private suspend fun DesktopVpnController.awaitDisconnected() {
+private suspend fun TunnelController.awaitDisconnected() {
     val reached =
         withTimeoutOrNull(STOP_TIMEOUT_MS) {
             state.first { it is VpnState.Disconnected || it is VpnState.Error }
@@ -212,7 +212,7 @@ private suspend fun DesktopVpnController.awaitDisconnected() {
 private class TunnelRun(
     private val engine: ShoesDaemonEngine,
 ) {
-    var controller: DesktopVpnController? = null
+    var controller: TunnelController? = null
 
     /** Set the moment the controller reached Connected: the daemon accepted this run's Start. */
     @Volatile
@@ -273,7 +273,7 @@ private class TunnelRun(
 }
 
 @Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
-private suspend fun DesktopVpnController.awaitSettled(): VpnState? =
+private suspend fun TunnelController.awaitSettled(): VpnState? =
     withTimeoutOrNull(STOP_TIMEOUT_MS) {
         state.first { it is VpnState.Disconnected || it is VpnState.Error }
     }

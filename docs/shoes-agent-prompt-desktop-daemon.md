@@ -1,8 +1,8 @@
 # Brief — the privileged desktop daemon, macOS first
 
 KVN is wiring shoes into its macOS desktop client. The client is a Compose
-Multiplatform JVM app; its engine seam (`DesktopEngine`) already exists and
-runs against a simulation. What it needs from shoes is **roadmap item 4**: a
+Multiplatform JVM app; its engine seam (then `DesktopEngine`, now the shared
+`TunnelEngine`) already exists and runs against a simulation. What it needs from shoes is **roadmap item 4**: a
 root daemon over `shoes::control`, plus the macOS pieces the daemon needs and
 the tree does not yet have. This brief is the KVN side's statement of what it
 will consume. Where it says "decide", the choice is yours; where it says

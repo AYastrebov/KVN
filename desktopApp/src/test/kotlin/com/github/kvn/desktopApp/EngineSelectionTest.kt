@@ -1,9 +1,13 @@
 package com.github.kvn.desktopApp
 
 import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
+import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.SimulatedEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemTemporaryDirectory
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,6 +25,9 @@ class EngineSelectionTest {
     @Suppress("InjectDispatcher")
     private val scope = CoroutineScope(Dispatchers.Unconfined)
 
+    /** Never written to here: constructing an engine touches no file. */
+    private val paths = DesktopPaths(Path(SystemTemporaryDirectory, "kvn-select-${Random.nextInt()}"))
+
     @Test
     fun aTransportThatCannotOpenFallsBackInsteadOfKillingTheApp() {
         // DaemonChannel.open throws when Netty loaded no native Unix-socket
@@ -33,6 +40,7 @@ class EngineSelectionTest {
                 "Linux",
                 socketExists = true,
                 scope = scope,
+                paths = paths,
                 openChannel = { error("no native transport for this architecture") },
             )
 
@@ -41,42 +49,42 @@ class EngineSelectionTest {
 
     @Test
     fun linuxWithADaemonGetsTheRealEngine() {
-        assertIs<ShoesDaemonEngine>(selectEngine("Linux", socketExists = true, scope = scope))
+        assertIs<ShoesDaemonEngine>(selectEngine("Linux", socketExists = true, scope = scope, paths = paths))
     }
 
     @Test
     fun macOsWithADaemonGetsTheRealEngine() {
-        assertIs<ShoesDaemonEngine>(selectEngine("Mac OS X", socketExists = true, scope = scope))
+        assertIs<ShoesDaemonEngine>(selectEngine("Mac OS X", socketExists = true, scope = scope, paths = paths))
     }
 
     @Test
     fun linuxWithoutADaemonFallsBackToTheSimulation() {
         // Not an error: the app must open so it can offer to install one.
-        assertIs<SimulatedEngine>(selectEngine("Linux", socketExists = false, scope = scope))
+        assertIs<SimulatedEngine>(selectEngine("Linux", socketExists = false, scope = scope, paths = paths))
     }
 
     @Test
     fun macOsWithoutADaemonFallsBackToTheSimulation() {
-        assertIs<SimulatedEngine>(selectEngine("Mac OS X", socketExists = false, scope = scope))
+        assertIs<SimulatedEngine>(selectEngine("Mac OS X", socketExists = false, scope = scope, paths = paths))
     }
 
     @Test
     fun windowsWithADaemonGetsTheRealEngine() {
         // Same protocol, same kind of socket: AF_UNIX, opened through the JDK
         // rather than a native Netty transport.
-        assertIs<ShoesDaemonEngine>(selectEngine("Windows 11", socketExists = true, scope = scope))
+        assertIs<ShoesDaemonEngine>(selectEngine("Windows 11", socketExists = true, scope = scope, paths = paths))
     }
 
     @Test
     fun windowsWithoutADaemonFallsBackToTheSimulation() {
-        assertIs<SimulatedEngine>(selectEngine("Windows 11", socketExists = false, scope = scope))
+        assertIs<SimulatedEngine>(selectEngine("Windows 11", socketExists = false, scope = scope, paths = paths))
     }
 
     @Test
     fun anOsWithNoDaemonIsSimulatedEvenWithASocket() {
         // No shoesd exists for it, so whatever is listening at that path is
         // not ours to send a config to.
-        assertIs<SimulatedEngine>(selectEngine("FreeBSD", socketExists = true, scope = scope))
+        assertIs<SimulatedEngine>(selectEngine("FreeBSD", socketExists = true, scope = scope, paths = paths))
     }
 
     /**

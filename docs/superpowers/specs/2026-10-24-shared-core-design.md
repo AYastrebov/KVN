@@ -1,7 +1,7 @@
 # A shared core beneath the three apps — design
 
 **Date:** 2026-10-24
-**Status:** design, agreed in chat; phase 1 implemented alongside
+**Status:** design, agreed in chat; phases 1, 2 and 3a implemented
 **Plan:** [`../plans/2026-10-24-shared-core.md`](../plans/2026-10-24-shared-core.md)
 
 ## Goal
@@ -88,7 +88,9 @@ shared/
   engine/        resolveProxyHost, withResolvedHost, supportsIpv6         (today)
   session/       TunnelPlan (parse → of | resolved: config, yaml(fd),
                  literal, resolvers, carry decision)                     (phase 2)
-  session/       TunnelController: the state machine over TunnelEngine    (phase 3)
+  session/       TunnelEngine (the seam), TunnelController (the state
+                 machine): desktop in phase 3a; Android and iOS adapters
+                 follow as 3b and 3c, each needing a device to verify        (phase 3)
   viewmodel/     SavedConfig, ConfigSnapshot + helpers                    (phase 1)
   storage/       ConfigStore, KSafeConfigStore                            (phase 1)
   vpn/           VpnController, VpnWarning                                (phase 1)

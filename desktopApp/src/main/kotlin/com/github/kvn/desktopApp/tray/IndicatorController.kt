@@ -40,7 +40,7 @@ private const val QUIT_STOP_TIMEOUT_MS = 10_000L
 class IndicatorController(
     private val vpn: VpnController,
     private val configStore: ConfigStore,
-    /** Whether the current Connected was found running rather than started here; see `DesktopVpnController.adopted`. */
+    /** Whether the current Connected was found running rather than started here; see `TunnelController.adopted`. */
     private val adopted: StateFlow<Boolean> = MutableStateFlow(false),
     private val notifier: Notifier,
     private val kind: IndicatorKind,
