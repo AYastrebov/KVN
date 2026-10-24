@@ -123,6 +123,53 @@ class DesktopVpnControllerTest {
             assertEquals(0, engine.starts, "the engine must never see the request")
         }
 
+    /**
+     * The daemon's `ipv6` capability decides the config's shape: with it,
+     * IPv6 is proxied like IPv4 and a v6 resolver is reachable; without it,
+     * the config drops v6 as the daemon's routes do. See
+     * docs/superpowers/specs/2026-10-24-desktop-ipv6-design.md.
+     */
+    @Test
+    fun carriesIpv6WhenTheDaemonSaysItCan() =
+        runTest {
+            engine.capabilities = setOf(CAPABILITY_IPV6)
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+
+            val yaml = read(paths.configYaml)
+            assertTrue("\"::/1\"" in yaml && "\"8000::/1\"" in yaml, yaml)
+            assertFalse("::/0" in yaml, "carrying v6 writes no catch-all: $yaml")
+            assertTrue("ipv6: carried" in read(LogFileStore(paths.logDir).currentPath()))
+        }
+
+    @Test
+    fun dropsIpv6WhenTheDaemonDoesNotSayIt() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+
+            val yaml = read(paths.configYaml)
+            assertTrue("- masks: \"::/0\"" in yaml, yaml)
+            assertFalse("\"::/1\"" in yaml, yaml)
+            assertTrue("ipv6: dropped" in read(LogFileStore(paths.logDir).currentPath()))
+        }
+
+    @Test
+    fun aCustomIpv6ResolverGoesThroughWhenIpv6IsCarried() =
+        runTest {
+            engine.capabilities = setOf(CAPABILITY_IPV6)
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(
+                VLESS,
+                DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"),
+            )
+            awaitCondition { engine.starts >= 1 }
+
+            assertEquals(listOf("2606:4700:4700::1111"), engine.lastSession?.dnsServers)
+        }
+
     @Test
     fun startWritesTheFilesAndReachesConnectedOnRunning() =
         runTest {
@@ -526,6 +573,7 @@ class DesktopVpnControllerTest {
         var stops = 0
         var current: EngineState? = null
         var lastSession: SessionRequest? = null
+        var capabilities: Set<String> = emptySet()
 
         override suspend fun start(
             paths: DesktopPaths,
@@ -540,6 +588,8 @@ class DesktopVpnControllerTest {
         }
 
         override suspend fun currentState() = current
+
+        override suspend fun capabilities() = capabilities
 
         fun emit(event: EngineEvent) {
             check(flow.tryEmit(event))

@@ -124,33 +124,43 @@ class DesktopVpnController(
         shareLink: String,
         dns: DnsChoice,
     ) {
-        // Refused here, before the daemon sees it, per the design's rule: the
-        // daemon installs ::/1 and 8000::/1 reject routes for the life of a
-        // session, so a v6 resolver would be advertised and then unreachable
-        // while the session reports healthy. shoesd refuses it too, but its
-        // error names the wire field, not the setting the user should change.
-        // Desktop-only by construction — this controller is the desktop
-        // pipeline — so iOS keeps accepting v6 resolvers, which its extension
-        // advertises without a daemon in the way.
-        val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
-        if (ipv6Resolver != null) {
-            _state.value =
-                VpnState.Error(
-                    "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. " +
-                        "Choose an IPv4 resolver in Settings.",
-                )
-            return
-        }
-
         _adopted.value = false
         _state.value = VpnState.Connecting
-        // Captured synchronously, before prepare()'s file I/O and before this
-        // request's coroutine is even launched — see requestGeneration's kdoc
-        // and the interleaving analysis below.
+        // Captured synchronously, before this request's coroutine is even
+        // launched — see requestGeneration's kdoc and the interleaving
+        // analysis below.
         val myGeneration = requestGeneration.incrementAndGet()
-        val prepared = prepare(shareLink, dns) ?: return
-        engineLog.append("start requested for ${prepared.host}:${prepared.port}")
         scope.launch {
+            // What the daemon can do decides the config's shape, so it is
+            // asked before anything is generated. An engine that cannot say
+            // reports nothing, and nothing means "drop IPv6" — the shape that
+            // promises no more than the routes deliver.
+            val carryIpv6 = CAPABILITY_IPV6 in engine.capabilities()
+
+            // A v6 resolver is refused here, before the daemon sees it, where
+            // the daemon rejects v6 at the routing table: it would be
+            // advertised and then unreachable while the session reports
+            // healthy. shoesd refuses it too, but its error names the wire
+            // field, not the setting the user should change. Where v6 is
+            // carried the resolver is reachable through the tunnel and goes
+            // through. Desktop-only by construction — this controller is the
+            // desktop pipeline — so iOS keeps accepting v6 resolvers, which
+            // its extension advertises without a daemon in the way.
+            val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
+            if (!carryIpv6 && ipv6Resolver != null) {
+                _state.value =
+                    VpnState.Error(
+                        "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. " +
+                            "Choose an IPv4 resolver in Settings.",
+                    )
+                return@launch
+            }
+
+            val prepared = prepare(shareLink, dns, carryIpv6) ?: return@launch
+            engineLog.append(
+                "start requested for ${prepared.host}:${prepared.port} " +
+                    "(ipv6: ${if (carryIpv6) "carried" else "dropped by the daemon's routes"})",
+            )
             // Resolved before the lock, not inside it: a DNS lookup can take
             // seconds, and holding the engine lock across it would make a
             // queued stop wait on the network. The daemon refuses a hostname
@@ -250,11 +260,12 @@ class DesktopVpnController(
     private fun prepare(
         shareLink: String,
         dns: DnsChoice,
+        carryIpv6: Boolean,
     ): ServerConfig? =
         runCatching {
             val config = parseShareLink(shareLink)
             requirePortHoppingHasLiteralIp(config)
-            val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns)
+            val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6)
             // Written for diagnosis only. The daemon takes the YAML in the
             // Start request; this file is what a user can paste into a bug
             // report, and the only thing that makes a rejected config
