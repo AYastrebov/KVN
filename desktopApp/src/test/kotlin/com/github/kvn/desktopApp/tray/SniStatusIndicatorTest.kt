@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.engine.VpnState
 import org.freedesktop.dbus.DBusPath
+import org.freedesktop.dbus.exceptions.DBusExecutionException
 import org.freedesktop.dbus.interfaces.DBusSigHandler
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.UInt32
@@ -28,10 +29,18 @@ class SniStatusIndicatorTest {
         @Volatile
         var latch = CountDownLatch(1)
 
+        /** How many registrations to refuse first — a watcher whose name is up before its object is. */
+        @Volatile
+        var refusals = 0
+
         override fun getObjectPath(): String = WATCHER_PATH
 
         @Suppress("ktlint:standard:function-naming", "FunctionNaming")
         override fun RegisterStatusNotifierItem(service: String) {
+            if (refusals > 0) {
+                refusals -= 1
+                throw DBusExecutionException("not ready")
+            }
             registered += service
             latch.countDown()
         }
@@ -126,6 +135,25 @@ class SniStatusIndicatorTest {
     fun activateOpensTheWindow() {
         item().Activate(0, 0)
         assertEquals(listOf(IndicatorAction.OPEN), actions.toList())
+    }
+
+    /**
+     * A shell that owns the watcher name before its object answers refuses
+     * the first registration. The item must try again rather than give up on
+     * that owner, and must not call itself available on a refusal — closing
+     * the window then would hide it with no icon to bring it back.
+     */
+    @Test
+    fun aRefusedRegistrationIsRetriedAndAvailableFollowsTheSuccess() {
+        watcher.refusals = 1
+        watcher.latch = CountDownLatch(1)
+        host.connection.releaseBusName(WATCHER_NAME)
+        assertTrue(awaitAvailability(false), "the item still thinks a watcher is there")
+        host.connection.requestBusName(WATCHER_NAME)
+        assertTrue(watcher.latch.await(5, TimeUnit.SECONDS), "no registration after the refusal")
+        assertEquals(0, watcher.refusals, "the refusal was never met")
+        assertEquals(2, watcher.registered.size, "exactly one retry should have landed")
+        assertTrue(awaitAvailability(true), "available must follow the successful retry")
     }
 
     @Test

@@ -240,7 +240,7 @@ fun main() {
     val appIcon = loadAppIcon()
 
     // The status indicator — see setUpIndicator for the choice it makes.
-    val indicator = setUpIndicator(controller, configStore, engineLog, scope)
+    val indicator = setUpIndicator(controller, controller.adopted, configStore, engineLog, scope)
 
     application {
         indicator.controller.exit = ::exitApplication

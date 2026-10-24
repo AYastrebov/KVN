@@ -83,10 +83,18 @@ serverLabel, strings)` computes it; nothing platform-specific sees a
 what keeps the three platforms the same thing rather than three features.
 
 `Announcement` is the notification for a transition: `announcementFor(previous,
-current, serverLabel)` returns one for Connecting→Connected, Connected→
-Disconnected, anything→Error, and an adopted session at startup; null
-otherwise. Traffic updates (a `Connected` replacing a `Connected`) are not
-transitions.
+current, serverLabel, strings, adopted)` returns one for a new Connected
+("connected", or "already connected" when the controller's `adopted` flag
+says the session was found running rather than started here), Connected→
+Disconnected, anything→Error; null otherwise. Adoption is a flag
+`DesktopVpnController` sets before it publishes the adopted Connected and
+clears before a start of its own publishes Connecting — not an inference
+from the previous state, because a conflated `StateFlow` can skip the
+Connecting step and would make a session of our own look adopted. Traffic
+updates (a `Connected` replacing a `Connected`) are not transitions.
+Announcements leave the state collector through an unbounded queue and one
+delivery worker, so a notification server slow to answer `Notify` never
+holds the icon on a stale state.
 
 ### Selection
 
@@ -104,7 +112,12 @@ only OS-name branch.
   `/StatusNotifierItem` and the menu at `/MenuBar`, then call
   `RegisterStatusNotifierItem` on `org.kde.StatusNotifierWatcher` at
   `/StatusNotifierWatcher`. Watch `NameOwnerChanged` for the watcher: when
-  GNOME Shell or Plasma restarts, the item re-registers.
+  GNOME Shell or Plasma restarts, the item re-registers. A watcher that owns
+  its name before its object answers refuses the first call, so registration
+  is retried with doubling pauses (200 ms base, six attempts, about six
+  seconds), each round void the moment the owner changes again or the item
+  closes. `available` — what the controller's close-to-tray decision reads —
+  is true only after a registration succeeded, never on the name alone.
 - Properties: `Category` = `ApplicationStatus`, `Id` = `kvn`, `Title` =
   `KVN`, `Status`, `IconPixmap` (ARGB32, 22, 24, 32 and 48 px), `ToolTip`,
   `Menu` = `/MenuBar`, `ItemIsMenu` = true. Pixmaps rather than an icon
@@ -150,7 +163,19 @@ GNOME's extension, all handled above but worth naming:
 `Notify("KVN", 0, "", summary, body, [], {"desktop-entry": "kvn-KVN"}, -1)`.
 The `desktop-entry` hint names the `.desktop` file jpackage installs, so
 GNOME attributes the notification to the app and shows its icon. Works with
-no tray host at all, which is the stock-Fedora case.
+no tray host at all, which is the stock-Fedora case. The body carries a
+saved server's name or an engine error, and a server that advertises
+`body-markup` in `GetCapabilities` parses it as markup — `<Office>` would
+be a tag — so on such a server `&`, `<` and `>` are escaped; a plain-text
+server gets the body as written. `GetCapabilities` is asked once, on the
+first notification.
+
+dbus-java authenticates to the bus with the caller's uid through
+`com.sun.security.auth.module.UnixSystem`, reflectively; the packaged
+runtime must therefore list `jdk.security.auth` beside `jdk.unsupported`,
+or a packaged KVN has neither tray icon nor notifications on Linux
+(`suggestRuntimeModules` names it; a development `run` on the full JDK
+cannot show the gap).
 
 ### macOS and Windows
 

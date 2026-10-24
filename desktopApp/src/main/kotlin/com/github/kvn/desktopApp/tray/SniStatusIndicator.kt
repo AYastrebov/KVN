@@ -13,8 +13,21 @@ import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.messages.DBusSignal
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 private val log = Logger.withTag("KVN/Desktop/Tray")
+
+/**
+ * A watcher that owns its name but has not exported `/StatusNotifierWatcher`
+ * yet — a shell mid-start — refuses the first registration. Retried with
+ * doubling pauses from this base: 200 ms, 400, … six attempts, about six
+ * seconds, which covers a restarting plasmashell or extension.
+ */
+private const val REGISTER_RETRY_BASE_MS = 200L
+private const val REGISTER_ATTEMPTS = 6
 
 internal const val SNI_INTERFACE = "org.kde.StatusNotifierItem"
 internal const val SNI_PATH = "/StatusNotifierItem"
@@ -111,16 +124,34 @@ class SniStatusIndicator(
     private val pixmaps = HashMap<IndicatorIcon, List<StatusNotifierItem.Pixmap>>()
     private val watcherSubscription: AutoCloseable
 
+    /** Runs the registration retries; one daemon thread, idle except after a refusal. */
+    private val retries =
+        Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "kvn-sni-register").apply { isDaemon = true }
+        }
+
+    /**
+     * Bumped on every owner change and on close. A retry carries the round
+     * it was scheduled in and does nothing if the round has moved on: the
+     * owner it was trying to reach is gone, and the new one has its own.
+     */
+    private val registrationRound = AtomicInteger(0)
+
+    @Volatile
+    private var pendingRetry: ScheduledFuture<*>? = null
+
     @Volatile
     private var state: IndicatorState = initial
 
     /**
-     * Whether a watcher is there to show the item. False from the moment the
-     * watcher's name loses its owner until it has one again and the item is
-     * re-registered — the window must not hide into a tray that is not there.
+     * Whether a watcher is showing the item: true only once a registration
+     * succeeded, false again from the moment the watcher's name loses its
+     * owner. Not "a watcher exists" — one that refused the registration
+     * shows nothing, and the window must not hide into a tray that is not
+     * there.
      */
     @Volatile
-    var available: Boolean = bus.hasOwner(WATCHER_NAME)
+    var available: Boolean = false
         private set
 
     /** `org.kde.StatusNotifierItem-<pid>-1`, the form the specification asks for. */
@@ -134,23 +165,50 @@ class SniStatusIndicator(
         watcherSubscription =
             bus.onNameOwnerChanged(WATCHER_NAME) { owner ->
                 if (owner != null) {
-                    register()
-                    available = true
+                    startRegistering()
                 } else {
+                    cancelRegistering()
                     available = false
                     log.w { "the StatusNotifierWatcher went away; no tray icon until it returns" }
                 }
             }
-        register()
+        startRegistering()
     }
 
-    private fun register() {
+    /** A new owner, a new round: a retry aimed at the previous one is void, and the first attempt is made now. */
+    private fun startRegistering() {
+        cancelRegistering()
+        attemptRegistration(round = registrationRound.get(), attempt = 1)
+    }
+
+    private fun cancelRegistering() {
+        registrationRound.incrementAndGet()
+        pendingRetry?.cancel(false)
+        pendingRetry = null
+    }
+
+    private fun attemptRegistration(
+        round: Int,
+        attempt: Int,
+    ) {
+        if (round != registrationRound.get()) return
+        if (register()) {
+            if (round == registrationRound.get()) available = true
+        } else if (attempt < REGISTER_ATTEMPTS) {
+            val pause = REGISTER_RETRY_BASE_MS shl (attempt - 1)
+            pendingRetry = retries.schedule({ attemptRegistration(round, attempt + 1) }, pause, TimeUnit.MILLISECONDS)
+        } else {
+            log.w { "the watcher refused $REGISTER_ATTEMPTS registrations; no tray icon until it changes owner" }
+        }
+    }
+
+    private fun register(): Boolean =
         runCatching {
             connection
                 .getRemoteObject(WATCHER_NAME, WATCHER_PATH, StatusNotifierWatcher::class.java, false)
                 .RegisterStatusNotifierItem(busName)
-        }.onFailure { log.w(it) { "could not register with the StatusNotifierWatcher; no tray icon until it answers" } }
-    }
+        }.onFailure { log.w(it) { "could not register with the StatusNotifierWatcher; retrying" } }
+            .isSuccess
 
     override fun getObjectPath(): String = SNI_PATH
 
@@ -170,6 +228,8 @@ class SniStatusIndicator(
     }
 
     override fun close() {
+        cancelRegistering()
+        retries.shutdownNow()
         watcherSubscription.close()
         runCatching { connection.releaseBusName(busName) }
     }

@@ -95,8 +95,13 @@ follows is the shape and the two things to know when touching it.
   rendered either by `SniStatusIndicator` — a StatusNotifierItem plus a
   `com.canonical.dbusmenu` on the session bus, through `dbus-java` — or by
   Compose's `Tray()` in `AwtTrayIndicator`. `IndicatorController` feeds
-  whichever is live, sends `Announcement`s through a `Notifier`, and owns
-  the actions. Nothing below `Main.kt` knows which renderer it has.
+  whichever is live, queues `Announcement`s for one delivery worker (a
+  `Notifier` that waits on a slow notification server must never hold the
+  icon on a stale state), and owns the actions. Whether a new Connected is
+  "connected" or "already connected" comes from `DesktopVpnController.adopted`,
+  a flag set with the state, not guessed from the step before it — a
+  conflated `StateFlow` can skip Connecting. Nothing below `Main.kt` knows
+  which renderer it has.
 - **Chosen by capability, never by OS name.** `selectIndicatorKind` takes
   "is there a `StatusNotifierWatcher` on the session bus" and "does AWT
   report a tray" and answers SNI, AWT or none; `SessionBus.connectOrNull` is
@@ -122,7 +127,9 @@ follows is the shape and the two things to know when touching it.
   drops an item whose `GetAll` carries one wrong type), and the menu emits
   both `LayoutUpdated` and `ItemsPropertiesUpdated` because libdbusmenu-qt
   listens to the second. The item re-registers when the watcher's name
-  changes owner, which is what a shell restart looks like.
+  changes owner, which is what a shell restart looks like, retrying with
+  doubling pauses for a watcher whose name is up before its object is; it
+  reports itself available only once a registration succeeded.
 - **Two library facts that cost time.** `dbus-java` marshals a multi-value
   return only from a `Tuple` subclass that is generic over its fields, and
   a struct received inside a variant arrives as `Object[]` with any `ay`

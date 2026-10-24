@@ -8,11 +8,15 @@ import com.github.kvn.viewmodel.ConfigSnapshot
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -60,7 +64,13 @@ class IndicatorControllerTest {
     private class MemoryStore(
         var snapshot: ConfigSnapshot,
     ) : ConfigStore {
-        override suspend fun load(): ConfigSnapshot = snapshot
+        /** When set, [load] waits on it — a snapshot that takes a while to arrive. */
+        var loadGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun load(): ConfigSnapshot {
+            loadGate?.await()
+            return snapshot
+        }
 
         override suspend fun save(snapshot: ConfigSnapshot) {
             this.snapshot = snapshot
@@ -83,18 +93,24 @@ class IndicatorControllerTest {
     private val store =
         MemoryStore(ConfigSnapshot(configs = listOf(server), selectedId = server.id, dnsProvider = "Cloudflare"))
     private val notifier = RecordingNotifier()
+    private val adopted = MutableStateFlow(false)
     private var quitChoice = QuitChoice.CANCEL
     private val prompts = mutableListOf<Boolean>()
     private var exits = 0
 
-    private fun controller(kind: IndicatorKind = IndicatorKind.SNI): IndicatorController =
+    private fun controller(
+        kind: IndicatorKind = IndicatorKind.SNI,
+        notifier: Notifier = this.notifier,
+        scope: CoroutineScope = testScope,
+    ): IndicatorController =
         IndicatorController(
             vpn = vpn,
             configStore = store,
+            adopted = adopted,
             notifier = notifier,
             kind = kind,
             words = TrayStrings(testStrings, announcementStrings, quitStrings),
-            scope = testScope,
+            scope = scope,
         ).also {
             it.exit = { exits += 1 }
             it.quitPrompt = { confirmedLive ->
@@ -119,6 +135,26 @@ class IndicatorControllerTest {
         controller().onAction(IndicatorAction.CONNECT)
         val cloudflare: DnsChoice = DnsChoice.Preset(DnsProvider.Cloudflare)
         assertEquals(listOf(server.shareLink to cloudflare), vpn.starts)
+    }
+
+    @Test
+    fun aSecondConnectWhileTheFirstIsUnderWayIsDropped() {
+        val c = controller()
+        c.onAction(IndicatorAction.CONNECT)
+        c.onAction(IndicatorAction.CONNECT)
+        assertEquals(1, vpn.starts.size, "the daemon refuses a second Start; the tray must not send one")
+    }
+
+    @Test
+    fun connectReChecksTheStateOnceTheSnapshotHasLoaded() {
+        val slowLoad = CompletableDeferred<Unit>()
+        store.loadGate = slowLoad
+        val c = controller()
+        c.onAction(IndicatorAction.CONNECT)
+        // The window connected while the tray was still reading the snapshot.
+        vpn.state.value = VpnState.Connected()
+        slowLoad.complete(Unit)
+        assertTrue(vpn.starts.isEmpty(), "a Start over a live session: ${vpn.starts}")
     }
 
     @Test
@@ -252,7 +288,59 @@ class IndicatorControllerTest {
     @Test
     fun aSessionAlreadyRunningIsAnnouncedAsAdopted() {
         controller()
+        adopted.value = true
         vpn.state.value = VpnState.Connected(9, 9)
         assertEquals(listOf(Announcement("Adopted", "already via Berlin")), notifier.sent)
+    }
+
+    @Test
+    fun aConnectedWhoseConnectingWasConflatedAwayIsStillOurs() {
+        controller()
+        vpn.state.value = VpnState.Connected(9, 9)
+        assertEquals(listOf(Announcement("Connected", "via Berlin")), notifier.sent)
+    }
+
+    /**
+     * A notification server that does not answer must not hold the icon
+     * on a stale state: the state collector hands announcements to a worker
+     * and moves on, and the worker delivers them in order once it can.
+     */
+    @Test
+    fun aStalledNotificationDoesNotHoldUpTheIcon() {
+        val gate = CountDownLatch(1)
+        val stalled =
+            object : Notifier {
+                val delivered = CopyOnWriteArrayList<String>()
+
+                override fun notify(announcement: Announcement) {
+                    gate.await(REAL_WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    delivered += announcement.title
+                }
+            }
+
+        // A real multi-threaded scope: the point is that the worker blocks on another thread.
+        @Suppress("InjectDispatcher")
+        val c = controller(notifier = stalled, scope = CoroutineScope(Dispatchers.Default))
+        vpn.state.value = VpnState.Connecting
+        assertTrue(awaitReal { c.state.value.icon == IndicatorIcon.CONNECTING })
+        vpn.state.value = VpnState.Connected()
+        assertTrue(awaitReal { c.state.value.icon == IndicatorIcon.CONNECTED })
+        vpn.state.value = VpnState.Disconnected
+        assertTrue(awaitReal { c.state.value.icon == IndicatorIcon.IDLE }, "the icon waited on the notification")
+        assertTrue(stalled.delivered.isEmpty(), "nothing can have been delivered while the server stalls")
+        gate.countDown()
+        assertTrue(awaitReal { stalled.delivered.size == 2 }, "delivered: ${stalled.delivered}")
+        assertEquals(listOf("Connected", "Disconnected"), stalled.delivered)
+    }
+
+    private fun awaitReal(condition: () -> Boolean): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REAL_WAIT_TIMEOUT_MS)
+        while (!condition() && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
+        return condition()
+    }
+
+    private companion object {
+        const val REAL_WAIT_TIMEOUT_MS = 5000L
+        const val POLL_MS = 10L
     }
 }

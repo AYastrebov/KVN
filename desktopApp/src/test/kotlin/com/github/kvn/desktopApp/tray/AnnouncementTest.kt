@@ -20,7 +20,8 @@ class AnnouncementTest {
     private fun announce(
         previous: VpnState?,
         current: VpnState,
-    ) = announcementFor(previous, current, "srv", strings)
+        adopted: Boolean = false,
+    ) = announcementFor(previous, current, "srv", strings, adopted)
 
     @Test
     fun connectingToConnectedAnnouncesTheServer() {
@@ -60,8 +61,21 @@ class AnnouncementTest {
     @Test
     fun aSessionFoundAtStartupIsAdoptedNotConnected() {
         val adopted = Announcement("Already connected", "was running via srv")
-        assertEquals(adopted, announce(null, VpnState.Connected(5, 5)))
+        assertEquals(adopted, announce(null, VpnState.Connected(5, 5), adopted = true))
         // The controller starts Disconnected and adopts asynchronously, so this is the usual shape.
-        assertEquals(adopted, announce(VpnState.Disconnected, VpnState.Connected(5, 5)))
+        assertEquals(adopted, announce(VpnState.Disconnected, VpnState.Connected(5, 5), adopted = true))
+    }
+
+    /**
+     * The controller says whether a session was adopted; the states do not.
+     * A Connected seen straight after Disconnected is a session of our own
+     * whose Connecting step a conflated flow skipped — unless the controller
+     * says otherwise, it is "connected", not "already connected".
+     */
+    @Test
+    fun aConnectedWithoutAVisibleConnectingIsStillOursUnlessTheControllerSaysAdopted() {
+        val connected = Announcement("Connected", "via srv")
+        assertEquals(connected, announce(VpnState.Disconnected, VpnState.Connected()))
+        assertEquals(connected, announce(null, VpnState.Connected()))
     }
 }

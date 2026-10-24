@@ -13,6 +13,7 @@ import com.github.kvn.desktopApp.vpn.EngineLog
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.vpn.VpnController
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import java.awt.Desktop
 import java.awt.desktop.AppReopenedListener
@@ -59,6 +60,7 @@ class IndicatorSetup(
  */
 fun setUpIndicator(
     vpn: VpnController,
+    adopted: StateFlow<Boolean>,
     configStore: ConfigStore,
     engineLog: EngineLog,
     scope: CoroutineScope,
@@ -76,6 +78,7 @@ fun setUpIndicator(
         IndicatorController(
             vpn = vpn,
             configStore = configStore,
+            adopted = adopted,
             notifier = notifierFor(kind, bus, trayState),
             kind = kind,
             words = words,

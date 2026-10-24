@@ -151,7 +151,14 @@ compose.desktop {
             // is trimmed to the modules it can see used, and it cannot see
             // reflection-based JNI usage inside KSafe/DataStore, so this must
             // be listed explicitly — do not remove it as "unused".
-            modules("jdk.unsupported")
+            //
+            // dbus-java authenticates to the session bus with the caller's
+            // uid, read through com.sun.security.auth.module.UnixSystem in
+            // jdk.security.auth — reflectively, so jlink's own scan does not
+            // see it either. Without the module a packaged KVN fails the bus
+            // handshake with NoClassDefFoundError and has neither tray icon
+            // nor notifications on Linux. `suggestRuntimeModules` names it.
+            modules("jdk.unsupported", "jdk.security.auth")
 
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))

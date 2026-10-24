@@ -8,12 +8,15 @@ import com.github.kvn.viewmodel.selectedConfig
 import com.github.kvn.vpn.VpnController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long Disconnect-and-quit waits for the engine before leaving anyway. */
@@ -37,6 +40,8 @@ private const val QUIT_STOP_TIMEOUT_MS = 10_000L
 class IndicatorController(
     private val vpn: VpnController,
     private val configStore: ConfigStore,
+    /** Whether the current Connected was found running rather than started here; see `DesktopVpnController.adopted`. */
+    private val adopted: StateFlow<Boolean> = MutableStateFlow(false),
     private val notifier: Notifier,
     private val kind: IndicatorKind,
     words: TrayStrings,
@@ -79,10 +84,23 @@ class IndicatorController(
     @Volatile
     private var serverLabel: String? = null
 
+    /**
+     * Announcements leave through here, delivered in order by one worker, so
+     * the state collector never waits on the notification server: a
+     * `DbusNotifier.notify` blocks until the server answers, and a server
+     * that stalls would otherwise keep the icon on Connected after the
+     * tunnel is down.
+     */
+    private val outbox = Channel<Announcement>(Channel.UNLIMITED)
+
+    /** One Connect at a time, so two clicks cannot both reach `vpn.start`. */
+    private val connectRequests = Mutex()
+
     init {
         // UNDISPATCHED so the first state is reflected before the constructor
         // returns and a renderer built right after sees the real icon.
         scope.launch(start = CoroutineStart.UNDISPATCHED) { follow() }
+        scope.launch { for (announcement in outbox) notifier.notify(announcement) }
     }
 
     private suspend fun follow() {
@@ -92,7 +110,7 @@ class IndicatorController(
                 serverLabel = selectedLabel()
             }
             _state.value = indicatorStateFor(current, serverLabel, strings)
-            announcementFor(previous, current, serverLabel, announcements)?.let(notifier::notify)
+            announcementFor(previous, current, serverLabel, announcements, adopted.value)?.let { outbox.trySend(it) }
             previous = current
         }
     }
@@ -122,17 +140,27 @@ class IndicatorController(
         openRequests.update { it + 1 }
     }
 
-    private suspend fun connectSelected() {
-        val snapshot = configStore.load()
-        val selected = snapshot.selectedConfig()
-        if (selected == null) {
-            // Nothing to connect to: the window is where a server gets added.
-            open()
-            return
+    private suspend fun connectSelected() =
+        connectRequests.withLock {
+            val snapshot = configStore.load()
+            val selected = snapshot.selectedConfig()
+            if (selected == null) {
+                // Nothing to connect to: the window is where a server gets added.
+                open()
+                return@withLock
+            }
+            // Re-read after the load, not before: the snapshot can take a
+            // while, and a session started from the window meanwhile — or a
+            // stop under way — must not get a second Start, which the daemon
+            // refuses with ALREADY_EXISTS and the UI would then show as Error
+            // over a live tunnel. Error itself is a state to retry from.
+            if (vpn.state.value.excludesAnotherStart()) return@withLock
+            serverLabel = selected.displayNameMasked(snapshot.hideAddresses)
+            vpn.start(selected.shareLink, snapshot.dnsChoice())
         }
-        serverLabel = selected.displayNameMasked(snapshot.hideAddresses)
-        vpn.start(selected.shareLink, snapshot.dnsChoice())
-    }
+
+    private fun VpnState.excludesAnotherStart(): Boolean =
+        this is VpnState.Connecting || this is VpnState.Connected || this is VpnState.Disconnecting
 
     private fun quit() {
         val current = vpn.state.value

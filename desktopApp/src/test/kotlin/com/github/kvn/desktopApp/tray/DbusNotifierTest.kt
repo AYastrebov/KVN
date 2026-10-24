@@ -28,7 +28,14 @@ class DbusNotifierTest {
 
         val calls = CopyOnWriteArrayList<Call>()
 
+        /** What this server claims it can do; a markup-capable one parses the body. */
+        @Volatile
+        var capabilities: List<String> = listOf("body")
+
         override fun getObjectPath(): String = NOTIFICATIONS_PATH
+
+        @Suppress("ktlint:standard:function-naming", "FunctionNaming")
+        override fun GetCapabilities(): List<String> = capabilities
 
         @Suppress("ktlint:standard:function-naming", "FunctionNaming", "LongParameterList")
         override fun Notify(
@@ -77,6 +84,18 @@ class DbusNotifierTest {
         assertEquals(emptyList(), call.actions)
         assertEquals("kvn-KVN", call.hints.getValue("desktop-entry").value)
         assertEquals(-1, call.expireTimeout)
+    }
+
+    @Test
+    fun aMarkupServerGetsTheBodyEscapedAndAPlainOneGetsItAsIs() {
+        val body = "via <Office> & co"
+        recorder.capabilities = listOf("body", "body-markup")
+        DbusNotifier(client).notify(Announcement("Connected", body))
+        assertEquals("via &lt;Office&gt; &amp; co", recorder.calls.last().body)
+
+        recorder.capabilities = listOf("body")
+        DbusNotifier(client).notify(Announcement("Connected", body))
+        assertEquals(body, recorder.calls.last().body)
     }
 
     @Test
