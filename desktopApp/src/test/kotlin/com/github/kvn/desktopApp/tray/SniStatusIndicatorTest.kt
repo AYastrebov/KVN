@@ -4,6 +4,7 @@ import com.github.kvn.engine.VpnState
 import org.freedesktop.dbus.DBusPath
 import org.freedesktop.dbus.interfaces.DBusSigHandler
 import org.freedesktop.dbus.interfaces.Properties
+import org.freedesktop.dbus.types.UInt32
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -74,6 +75,8 @@ class SniStatusIndicatorTest {
         assertEquals("KVN", all.getValue("Title").value)
         assertEquals("Active", all.getValue("Status").value)
         assertEquals(true, all.getValue("ItemIsMenu").value)
+        // `u` in the spec: Plasma reads it as such, and an `i` is a type mismatch it may drop the item over.
+        assertEquals(UInt32(0), all.getValue("WindowId").value)
         assertEquals(MENU_PATH, (all.getValue("Menu").value as DBusPath).path)
         // Structs inside a received variant arrive as Object[] — as a host sees them.
         val pixmaps = (all.getValue("IconPixmap").value as List<*>).map { it as Array<*> }
@@ -127,10 +130,24 @@ class SniStatusIndicatorTest {
 
     @Test
     fun aWatcherThatComesBackGetsASecondRegistration() {
+        assertTrue(indicator.available)
         watcher.latch = CountDownLatch(1)
         host.connection.releaseBusName(WATCHER_NAME)
+        assertTrue(awaitAvailability(false), "the item still thinks a watcher is there")
         host.connection.requestBusName(WATCHER_NAME)
         assertTrue(watcher.latch.await(2, TimeUnit.SECONDS), "no re-registration after the watcher changed owner")
         assertEquals(2, watcher.registered.size)
+        assertTrue(awaitAvailability(true), "the item never noticed the watcher was back")
+    }
+
+    /** NameOwnerChanged arrives on the bus thread, so a change is polled for, briefly. */
+    private fun awaitAvailability(expected: Boolean): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (indicator.available != expected && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
+        return indicator.available == expected
+    }
+
+    private companion object {
+        const val POLL_MS = 20L
     }
 }

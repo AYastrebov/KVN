@@ -156,6 +156,7 @@
     <string name="notify_adopted_body">A session through %1$s was running before KVN opened.</string>
     <string name="quit_title">Quit KVN</string>
     <string name="quit_body_connected">The VPN is connected. The tunnel is run by the system helper and stays up if KVN quits without disconnecting — with no icon left to show it.</string>
+    <string name="quit_body_uncertain">KVN could not confirm that the VPN is down. The tunnel is run by the system helper and may still be up if KVN quits — with no icon left to show it.</string>
     <string name="quit_disconnect_and_quit">Disconnect and quit</string>
     <string name="quit_keep_tunnel">Quit, keep the tunnel</string>
     <string name="quit_cancel">Cancel</string>

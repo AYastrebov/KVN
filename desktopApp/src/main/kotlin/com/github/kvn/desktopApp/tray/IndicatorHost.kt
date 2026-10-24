@@ -33,6 +33,7 @@ fun ApplicationScope.StatusIndicatorHost(
     when (kind) {
         IndicatorKind.SNI -> {
             val sni = remember { SniStatusIndicator(checkNotNull(bus), state, controller::onAction) }
+            controller.indicatorAvailable = { sni.available }
             LaunchedEffect(state) { sni.update(state) }
             DisposableEffect(sni) { onDispose { sni.close() } }
         }
@@ -80,7 +81,7 @@ fun setUpIndicator(
             words = words,
             scope = scope,
         )
-    controller.quitPrompt = { QuitPrompt.ask(words.quit) }
+    controller.quitPrompt = { confirmedLive -> QuitPrompt.ask(words.quit, confirmedLive) }
     registerReopenHandler { controller.onAction(IndicatorAction.OPEN) }
     return IndicatorSetup(kind, bus, trayState, controller)
 }

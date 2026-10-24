@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import java.awt.Dimension
+import java.awt.Frame
 import java.nio.file.Files
 import javax.imageio.ImageIO
 
@@ -254,7 +255,13 @@ fun main() {
             icon = appIcon,
         ) {
             window.minimumSize = Dimension(MIN_WIDTH_PX, MIN_HEIGHT_PX)
-            LaunchedEffect(openRequests) { if (openRequests > 0) window.toFront() }
+            LaunchedEffect(openRequests) {
+                if (openRequests > 0) {
+                    // toFront() alone leaves a minimized frame minimized.
+                    window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+                    window.toFront()
+                }
+            }
             App(
                 configStore = configStore,
                 vpnController = controller,

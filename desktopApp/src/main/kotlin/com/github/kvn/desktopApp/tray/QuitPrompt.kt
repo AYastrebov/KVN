@@ -7,7 +7,10 @@ enum class QuitChoice { DISCONNECT_AND_QUIT, KEEP_TUNNEL, CANCEL }
 
 data class QuitStrings(
     val title: String,
+    /** The tunnel is up. */
     val body: String,
+    /** The tunnel may be up: a stop failed or is still in flight. */
+    val bodyUncertain: String,
     val disconnectAndQuit: String,
     val keepTunnel: String,
     val cancel: String,
@@ -25,14 +28,17 @@ object QuitPrompt {
     private const val DISCONNECT = 0
     private const val KEEP = 1
 
-    fun ask(strings: QuitStrings): QuitChoice {
+    fun ask(
+        strings: QuitStrings,
+        confirmedLive: Boolean,
+    ): QuitChoice {
         var choice = QuitChoice.CANCEL
         onEventThread {
             val options = arrayOf(strings.disconnectAndQuit, strings.keepTunnel, strings.cancel)
             val picked =
                 JOptionPane.showOptionDialog(
                     null,
-                    strings.body,
+                    if (confirmedLive) strings.body else strings.bodyUncertain,
                     strings.title,
                     JOptionPane.YES_NO_CANCEL_OPTION,
                     JOptionPane.WARNING_MESSAGE,

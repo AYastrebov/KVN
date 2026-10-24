@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.engine.VpnState
 import com.github.kvn.storage.ConfigStore
+import com.github.kvn.viewmodel.displayNameMasked
 import com.github.kvn.viewmodel.dnsChoice
 import com.github.kvn.viewmodel.selectedConfig
 import com.github.kvn.vpn.VpnController
@@ -55,9 +56,25 @@ class IndicatorController(
     @Volatile
     var exit: () -> Unit = {}
 
-    /** Asks the user what Quit should do with a live tunnel. Cancel until something real is installed. */
+    /**
+     * Asks the user what Quit should do with a tunnel that is, or may still
+     * be, up. The argument says which: `true` for Connecting or Connected,
+     * `false` for an Error or a stop still in flight — states that do not
+     * confirm the tunnel is down, and the prompt words them differently.
+     * Cancel until something real is installed.
+     */
     @Volatile
-    var quitPrompt: () -> QuitChoice = { QuitChoice.CANCEL }
+    var quitPrompt: (confirmedLive: Boolean) -> QuitChoice = { QuitChoice.CANCEL }
+
+    /**
+     * Whether an indicator is on screen *now*, not whether one was chosen at
+     * startup: a tray host can go away while the app runs (GNOME's extension
+     * disabled, the shell restarting), and hiding the window then would leave
+     * the app with nothing to reopen or quit it from. The renderer keeps this
+     * current; the default answers for AWT and none.
+     */
+    @Volatile
+    var indicatorAvailable: () -> Boolean = { kind != IndicatorKind.NONE }
 
     @Volatile
     private var serverLabel: String? = null
@@ -80,8 +97,12 @@ class IndicatorController(
         }
     }
 
+    /** The selected server's name, masked when the user hides addresses: tooltips and notifications too. */
     private suspend fun selectedLabel(): String? =
-        runCatching { configStore.load().selectedConfig()?.displayName }.getOrNull()
+        runCatching {
+            val snapshot = configStore.load()
+            snapshot.selectedConfig()?.displayNameMasked(snapshot.hideAddresses)
+        }.getOrNull()
 
     fun onAction(action: IndicatorAction) {
         when (action) {
@@ -93,7 +114,7 @@ class IndicatorController(
     }
 
     fun onCloseRequest() {
-        if (kind == IndicatorKind.NONE) exit() else windowVisible.value = false
+        if (indicatorAvailable()) windowVisible.value = false else exit()
     }
 
     private fun open() {
@@ -109,30 +130,41 @@ class IndicatorController(
             open()
             return
         }
-        serverLabel = selected.displayName
+        serverLabel = selected.displayNameMasked(snapshot.hideAddresses)
         vpn.start(selected.shareLink, snapshot.dnsChoice())
     }
 
     private fun quit() {
         val current = vpn.state.value
-        val live = current is VpnState.Connecting || current is VpnState.Connected
-        if (!live) {
+        // Only Disconnected confirms there is nothing to leave behind. An
+        // Error may be "failed to stop — the tunnel may still be running", and
+        // Disconnecting is a stop whose outcome is not in yet; both get the
+        // prompt, worded as uncertainty.
+        if (current is VpnState.Disconnected) {
             exit()
             return
         }
-        when (quitPrompt()) {
+        val confirmedLive = current is VpnState.Connecting || current is VpnState.Connected
+        when (quitPrompt(confirmedLive)) {
             QuitChoice.DISCONNECT_AND_QUIT -> scope.launch { stopThenExit() }
             QuitChoice.KEEP_TUNNEL -> exit()
             QuitChoice.CANCEL -> Unit
         }
     }
 
+    /**
+     * Leaves only on a confirmed Disconnected. A stop that fails or times out
+     * means the tunnel may still be up, and exiting then would take the one
+     * indicator of it away; the window is shown instead so the failure stays
+     * visible and leaving is an explicit choice again.
+     */
     @Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
     private suspend fun stopThenExit() {
         vpn.stop()
-        withTimeoutOrNull(QUIT_STOP_TIMEOUT_MS) {
-            vpn.state.first { it is VpnState.Disconnected || it is VpnState.Error }
-        }
-        exit()
+        val settled =
+            withTimeoutOrNull(QUIT_STOP_TIMEOUT_MS) {
+                vpn.state.first { it is VpnState.Disconnected || it is VpnState.Error }
+            }
+        if (settled is VpnState.Disconnected) exit() else open()
     }
 }

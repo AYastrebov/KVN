@@ -105,11 +105,15 @@ follows is the shape and the two things to know when touching it.
   The choice and its reason go to the engine log as one line — on GNOME
   without the AppIndicator extension that line is how a user finds out why
   there is no icon; notifications still arrive there through the bus.
-- **Close hides, Quit asks.** With an indicator live, closing the window
-  hides it and the icon stays; with none, closing exits. Quit over a live
-  tunnel asks whether to disconnect first, because `shoesd` keeps the
-  session after the app is gone and with the app goes the only icon that
-  showed it. Connect from the menu reads the persisted snapshot
+- **Close hides, Quit asks.** With an indicator on screen, closing the
+  window hides it and the icon stays; with none — chosen at startup or gone
+  since, as when the StatusNotifierWatcher drops off the bus — closing
+  exits. Quit asks in every state but Disconnected, because `shoesd` keeps
+  the session after the app is gone and with the app goes the only icon
+  that showed it; an Error or a stop still in flight gets wording that says
+  the tunnel *may* be up. "Disconnect and quit" exits only on a confirmed
+  Disconnected and otherwise shows the window. Connect from the menu reads
+  the persisted snapshot
   (`ConfigSnapshot.selectedConfig()` and `.dnsChoice()`), since the view
   model lives inside the window and the tray outlives it.
 - **Plasma shaped the SNI half.** `Status` is never `Passive` (Plasma hides

@@ -39,6 +39,12 @@ class AnnouncementTest {
     }
 
     @Test
+    fun aStopObservedWithoutItsDisconnectingStepStillAnnounces() {
+        val stopped = announce(VpnState.Connected(3, 3), VpnState.Disconnected)
+        assertEquals(Announcement("Disconnected", "direct again"), stopped)
+    }
+
+    @Test
     fun startingUpDisconnectedSaysNothing() {
         assertNull(announce(null, VpnState.Disconnected))
         assertNull(announce(VpnState.Disconnected, VpnState.Connecting))

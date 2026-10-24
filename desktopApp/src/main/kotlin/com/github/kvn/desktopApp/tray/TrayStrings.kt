@@ -9,6 +9,7 @@ import kvn.sharedui.generated.resources.notify_disconnected_body
 import kvn.sharedui.generated.resources.notify_disconnected_title
 import kvn.sharedui.generated.resources.notify_error_title
 import kvn.sharedui.generated.resources.quit_body_connected
+import kvn.sharedui.generated.resources.quit_body_uncertain
 import kvn.sharedui.generated.resources.quit_cancel
 import kvn.sharedui.generated.resources.quit_disconnect_and_quit
 import kvn.sharedui.generated.resources.quit_keep_tunnel
@@ -67,6 +68,7 @@ internal suspend fun loadTrayStrings(): TrayStrings {
             QuitStrings(
                 title = getString(Res.string.quit_title),
                 body = getString(Res.string.quit_body_connected),
+                bodyUncertain = getString(Res.string.quit_body_uncertain),
                 disconnectAndQuit = getString(Res.string.quit_disconnect_and_quit),
                 keepTunnel = getString(Res.string.quit_keep_tunnel),
                 cancel = getString(Res.string.quit_cancel),

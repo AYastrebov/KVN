@@ -29,7 +29,7 @@ private val announcementStrings =
         adoptedBody = { "already via $it" },
     )
 
-private val quitStrings = QuitStrings("Quit", "body", "Disconnect and quit", "Keep", "Cancel")
+private val quitStrings = QuitStrings("Quit", "body", "body uncertain", "Disconnect and quit", "Keep", "Cancel")
 
 private val server = SavedConfig(id = "one", displayName = "Berlin", shareLink = "vless://u@h:443#Berlin")
 
@@ -39,6 +39,9 @@ class IndicatorControllerTest {
         override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow()
         val starts = mutableListOf<Pair<String, DnsChoice>>()
         var stops = 0
+
+        /** What a stop settles into: Disconnected normally, an Error when the daemon fails to tear down. */
+        var stopResult: VpnState = VpnState.Disconnected
 
         override fun start(
             shareLink: String,
@@ -50,7 +53,7 @@ class IndicatorControllerTest {
 
         override fun stop() {
             stops += 1
-            state.value = VpnState.Disconnected
+            state.value = stopResult
         }
     }
 
@@ -81,6 +84,7 @@ class IndicatorControllerTest {
         MemoryStore(ConfigSnapshot(configs = listOf(server), selectedId = server.id, dnsProvider = "Cloudflare"))
     private val notifier = RecordingNotifier()
     private var quitChoice = QuitChoice.CANCEL
+    private val prompts = mutableListOf<Boolean>()
     private var exits = 0
 
     private fun controller(kind: IndicatorKind = IndicatorKind.SNI): IndicatorController =
@@ -93,7 +97,10 @@ class IndicatorControllerTest {
             scope = testScope,
         ).also {
             it.exit = { exits += 1 }
-            it.quitPrompt = { quitChoice }
+            it.quitPrompt = { confirmedLive ->
+                prompts += confirmedLive
+                quitChoice
+            }
         }
 
     @Test
@@ -146,6 +153,29 @@ class IndicatorControllerTest {
     }
 
     @Test
+    fun theLabelIsMaskedWhenAddressesAreHidden() {
+        val unnamed = SavedConfig(id = "two", displayName = "h:443", shareLink = "vless://u@h:443")
+        store.snapshot = ConfigSnapshot(configs = listOf(unnamed), selectedId = unnamed.id, hideAddresses = true)
+        val c = controller()
+        vpn.state.value = VpnState.Connecting
+        val tooltip = c.state.value.tooltip
+        assertFalse("h:443" in tooltip, tooltip)
+        c.onAction(IndicatorAction.CONNECT)
+        vpn.state.value = VpnState.Connected()
+        val body = notifier.sent.single().body
+        assertFalse("h:443" in body, body)
+    }
+
+    @Test
+    fun closeExitsWhenTheIndicatorHasGoneAway() {
+        val c = controller(IndicatorKind.SNI)
+        c.indicatorAvailable = { false }
+        c.onCloseRequest()
+        assertTrue(c.windowVisible.value)
+        assertEquals(1, exits)
+    }
+
+    @Test
     fun quitWhileDisconnectedJustExits() {
         controller().onAction(IndicatorAction.QUIT)
         assertEquals(1, exits)
@@ -171,6 +201,33 @@ class IndicatorControllerTest {
     }
 
     @Test
+    fun quitInAnUncertainStateAsksWithoutClaimingTheTunnelIsUp() {
+        val c = controller()
+        vpn.state.value = VpnState.Error("failed to stop")
+        c.onAction(IndicatorAction.QUIT)
+        vpn.state.value = VpnState.Disconnecting
+        c.onAction(IndicatorAction.QUIT)
+        assertEquals(listOf(false, false), prompts)
+        assertEquals(0, exits)
+        vpn.state.value = VpnState.Connected()
+        c.onAction(IndicatorAction.QUIT)
+        assertEquals(listOf(false, false, true), prompts)
+    }
+
+    @Test
+    fun aStopThatFailsKeepsTheAppAndShowsTheWindow() {
+        vpn.state.value = VpnState.Connected()
+        vpn.stopResult = VpnState.Error("the daemon refused")
+        val c = controller()
+        c.windowVisible.value = false
+        quitChoice = QuitChoice.DISCONNECT_AND_QUIT
+        c.onAction(IndicatorAction.QUIT)
+        assertEquals(1, vpn.stops)
+        assertEquals(0, exits)
+        assertTrue(c.windowVisible.value)
+    }
+
+    @Test
     fun announcesTransitionsAndNotCounters() {
         controller()
         vpn.state.value = VpnState.Connecting
@@ -180,6 +237,16 @@ class IndicatorControllerTest {
         vpn.state.value = VpnState.Disconnected
         val seen = notifier.sent.map { it.title to it.body }
         assertEquals(listOf("Connected" to "via Berlin", "Disconnected" to "direct"), seen)
+    }
+
+    @Test
+    fun aStopTheCollectorSawLateIsStillAnnounced() {
+        controller()
+        vpn.state.value = VpnState.Connecting
+        vpn.state.value = VpnState.Connected()
+        // No Disconnecting in between: a conflated StateFlow can skip it.
+        vpn.state.value = VpnState.Disconnected
+        assertEquals(listOf("Connected", "Disconnected"), notifier.sent.map { it.title })
     }
 
     @Test

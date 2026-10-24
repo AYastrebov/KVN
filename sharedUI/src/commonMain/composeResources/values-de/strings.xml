@@ -136,6 +136,7 @@
     <string name="notify_adopted_body">Eine Sitzung über %1$s lief schon, bevor KVN geöffnet wurde.</string>
     <string name="quit_title">KVN beenden</string>
     <string name="quit_body_connected">Das VPN ist verbunden. Den Tunnel betreibt der Systemhelfer; er bleibt bestehen, wenn KVN ohne Trennen beendet wird — und kein Symbol zeigt ihn mehr an.</string>
+    <string name="quit_body_uncertain">KVN konnte nicht bestätigen, dass das VPN getrennt ist. Den Tunnel betreibt der Systemhelfer; er bleibt womöglich bestehen, wenn KVN beendet wird — und kein Symbol zeigt ihn mehr an.</string>
     <string name="quit_disconnect_and_quit">Trennen und beenden</string>
     <string name="quit_keep_tunnel">Beenden, Tunnel behalten</string>
     <string name="quit_cancel">Abbrechen</string>

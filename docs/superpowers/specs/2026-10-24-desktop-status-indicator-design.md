@@ -167,14 +167,22 @@ than tinted per appearance. Proper template behaviour is a follow-up.
 ### Window and quit
 
 - `Window(visible = windowVisible)`; close requests set it false when an
-  indicator is live and call `exitApplication` otherwise. Open from the
-  menu sets it true and brings the window to front. On macOS a Dock click
-  reopens it (`AppReopenedListener`, where `Desktop` supports it).
-- Quit while Connecting or Connected asks, on the AWT event thread as the
-  install dialog does: **Disconnect and quit** stops the engine, waits up to
-  ten seconds for Disconnected, then exits; **Quit, keep the tunnel** exits
-  at once — the daemon keeps the session, the icon goes, and the dialog says
-  so; **Cancel**. Quit while disconnected just exits.
+  indicator is on screen *now* and call `exitApplication` otherwise. "Now"
+  matters on Linux: the SNI renderer tracks the watcher's name owner, and a
+  tray host that went away mid-run (the shell restarting, GNOME's extension
+  disabled) makes close exit rather than hide into a tray that is not
+  there. Open from the menu sets it true, un-minimises the frame and brings
+  it to front. On macOS a Dock click reopens it (`AppReopenedListener`,
+  where `Desktop` supports it).
+- Quit asks in every state but Disconnected, on the AWT event thread as the
+  install dialog does. Connecting and Connected get the plain wording; an
+  Error or a Disconnecting still in flight gets a second wording, since
+  neither confirms the tunnel is down. **Disconnect and quit** stops the
+  engine, waits up to ten seconds for Disconnected and exits on that alone —
+  a stop that fails or times out shows the window instead, so the failure
+  stays visible and leaving is an explicit choice again; **Quit, keep the
+  tunnel** exits at once — the daemon keeps the session, the icon goes, and
+  the dialog says so; **Cancel**. Quit while disconnected just exits.
 - Connect from the menu loads the persisted `ConfigSnapshot`, takes the
   selected config and its DNS choice, and calls `start`. The decoding of the
   snapshot's DNS fields moves out of `VpnViewModel` into

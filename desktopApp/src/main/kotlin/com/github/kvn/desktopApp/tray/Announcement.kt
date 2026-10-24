@@ -44,7 +44,10 @@ fun announcementFor(
             Announcement(strings.connectedTitle, strings.connectedBody(server))
         current is VpnState.Connected && previous !is VpnState.Connected ->
             Announcement(strings.adoptedTitle, strings.adoptedBody(server))
-        current is VpnState.Disconnected && previous is VpnState.Disconnecting ->
+        // Disconnecting is a state the collector may never see: a StateFlow
+        // conflates, and a fast stop replaces it with Disconnected before the
+        // collector wakes. Connected → Disconnected is the same stop, observed late.
+        current is VpnState.Disconnected && (previous is VpnState.Disconnecting || previous is VpnState.Connected) ->
             Announcement(strings.disconnectedTitle, strings.disconnectedBody)
         current is VpnState.Error && previous !is VpnState.Error ->
             Announcement(strings.errorTitle, current.reason)

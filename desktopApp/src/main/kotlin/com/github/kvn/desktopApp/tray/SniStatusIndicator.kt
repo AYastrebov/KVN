@@ -11,6 +11,7 @@ import org.freedesktop.dbus.annotations.Position
 import org.freedesktop.dbus.interfaces.DBusInterface
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.messages.DBusSignal
+import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
 
 private val log = Logger.withTag("KVN/Desktop/Tray")
@@ -113,6 +114,15 @@ class SniStatusIndicator(
     @Volatile
     private var state: IndicatorState = initial
 
+    /**
+     * Whether a watcher is there to show the item. False from the moment the
+     * watcher's name loses its owner until it has one again and the item is
+     * re-registered — the window must not hide into a tray that is not there.
+     */
+    @Volatile
+    var available: Boolean = bus.hasOwner(WATCHER_NAME)
+        private set
+
     /** `org.kde.StatusNotifierItem-<pid>-1`, the form the specification asks for. */
     val busName: String = "$SNI_INTERFACE-${ProcessHandle.current().pid()}-1"
 
@@ -121,7 +131,16 @@ class SniStatusIndicator(
         connection.exportObject(MENU_PATH, menu)
         connection.requestBusName(busName)
         menu.update(initial.menu)
-        watcherSubscription = bus.onNameOwnerChanged(WATCHER_NAME) { owner -> if (owner != null) register() }
+        watcherSubscription =
+            bus.onNameOwnerChanged(WATCHER_NAME) { owner ->
+                if (owner != null) {
+                    register()
+                    available = true
+                } else {
+                    available = false
+                    log.w { "the StatusNotifierWatcher went away; no tray icon until it returns" }
+                }
+            }
         register()
     }
 
@@ -200,7 +219,8 @@ class SniStatusIndicator(
             "Id" to Variant("kvn"),
             "Title" to Variant("KVN"),
             "Status" to Variant(current.status.name),
-            "WindowId" to Variant(0),
+            // `u` on the wire; an `i` here is the kind of wrong type Plasma drops an item over.
+            "WindowId" to Variant(UInt32(0)),
             "IconName" to Variant(""),
             "IconPixmap" to Variant(icon, PIXMAP_SIGNATURE),
             "OverlayIconName" to Variant(""),
