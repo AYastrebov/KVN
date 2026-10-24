@@ -49,10 +49,15 @@ Two facts of `src/address.rs` / `src/client_proxy_selector.rs` combined:
    blocked (rate-limited per destination or per rule), or a `blocked`
    counter in `shoes_get_stats()` / the daemon's `Stats`, so a client can show
    "N connections refused by rules" instead of Connected.
-2. **Document the `/0` semantics in `CONFIG.md`**, with the two-halves idiom
-   (`0.0.0.0/1` + `128.0.0.0/1`; `::/1` + `8000::/1`) as the way to say "all
-   of one family". Or add a spelling that means it, e.g. `ipv4` / `ipv6`
-   keywords in `masks`.
+2. **Document the `/0` semantics in `CONFIG.md`**, and the one idiom that
+   does what people mean: `0.0.0.0/1` + `128.0.0.0/1` is "all of IPv4" (two
+   /97 masks over the IPv4-mapped range, matching no native v6 address).
+   There is **no** IPv6-only pair in this representation — `::/1` matches the
+   mapped range too, so `::/1` + `8000::/1` covers the whole 128-bit space,
+   v4 included, and placed before an IPv4 allow it reproduces the block-all
+   failure. "All of IPv6" is expressible only by ordering: the IPv4 rule
+   first, then `::/1` + `8000::/1` (or `::/0`) for what is left. Or add a
+   spelling that means it, e.g. `ipv4` / `ipv6` keywords in `masks`.
 3. **Consider refusing a config whose rule list has a `/0` mask before any
    other mask**, at load time, the way unknown fields are refused since 0.7.0:
    every rule after it is dead, which is never what was meant.

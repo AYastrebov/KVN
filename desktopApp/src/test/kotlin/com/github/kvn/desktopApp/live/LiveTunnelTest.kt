@@ -108,6 +108,11 @@ class LiveTunnelTest {
         val store = LogFileStore(paths.logDir)
         val channel = DaemonChannel.open(DaemonPaths.socket)
         val engine = ShoesDaemonEngine(DaemonClient(channel), scope)
+        // The daemon's session is the host's, not this process's: one that is
+        // already running belongs to whoever started it, and this test must
+        // neither measure against it nor stop it. Skip rather than fail — the
+        // user has a VPN up, which is not a defect.
+        runBlocking { assumeIdle(engine) }
         val controller = DesktopVpnController(engine, paths, EngineLog(store), scope)
         try {
             runBlocking {
@@ -137,6 +142,11 @@ class LiveTunnelTest {
 
         assertEquals(before, HostSnapshot.take(), "routes or DNS did not come back to their pre-tunnel state")
         assertEquals(exitBefore, exitIp(), "the exit address did not come back after stop")
+    }
+
+    private suspend fun assumeIdle(engine: ShoesDaemonEngine) {
+        val existing = engine.currentState()
+        assumeTrue("the daemon already has a session running; this test will not touch it", existing?.running != true)
     }
 
     private fun liveLinkOrSkip(): String {
@@ -179,7 +189,13 @@ private suspend fun DesktopVpnController.awaitDisconnected() {
  */
 @Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
 private suspend fun DesktopVpnController.ensureStopped() {
-    if (state.value is VpnState.Disconnected) return
+    // Only a session this run brought up — one the controller shows as
+    // Connecting or Connected — is stopped. A Start refused with
+    // ALREADY_EXISTS, because another client began a session between the idle
+    // check and ours, leaves the controller in Error, and a Stop sent then
+    // would tear down that other session: the one thing a test must not do.
+    val current = state.value
+    if (current !is VpnState.Connecting && current !is VpnState.Connected) return
     stop()
     val settled =
         withTimeoutOrNull(STOP_TIMEOUT_MS) {
