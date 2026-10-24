@@ -72,9 +72,14 @@ WireGuard and AmneziaWG are IP tunnels: a v6 packet inside them needs a v6
 `local_addresses` entry on the client and `::/0` in `allowed_ips`, both of
 which KVN's parser already passes through from the `.conf` (`allowedIps`
 defaults to both families). A peer whose config has no v6 interface address
-cannot carry v6; the generator does not pretend otherwise, and the plan adds
-a check that reports it rather than a tunnel that blackholes half the
-internet.
+cannot carry v6; the generator does not pretend otherwise:
+`ServerConfig.supportsIpv6()` is false for a WireGuard or AmneziaWG config
+without a v6 interface address and a v6 `AllowedIPs` entry, and `generate`
+writes the dropping shape for such a peer whatever `carryIpv6` asks — on
+Android as on desktop. The desktop controller parses the link before it
+judges the resolver, so a v6 resolver stays refused for that peer (with
+wording that names the peer, not the daemon) even when the daemon carries
+v6.
 
 ## Architecture of the change
 

@@ -45,6 +45,29 @@ val ServerConfig.isUdpTransport: Boolean
         }
 
 /**
+ * Whether this config can serve an IPv6 destination when the platform
+ * routes IPv6 into the tunnel. Proxies (VLESS, Hysteria2, Shadowsocks,
+ * NaiveProxy, mieru) carry the destination address in the protocol and the
+ * server connects to it, so they can. WireGuard and AmneziaWG are IP
+ * tunnels: a v6 packet inside them needs a v6 interface address on this
+ * side and a v6 entry in `AllowedIPs`, and a peer configured without either
+ * would blackhole every v6 destination while the session reports healthy.
+ * The generator drops v6 for such a peer whatever the platform offers, and
+ * the desktop controller keeps refusing a v6 resolver for it.
+ */
+fun ServerConfig.supportsIpv6(): Boolean =
+    when (this) {
+        is WireGuardConfig -> hasIpv6Side(localAddresses, allowedIps)
+        is AmneziaWgConfig -> hasIpv6Side(localAddresses, allowedIps)
+        else -> true
+    }
+
+private fun hasIpv6Side(
+    localAddresses: List<String>,
+    allowedIps: List<String>,
+): Boolean = localAddresses.any { ':' in it } && allowedIps.any { ':' in it }
+
+/**
  * WireGuard tunnel profile.
  *
  * Standard WireGuard — no obfuscation. Uses X25519 key exchange.

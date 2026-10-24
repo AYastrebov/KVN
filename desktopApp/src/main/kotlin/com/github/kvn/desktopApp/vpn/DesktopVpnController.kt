@@ -9,6 +9,7 @@ import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.engine.resolveHostForDesktop
+import com.github.kvn.engine.supportsIpv6
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CancellationException
@@ -87,8 +88,23 @@ class DesktopVpnController(
      * they bumped it to, and a queued coroutine compares its captured value
      * against the current one once it holds the lock. See the interleaving
      * analysis on [start] and [stop].
+     *
+     * Bumped and compared only under [requests], together with the state
+     * write that belongs to the step — see [newRequest] and [publishIfCurrent].
      */
     private val requestGeneration = AtomicLong(0)
+
+    /**
+     * Makes "bump the generation and publish the state that goes with it"
+     * and "publish only if my generation is still current" single steps.
+     * Without it, a request that checked its generation could publish Error
+     * *after* a newer `start()` had already published Connecting and bumped,
+     * and the newer session's Running would then be ignored (Error is
+     * sticky). The sections are a field read and a write — never a suspend,
+     * never engine I/O — so a plain monitor is right; [engineLock] stays the
+     * lock for the engine calls.
+     */
+    private val requests = Any()
 
     init {
         // UNDISPATCHED so the subscription is live before the constructor
@@ -125,41 +141,39 @@ class DesktopVpnController(
         dns: DnsChoice,
     ) {
         _adopted.value = false
-        _state.value = VpnState.Connecting
-        // Captured synchronously, before this request's coroutine is even
-        // launched — see requestGeneration's kdoc and the interleaving
-        // analysis below.
-        val myGeneration = requestGeneration.incrementAndGet()
+        // Published and minted as one step, synchronously, before this
+        // request's coroutine is even launched — see requestGeneration's
+        // kdoc and the interleaving analysis below.
+        val myGeneration = newRequest(VpnState.Connecting)
         scope.launch {
             // What the daemon can do decides the config's shape, so it is
             // asked before anything is generated. An engine that cannot say
             // reports nothing, and nothing means "drop IPv6" — the shape that
-            // promises no more than the routes deliver.
-            val carryIpv6 = CAPABILITY_IPV6 in engine.capabilities()
+            // promises no more than the routes deliver. The peer has a say
+            // too (ServerConfig.supportsIpv6), which is why the link is
+            // parsed before the resolver is judged.
+            val daemonCarriesIpv6 = CAPABILITY_IPV6 in engine.capabilities()
+            val prepared = prepare(myGeneration, shareLink, dns, daemonCarriesIpv6) ?: return@launch
 
-            // A v6 resolver is refused here, before the daemon sees it, where
-            // the daemon rejects v6 at the routing table: it would be
-            // advertised and then unreachable while the session reports
-            // healthy. shoesd refuses it too, but its error names the wire
-            // field, not the setting the user should change. Where v6 is
-            // carried the resolver is reachable through the tunnel and goes
-            // through. Desktop-only by construction — this controller is the
-            // desktop pipeline — so iOS keeps accepting v6 resolvers, which
-            // its extension advertises without a daemon in the way.
+            // A v6 resolver is refused here, before the daemon sees it,
+            // wherever v6 is not carried — by the daemon's routes or by the
+            // peer: it would be advertised and then unreachable while the
+            // session reports healthy. shoesd refuses it too (for its own
+            // reason), but its error names the wire field, not the setting
+            // the user should change. Where v6 is carried the resolver is
+            // reachable through the tunnel and goes through. Desktop-only by
+            // construction — this controller is the desktop pipeline — so
+            // iOS keeps accepting v6 resolvers, which its extension
+            // advertises without a daemon in the way.
             val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
-            if (!carryIpv6 && ipv6Resolver != null) {
-                fail(
-                    myGeneration,
-                    "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. " +
-                        "Choose an IPv4 resolver in Settings.",
-                )
+            if (!prepared.carryIpv6 && ipv6Resolver != null) {
+                fail(myGeneration, resolverRefusal(ipv6Resolver, peerHasIpv6 = prepared.config.supportsIpv6()))
                 return@launch
             }
 
-            val prepared = prepare(myGeneration, shareLink, dns, carryIpv6) ?: return@launch
             engineLog.append(
                 "start requested for ${prepared.config.host}:${prepared.config.port} " +
-                    "(ipv6: ${if (carryIpv6) "carried" else "dropped by the daemon's routes"})",
+                    "(ipv6: ${prepared.ipv6Note(daemonCarriesIpv6)})",
             )
             // Resolved before the lock, not inside it: a DNS lookup can take
             // seconds, and holding the engine lock across it would make a
@@ -208,7 +222,7 @@ class DesktopVpnController(
                     // one try, this controller keeps both ending in Error.
                     log.e(failure) { "Engine failed to start" }
                     engineLog.append("engine failed to start: ${failure.message}")
-                    _state.value = VpnState.Error("Failed to start: ${failure.message}", failure)
+                    publishIfCurrent(myGeneration, VpnState.Error("Failed to start: ${failure.message}", failure))
                 }
             }
         }
@@ -216,11 +230,10 @@ class DesktopVpnController(
 
     override fun stop() {
         if (_state.value is VpnState.Disconnected) return
-        _state.value = VpnState.Disconnecting
-        // Captured synchronously — see requestGeneration's kdoc. A stop that
-        // completes slowly must not clobber a start that was requested (and
-        // so bumped the generation) while the stop was still in flight.
-        val myGeneration = requestGeneration.incrementAndGet()
+        // Published and minted as one step — see requestGeneration's kdoc. A
+        // stop that completes slowly must not clobber a start that was
+        // requested (and so bumped the generation) while it was in flight.
+        val myGeneration = newRequest(VpnState.Disconnecting)
         engineLog.append("stop requested")
         scope.launch {
             engineLock.withLock {
@@ -249,26 +262,37 @@ class DesktopVpnController(
                         // could double-start it or race a still-live tunnel;
                         // the user has to take a fresh action (which mints its
                         // own, later generation) to retry after seeing Error.
-                        requestGeneration.incrementAndGet()
-                        _state.value =
+                        newRequest(
                             VpnState.Error(
                                 "Failed to stop — the tunnel may still be running: ${failure.message}",
                                 failure,
-                            )
+                            ),
+                        )
                         return@withLock
                     }
-                if (requestGeneration.get() == myGeneration) {
-                    _state.value = VpnState.Disconnected
-                }
+                publishIfCurrent(myGeneration, VpnState.Disconnected)
             }
         }
     }
 
-    /** A request's parsed link and the YAML generated for it — request-local until [start] writes it under the lock. */
+    /**
+     * A request's parsed link, the YAML generated for it — request-local
+     * until [start] writes it under the lock — and whether that YAML carries
+     * IPv6: the daemon's offer and the peer's ability combined, as the
+     * generator decides it.
+     */
     private class Prepared(
         val config: ServerConfig,
         val yaml: String,
-    )
+        val carryIpv6: Boolean,
+    ) {
+        fun ipv6Note(daemonCarriesIpv6: Boolean): String =
+            when {
+                carryIpv6 -> "carried"
+                daemonCarriesIpv6 -> "dropped: the peer has no IPv6 side"
+                else -> "dropped by the daemon's routes"
+            }
+    }
 
     /**
      * Parses the link and generates the config, touching no file: the YAML
@@ -281,12 +305,14 @@ class DesktopVpnController(
         generation: Long,
         shareLink: String,
         dns: DnsChoice,
-        carryIpv6: Boolean,
+        daemonCarriesIpv6: Boolean,
     ): Prepared? =
         runCatching {
             val config = parseShareLink(shareLink)
             requirePortHoppingHasLiteralIp(config)
-            Prepared(config, ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6))
+            val carryIpv6 = daemonCarriesIpv6 && config.supportsIpv6()
+            val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6)
+            Prepared(config, yaml, carryIpv6)
         }.getOrElse { failure ->
             log.e(failure) { "Failed to prepare the tunnel" }
             fail(generation, "Failed to start: ${failure.message}", failure)
@@ -299,21 +325,38 @@ class DesktopVpnController(
      * one. A start that resumed late, after a stop() or a newer start()
      * bumped the generation, must not write Error over their state: Error is
      * sticky, and it would make the newer session's Running event ignored.
-     * Same guard as the state writes under [engineLock], same window: a bump
-     * that lands between this check and the write is the newer request's
-     * own synchronous state write, which comes after its bump and so wins.
      */
     private fun fail(
         generation: Long,
         message: String,
         cause: Throwable? = null,
     ) {
-        if (requestGeneration.get() != generation) {
+        if (!publishIfCurrent(generation, VpnState.Error(message, cause))) {
             engineLog.append("start failure dropped — superseded by a later request: $message")
-            return
         }
-        _state.value = VpnState.Error(message, cause)
     }
+
+    /** Publishes [state] and mints the generation that owns it, as one step under [requests]. */
+    private fun newRequest(state: VpnState): Long =
+        synchronized(requests) {
+            _state.value = state
+            requestGeneration.incrementAndGet()
+        }
+
+    /**
+     * Publishes [state] only while [generation] is still the current one,
+     * under [requests], so no newer request can slip its own publication in
+     * between the check and the write. Returns whether it was published.
+     */
+    private fun publishIfCurrent(
+        generation: Long,
+        state: VpnState,
+    ): Boolean =
+        synchronized(requests) {
+            val current = requestGeneration.get() == generation
+            if (current) _state.value = state
+            current
+        }
 
     private fun onEvent(event: EngineEvent) {
         when (event) {
@@ -381,3 +424,15 @@ class DesktopVpnController(
         }
     }
 }
+
+/** Why a v6 resolver is refused: the daemon's routes, or a peer that has no v6 side to reach it through. */
+private fun resolverRefusal(
+    ipv6Resolver: String,
+    peerHasIpv6: Boolean,
+): String =
+    if (peerHasIpv6) {
+        "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. Choose an IPv4 resolver in Settings."
+    } else {
+        "This tunnel has no IPv6 address, so an IPv6 DNS server ($ipv6Resolver) would be unreachable through it. " +
+            "Choose an IPv4 resolver in Settings."
+    }

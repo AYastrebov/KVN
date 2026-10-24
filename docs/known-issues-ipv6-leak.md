@@ -79,6 +79,12 @@ leak discloses the same fact by a different route.
    a v6 destination is proxied like a v4 one. The proxy server needs no v6
    address of its own — the destination travels inside the protocol — only
    v6 egress; shoes' netstack already handled v6 (`src/tun/stack_common.rs`).
+   WireGuard and AmneziaWG are the exception: an IP tunnel needs a v6
+   interface address and a v6 `AllowedIPs` entry on this side, and for a
+   peer without them (`ServerConfig.supportsIpv6()` is false) the generator
+   writes the dropping shape whatever `carryIpv6` asks — on Android too —
+   so v6 is blackholed to Happy Eyeballs rather than sent into a tunnel
+   that cannot deliver it.
    The desktop reached this state through the daemon's `ipv6` capability
    (`docs/architecture/desktop.md`). **Not observed on an Android device**:
    the check at the bottom of this file now expects `curl -6` to show the

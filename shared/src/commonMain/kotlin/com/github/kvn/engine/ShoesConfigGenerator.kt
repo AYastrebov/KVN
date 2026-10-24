@@ -50,12 +50,26 @@ object ShoesConfigGenerator {
      * the `ipv6` capability). `false`: v6 is captured and dropped — desktop
      * against a daemon whose routes reject v6, where proxying it would send
      * packets the daemon's own routes never deliver.
+     *
+     * The platform's offer is only half of it: a WireGuard or AmneziaWG peer
+     * with no IPv6 side ([ServerConfig.supportsIpv6]) cannot deliver a v6
+     * packet however it arrives, so for such a config the dropping shape is
+     * written even when [carryIpv6] is asked for — a blackhole that the
+     * session reports as healthy is the one outcome both shapes exist to
+     * avoid, and Happy Eyeballs falls back to v4 from a drop.
      */
     fun generate(
         config: ServerConfig,
         tunFd: Int,
         dns: DnsChoice = DnsChoice.Default,
         carryIpv6: Boolean = false,
+    ): String = generateWithShape(config, tunFd, dns, carryIpv6 = carryIpv6 && config.supportsIpv6())
+
+    private fun generateWithShape(
+        config: ServerConfig,
+        tunFd: Int,
+        dns: DnsChoice,
+        carryIpv6: Boolean,
     ): String =
         buildString {
             appendLine("- device_fd: $tunFd")

@@ -103,6 +103,40 @@ class ShoesConfigGeneratorTest {
         assertTrue("\"fe80::/10\"" in yaml && "\"ff00::/8\"" in yaml, "link-local and multicast v6 must be blocked")
     }
 
+    /**
+     * An IP tunnel without an IPv6 side cannot deliver a v6 packet, so the
+     * carrying shape is refused for it whatever the platform offers; with a
+     * v6 interface address and a v6 AllowedIPs entry it is carried like any
+     * other config. Proxies never have this limit.
+     */
+    @Test
+    fun `an IP tunnel without an IPv6 side never carries IPv6`() {
+        val v4Only =
+            WireGuardConfig(
+                privateKey = "priv",
+                peerPublicKey = "pub",
+                localAddresses = listOf("10.8.0.2/32"),
+                allowedIps = listOf("0.0.0.0/0", "::/0"),
+                host = "wg.example.com",
+                port = 51820,
+            )
+        val dropped = ShoesConfigGenerator.generate(v4Only, tunFd = 1, carryIpv6 = true)
+        assertTrue("- masks: \"::/0\"" in dropped, dropped)
+        assertFalse("\"::/1\"" in dropped, dropped)
+        assertFalse(v4Only.supportsIpv6())
+
+        val dualStack = v4Only.copy(localAddresses = listOf("10.8.0.2/32", "fd00:8::2/128"))
+        val carried = ShoesConfigGenerator.generate(dualStack, tunFd = 1, carryIpv6 = true)
+        assertTrue("\"::/1\"" in carried && "\"8000::/1\"" in carried, carried)
+        // The peer's allowed_ips legitimately names ::/0; only a *rule* on it is the dropping shape.
+        assertFalse("- masks: \"::/0\"" in carried, carried)
+        assertTrue(dualStack.supportsIpv6())
+
+        val noV6Route = dualStack.copy(allowedIps = listOf("0.0.0.0/0"))
+        assertFalse(noV6Route.supportsIpv6(), "a v6 address with no v6 AllowedIPs still cannot carry")
+        assertTrue(plainConfig.supportsIpv6(), "a proxy carries whatever its server can reach")
+    }
+
     @Test
     fun `dropping IPv6 is the default and unchanged`() {
         assertEquals(

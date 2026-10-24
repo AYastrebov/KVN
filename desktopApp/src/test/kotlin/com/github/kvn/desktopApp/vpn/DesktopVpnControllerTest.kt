@@ -7,8 +7,11 @@ import com.github.kvn.engine.LogFileStore
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -22,6 +25,9 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlinx.io.readString
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -34,8 +40,28 @@ import kotlin.test.assertTrue
 
 private const val VLESS = "vless://00000000-0000-0000-0000-000000000000@example.com:443?security=tls&sni=example.com"
 
+/** A WireGuard peer with an IPv4 interface address only: it cannot deliver a v6 packet whatever the daemon offers. */
+private val WIREGUARD_V4_ONLY =
+    """
+    [Interface]
+    PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+    Address = 10.0.0.2/32
+
+    [Peer]
+    PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+    Endpoint = 127.0.0.1:51820
+    AllowedIPs = 0.0.0.0/0, ::/0
+    """.trimIndent()
+
+/** Rounds for the contention test; each is a fresh controller on a real multi-threaded dispatcher. */
+private const val CONTENTION_ROUNDS = 150
+
 /** Real wall-clock budget for [DesktopVpnControllerTest.awaitCondition]. */
 private const val REAL_WAIT_TIMEOUT_MS = 5000L
+private const val POLL_MS = 2L
+
+/** How long a settled state is watched for a late write in the contention test. */
+private const val SETTLE_MS = 20L
 
 /**
  * A dispatcher genuinely backed by a real thread — see
@@ -156,6 +182,36 @@ class DesktopVpnControllerTest {
             assertTrue("ipv6: dropped" in read(LogFileStore(paths.logDir).currentPath()))
         }
 
+    /**
+     * The daemon's capability says the host can route v6 into the tunnel;
+     * it says nothing about whether the peer can deliver it. A WireGuard
+     * profile with only an IPv4 interface address drops v6 (the generator's
+     * shape) and keeps the resolver refusal, with wording that names the
+     * peer rather than the daemon.
+     */
+    @Test
+    fun anIpv4OnlyWireGuardPeerKeepsTheResolverRefusalAndDropsIpv6() =
+        runTest {
+            engine.capabilities = setOf(CAPABILITY_IPV6)
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            controller.start(
+                WIREGUARD_V4_ONLY,
+                DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"),
+            )
+            runCurrent()
+            val state = controller.state.value
+            assertTrue(state is VpnState.Error, "$state")
+            assertTrue("no IPv6 address" in state.reason, state.reason)
+            assertEquals(0, engine.starts, "the engine must never see the request")
+
+            controller.start(WIREGUARD_V4_ONLY, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+            val yaml = read(paths.configYaml)
+            assertTrue("- masks: \"::/0\"" in yaml, yaml)
+            assertFalse("\"::/1\"" in yaml, yaml)
+            assertTrue("dropped: the peer has no IPv6 side" in read(LogFileStore(paths.logDir).currentPath()))
+        }
+
     @Test
     fun aCustomIpv6ResolverGoesThroughWhenIpv6IsCarried() =
         runTest {
@@ -239,6 +295,60 @@ class DesktopVpnControllerTest {
             runCurrent()
             assertEquals(VpnState.Connected(), controller.state.value)
         }
+
+    /**
+     * The interleaving the request lock closes: a stale request checks its
+     * generation, a newer request publishes its state and bumps, and the
+     * stale request then writes Error on top. It cannot be forced from a
+     * test, so this drives it under real contention — a held capability
+     * answer released on one thread in the same instant a stop() or a newer
+     * start() is issued on another, many rounds — and holds the invariant
+     * the lock guarantees: the newer request's state is what remains.
+     */
+    @Test
+    fun aStaleFailureNeverLandsOverANewerRequestUnderContention() {
+        repeat(CONTENTION_ROUNDS) { round ->
+            val racer = FakeEngine()
+
+            // Real threads on purpose: the race is between them.
+            @Suppress("InjectDispatcher")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val controller = DesktopVpnController(racer, paths, log, scope)
+            val held = CompletableDeferred<Unit>()
+            racer.capabilityGate = held
+            controller.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
+            racer.capabilityGate = null
+            val supersedeWithStop = round % 2 == 0
+            val together = CyclicBarrier(2)
+            val releaser =
+                thread {
+                    together.await()
+                    held.complete(Unit)
+                }
+            together.await()
+            if (supersedeWithStop) {
+                controller.stop()
+            } else {
+                controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            }
+            releaser.join()
+            val expected = if (supersedeWithStop) VpnState.Disconnected else VpnState.Connecting
+            assertTrue(
+                awaitReal { controller.state.value == expected && (supersedeWithStop || racer.starts == 1) },
+                "round $round: ${controller.state.value} (expected $expected, starts ${racer.starts})",
+            )
+            // The state must stay put once the stale request's failure has been dropped.
+            Thread.sleep(SETTLE_MS)
+            assertEquals(expected, controller.state.value, "round $round")
+            scope.cancel()
+        }
+    }
+
+    private fun awaitReal(condition: () -> Boolean): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REAL_WAIT_TIMEOUT_MS)
+        while (!condition() && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
+        return condition()
+    }
 
     @Test
     fun startWritesTheFilesAndReachesConnectedOnRunning() =
