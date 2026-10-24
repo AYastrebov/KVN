@@ -17,7 +17,11 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   workaround. `ProxyAddress` chooses that address — the first A record, AAAA
   only when it is all there is — and the prefix length by family, `/32` or
   `/128`; an AAAA answer used to be excluded as a `/32` of IPv6 space (see
-  `docs/known-issues-ipv6-leak.md`, "What fix 1 broke").
+  `docs/known-issues-ipv6-leak.md`, "What fix 1 broke"). The rewrite of the
+  parsed config to that literal — hostname kept as SNI where TLS or REALITY
+  needs it — is `ServerConfig.withResolvedHost` in `shared`, since 2026-10-24
+  also what the desktop controller uses; a hostname left in the engine's
+  config made shoes resolve it through the tunnel being brought up.
 - The tunnel's addressing (both families, and the `::/0` route that captures
   IPv6 so it can be dropped) lives in `TunInterface.kt`.
 

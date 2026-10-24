@@ -168,6 +168,13 @@ The proxy's own address stays IPv4 either way: `exclude` goes through the
 IPv4 default gateway, the desktop resolver prefers A records, and a v6-only
 proxy is refused by the daemon with that reason. The engine log says which
 shape a session got (`ipv6: carried` / `dropped by the daemon's routes`).
+The YAML's chain address is the **resolved literal**, never the link's
+hostname (`ServerConfig.withResolvedHost`, shared with Android): the daemon's
+host route excludes that literal, and a hostname left in the YAML makes
+shoes resolve it itself, through a resolver the daemon has just pointed at
+the tunnel — on a dual-stack name the v6 answer went into the tunnel being
+brought up, and an AmneziaWG peer never saw a handshake (2026-10-24). A TLS
+or REALITY config keeps the hostname as SNI.
 A crash is simpler with v6 carried than dropped: the via-device routes and
 the ULA die with the device, so only the v4 exclusion route is left for the
 restarted daemon to undo. Design:
