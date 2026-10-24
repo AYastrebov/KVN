@@ -26,6 +26,7 @@ class SimulatedEngine(
     private val connectDelay: Duration = DEFAULT_CONNECT_DELAY,
     private val tick: Duration = DEFAULT_TICK,
     private val random: Random = Random.Default,
+    private val capabilities: Set<String> = emptySet(),
 ) : DesktopEngine {
     private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = EVENT_BUFFER)
     override val events: Flow<EngineEvent> = _events.asSharedFlow()
@@ -61,6 +62,9 @@ class SimulatedEngine(
 
     // currentState() is inherited as null: a simulation has no session that
     // outlives the process, so there is never anything to adopt.
+
+    /** Whatever the test or the host asked for — a simulation has no host to ask. */
+    override suspend fun capabilities(): Set<String> = capabilities
 
     private companion object {
         val DEFAULT_CONNECT_DELAY = 1500.milliseconds

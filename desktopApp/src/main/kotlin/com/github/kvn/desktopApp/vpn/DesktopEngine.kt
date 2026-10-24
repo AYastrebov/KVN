@@ -53,6 +53,16 @@ interface DesktopEngine {
      * controller stays [com.github.kvn.engine.VpnState.Disconnected].
      */
     suspend fun currentState(): EngineState? = null
+
+    /**
+     * What the engine's host can do, as the daemon reports it in `Hello` —
+     * `routes`, `dns`, `ipv6` (see [CAPABILITY_IPV6]). Read before the config
+     * is generated, because the config's shape depends on it. Empty when the
+     * engine cannot say, which the controller treats as "assume nothing":
+     * the simulated engine reports what it was told, a daemon that is not
+     * answering reports nothing and is asked again next time.
+     */
+    suspend fun capabilities(): Set<String> = emptySet()
 }
 
 sealed interface EngineEvent {

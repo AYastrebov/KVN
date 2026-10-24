@@ -221,7 +221,10 @@ class KVNVpnService : VpnService() {
 
         shoesSession.start(
             pfd = pfd,
-            yamlFor = { tunFd -> ShoesConfigGenerator.generate(cfg, tunFd, activeDns) },
+            // IPv6 is carried, not dropped: TunInterface routes it into the
+            // tunnel, and the proxy reaches v6 destinations itself. Not yet
+            // observed on a device -- see docs/known-issues-ipv6-leak.md.
+            yamlFor = { tunFd -> ShoesConfigGenerator.generate(cfg, tunFd, activeDns, carryIpv6 = true) },
             protect = { fd -> protect(fd) },
             onTrafficUpdate = { upload, download ->
                 val current = VpnStateHolder.state.value

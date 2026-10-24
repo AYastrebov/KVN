@@ -29,11 +29,12 @@ data class TunRoute(
  * disclosing the exit IP, which is the single thing this project exists to
  * prevent.
  *
- * So v6 is captured rather than left alone, and then dropped: the generated
- * shoes config carries a `::/0` block rule, and Happy Eyeballs falls back to v4
- * through the proxy. Carrying v6 to the proxy instead is the better end state
- * and a larger change — the destination travels inside VLESS, so the proxy
- * needs no v6 of its own — but blocking closes the disclosure now.
+ * So v6 is captured rather than left alone, and carried: the generated shoes
+ * config (`carryIpv6 = true` in `KVNVpnService`) proxies v6 destinations like
+ * v4 — the destination travels inside the protocol, so the proxy needs no v6
+ * of its own, only v6 egress. From 2026-10-06 to 2026-10-24 the config dropped
+ * v6 instead, with a `::/0` block rule; carrying is the end state the
+ * known-issues doc named.
  *
  * See `docs/known-issues-ipv6-leak.md`.
  */
