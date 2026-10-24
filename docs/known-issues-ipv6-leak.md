@@ -80,15 +80,20 @@ Option 1 is small and should not wait for option 2.
 ## What fix 1 broke
 
 Capturing v6 changed what happens when the *proxy's own hostname* resolves to
-an IPv6 address. `resolveHost` pre-resolves with `InetAddress.getByName`,
+an IPv6 address. `resolveHost` pre-resolved with `InetAddress.getByName`,
 which on a dual-stack device returns the AAAA address under RFC 6724, and
-`KVNVpnService` then excludes it from the tunnel with a hardcoded
+`KVNVpnService` then excluded it from the tunnel with a hardcoded
 `IpPrefix(proxyAddr, 32)`. That prefix length is right for v4 and legal but
-wrong for v6: it excludes a /32 of IPv6 space — on the order of 2^96
-addresses — from the tunnel, so a large swath of the internet bypasses the
-VPN in the clear. Shipped in beta2. Both halves need fixing: prefer the A
-record when resolving, since the tunnel drops v6 anyway, and take the prefix
-length from the address family instead of hardcoding 32.
+wrong for v6: it excluded a /32 of IPv6 space — on the order of 2^96
+addresses — from the tunnel, so a large swath of the internet bypassed the
+VPN in the clear. Shipped in beta2.
+
+**Fixed 2026-10-24**, both halves, in `ProxyAddress`: the host is resolved
+with `getAllByName` and the first A record wins, with AAAA used only when it
+is all there is — the tunnel drops v6 anyway, so a v4 proxy address is the
+one that costs nothing — and the exclusion's prefix length comes from the
+address's family, `/32` or `/128`. Each half has a unit test; neither has
+been observed on a device.
 
 ## Verify before and after
 
