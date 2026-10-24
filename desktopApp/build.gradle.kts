@@ -100,6 +100,18 @@ dependencies {
     implementation(variantOf(libs.netty.transport.native.epoll) { classifier("linux-x86_64") })
     implementation(variantOf(libs.netty.transport.native.epoll) { classifier("linux-aarch_64") })
 
+    // The status indicator's Linux half: a StatusNotifierItem and
+    // org.freedesktop.Notifications over the session bus. Declared on every
+    // platform, like the transports above, so one build is what gets tested;
+    // on macOS and Windows there is no session bus to reach and the code is
+    // inert. The transport is the JDK's own AF_UNIX channel — no native
+    // library, the same mechanism DaemonChannel's NIO branch uses. slf4j-nop
+    // gives dbus-java's slf4j-api a provider, or it prints a warning at every
+    // start; its logging is not wanted beside Kermit.
+    implementation(libs.dbus.java.core)
+    implementation(libs.dbus.java.transport.native.unixsocket)
+    runtimeOnly(libs.slf4j.nop)
+
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.grpc.inprocess)
@@ -139,7 +151,14 @@ compose.desktop {
             // is trimmed to the modules it can see used, and it cannot see
             // reflection-based JNI usage inside KSafe/DataStore, so this must
             // be listed explicitly — do not remove it as "unused".
-            modules("jdk.unsupported")
+            //
+            // dbus-java authenticates to the session bus with the caller's
+            // uid, read through com.sun.security.auth.module.UnixSystem in
+            // jdk.security.auth — reflectively, so jlink's own scan does not
+            // see it either. Without the module a packaged KVN fails the bus
+            // handshake with NoClassDefFoundError and has neither tray icon
+            // nor notifications on Linux. `suggestRuntimeModules` names it.
+            modules("jdk.unsupported", "jdk.security.auth")
 
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))

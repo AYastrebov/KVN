@@ -1,6 +1,9 @@
 package com.github.kvn.viewmodel
 
 import com.github.kvn.engine.AmneziaWgConfig
+import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
@@ -9,6 +12,7 @@ import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
+import com.github.kvn.engine.decodeCustomDnsOrNull
 import com.github.kvn.engine.maskAddress
 import com.github.kvn.engine.parseShareLink
 import kotlinx.serialization.Serializable
@@ -140,3 +144,21 @@ fun SavedConfig.displayNameMasked(hide: Boolean): String =
     } else {
         displayName
     }
+
+/**
+ * The persisted DNS selection as a [DnsChoice]. One decoder for the two
+ * readers — the view model at load and the desktop status indicator's
+ * Connect — so they cannot drift. Anything unparseable is [DnsChoice.Default].
+ */
+fun ConfigSnapshot.dnsChoice(): DnsChoice =
+    if (dnsProvider == DNS_CHOICE_CUSTOM_NAME) {
+        decodeCustomDnsOrNull(customDns) ?: DnsChoice.Default
+    } else {
+        DnsProvider.entries
+            .firstOrNull { it.name == dnsProvider }
+            ?.let { DnsChoice.Preset(it) }
+            ?: DnsChoice.Default
+    }
+
+/** The selected config, else the first, else null — the view model's rule at load. */
+fun ConfigSnapshot.selectedConfig(): SavedConfig? = configs.firstOrNull { it.id == selectedId } ?: configs.firstOrNull()

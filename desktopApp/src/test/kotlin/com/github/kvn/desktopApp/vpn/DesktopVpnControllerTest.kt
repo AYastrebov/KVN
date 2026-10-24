@@ -427,6 +427,18 @@ class DesktopVpnControllerTest {
         }
 
     @Test
+    fun adoptedSaysWhetherConnectedWasFoundOrStarted() =
+        runTest {
+            engine.current = EngineState(running = true, uploadBytes = 1, downloadBytes = 1)
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            runCurrent()
+            assertIs<VpnState.Connected>(controller.state.value)
+            assertTrue(controller.adopted.value, "a session found at startup is adopted")
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            assertFalse(controller.adopted.value, "a start of our own clears it before Connecting is published")
+        }
+
+    @Test
     fun adoptsARunningSessionOnConstruction() =
         runTest {
             engine.current = EngineState(running = true, uploadBytes = 12, downloadBytes = 34)

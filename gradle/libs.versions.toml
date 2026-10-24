@@ -24,6 +24,11 @@ grpcKotlin = "1.5.0"
 # replaced by `haze-blur-materials` — we use no presets, so it is simply gone.
 haze = "2.0.1"
 kermit = "2.2.0"
+# dbus-java: the status indicator's StatusNotifierItem and notifications on
+# Linux. 5.x needs Java 17, which is the project's target. slf4j-nop silences
+# its transitive slf4j-api; the project logs through Kermit.
+dbusJava = "5.1.1"
+slf4j = "2.0.17"
 kotlin = "2.5.0-Beta2"
 kotlinTestJunit = "2.5.0-Beta2"
 kotlinx-coroutines = "1.11.0"
@@ -106,6 +111,9 @@ multiplatformSettings = { module = "com.russhwolf:multiplatform-settings-no-arg"
 navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "androidx-navigationEvent" }
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
 netty-transport-native-epoll = { module = "io.netty:netty-transport-native-epoll", version.ref = "netty" }
+dbus-java-core = { module = "com.github.hypfvieh:dbus-java-core", version.ref = "dbusJava" }
+dbus-java-transport-native-unixsocket = { module = "com.github.hypfvieh:dbus-java-transport-native-unixsocket", version.ref = "dbusJava" }
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 netty-transport-native-kqueue = { module = "io.netty:netty-transport-native-kqueue", version.ref = "netty" }
 protobuf-kotlin = { module = "com.google.protobuf:protobuf-kotlin", version.ref = "protobuf" }
 protobuf-protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }

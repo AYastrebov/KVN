@@ -17,6 +17,7 @@ KVN/
 ├── androidApp/           # Android app (Activity + VpnService + shoes AAR)
 │   └── libs/             # shoes-release.aar (gitignored, fetched by downloadShoesAndroid)
 ├── desktopApp/           # Desktop app (Compose for Desktop window, `DesktopVpnController` + `ShoesDaemonEngine` / `SimulatedEngine`)
+│   └── …/tray/           # Status indicator: StatusNotifierItem + dbusmenu on Linux, Compose Tray elsewhere
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
 │   └── KVNTunnel/        # Network Extension (pure Swift, subclasses ShoesPacketTunnelProvider)

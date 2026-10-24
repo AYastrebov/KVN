@@ -119,4 +119,25 @@
     <string name="settings_platform">Platform</string>
     <string name="settings_copy_diagnostics">Diagnose kopiëren</string>
     <string name="settings_diagnostics_copied">Diagnose gekopieerd</string>
+    <string name="tray_open">KVN openen</string>
+    <string name="tray_connect">Verbinden</string>
+    <string name="tray_disconnect">Verbreken</string>
+    <string name="tray_quit">Afsluiten</string>
+    <string name="tray_tooltip_disconnected">KVN — niet verbonden</string>
+    <string name="tray_tooltip_connecting">KVN — verbinden met %1$s</string>
+    <string name="tray_tooltip_connected">KVN — verbonden met %1$s</string>
+    <string name="tray_tooltip_error">KVN — fout</string>
+    <string name="notify_connected_title">Verbonden</string>
+    <string name="notify_connected_body">Het verkeer loopt nu via %1$s.</string>
+    <string name="notify_disconnected_title">Verbroken</string>
+    <string name="notify_disconnected_body">Het verkeer gaat weer rechtstreeks naar buiten.</string>
+    <string name="notify_error_title">VPN-fout</string>
+    <string name="notify_adopted_title">Al verbonden</string>
+    <string name="notify_adopted_body">Er liep al een sessie via %1$s voordat KVN werd geopend.</string>
+    <string name="quit_title">KVN afsluiten</string>
+    <string name="quit_body_connected">De VPN is verbonden. De tunnel draait in de systeemhelper en blijft bestaan als KVN afsluit zonder te verbreken — zonder pictogram dat het nog laat zien.</string>
+    <string name="quit_body_uncertain">KVN kon niet bevestigen dat de VPN verbroken is. De tunnel draait in de systeemhelper en blijft mogelijk bestaan als KVN afsluit — zonder pictogram dat het nog laat zien.</string>
+    <string name="quit_disconnect_and_quit">Verbreken en afsluiten</string>
+    <string name="quit_keep_tunnel">Afsluiten, tunnel behouden</string>
+    <string name="quit_cancel">Annuleren</string>
 </resources>

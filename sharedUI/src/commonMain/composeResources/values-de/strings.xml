@@ -119,4 +119,25 @@
     <string name="settings_platform">Plattform</string>
     <string name="settings_copy_diagnostics">Diagnose kopieren</string>
     <string name="settings_diagnostics_copied">Diagnose kopiert</string>
+    <string name="tray_open">KVN öffnen</string>
+    <string name="tray_connect">Verbinden</string>
+    <string name="tray_disconnect">Trennen</string>
+    <string name="tray_quit">Beenden</string>
+    <string name="tray_tooltip_disconnected">KVN — nicht verbunden</string>
+    <string name="tray_tooltip_connecting">KVN — verbinde mit %1$s</string>
+    <string name="tray_tooltip_connected">KVN — verbunden mit %1$s</string>
+    <string name="tray_tooltip_error">KVN — Fehler</string>
+    <string name="notify_connected_title">Verbunden</string>
+    <string name="notify_connected_body">Der Datenverkehr läuft jetzt über %1$s.</string>
+    <string name="notify_disconnected_title">Getrennt</string>
+    <string name="notify_disconnected_body">Der Datenverkehr geht wieder direkt hinaus.</string>
+    <string name="notify_error_title">VPN-Fehler</string>
+    <string name="notify_adopted_title">Bereits verbunden</string>
+    <string name="notify_adopted_body">Eine Sitzung über %1$s lief schon, bevor KVN geöffnet wurde.</string>
+    <string name="quit_title">KVN beenden</string>
+    <string name="quit_body_connected">Das VPN ist verbunden. Den Tunnel betreibt der Systemhelfer; er bleibt bestehen, wenn KVN ohne Trennen beendet wird — und kein Symbol zeigt ihn mehr an.</string>
+    <string name="quit_body_uncertain">KVN konnte nicht bestätigen, dass das VPN getrennt ist. Den Tunnel betreibt der Systemhelfer; er bleibt womöglich bestehen, wenn KVN beendet wird — und kein Symbol zeigt ihn mehr an.</string>
+    <string name="quit_disconnect_and_quit">Trennen und beenden</string>
+    <string name="quit_keep_tunnel">Beenden, Tunnel behalten</string>
+    <string name="quit_cancel">Abbrechen</string>
 </resources>

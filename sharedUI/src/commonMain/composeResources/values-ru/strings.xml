@@ -119,4 +119,25 @@
     <string name="settings_platform">Платформа</string>
     <string name="settings_copy_diagnostics">Скопировать диагностику</string>
     <string name="settings_diagnostics_copied">Диагностика скопирована</string>
+    <string name="tray_open">Открыть KVN</string>
+    <string name="tray_connect">Подключить</string>
+    <string name="tray_disconnect">Отключить</string>
+    <string name="tray_quit">Выйти</string>
+    <string name="tray_tooltip_disconnected">KVN — не подключено</string>
+    <string name="tray_tooltip_connecting">KVN — подключение к %1$s</string>
+    <string name="tray_tooltip_connected">KVN — подключено к %1$s</string>
+    <string name="tray_tooltip_error">KVN — ошибка</string>
+    <string name="notify_connected_title">Подключено</string>
+    <string name="notify_connected_body">Трафик теперь идёт через %1$s.</string>
+    <string name="notify_disconnected_title">Отключено</string>
+    <string name="notify_disconnected_body">Трафик снова идёт напрямую.</string>
+    <string name="notify_error_title">Ошибка VPN</string>
+    <string name="notify_adopted_title">Уже подключено</string>
+    <string name="notify_adopted_body">Сессия через %1$s работала ещё до запуска KVN.</string>
+    <string name="quit_title">Выход из KVN</string>
+    <string name="quit_body_connected">VPN подключён. Туннель держит системный помощник, и он останется, если выйти из KVN без отключения — а значка, который бы это показывал, больше не будет.</string>
+    <string name="quit_body_uncertain">KVN не смог подтвердить, что VPN отключён. Туннель держит системный помощник, и он может остаться, если выйти из KVN — а значка, который бы это показывал, больше не будет.</string>
+    <string name="quit_disconnect_and_quit">Отключить и выйти</string>
+    <string name="quit_keep_tunnel">Выйти, оставить туннель</string>
+    <string name="quit_cancel">Отмена</string>
 </resources>

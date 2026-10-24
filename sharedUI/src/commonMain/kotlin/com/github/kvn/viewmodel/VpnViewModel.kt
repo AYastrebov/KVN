@@ -4,10 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
 import com.github.kvn.engine.DnsChoice
-import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.decodeCustomDnsOrNull
 import com.github.kvn.engine.encodeToJson
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.latency.ServerProbeRunner
@@ -89,17 +87,8 @@ class VpnViewModel(
         viewModelScope.launch {
             val snapshot = store.load()
             configs.value = snapshot.configs
-            selectedConfig.value = snapshot.configs.firstOrNull { it.id == snapshot.selectedId }
-                ?: snapshot.configs.firstOrNull()
-            dnsChoice.value =
-                if (snapshot.dnsProvider == DNS_CHOICE_CUSTOM_NAME) {
-                    decodeCustomDnsOrNull(snapshot.customDns) ?: DnsChoice.Default
-                } else {
-                    DnsProvider.entries
-                        .firstOrNull { it.name == snapshot.dnsProvider }
-                        ?.let { DnsChoice.Preset(it) }
-                        ?: DnsChoice.Default
-                }
+            selectedConfig.value = snapshot.selectedConfig()
+            dnsChoice.value = snapshot.dnsChoice()
             sortByLatency.value = snapshot.sortByLatency
             hideAddresses.value = snapshot.hideAddresses
             themeMode.value = ThemeMode.fromNameOrDefault(snapshot.themeMode)

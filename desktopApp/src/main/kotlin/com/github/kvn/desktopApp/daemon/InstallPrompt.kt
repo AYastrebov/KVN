@@ -46,7 +46,7 @@ fun shouldOfferInstall(
  * choice in `main()` is made from the answer — and throws if it is already on
  * the EDT, hence the guard.
  */
-private fun onEventThread(body: () -> Unit) {
+internal fun onEventThread(body: () -> Unit) {
     if (SwingUtilities.isEventDispatchThread()) body() else SwingUtilities.invokeAndWait(body)
 }
 
