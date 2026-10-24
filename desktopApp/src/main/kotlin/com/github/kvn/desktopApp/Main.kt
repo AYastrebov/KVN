@@ -116,8 +116,8 @@ internal fun selectEngine(
     osName: String,
     socketExists: Boolean,
     scope: CoroutineScope,
+    paths: DesktopPaths,
     openChannel: () -> ManagedChannel = { DaemonChannel.open(DaemonPaths.socket) },
-    paths: DesktopPaths = DesktopPaths.forCurrentUser(),
 ): TunnelEngine {
     if (!hasDaemon(osName) || !socketExists) {
         return SimulatedEngine(scope)

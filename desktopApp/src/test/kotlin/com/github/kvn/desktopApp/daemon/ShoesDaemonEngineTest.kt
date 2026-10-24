@@ -49,6 +49,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import io.grpc.Status as GrpcStatus
 import java.nio.file.Paths as NioPaths
@@ -266,7 +267,7 @@ class ShoesDaemonEngineTest {
     /**
      * The daemon takes the YAML in the request; the file beside it is the
      * diagnostic copy a user pastes into a report. Same bytes, owner-only,
-     * written before the request goes out.
+     * written after the handshake and before the request goes out.
      */
     @Test
     fun startWritesTheDiagnosticYamlOwnerOnly() =
@@ -498,6 +499,10 @@ class ShoesDaemonEngineTest {
             assertTrue("9.9.9" in message, "the daemon's own version should be named: $message")
             assertEquals(1, helloCalls.get(), "the handshake must precede Start, not follow it")
             assertEquals(null, startRequest, "a config must not be handed to a daemon we cannot talk to")
+            assertFalse(
+                SystemFileSystem.exists(paths.configYaml),
+                "a refused handshake must leave no credential-bearing diagnostic copy behind",
+            )
         }
 
     @Test

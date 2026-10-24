@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -309,6 +310,38 @@ class TunnelControllerTest {
             assertEquals(expected, c.state.value, "round $round")
             scope.cancel()
         }
+    }
+
+    /**
+     * A `state` collector can be resumed on the publishing thread, inside
+     * the publication itself — `Dispatchers.Unconfined` here, and in the UI
+     * `Main.immediate`, which Compose uses — and may react by calling back
+     * into the controller. The publication must therefore hold no lock the
+     * callback would need: a spin lock there spun forever on its own thread,
+     * and `start()` never returned. The thread is a daemon so that failure
+     * cannot also hang the test JVM.
+     */
+    @Test
+    fun aCollectorResumedInsideAPublicationMayCallBackWithoutDeadlock() {
+        @Suppress("InjectDispatcher")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val c = controller(scope = scope)
+        val seen = CopyOnWriteArrayList<VpnState>()
+        @Suppress("InjectDispatcher")
+        scope.launch(Dispatchers.Unconfined) {
+            c.state.collect { state ->
+                seen += state
+                if (state == VpnState.Connecting) c.stop()
+            }
+        }
+        val starter = thread(isDaemon = true) { c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare)) }
+        starter.join(REAL_WAIT_TIMEOUT_MS)
+        assertFalse(starter.isAlive, "start() never returned: the publication deadlocked on its own collector")
+        assertTrue(awaitReal { c.state.value == VpnState.Disconnected }, "settled at ${c.state.value}")
+        assertEquals(VpnState.Disconnected, seen.first())
+        assertTrue(VpnState.Connecting in seen, seen.toString())
+        assertEquals(0, engine.starts, "the stop issued from inside the Connecting publication superseded the start")
+        scope.cancel()
     }
 
     private fun awaitReal(condition: () -> Boolean): Boolean {
@@ -628,6 +661,7 @@ class TunnelControllerTest {
         private val stopGate: CompletableDeferred<Unit>,
     ) : TunnelEngine {
         private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+        override val resolvesProxy: Boolean = true
         override val events: Flow<EngineEvent> = flow
         var starts = 0
         var stops = 0
@@ -649,6 +683,7 @@ class TunnelControllerTest {
     /** Like [FakeEngine], but [start] throws — the routine failure mode of a real engine. */
     private class ThrowingStartEngine : TunnelEngine {
         private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+        override val resolvesProxy: Boolean = true
         override val events: Flow<EngineEvent> = flow
 
         override suspend fun start(plan: TunnelPlan): Unit = error("boom")
@@ -659,6 +694,7 @@ class TunnelControllerTest {
     /** Like [FakeEngine], but [stop] throws — the failure this class must survive without lying. */
     private class ThrowingStopEngine : TunnelEngine {
         private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+        override val resolvesProxy: Boolean = true
         override val events: Flow<EngineEvent> = flow
         var starts = 0
 

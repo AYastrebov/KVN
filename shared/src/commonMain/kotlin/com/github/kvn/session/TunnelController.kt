@@ -9,19 +9,19 @@ import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.AtomicLong
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.concurrent.atomics.incrementAndFetch
 
 private val log = Logger.withTag("KVN/Tunnel")
 
@@ -38,14 +38,29 @@ private val log = Logger.withTag("KVN/Tunnel")
  * service's in-process engine, the iOS Network Extension bridge — and gets
  * only [TunnelEngine.start], [TunnelEngine.stop] and its own events.
  */
-@OptIn(ExperimentalAtomicApi::class)
 class TunnelController(
     private val engine: TunnelEngine,
     private val sessionLog: SessionLog,
     private val scope: CoroutineScope,
 ) : VpnController {
-    private val _state = MutableStateFlow<VpnState>(VpnState.Disconnected)
-    override val state: StateFlow<VpnState> = _state.asStateFlow()
+    /**
+     * The generation and the state it belongs to, as one value, so "bump
+     * and publish" and "publish only if still current" are single
+     * compare-and-set steps on the flow itself — no lock. The desktop
+     * original used a JVM monitor; a spin lock in common code was tried and
+     * is not reentrant, and a `state` collector resuming inline (Unconfined,
+     * `Main.immediate`) that reacts by calling [start] or [stop] would have
+     * spun forever on its own thread.
+     */
+    private data class Current(
+        val generation: Long,
+        val state: VpnState,
+    )
+
+    private val current = MutableStateFlow(Current(generation = 0, state = VpnState.Disconnected))
+
+    /** [current]'s state alone; equal consecutive states are not re-emitted, as a `StateFlow` promises. */
+    override val state: StateFlow<VpnState> = MappedStateFlow(current) { it.state }
 
     /** Nothing here asks for a runtime permission — the platform's adapter around this does, if it must. */
     override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow<VpnWarning>().asSharedFlow()
@@ -73,34 +88,15 @@ class TunnelController(
      */
     private val engineLock = Mutex()
 
-    /**
-     * Answers "is my queued request still the latest one?" for a `start()`
-     * or `stop()` coroutine waiting on [engineLock]. A state-based check
-     * ([isStopping]) cannot answer this: by the time a queued coroutine
-     * runs, the state may have moved on for reasons unrelated to whether a
-     * *newer* request has since superseded it. `start()` and `stop()` each
-     * increment this synchronously (before launching), capture the value
-     * they bumped it to, and a queued coroutine compares its captured value
-     * against the current one once it holds the lock. See the interleaving
-     * analysis on [start] and [stop].
-     *
-     * Bumped and compared only under [requests], together with the state
-     * write that belongs to the step — see [newRequest] and [publishIfCurrent].
-     */
-    private val requestGeneration = AtomicLong(0)
-
-    /**
-     * Makes "bump the generation and publish the state that goes with it"
-     * and "publish only if my generation is still current" single steps.
-     * Without it, a request that checked its generation could publish Error
-     * *after* a newer `start()` had already published Connecting and bumped,
-     * and the newer session's Running would then be ignored (Error is
-     * sticky). The sections are a field read and a write — never a suspend,
-     * never engine I/O — so a spin lock is right, and the only lock common
-     * code has without a dependency; [engineLock] stays the lock for the
-     * engine calls.
-     */
-    private val requests = SpinLock()
+    // The request generation answers "is my queued request still the latest
+    // one?" for a start() or stop() coroutine waiting on engineLock. A
+    // state-based check (isStopping) cannot: by the time a queued coroutine
+    // runs, the state may have moved on for reasons unrelated to whether a
+    // *newer* request has since superseded it. start() and stop() each mint
+    // a generation synchronously (before launching) with the state that goes
+    // with it, capture it, and a queued coroutine compares its captured value
+    // against the current one once it holds the lock — see newRequest and
+    // publishIfCurrent, and the interleaving analysis on start and stop.
 
     init {
         // UNDISPATCHED so the subscription is live before the constructor
@@ -120,14 +116,15 @@ class TunnelController(
                 runCatching { engine.currentState() }
                     .onFailure { if (it is CancellationException) throw it }
                     .getOrNull()
-            if (existing != null && existing.running && _state.value == VpnState.Disconnected) {
+            if (existing != null && existing.running && current.value.state == VpnState.Disconnected) {
                 sessionLog.append("adopted a session already running")
                 _adopted.value = true
-                _state.value =
+                val found =
                     VpnState.Connected(
                         uploadBytes = existing.uploadBytes,
                         downloadBytes = existing.downloadBytes,
                     )
+                current.update { if (it.state == VpnState.Disconnected) it.copy(state = found) else it }
             }
         }
     }
@@ -138,8 +135,8 @@ class TunnelController(
     ) {
         _adopted.value = false
         // Published and minted as one step, synchronously, before this
-        // request's coroutine is even launched — see requestGeneration's
-        // kdoc and the interleaving analysis below.
+        // request's coroutine is even launched — see the note on the request
+        // generation above and the interleaving analysis below.
         val myGeneration = newRequest(VpnState.Connecting)
         scope.launch {
             // What the engine's host can do decides the config's shape, so it
@@ -166,7 +163,7 @@ class TunnelController(
                 // was requested after this one, myGeneration is stale and the
                 // engine must not be started — whichever request is current
                 // owns starting or stopping it instead.
-                if (requestGeneration.load() != myGeneration) {
+                if (current.value.generation != myGeneration) {
                     sessionLog.append("start skipped — superseded by a later request")
                     return@withLock
                 }
@@ -189,10 +186,11 @@ class TunnelController(
     }
 
     override fun stop() {
-        if (_state.value is VpnState.Disconnected) return
-        // Published and minted as one step — see requestGeneration's kdoc. A
-        // stop that completes slowly must not clobber a start that was
-        // requested (and so bumped the generation) while it was in flight.
+        if (current.value.state is VpnState.Disconnected) return
+        // Published and minted as one step — see the note on the request
+        // generation. A stop that completes slowly must not clobber a start
+        // that was requested (and so bumped the generation) while it was in
+        // flight.
         val myGeneration = newRequest(VpnState.Disconnecting)
         sessionLog.append("stop requested")
         scope.launch {
@@ -295,27 +293,26 @@ class TunnelController(
         }
     }
 
-    /** Publishes [state] and mints the generation that owns it, as one step under [requests]. */
+    /** Publishes [state] and mints the generation that owns it, as one compare-and-set. */
     private fun newRequest(state: VpnState): Long =
-        requests.locked {
-            _state.value = state
-            requestGeneration.incrementAndFetch()
-        }
+        current.updateAndGet { Current(generation = it.generation + 1, state = state) }.generation
 
     /**
-     * Publishes [state] only while [generation] is still the current one,
-     * under [requests], so no newer request can slip its own publication in
-     * between the check and the write. Returns whether it was published.
+     * Publishes [state] only while [generation] is still the current one, as
+     * one compare-and-set, so no newer request can slip its own publication
+     * in between the check and the write. Returns whether it was published.
      */
     private fun publishIfCurrent(
         generation: Long,
         state: VpnState,
-    ): Boolean =
-        requests.locked {
-            val current = requestGeneration.load() == generation
-            if (current) _state.value = state
-            current
+    ): Boolean {
+        var published = false
+        current.update {
+            published = it.generation == generation
+            if (published) it.copy(state = state) else it
         }
+        return published
+    }
 
     private fun onEvent(event: EngineEvent) {
         when (event) {
@@ -333,14 +330,20 @@ class TunnelController(
                 // it, so Connecting is exactly the state a legitimate
                 // Running arrives in — including a reconnect, since start()
                 // sets Connecting again first.
-                if (_state.value == VpnState.Connecting) {
+                if (current.value.state == VpnState.Connecting) {
                     sessionLog.append("engine running — connected")
-                    _state.value = VpnState.Connected()
+                    current.update {
+                        if (it.state == VpnState.Connecting) it.copy(state = VpnState.Connected()) else it
+                    }
                 }
             }
             is EngineEvent.Traffic ->
-                if (_state.value is VpnState.Connected) {
-                    _state.value = VpnState.Connected(event.uploadBytes, event.downloadBytes)
+                current.update {
+                    if (it.state is VpnState.Connected) {
+                        it.copy(state = VpnState.Connected(event.uploadBytes, event.downloadBytes))
+                    } else {
+                        it
+                    }
                 }
             is EngineEvent.Died -> onDied(event.reason)
         }
@@ -351,34 +354,42 @@ class TunnelController(
         if (isStopping()) return
         val message = reason ?: "The engine stopped unexpectedly"
         sessionLog.append("engine died: $message")
-        _state.value = VpnState.Error(message)
+        current.update { it.copy(state = VpnState.Error(message)) }
     }
 
     /** True while a user-requested stop is in flight or has already landed. */
     private fun isStopping(): Boolean {
-        val current = _state.value
-        return current is VpnState.Disconnecting || current is VpnState.Disconnected
+        val state = current.value.state
+        return state is VpnState.Disconnecting || state is VpnState.Disconnected
     }
 }
 
 /**
- * A spin lock over one atomic flag — the only non-suspending lock common
- * Kotlin offers without a library, and the right one for critical sections
- * that are a field read and a write. Never held across a suspend or I/O.
+ * [source] seen through [transform], as a `StateFlow`: the current value is
+ * always the transform of the source's, and a collector gets it first and
+ * then every change, equal consecutive values skipped as the contract asks.
+ * Lets the controller keep one record as its source of truth and still
+ * expose the plain state.
  */
-@OptIn(ExperimentalAtomicApi::class)
-private class SpinLock {
-    private val held = AtomicInt(0)
+@OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+private class MappedStateFlow<T, R>(
+    private val source: StateFlow<T>,
+    private val transform: (T) -> R,
+) : StateFlow<R> {
+    override val value: R get() = transform(source.value)
 
-    inline fun <T> locked(block: () -> T): T {
-        @Suppress("ControlFlowWithEmptyBody")
-        while (!held.compareAndSet(expectedValue = 0, newValue = 1)) {
-            // spin: the holder is a few instructions away from releasing
-        }
-        try {
-            return block()
-        } finally {
-            held.store(0)
+    override val replayCache: List<R> get() = listOf(value)
+
+    override suspend fun collect(collector: FlowCollector<R>): Nothing {
+        var last: Any? = Unset
+        source.collect { element ->
+            val mapped = transform(element)
+            if (last === Unset || last != mapped) {
+                last = mapped
+                collector.emit(mapped)
+            }
         }
     }
+
+    private object Unset
 }

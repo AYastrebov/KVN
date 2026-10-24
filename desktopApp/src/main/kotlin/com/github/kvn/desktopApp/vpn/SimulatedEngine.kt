@@ -34,6 +34,9 @@ class SimulatedEngine(
     private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = EVENT_BUFFER)
     override val events: Flow<EngineEvent> = _events.asSharedFlow()
 
+    /** A simulation dials nothing, so the controller must not look anything up for it — it may be offline. */
+    override val resolvesProxy: Boolean = false
+
     private var script: Job? = null
 
     /** The simulation reads nothing of the plan; a real engine's start is entirely about it. */

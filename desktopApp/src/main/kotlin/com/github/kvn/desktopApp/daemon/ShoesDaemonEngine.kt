@@ -87,6 +87,12 @@ class ShoesDaemonEngine(
     override val events: Flow<EngineEvent> = _events.asSharedFlow()
 
     /**
+     * The daemon excludes the literal the controller resolved from the
+     * tunnel; a hostname here would be looked up through the tunnel itself.
+     */
+    override val resolvesProxy: Boolean = true
+
+    /**
      * Set when a live status turns [EngineEvent.Running], cleared once any
      * `STOPPED` — live or discovered after a reconnect — has been handled.
      * Read only from [watchStatusForever]'s own coroutine and its callees;
@@ -122,14 +128,18 @@ class ShoesDaemonEngine(
         stopRequested = false
         sessionJob?.cancelAndJoin()
         val yaml = plan.yaml()
+        handshake()
         // A copy for diagnosis: the daemon takes the YAML in the Start
         // request, and this file is what a user can paste into a bug report —
         // the only thing that makes a rejected config readable after the
         // fact. Written right here, under the controller's lock and after its
         // generation check, so a superseded start never overwrites a newer
-        // one's. It carries credentials, so it is owner-only.
-        writeAtomically(paths.configYaml, yaml)
-        handshake()
+        // one's; after the handshake, so an absent or incompatible daemon
+        // leaves no credential-bearing file behind; and best-effort, since a
+        // full disk must not stop a tunnel the daemon would accept. It
+        // carries credentials, so it is owner-only.
+        runCatching { writeAtomically(paths.configYaml, yaml) }
+            .onFailure { log.w(it) { "could not keep the diagnostic copy of the config" } }
         client.start(
             yaml = yaml,
             exclude = listOf(plan.excludeAddress),

@@ -26,9 +26,11 @@ interface TunnelEngine {
      * the plan over (`TunnelPlan.resolved`) — the daemon and the Android
      * service need the literal they exclude from the tunnel — or leaves the
      * host as named for an engine that resolves it itself, like the iOS
-     * Network Extension (`TunnelPlan.of`).
+     * Network Extension (`TunnelPlan.of`). No default: each engine states
+     * it, since the wrong answer is either a lookup a simulation does not
+     * need or a start that throws on a platform that cannot look up.
      */
-    val resolvesProxy: Boolean get() = true
+    val resolvesProxy: Boolean
 
     /**
      * Starts the engine on [plan] and returns once the request is accepted —
@@ -61,10 +63,12 @@ interface TunnelEngine {
     suspend fun currentState(): EngineState? = null
 
     /**
-     * What the engine's host can do, as the daemon reports it in `Hello` —
-     * `routes`, `dns`, `ipv6` (see [CAPABILITY_IPV6]). Read before the config
-     * is generated, because the config's shape depends on it. Empty when the
-     * engine cannot say, which the controller treats as "assume nothing".
+     * What this engine's host can do — today the one string that matters is
+     * [CAPABILITY_IPV6]; the desktop daemon reports it in `Hello`, an Android
+     * or iOS engine states it from what its platform routes. Read before the
+     * config is generated, because the config's shape depends on it. Empty
+     * when the engine cannot say, which the controller treats as "assume
+     * nothing".
      */
     suspend fun capabilities(): Set<String> = emptySet()
 }
@@ -117,9 +121,4 @@ const val CAPABILITY_IPV6 = "ipv6"
  */
 fun interface SessionLog {
     fun append(line: String)
-}
-
-/** For a platform that keeps no such log. */
-object NoSessionLog : SessionLog {
-    override fun append(line: String) = Unit
 }

@@ -24,9 +24,9 @@ sealed class VpnWarning {
  *
  * Android wires this through to `KVNVpnService` over `startService` intents,
  * observing `VpnStateHolder` (the same state the service writes to). iOS runs a
- * real Network Extension tunnel. Desktop runs the real share-link → YAML →
- * files pipeline behind a `DesktopEngine` seam — simulated only at that seam,
- * until a real subprocess/extension engine lands there.
+ * real Network Extension tunnel. Desktop is the shared `TunnelController`
+ * over a `TunnelEngine` — the privileged daemon, or a simulation when there
+ * is none — which Android and iOS move onto in turn.
  *
  * The Compose-scoped prepare-consent / notification-permission launchers are
  * the responsibility of the platform's controller-construction site, not of
