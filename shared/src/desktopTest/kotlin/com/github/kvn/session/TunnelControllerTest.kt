@@ -389,6 +389,44 @@ class TunnelControllerTest {
         }
     }
 
+    /**
+     * The same reentrant order, but the engine rejects the second start — a
+     * real engine may, with the first tunnel still up. A rejected start owns
+     * nothing, so the pending stop must still take the engine down; had the
+     * failed attempt claimed ownership, the stop would skip and the first
+     * tunnel stay up under an Error.
+     */
+    @Test
+    fun aRejectedStartDoesNotKeepThePendingStopFromStoppingTheEngine() {
+        repeat(REENTRANT_ROUNDS) { round ->
+            val fake = FakeEngine().apply { resolvesProxy = false }
+
+            @Suppress("InjectDispatcher")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val c = controller(engine = fake, scope = scope, log = RecordingLog())
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            assertTrue(awaitReal { fake.starts == 1 }, "round $round: first start never reached the engine")
+            fake.startFailure = IllegalStateException("a session is already running")
+
+            @Suppress("InjectDispatcher")
+            scope.launch(Dispatchers.Unconfined) {
+                c.state.collect { state ->
+                    if (state == VpnState.Disconnecting) c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+                }
+            }
+            c.stop()
+
+            assertTrue(
+                awaitReal { fake.starts == 2 && fake.stops == 1 },
+                "round $round: ${fake.calls}, ${c.state.value}",
+            )
+            Thread.sleep(SETTLE_MS)
+            assertEquals(1, fake.stops, "round $round: the stop must take the engine down once")
+            assertIs<VpnState.Error>(c.state.value, "round $round")
+            scope.cancel()
+        }
+    }
+
     private fun awaitReal(condition: () -> Boolean): Boolean {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REAL_WAIT_TIMEOUT_MS)
         while (!condition() && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
@@ -767,6 +805,9 @@ class TunnelControllerTest {
         /** Every start and stop, in the order the engine saw them. */
         val calls = CopyOnWriteArrayList<String>()
 
+        /** When set, every start is counted and then rejected with it. */
+        var startFailure: Throwable? = null
+
         /** When set, the next [capabilities] call waits on it — an engine slow to answer. */
         var capabilityGate: CompletableDeferred<Unit>? = null
 
@@ -774,6 +815,7 @@ class TunnelControllerTest {
             starts++
             lastPlan = plan
             calls += "start"
+            startFailure?.let { throw it }
         }
 
         override suspend fun stop() {

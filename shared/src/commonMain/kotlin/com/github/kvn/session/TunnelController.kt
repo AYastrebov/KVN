@@ -89,7 +89,9 @@ class TunnelController(
     private val engineLock = Mutex()
 
     /**
-     * The generation of the last request whose `engine.start()` ran. Read and
+     * The generation of the last request whose `engine.start()` succeeded —
+     * not merely ran: a rejected start owns nothing, and the tunnel that may
+     * have made the engine reject it still has to come down. Read and
      * written under [engineLock] only. A stop that reaches the lock after a
      * *newer* start has already brought the engine up must leave it running:
      * that stop was superseded, and stopping would take the new session down
@@ -184,8 +186,8 @@ class TunnelController(
                 // check, never earlier: a start that resumed late (a slow
                 // capabilities() answer) must not hand the engine the old
                 // request's config under a newer request's name.
-                lastStarted = myGeneration
                 runCatching { engine.start(plan) }
+                    .onSuccess { lastStarted = myGeneration }
                     .onFailure { failure ->
                         // A start failure is the routine case for a real engine — a
                         // missing binary, a missing driver, an unapproved system
