@@ -8,7 +8,7 @@ import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
-import com.github.kvn.engine.resolveHostForDesktop
+import com.github.kvn.engine.resolveProxyHost
 import com.github.kvn.engine.supportsIpv6
 import com.github.kvn.engine.withResolvedHost
 import com.github.kvn.vpn.VpnController
@@ -312,7 +312,7 @@ class DesktopVpnController(
      * needs it. Returns null on failure, after publishing the error through
      * [fail] — kept out of [start] to stay within detekt's `ReturnCount`.
      */
-    @Suppress("RedundantSuspendModifier") // false positive: resolveHostForDesktop suspends inside runCatching
+    @Suppress("RedundantSuspendModifier") // false positive: resolveProxyHost suspends inside runCatching
     private suspend fun prepare(
         generation: Long,
         shareLink: String,
@@ -322,7 +322,7 @@ class DesktopVpnController(
         runCatching {
             val parsed = parseShareLink(shareLink)
             requirePortHoppingHasLiteralIp(parsed)
-            val config = parsed.withResolvedHost(resolveHostForDesktop(parsed.host))
+            val config = parsed.withResolvedHost(resolveProxyHost(parsed.host))
             val carryIpv6 = daemonCarriesIpv6 && config.supportsIpv6()
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6)
             Prepared(config, yaml, carryIpv6, originalHost = parsed.host)

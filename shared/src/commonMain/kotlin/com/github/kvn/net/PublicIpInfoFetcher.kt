@@ -43,13 +43,15 @@ private data class IpWhoIsFlag(
  * just hides the field; we never block the UI on this.
  */
 object PublicIpInfoFetcher {
+    private const val TIMEOUT_MS = 5_000L
+
     private val client by lazy {
         HttpClient {
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             install(HttpTimeout) {
-                requestTimeoutMillis = 5_000
-                connectTimeoutMillis = 5_000
-                socketTimeoutMillis = 5_000
+                requestTimeoutMillis = TIMEOUT_MS
+                connectTimeoutMillis = TIMEOUT_MS
+                socketTimeoutMillis = TIMEOUT_MS
             }
         }
     }

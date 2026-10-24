@@ -65,12 +65,15 @@ app or the extension.
 
 - Versions come from `gradle/libs.versions.toml` and nowhere else. Ask before
   adding a dependency.
-- Packages: `com.github.kvn.engine` in `shared`, `com.github.kvn` in
-  `sharedUI`. JVM target 17 everywhere, `desktopApp` included — its bytecode target is
+- Packages: `com.github.kvn.engine` for models and YAML in `shared`, plus the
+  platform-free `viewmodel` (the saved-config model), `storage`, `vpn`,
+  `diagnostics`, `latency` and `net` packages that moved there from
+  `sharedUI` on 2026-10-24; `com.github.kvn` in `sharedUI`. JVM target 17 everywhere, `desktopApp` included — its bytecode target is
   deliberately independent of the JetBrains Runtime 21 it runs on and ships. Android min SDK 24, compile 37,
   target 36.
-- `shared` holds models and YAML generation only — no engine code. The
-  engine is integrated per platform, at the app level.
+- `shared` holds models, YAML generation and platform-free session logic —
+  no engine *integration*: JNI, gRPC, the Network Extension and every OS API
+  stay in the apps. See `docs/superpowers/specs/2026-10-24-shared-core-design.md`.
 - JSON through kotlinx.serialization only; logging through Kermit.
 - User-visible strings through `Res.string`, never a literal: the app ships
   four languages.
