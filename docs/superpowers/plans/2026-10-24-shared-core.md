@@ -1,0 +1,77 @@
+# Shared Core Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** One copy of the non-UI, non-engine-integration logic the three apps share, living in `shared`, so a fix lands once.
+
+**Architecture:** Three phases. Phase 1 moves code that is already platform-free out of `sharedUI` into `shared` unchanged, unifies host resolution and deletes one duplicate fetcher. Phase 2 extracts the connect pipeline (`TunnelPlan`) and the small duplicated helpers. Phase 3 moves the desktop controller's state machine to `shared` over the engine seam and turns the Android service and the iOS controller into engine adapters.
+
+**Tech Stack:** Kotlin Multiplatform (`shared`, iOS targets included), Compose Multiplatform (`sharedUI`), Kotlin/JVM 17 (`desktopApp`), Android (`androidApp`), kotlin.test.
+
+**Spec:** `docs/superpowers/specs/2026-10-24-shared-core-design.md`
+
+## Global Constraints
+
+- `shared` is common code: every change compiles for iOS (`:shared:allTests`, `:sharedUI:build`). Backtick test names without commas.
+- Phase 1 moves files without renaming packages. Renames are a follow-up of their own.
+- Dependencies move between modules; none are added. Versions stay in `gradle/libs.versions.toml`.
+- Gate on a JDK 17 `JAVA_HOME`; never `ktlintFormat`; fix style by hand. A ktlint baseline is regenerated only to re-anchor lines, with per-rule counts compared before and after.
+- `AGENTS.md`'s rule is reworded in phase 1, not weakened: no engine integration in `shared`.
+
+---
+
+## Phase 1 — move what is already platform-free
+
+### Task 1: Move the config model, store and service interfaces to `shared`
+
+**Files (moved, packages unchanged):**
+- `sharedUI/src/commonMain/kotlin/com/github/kvn/viewmodel/SavedConfig.kt` → `shared/src/commonMain/kotlin/com/github/kvn/viewmodel/SavedConfig.kt`
+- `sharedUI/.../storage/ConfigStore.kt` → `shared/.../storage/ConfigStore.kt`
+- `sharedUI/.../diagnostics/DiagnosticsLog.kt` → `shared/.../diagnostics/DiagnosticsLog.kt`
+- `sharedUI/.../vpn/VpnController.kt` → `shared/.../vpn/VpnController.kt`
+- `sharedUI/.../latency/{LatencyBucket,LatencySort,ServerProbeRunner}.kt` → `shared/.../latency/`
+- `sharedUI/.../net/PublicIpInfoFetcher.kt` → `shared/.../net/PublicIpInfoFetcher.kt`
+- Tests: `SavedConfigTest`, `LatencySortTest`, `ServerProbeRunnerTest` → `shared/src/commonTest/...`
+- Build: `ksafe`, `ktor.client.core`, `ktor.client.content.negotiation`, `ktor.client.serialization`, `ktor.serialization.json` move from `sharedUI` to `shared` commonMain; `ktor.client.okhttp` (android, desktop) and `ktor.client.darwin` (ios) move to `shared`'s platform source sets. `sharedUI` keeps nothing ktor.
+
+- [x] **Step 1: `git mv` the files and tests.** No content changes beyond none at all — the packages stay.
+- [x] **Step 2: Move the dependencies.** `shared` exposes `ConfigStore`'s `KSafe` parameter and `VpnController`'s flows in its API, so `ksafe` and coroutines are `api` there; the ktor client is `implementation`.
+- [x] **Step 3: Verify** `:shared:allTests :sharedUI:build :desktopApp:test :androidApp:testDebugUnitTest` and both gates. Nothing in the apps should need an import change.
+
+### Task 2: One host resolver
+
+**Files:**
+- Modify: `shared/src/androidMain/kotlin/com/github/kvn/engine/HostResolver.kt` (prefer IPv4, as desktop's does)
+- Add: `shared/src/commonMain/kotlin/com/github/kvn/engine/ProxyHost.kt` — `resolveProxyHost(host)`: the strict form
+- Modify: `desktopApp/.../DesktopVpnController.kt`, `LiveTunnelTest.kt` (call `resolveProxyHost`; `resolveHostForDesktop` goes)
+- Modify: `androidApp/.../KVNVpnService.kt` (`resolveProxyHost` + `withResolvedHost`), `ProxyAddress.kt` keeps only `prefixLength`; `ProxyAddressTest` keeps the prefix test, the A-record tests move to `shared/src/desktopTest/.../HostResolverTest.kt` for the JVM behaviour
+
+- [x] **Step 1:** one `expect` `lookupHost(host): List<String>` that throws what the platform throws and runs on `Dispatchers.IO` in the JVM actuals (Android and desktop are the same ten lines; a `jvmShared` intermediate source set would hold one copy — follow-up); iOS's actual throws `UnsupportedOperationException`. `preferIpv4(literals)` is the pure, commonTest-ed choice. `resolveHost` (lenient, the probe's) is built on both and never swallows cancellation.
+- [x] **Step 2:** `resolveProxyHost(host)`: `isStrictIpLiteral` passes a literal through; otherwise `preferIpv4(lookupHost(host))`, so an `UnknownHostException` keeps its reason and cancellation propagates. Not to be called on iOS until it resolves.
+- [x] **Step 3:** Call sites and tests as above. `KVNVpnService.resolveHost` becomes `parsed.withResolvedHost(resolveProxyHost(parsed.host))`.
+- [x] **Step 4: Verify** as Task 1.
+
+### Task 3: One public-IP fetcher
+
+- [x] Delete `androidApp/.../net/PublicIpFetcher.kt`; `DebugPanel` uses `PublicIpInfoFetcher.fetch()?.ip`.
+
+### Task 4: Docs
+
+- [x] `AGENTS.md`: the `shared` rule and the Packages line. `docs/architecture/overview.md`: the `shared` entry in Project Structure. Commit: `refactor: move the platform-free model, store and service code from sharedUI to shared`.
+
+---
+
+## Phase 2 — extract the duplicated helpers
+
+### Task 5: `TunnelPlan`
+`shared/.../session/TunnelPlan.kt`: `suspend fun planTunnel(shareLink, dns: DnsChoice, capabilities: TunnelCapabilities): TunnelPlan` where `TunnelCapabilities(carriesIpv6: Boolean, resolvesLiteral: Boolean)` and `TunnelPlan(config, yaml, excludeAddress, dnsServers, carryIpv6, originalHost)`. Lifted from `DesktopVpnController.prepare()`; the desktop, Android `runConnect` and iOS `start` call it. iOS passes `resolvesLiteral = false` until Task 2's caveat is lifted.
+
+### Task 6: Small helpers
+`TrafficRateTracker` to `shared` (non-Compose; `rememberTrafficRates` wraps it). `StoreDiagnosticsLog(store, dispatcher, share)` base with tail/clear; the three platform classes keep only `share()`. `LogRotationTicker(store, interval, repoint)` used by `AndroidLogFiles` and the desktop `EngineLog`. The Android Intent-extras DNS protocol is replaced by the service loading `ConfigSnapshot.dnsChoice()` from the shared `ConfigStore`.
+
+---
+
+## Phase 3 — the shared state machine
+
+### Task 7: `TunnelEngine` and `TunnelController`
+`DesktopEngine`, `EngineEvent`, `EngineState`, `SessionRequest` move to `shared/.../session/` as `TunnelEngine`; `DesktopVpnController` moves to `shared` as `TunnelController` with its tests. `desktopApp` keeps the daemon engine; `androidApp` wraps `ShoesSession` + TUN builder as a `TunnelEngine` behind the `VpnService`; `IosVpnController` becomes an NE-bridge `TunnelEngine`. Live test on Linux and the Android/iOS manual checks in `docs/known-issues-ipv6-leak.md` are the acceptance.

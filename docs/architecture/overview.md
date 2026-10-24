@@ -7,11 +7,11 @@ per-platform detail is in the files beside this one.
 
 ```
 KVN/
-├── shared/               # KMP module — config models, VPN state, YAML generation (no UI)
+├── shared/               # KMP module — config models, YAML generation, saved-config model + store, VpnController/DiagnosticsLog interfaces, latency + public-IP services (no UI, no engine integration)
 │   └── src/commonMain/   # Shared across all platforms
 ├── sharedUI/             # Compose Multiplatform UI (depends on shared)
-│   ├── src/commonMain/   # Shared composables, theme, navigation
-│   ├── src/androidMain/  # Android-specific (Ktor OkHttp, coroutines-android)
+│   ├── src/commonMain/   # Shared composables, view model, theme, navigation
+│   ├── src/androidMain/  # Android-specific (QR scanner, clipboard, notification strings)
 │   ├── src/desktopMain/  # Desktop actuals (version, clipboard, no QR)
 │   └── src/iosMain/      # iOS entry point (MainViewController), VPN bridge
 ├── androidApp/           # Android app (Activity + VpnService + shoes AAR)

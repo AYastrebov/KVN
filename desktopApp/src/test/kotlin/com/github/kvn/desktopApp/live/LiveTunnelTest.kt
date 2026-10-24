@@ -14,7 +14,7 @@ import com.github.kvn.engine.LogFileStore
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
-import com.github.kvn.engine.resolveHostForDesktop
+import com.github.kvn.engine.resolveProxyHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -129,7 +129,7 @@ class LiveTunnelTest {
             val controller = DesktopVpnController(engine, paths, EngineLog(store), scope)
             run.controller = controller
             runBlocking {
-                val excluded = resolveHostForDesktop(parseShareLink(link).host)
+                val excluded = resolveProxyHost(parseShareLink(link).host)
                 controller.start(link, dns)
                 controller.awaitConnected()
                 run.owned = true

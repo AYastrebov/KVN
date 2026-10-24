@@ -37,7 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.github.kvn.androidApp.BuildConfig
-import com.github.kvn.androidApp.net.PublicIpFetcher
+import com.github.kvn.net.PublicIpInfoFetcher
 import com.github.kvn.engine.ShoesStats
 import com.github.kvn.engine.parseShoesStats
 import com.github.kvn.engine.VpnState
@@ -94,7 +94,7 @@ fun DebugPanel() {
     fun refreshIp() {
         coroutineScope.launch {
             val current = state
-            publicIp = PublicIpFetcher.fetch() ?: "unavailable"
+            publicIp = PublicIpInfoFetcher.fetch()?.ip ?: "unavailable"
             ipStamp = current::class.simpleName
         }
     }
