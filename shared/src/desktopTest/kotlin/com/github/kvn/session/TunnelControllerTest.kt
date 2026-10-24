@@ -58,6 +58,9 @@ private const val SETTLE_MS = 20L
 /** Rounds for the contention test; each is a fresh controller on a real multi-threaded dispatcher. */
 private const val CONTENTION_ROUNDS = 150
 
+/** Rounds for the reentrant stop-then-start test, for the same reason. */
+private const val REENTRANT_ROUNDS = 40
+
 /**
  * A dispatcher genuinely backed by a real thread — see
  * [TunnelControllerTest.awaitCondition]'s KDoc for why this is needed at
@@ -342,6 +345,48 @@ class TunnelControllerTest {
         assertTrue(VpnState.Connecting in seen, seen.toString())
         assertEquals(0, engine.starts, "the stop issued from inside the Connecting publication superseded the start")
         scope.cancel()
+    }
+
+    /**
+     * The reverse of the case above: a collector that answers Disconnecting
+     * with `start()`. Made from inside the stop's publication, the newer
+     * start's coroutine is launched *before* the older stop's, so the engine
+     * can be started by the new request and then stopped by the old one —
+     * which cannot publish Disconnected either, its generation being stale,
+     * leaving Connecting over a stopped tunnel. Whichever coroutine wins the
+     * lock, the engine's last operation must be the newer start's. Repeated,
+     * because which one wins is a race between two real threads; the
+     * simulation-like engine (`resolvesProxy = false`) keeps the start from
+     * suspending so that the hazardous order is the common one.
+     */
+    @Test
+    fun aStartIssuedFromInsideTheStopPublicationIsNotUndoneByThatStop() {
+        repeat(REENTRANT_ROUNDS) { round ->
+            val fake = FakeEngine().apply { resolvesProxy = false }
+
+            @Suppress("InjectDispatcher")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val c = controller(engine = fake, scope = scope, log = RecordingLog())
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            assertTrue(awaitReal { fake.starts == 1 }, "round $round: first start never reached the engine")
+
+            @Suppress("InjectDispatcher")
+            scope.launch(Dispatchers.Unconfined) {
+                c.state.collect { state ->
+                    if (state == VpnState.Disconnecting) c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+                }
+            }
+            c.stop()
+
+            assertTrue(
+                awaitReal { fake.starts == 2 && c.state.value == VpnState.Connecting },
+                "round $round: ${c.state.value}",
+            )
+            Thread.sleep(SETTLE_MS)
+            assertEquals(VpnState.Connecting, c.state.value, "round $round")
+            assertEquals("start", fake.calls.last(), "round $round: the newer start must be the last engine call")
+            scope.cancel()
+        }
     }
 
     private fun awaitReal(condition: () -> Boolean): Boolean {
@@ -719,16 +764,21 @@ class TunnelControllerTest {
         var lastPlan: TunnelPlan? = null
         var capabilities: Set<String> = emptySet()
 
+        /** Every start and stop, in the order the engine saw them. */
+        val calls = CopyOnWriteArrayList<String>()
+
         /** When set, the next [capabilities] call waits on it — an engine slow to answer. */
         var capabilityGate: CompletableDeferred<Unit>? = null
 
         override suspend fun start(plan: TunnelPlan) {
             starts++
             lastPlan = plan
+            calls += "start"
         }
 
         override suspend fun stop() {
             stops++
+            calls += "stop"
         }
 
         override suspend fun currentState() = current

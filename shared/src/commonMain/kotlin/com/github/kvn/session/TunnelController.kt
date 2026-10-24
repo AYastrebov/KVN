@@ -88,6 +88,19 @@ class TunnelController(
      */
     private val engineLock = Mutex()
 
+    /**
+     * The generation of the last request whose `engine.start()` ran. Read and
+     * written under [engineLock] only. A stop that reaches the lock after a
+     * *newer* start has already brought the engine up must leave it running:
+     * that stop was superseded, and stopping would take the new session down
+     * while its stale generation keeps it from even publishing Disconnected —
+     * Connecting or Connected shown over a stopped tunnel. Launch order is
+     * request order except when a request is made from inside another's
+     * publication (a `state` collector resumed inline that answers
+     * Disconnecting with `start()`), which is exactly when this check decides.
+     */
+    private var lastStarted = 0L
+
     // The request generation answers "is my queued request still the latest
     // one?" for a start() or stop() coroutine waiting on engineLock. A
     // state-based check (isStopping) cannot: by the time a queued coroutine
@@ -171,6 +184,7 @@ class TunnelController(
                 // check, never earlier: a start that resumed late (a slow
                 // capabilities() answer) must not hand the engine the old
                 // request's config under a newer request's name.
+                lastStarted = myGeneration
                 runCatching { engine.start(plan) }
                     .onFailure { failure ->
                         // A start failure is the routine case for a real engine — a
@@ -195,11 +209,19 @@ class TunnelController(
         sessionLog.append("stop requested")
         scope.launch {
             engineLock.withLock {
-                // engine.stop() always runs, regardless of generation: the
-                // engine may genuinely be up from a previous, now-superseded
-                // request, and it must come down. Only the *state write* is
-                // conditional — if a newer request has since taken over, that
-                // request owns _state and this one must not clobber it.
+                // engine.stop() runs whether or not this stop is still the
+                // current request: the engine may genuinely be up from a
+                // previous, now-superseded request, and it must come down.
+                // The one exception is a start newer than this stop that has
+                // already reached the engine — see lastStarted — whose
+                // session this stop must not take down. Otherwise only the
+                // *state write* is conditional: if a newer request has since
+                // taken over, that request owns the state and this one must
+                // not clobber it.
+                if (lastStarted > myGeneration) {
+                    sessionLog.append("stop skipped — a later start already owns the engine")
+                    return@withLock
+                }
                 runCatching { engine.stop() }
                     .onFailure { failure ->
                         // The interface documents stop() as "returns once it is
@@ -349,19 +371,24 @@ class TunnelController(
         }
     }
 
-    /** A death the user asked for is not an error. */
+    /**
+     * A death the user asked for is not an error. The check and the write
+     * are one compare-and-set: a stop completing, or a newer start
+     * publishing Connecting, between a separate check and the write would
+     * have put this old session's Error — sticky — over their state.
+     */
     private fun onDied(reason: String?) {
-        if (isStopping()) return
         val message = reason ?: "The engine stopped unexpectedly"
-        sessionLog.append("engine died: $message")
-        current.update { it.copy(state = VpnState.Error(message)) }
+        var published = false
+        current.update {
+            published = !it.state.isStopping()
+            if (published) it.copy(state = VpnState.Error(message)) else it
+        }
+        if (published) sessionLog.append("engine died: $message")
     }
 
     /** True while a user-requested stop is in flight or has already landed. */
-    private fun isStopping(): Boolean {
-        val state = current.value.state
-        return state is VpnState.Disconnecting || state is VpnState.Disconnected
-    }
+    private fun VpnState.isStopping(): Boolean = this is VpnState.Disconnecting || this is VpnState.Disconnected
 }
 
 /**
