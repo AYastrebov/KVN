@@ -1,6 +1,7 @@
 package com.github.kvn.session
 
 import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.advertisedIps
@@ -114,25 +115,22 @@ class TunnelPlan private constructor(
          * the platform's routes drop it, or the peer has no IPv6 side — yet
          * it would be advertised, and every lookup would then fail while the
          * session reports Connected. Decided from the parsed link alone, so
-         * it waits on no lookup; the platform publishes the message as the
-         * start's failure. The engine refuses it too (shoesd for its own
+         * it waits on no lookup; the platform publishes it as the start's
+         * failure (`VpnState.Error.refusal`), and each surface words it in
+         * the user's language. The engine refuses it too (shoesd for its own
          * reason), but names the wire field rather than the setting to change.
          */
         fun refusedResolver(
             parsed: ServerConfig,
             dns: DnsChoice,
             platformCarriesIpv6: Boolean,
-        ): String? {
+        ): ResolverRefusal? {
             val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it } ?: return null
             val peerHasIpv6 = parsed.supportsIpv6()
             return when {
                 platformCarriesIpv6 && peerHasIpv6 -> null
-                peerHasIpv6 ->
-                    "This tunnel does not carry IPv6 here, so an IPv6 DNS server ($ipv6Resolver) would be " +
-                        "unreachable through it. Choose an IPv4 resolver in Settings."
-                else ->
-                    "This tunnel has no IPv6 address, so an IPv6 DNS server ($ipv6Resolver) would be unreachable " +
-                        "through it. Choose an IPv4 resolver in Settings."
+                peerHasIpv6 -> ResolverRefusal(ipv6Resolver, ResolverRefusal.Reason.PLATFORM_DROPS_IPV6)
+                else -> ResolverRefusal(ipv6Resolver, ResolverRefusal.Reason.PEER_HAS_NO_IPV6)
             }
         }
     }

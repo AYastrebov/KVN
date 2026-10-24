@@ -3,6 +3,7 @@ package com.github.kvn.session
 import com.github.kvn.engine.CustomDnsType
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.VlessConfig
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -82,10 +83,13 @@ class TunnelPlanTest {
         val v6 = DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111")
         val proxy = TunnelPlan.parse(BY_NAME)
         assertEquals(null, TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = true))
-        val byPlatform = TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = false)
-        assertTrue(byPlatform != null && "2606:4700:4700::1111" in byPlatform && "does not carry IPv6" in byPlatform)
+        assertEquals(
+            ResolverRefusal("2606:4700:4700::1111", ResolverRefusal.Reason.PLATFORM_DROPS_IPV6),
+            TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = false),
+        )
         val byPeer = TunnelPlan.refusedResolver(TunnelPlan.parse(WG_V4_ONLY), v6, platformCarriesIpv6 = true)
-        assertTrue(byPeer != null && "no IPv6 address" in byPeer)
+        assertEquals(ResolverRefusal.Reason.PEER_HAS_NO_IPV6, byPeer?.reason)
+        assertTrue("no IPv6 address" in byPeer!!.message() && "2606:4700:4700::1111" in byPeer.message())
         assertEquals(null, TunnelPlan.refusedResolver(proxy, cloudflare, platformCarriesIpv6 = false))
     }
 

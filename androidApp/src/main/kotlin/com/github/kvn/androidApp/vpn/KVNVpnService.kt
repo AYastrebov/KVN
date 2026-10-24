@@ -7,6 +7,7 @@ import android.os.Build
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.TrafficRateTracker
 import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
@@ -154,7 +155,9 @@ class KVNVpnService : VpnService() {
         // The chosen DNS, judged from the parsed link before any lookup: an
         // IPv6 resolver that the tunnel could not reach would be advertised
         // to every app and then dropped. The same rule desktop and iOS apply.
-        TunnelPlan.refusedResolver(parsed, activeDns, platformCarriesIpv6 = true)?.let { return failWith(it, null) }
+        TunnelPlan.refusedResolver(parsed, activeDns, platformCarriesIpv6 = true)?.let { refusal ->
+            return failWith(refusal.message(), null, refusal)
+        }
 
         // The shared plan resolves the proxy while normal networking is still
         // available — after the TUN is installed every lookup from this
@@ -243,9 +246,13 @@ class KVNVpnService : VpnService() {
      * Publishes [VpnState.Error] and tears the service down. Caller does not
      * need to do extra cleanup — [teardown] handles it.
      */
-    private fun failWith(reason: String, cause: Throwable?) {
+    private fun failWith(
+        reason: String,
+        cause: Throwable?,
+        refusal: ResolverRefusal? = null,
+    ) {
         log.e(cause) { "VPN error: $reason" }
-        VpnStateHolder.update(VpnState.Error(reason, cause))
+        VpnStateHolder.update(VpnState.Error(reason, cause, refusal))
         teardown()      // VpnService.onDestroy isn't reliable; release TUN here
         stopSelf()
     }

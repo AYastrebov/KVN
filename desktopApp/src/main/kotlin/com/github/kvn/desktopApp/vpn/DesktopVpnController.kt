@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.vpn
 
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.VpnState
 import com.github.kvn.session.TunnelPlan
 import com.github.kvn.vpn.VpnController
@@ -278,7 +279,7 @@ class DesktopVpnController(
                     return null
                 }
         val refusal = TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = daemonCarriesIpv6)
-        if (refusal != null) fail(generation, refusal)
+        if (refusal != null) fail(generation, refusal.message(), refusal = refusal)
         return if (refusal != null) {
             null
         } else {
@@ -303,8 +304,9 @@ class DesktopVpnController(
         generation: Long,
         message: String,
         cause: Throwable? = null,
+        refusal: ResolverRefusal? = null,
     ) {
-        if (!publishIfCurrent(generation, VpnState.Error(message, cause))) {
+        if (!publishIfCurrent(generation, VpnState.Error(message, cause, refusal))) {
             engineLog.append("start failure dropped — superseded by a later request: $message")
         }
     }

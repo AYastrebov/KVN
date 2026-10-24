@@ -82,8 +82,8 @@ class IosVpnController(
             // addDnsServer; shoes answers them from the DoH provider when
             // one is configured.
             val parsed = TunnelPlan.parse(shareLink)
-            TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = false)?.let { reason ->
-                _state.value = VpnState.Error(reason)
+            TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = false)?.let { refusal ->
+                _state.value = VpnState.Error(refusal.message(), refusal = refusal)
                 return
             }
             val plan = TunnelPlan.of(parsed, dns, platformCarriesIpv6 = false)
