@@ -543,4 +543,53 @@ class ShoesDaemonEngineTest {
             awaitCondition { activeStatsCollectors.get() >= 1 }
             assertEquals(1, activeStatsCollectors.get(), "the first cycle's collector must not still be counted")
         }
+
+    /**
+     * The config's shape depends on what the daemon can do, so the controller
+     * asks before it generates. One `Hello` answers every ask: the cost is a
+     * round trip to a root daemon, and the answer does not change while it
+     * is up.
+     */
+    @Test
+    fun capabilitiesComeFromOneHelloAndAreRemembered() =
+        runTest {
+            helloReply = {
+                HelloReply
+                    .newBuilder()
+                    .setProtocol(PROTOCOL_VERSION)
+                    .addAllCapabilities(listOf("routes", "dns", "ipv6"))
+                    .build()
+            }
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+
+            assertEquals(setOf("routes", "dns", "ipv6"), engine.capabilities())
+            assertEquals(setOf("routes", "dns", "ipv6"), engine.capabilities())
+            assertEquals(1, helloCalls.get(), "the second ask is served from the first answer")
+        }
+
+    /**
+     * A daemon that is not answering — restarting, usually — reports nothing,
+     * and is asked again next time rather than being remembered as unable:
+     * "nothing" makes the controller generate the shape that promises least,
+     * which is the right default for one call and the wrong memory for a
+     * session.
+     */
+    @Test
+    fun aDaemonThatDoesNotAnswerHasNoCapabilitiesUntilItDoes() =
+        runTest {
+            helloReply = { throw StatusException(GrpcStatus.UNAVAILABLE) }
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+
+            assertEquals(emptySet(), engine.capabilities())
+
+            helloReply = {
+                HelloReply
+                    .newBuilder()
+                    .setProtocol(PROTOCOL_VERSION)
+                    .addCapabilities("ipv6")
+                    .build()
+            }
+            assertEquals(setOf("ipv6"), engine.capabilities())
+            assertEquals(2, helloCalls.get())
+        }
 }

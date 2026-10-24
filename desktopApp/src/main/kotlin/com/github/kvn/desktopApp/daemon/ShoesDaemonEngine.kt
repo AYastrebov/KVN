@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.io.buffered
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.readString
+import shoes.daemon.v1.HelloReply
 import shoes.daemon.v1.Status
 import shoes.daemon.v1.StatusState
 
@@ -71,6 +72,7 @@ private val log = Logger.withTag("KVN/Desktop/Daemon")
  * discover a session it did not start, rather than only [currentState]
  * finding out on request.
  */
+@Suppress("TooManyFunctions") // the seam's methods plus the status watch; splitting the watch out is its own change
 class ShoesDaemonEngine(
     private val client: DaemonClient,
     private val scope: CoroutineScope,
@@ -93,6 +95,15 @@ class ShoesDaemonEngine(
     /** Set at the top of [stop], before [DaemonClient.stop]; cleared at the top of [start]. */
     @Volatile
     private var stopRequested = false
+
+    /**
+     * The last `Hello` reply. Filled by [handshake] on every start and by
+     * [capabilities] on demand, so a controller that asks before starting
+     * does not pay for a second round trip at start — and a start that
+     * follows still proves the transport, since [handshake] always calls.
+     */
+    @Volatile
+    private var lastHello: HelloReply? = null
 
     /**
      * The current session's stats collector — see [emitDied]'s KDoc for why
@@ -147,6 +158,7 @@ class ShoesDaemonEngine(
      */
     private suspend fun handshake() {
         val hello = client.hello()
+        lastHello = hello
         if (hello.protocol != PROTOCOL_VERSION) {
             throw DaemonFailure(
                 DaemonFailure.Kind.INTERNAL,
@@ -172,6 +184,23 @@ class ShoesDaemonEngine(
         sessionJob?.cancelAndJoin()
         sessionJob = null
         client.stop()
+    }
+
+    /**
+     * From the cached `Hello`, or one fetched now. A daemon that does not
+     * answer yields an empty set and is asked again on the next call rather
+     * than being remembered as capability-less: the usual reason it did not
+     * answer is that it was restarting.
+     */
+    override suspend fun capabilities(): Set<String> {
+        val hello: HelloReply? =
+            lastHello ?: runCatching { client.hello() }
+                .onSuccess { lastHello = it }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    log.w(it) { "Could not ask the daemon what it can do" }
+                }.getOrNull()
+        return hello?.capabilitiesList.orEmpty().toSet()
     }
 
     override suspend fun currentState(): EngineState? =
