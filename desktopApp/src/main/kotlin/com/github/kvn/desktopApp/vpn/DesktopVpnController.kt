@@ -148,17 +148,17 @@ class DesktopVpnController(
             // its extension advertises without a daemon in the way.
             val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
             if (!carryIpv6 && ipv6Resolver != null) {
-                _state.value =
-                    VpnState.Error(
-                        "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. " +
-                            "Choose an IPv4 resolver in Settings.",
-                    )
+                fail(
+                    myGeneration,
+                    "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. " +
+                        "Choose an IPv4 resolver in Settings.",
+                )
                 return@launch
             }
 
-            val prepared = prepare(shareLink, dns, carryIpv6) ?: return@launch
+            val prepared = prepare(myGeneration, shareLink, dns, carryIpv6) ?: return@launch
             engineLog.append(
-                "start requested for ${prepared.host}:${prepared.port} " +
+                "start requested for ${prepared.config.host}:${prepared.config.port} " +
                     "(ipv6: ${if (carryIpv6) "carried" else "dropped by the daemon's routes"})",
             )
             // Resolved before the lock, not inside it: a DNS lookup can take
@@ -167,7 +167,7 @@ class DesktopVpnController(
             // here — it wants the literal its host route will name.
             val session =
                 SessionRequest(
-                    excludeAddress = resolveHostForDesktop(prepared.host),
+                    excludeAddress = resolveHostForDesktop(prepared.config.host),
                     dnsServers = dns.advertisedIps(),
                 )
             engineLock.withLock {
@@ -186,17 +186,30 @@ class DesktopVpnController(
                     engineLog.append("start skipped — superseded by a later request")
                     return@withLock
                 }
-                runCatching { engine.start(paths, session) }
-                    .onFailure { failure ->
-                        // A start failure is the routine case for a real engine — a
-                        // missing binary, a missing driver, an unapproved system
-                        // extension — not an exceptional one. Mirrors prepare()'s
-                        // parse-failure handling: the iOS sibling keeps both under
-                        // one try, this controller keeps both ending in Error.
-                        log.e(failure) { "Engine failed to start" }
-                        engineLog.append("engine failed to start: ${failure.message}")
-                        _state.value = VpnState.Error("Failed to start: ${failure.message}", failure)
-                    }
+                runCatching {
+                    // The YAML is written here, after the generation check and
+                    // right before the engine reads it, never earlier: written
+                    // from prepare(), a start that resumed late (a slow
+                    // capabilities() answer) could overwrite the file a newer
+                    // start had just produced, and the newer start — the one
+                    // that passes this check — would then hand the engine the
+                    // old request's YAML under its own exclusion and DNS.
+                    // The file itself is for diagnosis: the daemon takes the
+                    // YAML in the Start request, and this copy is what a user
+                    // can paste into a bug report. It carries credentials, so
+                    // the directory stays owner-only.
+                    writeAtomically(paths.configYaml, prepared.yaml)
+                    engine.start(paths, session)
+                }.onFailure { failure ->
+                    // A start failure is the routine case for a real engine — a
+                    // missing binary, a missing driver, an unapproved system
+                    // extension — not an exceptional one. Mirrors prepare()'s
+                    // parse-failure handling: the iOS sibling keeps both under
+                    // one try, this controller keeps both ending in Error.
+                    log.e(failure) { "Engine failed to start" }
+                    engineLog.append("engine failed to start: ${failure.message}")
+                    _state.value = VpnState.Error("Failed to start: ${failure.message}", failure)
+                }
             }
         }
     }
@@ -251,33 +264,56 @@ class DesktopVpnController(
         }
     }
 
+    /** A request's parsed link and the YAML generated for it — request-local until [start] writes it under the lock. */
+    private class Prepared(
+        val config: ServerConfig,
+        val yaml: String,
+    )
+
     /**
-     * Parses the link, generates the config, and writes both files
-     * atomically. Returns the parsed config on success, or sets
-     * [VpnState.Error] and returns null on failure — kept out of [start] to
-     * stay within detekt's `ReturnCount` limit.
+     * Parses the link and generates the config, touching no file: the YAML
+     * is written by [start] after the generation check, so a superseded
+     * request never overwrites a newer one's. Returns null on failure, after
+     * publishing the error through [fail] — kept out of [start] to stay
+     * within detekt's `ReturnCount` limit.
      */
     private fun prepare(
+        generation: Long,
         shareLink: String,
         dns: DnsChoice,
         carryIpv6: Boolean,
-    ): ServerConfig? =
+    ): Prepared? =
         runCatching {
             val config = parseShareLink(shareLink)
             requirePortHoppingHasLiteralIp(config)
-            val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6)
-            // Written for diagnosis only. The daemon takes the YAML in the
-            // Start request; this file is what a user can paste into a bug
-            // report, and the only thing that makes a rejected config
-            // readable after the fact. It carries credentials, so the
-            // directory stays owner-only.
-            writeAtomically(paths.configYaml, yaml)
-            config
+            Prepared(config, ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6))
         }.getOrElse { failure ->
             log.e(failure) { "Failed to prepare the tunnel" }
-            _state.value = VpnState.Error("Failed to start: ${failure.message}", failure)
+            fail(generation, "Failed to start: ${failure.message}", failure)
             null
         }
+
+    /**
+     * Publishes a start failure found before the lock — a refused resolver,
+     * an unparseable link — but only while the request is still the current
+     * one. A start that resumed late, after a stop() or a newer start()
+     * bumped the generation, must not write Error over their state: Error is
+     * sticky, and it would make the newer session's Running event ignored.
+     * Same guard as the state writes under [engineLock], same window: a bump
+     * that lands between this check and the write is the newer request's
+     * own synchronous state write, which comes after its bump and so wins.
+     */
+    private fun fail(
+        generation: Long,
+        message: String,
+        cause: Throwable? = null,
+    ) {
+        if (requestGeneration.get() != generation) {
+            engineLog.append("start failure dropped — superseded by a later request: $message")
+            return
+        }
+        _state.value = VpnState.Error(message, cause)
+    }
 
     private fun onEvent(event: EngineEvent) {
         when (event) {

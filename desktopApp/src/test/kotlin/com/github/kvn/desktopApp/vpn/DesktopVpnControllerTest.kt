@@ -170,6 +170,76 @@ class DesktopVpnControllerTest {
             assertEquals(listOf("2606:4700:4700::1111"), engine.lastSession?.dnsServers)
         }
 
+    /**
+     * A start that resumes late from `capabilities()` must not overwrite the
+     * YAML a newer start produced: the newer one is what passes the
+     * generation check and starts the engine, and it must start with its own
+     * config, not the old request's under its own exclusion and DNS.
+     */
+    @Test
+    fun aSupersededStartNeverWritesItsYaml() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            val slowAnswer = CompletableDeferred<Unit>()
+            engine.capabilityGate = slowAnswer
+            controller.start(
+                "vless://00000000-0000-0000-0000-000000000000@localhost:443?security=tls&sni=old.example",
+                DnsChoice.Preset(DnsProvider.Cloudflare),
+            )
+            runCurrent()
+            engine.capabilityGate = null
+            controller.start(
+                "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:8443?security=tls&sni=new.example",
+                DnsChoice.Preset(DnsProvider.Quad9),
+            )
+            awaitCondition { engine.starts >= 1 }
+            assertTrue("127.0.0.1:8443" in read(paths.configYaml))
+
+            slowAnswer.complete(Unit)
+            runCurrent()
+            assertEquals(1, engine.starts, "the superseded start must not reach the engine")
+            val yaml = read(paths.configYaml)
+            assertTrue("127.0.0.1:8443" in yaml && "old.example" !in yaml, yaml)
+            assertEquals(VpnState.Connecting, controller.state.value)
+        }
+
+    /**
+     * A start that resumes late and then fails — an unparseable link, a
+     * refused resolver — must not publish Error over a stop() or a newer
+     * start() that took over meanwhile: Error is sticky, and the newer
+     * session's Running would then be ignored.
+     */
+    @Test
+    fun aSupersededStartsFailureDoesNotReplaceTheCurrentState() =
+        runTest {
+            val controller = DesktopVpnController(engine, paths, log, backgroundScope)
+            val slowAnswer = CompletableDeferred<Unit>()
+            engine.capabilityGate = slowAnswer
+            controller.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
+            runCurrent()
+            controller.stop()
+            runCurrent()
+            assertEquals(VpnState.Disconnected, controller.state.value)
+
+            slowAnswer.complete(Unit)
+            runCurrent()
+            assertEquals(VpnState.Disconnected, controller.state.value, "a stale failure must not land")
+
+            val slowRefusal = CompletableDeferred<Unit>()
+            engine.capabilityGate = slowRefusal
+            controller.start(VLESS, DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"))
+            runCurrent()
+            engine.capabilityGate = null
+            controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+            slowRefusal.complete(Unit)
+            runCurrent()
+            assertEquals(VpnState.Connecting, controller.state.value)
+            engine.emit(EngineEvent.Running)
+            runCurrent()
+            assertEquals(VpnState.Connected(), controller.state.value)
+        }
+
     @Test
     fun startWritesTheFilesAndReachesConnectedOnRunning() =
         runTest {
@@ -224,7 +294,8 @@ class DesktopVpnControllerTest {
         runTest {
             val controller = DesktopVpnController(engine, paths, log, backgroundScope)
             controller.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
-            runCurrent()
+            // The YAML lands right before the engine starts, not at prepare().
+            awaitCondition { engine.starts >= 1 }
 
             val names = SystemFileSystem.list(root).map { it.name }.toSet()
             assertTrue(DesktopPaths.CONFIG_YAML in names, "$names")
@@ -575,6 +646,9 @@ class DesktopVpnControllerTest {
         var lastSession: SessionRequest? = null
         var capabilities: Set<String> = emptySet()
 
+        /** When set, the next [capabilities] call waits on it — a daemon slow to answer `Hello`. */
+        var capabilityGate: CompletableDeferred<Unit>? = null
+
         override suspend fun start(
             paths: DesktopPaths,
             session: SessionRequest,
@@ -589,7 +663,10 @@ class DesktopVpnControllerTest {
 
         override suspend fun currentState() = current
 
-        override suspend fun capabilities() = capabilities
+        override suspend fun capabilities(): Set<String> {
+            capabilityGate?.await()
+            return capabilities
+        }
 
         fun emit(event: EngineEvent) {
             check(flow.tryEmit(event))

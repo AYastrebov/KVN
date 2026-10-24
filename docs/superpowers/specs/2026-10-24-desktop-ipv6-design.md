@@ -83,7 +83,7 @@ HelloReply.capabilities ∋ "ipv6"
         │
         ▼
 DesktopEngine.capabilities()  ──►  DesktopVpnController.prepare()
-   (cached from Hello)                 ShoesConfigGenerator.generate(carryIpv6 = "ipv6" in caps)
+   (a fresh Hello each time)           ShoesConfigGenerator.generate(carryIpv6 = "ipv6" in caps)
                                        lifts the v6-resolver refusal when carrying
         │
         ▼ Start{yaml, exclude(v4), dns}
@@ -110,9 +110,11 @@ the routes and the address explicitly, as it deletes the v4 ones.
 - **Generator:** both shapes pinned — the carry shape has the four halves,
   the two extra v6 blocks, no `/0` and no `::/0 block`; the block shape is
   byte-identical to today's. `AGENTS.md`'s rule is reworded to cover both.
-- **Engine seam:** `capabilities()` is served from the cached `Hello`;
-  `SimulatedEngine` reports a fixed set so the controller's choice is
-  testable without a daemon.
+- **Engine seam:** `capabilities()` asks the daemon with a fresh `Hello`
+  on every call, never a remembered one — the daemon behind the socket can
+  be replaced while the app runs, and a cached reply would hide an
+  upgrade's IPv6 until restart. `SimulatedEngine` reports a fixed set so
+  the controller's choice is testable without a daemon.
 - **Controller:** carry when the capability is present, block otherwise; a
   v6 resolver is refused only in block mode.
 - **Daemon (shoes repo):** `tunnel_routes` and the revert both ways; the

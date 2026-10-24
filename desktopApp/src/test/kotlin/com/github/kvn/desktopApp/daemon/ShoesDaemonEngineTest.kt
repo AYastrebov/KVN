@@ -546,13 +546,25 @@ class ShoesDaemonEngineTest {
 
     /**
      * The config's shape depends on what the daemon can do, so the controller
-     * asks before it generates. One `Hello` answers every ask: the cost is a
-     * round trip to a root daemon, and the answer does not change while it
-     * is up.
+     * asks before it generates — and asks the daemon that is there *now*. A
+     * remembered answer would outlive the daemon it came from: after a
+     * package upgrade behind the same socket, the same engine instance must
+     * report what the new daemon can do, not what the old one could.
      */
     @Test
-    fun capabilitiesComeFromOneHelloAndAreRemembered() =
+    fun capabilitiesAreAskedOfTheDaemonEachTimeNotRemembered() =
         runTest {
+            helloReply = {
+                HelloReply
+                    .newBuilder()
+                    .setProtocol(PROTOCOL_VERSION)
+                    .addAllCapabilities(listOf("routes", "dns"))
+                    .build()
+            }
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            assertEquals(setOf("routes", "dns"), engine.capabilities())
+
+            // The daemon was replaced by one that carries IPv6.
             helloReply = {
                 HelloReply
                     .newBuilder()
@@ -560,11 +572,8 @@ class ShoesDaemonEngineTest {
                     .addAllCapabilities(listOf("routes", "dns", "ipv6"))
                     .build()
             }
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
-
             assertEquals(setOf("routes", "dns", "ipv6"), engine.capabilities())
-            assertEquals(setOf("routes", "dns", "ipv6"), engine.capabilities())
-            assertEquals(1, helloCalls.get(), "the second ask is served from the first answer")
+            assertEquals(2, helloCalls.get(), "each ask must reach the daemon")
         }
 
     /**
