@@ -98,7 +98,7 @@ follows is the shape and the two things to know when touching it.
   whichever is live, queues `Announcement`s for one delivery worker (a
   `Notifier` that waits on a slow notification server must never hold the
   icon on a stale state), and owns the actions. Whether a new Connected is
-  "connected" or "already connected" comes from `DesktopVpnController.adopted`,
+  "connected" or "already connected" comes from `TunnelController.adopted`,
   a flag set with the state, not guessed from the step before it — a
   conflated `StateFlow` can skip Connecting. Nothing below `Main.kt` knows
   which renderer it has.
@@ -152,7 +152,7 @@ shown. Plasma, macOS and Windows have not been run — see the notes under
 Carried or dropped, per session, on the daemon's word. `Hello.capabilities`
 lists `ipv6` where the daemon routes v6 into the tunnel — shoes ≥ 0.8.1, on
 Linux and macOS — and the controller asks
-`DesktopEngine.capabilities()` before it generates the config:
+`TunnelEngine.capabilities()` before it generates the config:
 
 - **Carried:** the allow rule is the four `/1` halves (`0.0.0.0/1`,
   `128.0.0.0/1`, `::/1`, `8000::/1`), link-local and multicast v6 join the

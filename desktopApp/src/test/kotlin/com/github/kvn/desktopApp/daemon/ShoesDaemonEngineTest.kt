@@ -1,8 +1,10 @@
 package com.github.kvn.desktopApp.daemon
 
 import com.github.kvn.desktopApp.vpn.DesktopPaths
-import com.github.kvn.desktopApp.vpn.EngineEvent
-import com.github.kvn.desktopApp.vpn.SessionRequest
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.DnsProvider
+import com.github.kvn.session.EngineEvent
+import com.github.kvn.session.TunnelPlan
 import io.grpc.StatusException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
@@ -26,7 +28,7 @@ import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
-import kotlinx.io.writeString
+import kotlinx.io.readString
 import shoes.daemon.v1.DaemonGrpcKt
 import shoes.daemon.v1.HelloReply
 import shoes.daemon.v1.HelloRequest
@@ -39,6 +41,8 @@ import shoes.daemon.v1.StatusRequest
 import shoes.daemon.v1.StatusState
 import shoes.daemon.v1.StopReply
 import shoes.daemon.v1.StopRequest
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -47,6 +51,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import io.grpc.Status as GrpcStatus
+import java.nio.file.Paths as NioPaths
 
 /**
  * Real wall-clock budget for [ShoesDaemonEngineTest.awaitCondition] —
@@ -186,17 +191,13 @@ class ShoesDaemonEngineTest {
     private val channel = InProcessChannelBuilder.forName(name).directExecutor().build()
     private val paths = DesktopPaths(Path(SystemTemporaryDirectory, "kvn-eng-${Random.nextInt()}")).ensureExists()
 
-    private fun session() = SessionRequest(excludeAddress = "203.0.113.7", dnsServers = listOf("1.1.1.1"))
-
-    /**
-     * [ShoesDaemonEngine.start] reads `paths.configYaml` off disk, so every
-     * test that calls it needs the file to exist first — a config-less
-     * `start()` throws `FileNotFoundException` rather than exercising the
-     * engine.
-     */
-    private fun writeConfig() {
-        SystemFileSystem.sink(paths.configYaml).buffered().use { it.writeString("- device_fd: 0\n") }
-    }
+    /** A plan for a literal-addressed server: 203.0.113.7 to exclude, Cloudflare's pair to advertise. */
+    private fun session() =
+        TunnelPlan.of(
+            TunnelPlan.parse("vless://00000000-0000-0000-0000-000000000000@203.0.113.7:443?security=none"),
+            DnsChoice.Preset(DnsProvider.Cloudflare),
+            platformCarriesIpv6 = false,
+        )
 
     /**
      * Waits for [condition] to hold, escaping `runTest`'s virtual dispatcher
@@ -253,26 +254,45 @@ class ShoesDaemonEngineTest {
     @Test
     fun sendsTheServerAddressAsAnExclusionAndTheResolvers() =
         runTest {
-            writeConfig()
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
 
-            engine.start(paths, SessionRequest("203.0.113.7", listOf("1.1.1.1", "1.0.0.1")))
+            engine.start(session())
             runCurrent()
 
             assertEquals(listOf("203.0.113.7"), startRequest?.excludeList?.toList())
             assertEquals(listOf("1.1.1.1", "1.0.0.1"), startRequest?.dnsList?.toList())
         }
 
+    /**
+     * The daemon takes the YAML in the request; the file beside it is the
+     * diagnostic copy a user pastes into a report. Same bytes, owner-only,
+     * written before the request goes out.
+     */
+    @Test
+    fun startWritesTheDiagnosticYamlOwnerOnly() =
+        runTest {
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
+
+            engine.start(session())
+            runCurrent()
+
+            val written = SystemFileSystem.source(paths.configYaml).buffered().use { it.readString() }
+            assertEquals(startRequest?.yaml, written)
+            assertTrue(written.startsWith("- device_fd: 0"), written)
+            val permissions =
+                runCatching { Files.getPosixFilePermissions(NioPaths.get(paths.configYaml.toString())) }.getOrNull()
+            if (permissions != null) assertEquals("rw-------", PosixFilePermissions.toString(permissions))
+        }
+
     @Test
     fun runningBecomesARunningEvent() =
         runTest {
-            writeConfig()
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
-            engine.start(paths, session())
+            engine.start(session())
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
             awaitCondition { seen.contains(EngineEvent.Running) }
 
@@ -282,13 +302,12 @@ class ShoesDaemonEngineTest {
     @Test
     fun aRequestedStopIsNotADeath() =
         runTest {
-            writeConfig()
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
-            engine.start(paths, session())
+            engine.start(session())
             watchStatusChannels[0].send(
                 Status
                     .newBuilder()
@@ -313,13 +332,12 @@ class ShoesDaemonEngineTest {
     @Test
     fun aStopWithAReasonIsADeath() =
         runTest {
-            writeConfig()
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
-            engine.start(paths, session())
+            engine.start(session())
             watchStatusChannels[0].send(
                 Status
                     .newBuilder()
@@ -342,7 +360,7 @@ class ShoesDaemonEngineTest {
                     .setUploadBytes(7)
                     .setDownloadBytes(9)
                     .build()
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
 
             val state = engine.currentState()
 
@@ -358,7 +376,7 @@ class ShoesDaemonEngineTest {
             // triggers — the session is still alive, only the stream broke.
             statusReply = Status.newBuilder().setState(StatusState.RUNNING).build()
             val engine =
-                ShoesDaemonEngine(DaemonClient(channel), backgroundScope, initialBackoffMs = SHORT_BACKOFF_MS)
+                ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths, initialBackoffMs = SHORT_BACKOFF_MS)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
@@ -390,7 +408,7 @@ class ShoesDaemonEngineTest {
     fun streamDropThenStatusSaysStoppedWithReasonIsADeath() =
         runTest {
             val engine =
-                ShoesDaemonEngine(DaemonClient(channel), backgroundScope, initialBackoffMs = SHORT_BACKOFF_MS)
+                ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths, initialBackoffMs = SHORT_BACKOFF_MS)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
@@ -419,7 +437,7 @@ class ShoesDaemonEngineTest {
             // like from this client's side: a fresh idle session, gone
             // without anyone here having asked for it.
             val engine =
-                ShoesDaemonEngine(DaemonClient(channel), backgroundScope, initialBackoffMs = SHORT_BACKOFF_MS)
+                ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths, initialBackoffMs = SHORT_BACKOFF_MS)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
@@ -446,13 +464,12 @@ class ShoesDaemonEngineTest {
             // the UI showing Connected over a tunnel carrying nothing — and
             // the reconnect path (streamDropThenStoppedRequestedWithoutOurStop
             // above) has always called the same shape a death.
-            writeConfig()
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
             val seen = mutableListOf<EngineEvent>()
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
-            engine.start(paths, session())
+            engine.start(session())
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
             awaitCondition { seen.contains(EngineEvent.Running) }
 
@@ -465,7 +482,6 @@ class ShoesDaemonEngineTest {
     @Test
     fun aDaemonSpeakingAnotherProtocolIsRefusedBeforeStart() =
         runTest {
-            writeConfig()
             helloReply = {
                 HelloReply
                     .newBuilder()
@@ -473,9 +489,9 @@ class ShoesDaemonEngineTest {
                     .setDaemonVersion("9.9.9")
                     .build()
             }
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
 
-            val failure = assertFailsWith<DaemonFailure> { engine.start(paths, session()) }
+            val failure = assertFailsWith<DaemonFailure> { engine.start(session()) }
 
             val message = failure.message.orEmpty()
             assertTrue("2" in message && "1" in message, "both versions should be named: $message")
@@ -491,11 +507,10 @@ class ShoesDaemonEngineTest {
             // RPC on a channel that connects lazily, and DaemonClient.start's
             // UNAVAILABLE re-kinding turned a dead daemon into "Could not
             // configure routes or DNS."
-            writeConfig()
             helloReply = { throw StatusException(GrpcStatus.UNAVAILABLE) }
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
 
-            val failure = assertFailsWith<DaemonFailure> { engine.start(paths, session()) }
+            val failure = assertFailsWith<DaemonFailure> { engine.start(session()) }
 
             assertEquals(DaemonFailure.Kind.UNAVAILABLE, failure.kind)
             assertTrue("not reachable" in failure.message.orEmpty(), failure.message.orEmpty())
@@ -510,7 +525,7 @@ class ShoesDaemonEngineTest {
             // every round because reconnect() succeeded, so it resubscribed
             // at 2 Hz forever, logging a warning each time.
             watchStatusFailure = StatusException(GrpcStatus.PERMISSION_DENIED)
-            ShoesDaemonEngine(DaemonClient(channel), backgroundScope, initialBackoffMs = SHORT_BACKOFF_MS)
+            ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths, initialBackoffMs = SHORT_BACKOFF_MS)
 
             awaitCondition { watchStatusAttempts.get() >= FRUITLESS_ROUNDS_TO_OBSERVE }
 
@@ -529,17 +544,16 @@ class ShoesDaemonEngineTest {
     @Test
     fun connectDisconnectConnectLeavesExactlyOneLiveStatsCollector() =
         runTest {
-            writeConfig()
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
 
-            engine.start(paths, session())
+            engine.start(session())
             awaitCondition { activeStatsCollectors.get() >= 1 }
             assertEquals(1, activeStatsCollectors.get())
 
             engine.stop()
             awaitCondition { activeStatsCollectors.get() == 0 }
 
-            engine.start(paths, session())
+            engine.start(session())
             awaitCondition { activeStatsCollectors.get() >= 1 }
             assertEquals(1, activeStatsCollectors.get(), "the first cycle's collector must not still be counted")
         }
@@ -561,7 +575,7 @@ class ShoesDaemonEngineTest {
                     .addAllCapabilities(listOf("routes", "dns"))
                     .build()
             }
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
             assertEquals(setOf("routes", "dns"), engine.capabilities())
 
             // The daemon was replaced by one that carries IPv6.
@@ -587,7 +601,7 @@ class ShoesDaemonEngineTest {
     fun aDaemonThatDoesNotAnswerHasNoCapabilitiesUntilItDoes() =
         runTest {
             helloReply = { throw StatusException(GrpcStatus.UNAVAILABLE) }
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope)
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
 
             assertEquals(emptySet(), engine.capabilities())
 

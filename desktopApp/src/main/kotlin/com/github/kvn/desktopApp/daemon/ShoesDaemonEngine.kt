@@ -1,11 +1,12 @@
 package com.github.kvn.desktopApp.daemon
 
 import co.touchlab.kermit.Logger
-import com.github.kvn.desktopApp.vpn.DesktopEngine
 import com.github.kvn.desktopApp.vpn.DesktopPaths
-import com.github.kvn.desktopApp.vpn.EngineEvent
-import com.github.kvn.desktopApp.vpn.EngineState
-import com.github.kvn.desktopApp.vpn.SessionRequest
+import com.github.kvn.desktopApp.vpn.restrictToOwner
+import com.github.kvn.session.EngineEvent
+import com.github.kvn.session.EngineState
+import com.github.kvn.session.TunnelEngine
+import com.github.kvn.session.TunnelPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,8 +17,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.io.buffered
+import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.readString
+import kotlinx.io.writeString
 import shoes.daemon.v1.HelloReply
 import shoes.daemon.v1.Status
 import shoes.daemon.v1.StatusState
@@ -50,7 +52,7 @@ internal const val PROTOCOL_VERSION = 1
 private val log = Logger.withTag("KVN/Desktop/Daemon")
 
 /**
- * A [DesktopEngine] over the `shoesd` privileged daemon.
+ * The [TunnelEngine] over the `shoesd` privileged daemon.
  *
  * The daemon reports four states and this seam has three events, so two of
  * them map to nothing: `STARTING` and `STOPPING` are intervals the
@@ -76,9 +78,11 @@ private val log = Logger.withTag("KVN/Desktop/Daemon")
 class ShoesDaemonEngine(
     private val client: DaemonClient,
     private val scope: CoroutineScope,
+    /** Where the diagnostic copy of each session's config goes. */
+    private val paths: DesktopPaths,
     private val statsIntervalMs: Int = DEFAULT_STATS_INTERVAL_MS,
     private val initialBackoffMs: Long = DEFAULT_INITIAL_BACKOFF_MS,
-) : DesktopEngine {
+) : TunnelEngine {
     private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = EVENT_BUFFER)
     override val events: Flow<EngineEvent> = _events.asSharedFlow()
 
@@ -101,7 +105,7 @@ class ShoesDaemonEngine(
      * it does not outlive the session it was started for.
      *
      * Touched only from [start], [stop] and [emitDied]. [start]/[stop] are
-     * serialised against each other by `DesktopEngine`'s contract (the
+     * serialised against each other by `TunnelEngine`'s contract (the
      * controller never calls one while the other is in flight); a death
      * detected in [emitDied] racing a brand new [start] is not covered by
      * that contract. This class accepted the same gap already for its
@@ -114,20 +118,42 @@ class ShoesDaemonEngine(
         scope.launch { watchStatusForever() }
     }
 
-    override suspend fun start(
-        paths: DesktopPaths,
-        session: SessionRequest,
-    ) {
+    override suspend fun start(plan: TunnelPlan) {
         stopRequested = false
         sessionJob?.cancelAndJoin()
-        val yaml = SystemFileSystem.source(paths.configYaml).buffered().use { it.readString() }
+        val yaml = plan.yaml()
+        // A copy for diagnosis: the daemon takes the YAML in the Start
+        // request, and this file is what a user can paste into a bug report —
+        // the only thing that makes a rejected config readable after the
+        // fact. Written right here, under the controller's lock and after its
+        // generation check, so a superseded start never overwrites a newer
+        // one's. It carries credentials, so it is owner-only.
+        writeAtomically(paths.configYaml, yaml)
         handshake()
         client.start(
             yaml = yaml,
-            exclude = listOf(session.excludeAddress),
-            dns = session.dnsServers,
+            exclude = listOf(plan.excludeAddress),
+            dns = plan.dnsServers,
         )
         sessionJob = scope.launch { watchStats() }
+    }
+
+    private fun writeAtomically(
+        target: Path,
+        text: String,
+    ) {
+        val tmp = Path(target.parent ?: paths.root, "${target.name}.tmp")
+        runCatching {
+            SystemFileSystem.sink(tmp, append = false).buffered().use { it.writeString(text) }
+            // Restricted before the rename, not after: atomicMove is a
+            // rename, which carries the tmp file's permission bits over to
+            // target's name rather than resetting them.
+            restrictToOwner(tmp, isDirectory = false)
+            SystemFileSystem.atomicMove(tmp, target)
+        }.onFailure {
+            SystemFileSystem.delete(tmp, mustExist = false)
+            throw it
+        }
     }
 
     /**

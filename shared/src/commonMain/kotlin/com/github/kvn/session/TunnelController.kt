@@ -1,10 +1,9 @@
-package com.github.kvn.desktopApp.vpn
+package com.github.kvn.session
 
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.VpnState
-import com.github.kvn.session.TunnelPlan
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CancellationException
@@ -19,33 +18,36 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.io.buffered
-import kotlinx.io.files.Path
-import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.writeString
-import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 
-private val log = Logger.withTag("KVN/Desktop")
+private val log = Logger.withTag("KVN/Tunnel")
 
 /**
- * Desktop [VpnController]: the real share-link → YAML → files pipeline, with
- * only the engine behind [DesktopEngine]. Mirrors `IosVpnController`'s
- * shape — the config is generated here and handed over as files, and an
- * engine death after a requested stop is not an error.
+ * The one [VpnController]: share link → [TunnelPlan] → [TunnelEngine], and
+ * the state machine around it, for every platform.
  *
- * `device_fd: 0` is a stand-in inherited from the mobile generator; the
- * daemon replaces the TUN section with its own device policy.
+ * Grew up as the desktop controller over the privileged daemon and moved
+ * here with its rules intact: a request generation under a lock so a slow
+ * start or stop never clobbers a newer one; Error sticky until the next
+ * explicit Connect; a session found running at construction adopted rather
+ * than reported as off; an engine death after a requested stop not an
+ * error. The engine behind it is the platform's — the daemon, the Android
+ * service's in-process engine, the iOS Network Extension bridge — and gets
+ * only [TunnelEngine.start], [TunnelEngine.stop] and its own events.
  */
-class DesktopVpnController(
-    private val engine: DesktopEngine,
-    private val paths: DesktopPaths,
-    private val engineLog: EngineLog,
+@OptIn(ExperimentalAtomicApi::class)
+class TunnelController(
+    private val engine: TunnelEngine,
+    private val sessionLog: SessionLog,
     private val scope: CoroutineScope,
 ) : VpnController {
     private val _state = MutableStateFlow<VpnState>(VpnState.Disconnected)
     override val state: StateFlow<VpnState> = _state.asStateFlow()
 
-    /** Desktop has no runtime permissions to warn about — never emits. */
+    /** Nothing here asks for a runtime permission — the platform's adapter around this does, if it must. */
     override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow<VpnWarning>().asSharedFlow()
 
     private val _adopted = MutableStateFlow(false)
@@ -64,10 +66,9 @@ class DesktopVpnController(
 
     /**
      * Serialises [engine]'s `start`/`stop` calls so no implementation ever
-     * sees them concurrently — see the contract on [DesktopEngine]. Without
+     * sees them concurrently — see the contract on [TunnelEngine]. Without
      * this, a `stop()` fired right after `start()` on a multi-threaded
-     * dispatcher can interleave with it (observed with [SimulatedEngine]'s
-     * non-`@Volatile` script field) — invisible in simulation, a leaked
+     * dispatcher can interleave with it — invisible in simulation, a leaked
      * subprocess or extension behind a real engine.
      */
     private val engineLock = Mutex()
@@ -95,10 +96,11 @@ class DesktopVpnController(
      * *after* a newer `start()` had already published Connecting and bumped,
      * and the newer session's Running would then be ignored (Error is
      * sticky). The sections are a field read and a write — never a suspend,
-     * never engine I/O — so a plain monitor is right; [engineLock] stays the
-     * lock for the engine calls.
+     * never engine I/O — so a spin lock is right, and the only lock common
+     * code has without a dependency; [engineLock] stays the lock for the
+     * engine calls.
      */
-    private val requests = Any()
+    private val requests = SpinLock()
 
     init {
         // UNDISPATCHED so the subscription is live before the constructor
@@ -108,8 +110,8 @@ class DesktopVpnController(
             engine.events.collect(::onEvent)
         }
 
-        // Ask the engine what it already has. A real engine's session
-        // outlives this process, so starting at Disconnected unconditionally
+        // Ask the engine what it already has. A real engine's session can
+        // outlive this process, so starting at Disconnected unconditionally
         // would show "off" over a live tunnel. A failure here is not an
         // error state: it means we could not ask, and Disconnected is the
         // honest thing to show until the user acts.
@@ -119,7 +121,7 @@ class DesktopVpnController(
                     .onFailure { if (it is CancellationException) throw it }
                     .getOrNull()
             if (existing != null && existing.running && _state.value == VpnState.Disconnected) {
-                engineLog.append("adopted a session already running")
+                sessionLog.append("adopted a session already running")
                 _adopted.value = true
                 _state.value =
                     VpnState.Connected(
@@ -140,24 +142,18 @@ class DesktopVpnController(
         // kdoc and the interleaving analysis below.
         val myGeneration = newRequest(VpnState.Connecting)
         scope.launch {
-            // What the daemon can do decides the config's shape, so it is
-            // asked before anything is generated. An engine that cannot say
-            // reports nothing, and nothing means "drop IPv6" — the shape that
-            // promises no more than the routes deliver. The peer has a say
-            // too (ServerConfig.supportsIpv6), which is why the link is
+            // What the engine's host can do decides the config's shape, so it
+            // is asked before anything is generated. An engine that cannot
+            // say reports nothing, and nothing means "drop IPv6" — the shape
+            // that promises no more than the routes deliver. The peer has a
+            // say too (ServerConfig.supportsIpv6), which is why the link is
             // parsed before the resolver is judged.
-            val daemonCarriesIpv6 = CAPABILITY_IPV6 in engine.capabilities()
-            val prepared = prepare(myGeneration, shareLink, dns, daemonCarriesIpv6) ?: return@launch
+            val carriesIpv6 = CAPABILITY_IPV6 in engine.capabilities()
+            val plan = prepare(myGeneration, shareLink, dns, carriesIpv6) ?: return@launch
 
-            engineLog.append(
-                "start requested for ${prepared.named}:${prepared.config.port} " +
-                    "(ipv6: ${prepared.ipv6Note(daemonCarriesIpv6)})",
+            sessionLog.append(
+                "start requested for ${plan.named}:${plan.config.port} (ipv6: ${plan.ipv6Note(carriesIpv6)})",
             )
-            val session =
-                SessionRequest(
-                    excludeAddress = prepared.excludeAddress,
-                    dnsServers = prepared.dnsServers,
-                )
             engineLock.withLock {
                 // A stop() can be queued right behind this start() and win the
                 // lock first, or land while this coroutine was merely waiting
@@ -170,34 +166,24 @@ class DesktopVpnController(
                 // was requested after this one, myGeneration is stale and the
                 // engine must not be started — whichever request is current
                 // owns starting or stopping it instead.
-                if (requestGeneration.get() != myGeneration) {
-                    engineLog.append("start skipped — superseded by a later request")
+                if (requestGeneration.load() != myGeneration) {
+                    sessionLog.append("start skipped — superseded by a later request")
                     return@withLock
                 }
-                runCatching {
-                    // The YAML is written here, after the generation check and
-                    // right before the engine reads it, never earlier: written
-                    // from prepare(), a start that resumed late (a slow
-                    // capabilities() answer) could overwrite the file a newer
-                    // start had just produced, and the newer start — the one
-                    // that passes this check — would then hand the engine the
-                    // old request's YAML under its own exclusion and DNS.
-                    // The file itself is for diagnosis: the daemon takes the
-                    // YAML in the Start request, and this copy is what a user
-                    // can paste into a bug report. It carries credentials, so
-                    // the directory stays owner-only.
-                    writeAtomically(paths.configYaml, prepared.yaml())
-                    engine.start(paths, session)
-                }.onFailure { failure ->
-                    // A start failure is the routine case for a real engine — a
-                    // missing binary, a missing driver, an unapproved system
-                    // extension — not an exceptional one. Mirrors prepare()'s
-                    // parse-failure handling: the iOS sibling keeps both under
-                    // one try, this controller keeps both ending in Error.
-                    log.e(failure) { "Engine failed to start" }
-                    engineLog.append("engine failed to start: ${failure.message}")
-                    publishIfCurrent(myGeneration, VpnState.Error("Failed to start: ${failure.message}", failure))
-                }
+                // The plan reaches the engine here, after the generation
+                // check, never earlier: a start that resumed late (a slow
+                // capabilities() answer) must not hand the engine the old
+                // request's config under a newer request's name.
+                runCatching { engine.start(plan) }
+                    .onFailure { failure ->
+                        // A start failure is the routine case for a real engine — a
+                        // missing binary, a missing driver, an unapproved system
+                        // extension — not an exceptional one. Mirrors prepare()'s
+                        // parse-failure handling: both end in Error.
+                        log.e(failure) { "Engine failed to start" }
+                        sessionLog.append("engine failed to start: ${failure.message}")
+                        publishIfCurrent(myGeneration, VpnState.Error("Failed to start: ${failure.message}", failure))
+                    }
             }
         }
     }
@@ -208,7 +194,7 @@ class DesktopVpnController(
         // stop that completes slowly must not clobber a start that was
         // requested (and so bumped the generation) while it was in flight.
         val myGeneration = newRequest(VpnState.Disconnecting)
-        engineLog.append("stop requested")
+        sessionLog.append("stop requested")
         scope.launch {
             engineLock.withLock {
                 // engine.stop() always runs, regardless of generation: the
@@ -226,7 +212,7 @@ class DesktopVpnController(
                         // wrongly-shown Disconnected could leave them thinking
                         // they are off the VPN when they are not.
                         log.e(failure) { "Engine failed to stop" }
-                        engineLog.append("engine failed to stop: ${failure.message}")
+                        sessionLog.append("engine failed to stop: ${failure.message}")
                         // Safety decision, not bookkeeping: a failed stop leaves
                         // the engine's real state unknown, so we bump the
                         // generation again — past whatever a start queued
@@ -250,26 +236,19 @@ class DesktopVpnController(
     }
 
     /**
-     * The shared [TunnelPlan] for the link, touching no file: the YAML is
-     * written by [start] after the generation check, so a superseded request
-     * never overwrites a newer one's. The plan resolves the proxy before
-     * anything is generated and outside the engine lock (a lookup can take
-     * seconds, and a queued stop must not wait on it): the YAML must name the
-     * literal the daemon's host route will exclude — a hostname left in it
-     * made shoes resolve the name itself, through a resolver the daemon had
-     * just pointed into the tunnel (2026-10-24). Returns null on failure,
-     * after publishing the error through [fail].
-     *
-     * A v6 resolver is refused before the lookup, wherever v6 is not carried
-     * — by the daemon's routes or by the peer — through the plan's
-     * `refusedResolver`, the same rule Android and iOS apply.
+     * The [TunnelPlan] for the link: parsed, the resolver judged from the
+     * parsed link alone (`refusedResolver`, no lookup), then resolved where
+     * the engine wants the literal — before anything is generated and outside
+     * the engine lock, since a lookup can take seconds and a queued stop must
+     * not wait on it. Returns null on failure, after publishing the error
+     * through [fail].
      */
     @Suppress("RedundantSuspendModifier") // false positive: TunnelPlan.resolved suspends inside runCatching
     private suspend fun prepare(
         generation: Long,
         shareLink: String,
         dns: DnsChoice,
-        daemonCarriesIpv6: Boolean,
+        carriesIpv6: Boolean,
     ): TunnelPlan? {
         val parsed =
             runCatching { TunnelPlan.parse(shareLink) }
@@ -278,18 +257,23 @@ class DesktopVpnController(
                     fail(generation, "Failed to start: ${failure.message}", failure)
                     return null
                 }
-        val refusal = TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = daemonCarriesIpv6)
+        val refusal = TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = carriesIpv6)
         if (refusal != null) fail(generation, refusal.message(), refusal = refusal)
         return if (refusal != null) {
             null
         } else {
-            runCatching { TunnelPlan.resolved(parsed, dns, platformCarriesIpv6 = daemonCarriesIpv6) }
-                .getOrElse { failure ->
-                    if (failure is CancellationException) throw failure
-                    log.e(failure) { "Failed to prepare the tunnel" }
-                    fail(generation, "Failed to start: ${failure.message}", failure)
-                    null
+            runCatching {
+                if (engine.resolvesProxy) {
+                    TunnelPlan.resolved(parsed, dns, platformCarriesIpv6 = carriesIpv6)
+                } else {
+                    TunnelPlan.of(parsed, dns, platformCarriesIpv6 = carriesIpv6)
                 }
+            }.getOrElse { failure ->
+                if (failure is CancellationException) throw failure
+                log.e(failure) { "Failed to prepare the tunnel" }
+                fail(generation, "Failed to start: ${failure.message}", failure)
+                null
+            }
         }
     }
 
@@ -307,15 +291,15 @@ class DesktopVpnController(
         refusal: ResolverRefusal? = null,
     ) {
         if (!publishIfCurrent(generation, VpnState.Error(message, cause, refusal))) {
-            engineLog.append("start failure dropped — superseded by a later request: $message")
+            sessionLog.append("start failure dropped — superseded by a later request: $message")
         }
     }
 
     /** Publishes [state] and mints the generation that owns it, as one step under [requests]. */
     private fun newRequest(state: VpnState): Long =
-        synchronized(requests) {
+        requests.locked {
             _state.value = state
-            requestGeneration.incrementAndGet()
+            requestGeneration.incrementAndFetch()
         }
 
     /**
@@ -327,8 +311,8 @@ class DesktopVpnController(
         generation: Long,
         state: VpnState,
     ): Boolean =
-        synchronized(requests) {
-            val current = requestGeneration.get() == generation
+        requests.locked {
+            val current = requestGeneration.load() == generation
             if (current) _state.value = state
             current
         }
@@ -336,13 +320,10 @@ class DesktopVpnController(
     private fun onEvent(event: EngineEvent) {
         when (event) {
             EngineEvent.Running -> {
-                // Only a state of Connecting may become Connected here — this
-                // subsumes the old isStopping() guard (Connecting already
-                // excludes Disconnecting/Disconnected) and adds a second
-                // reason for the same shape of check. First, the original
-                // one: a Running event can land while stop()'s coroutine is
-                // still awaiting engine.stop() — a requested disconnect must
-                // not be flashed back to Connected. Second: Error is sticky
+                // Only a state of Connecting may become Connected here. First:
+                // a Running event can land while stop()'s coroutine is still
+                // awaiting engine.stop() — a requested disconnect must not be
+                // flashed back to Connected. Second: Error is sticky
                 // (VpnState.kt's contract) — a re-emitted Running (a flapping
                 // real engine) must not overwrite it, and must not reset an
                 // already-Connected state's traffic counters back to zero
@@ -353,7 +334,7 @@ class DesktopVpnController(
                 // Running arrives in — including a reconnect, since start()
                 // sets Connecting again first.
                 if (_state.value == VpnState.Connecting) {
-                    engineLog.append("engine running — connected")
+                    sessionLog.append("engine running — connected")
                     _state.value = VpnState.Connected()
                 }
             }
@@ -365,11 +346,11 @@ class DesktopVpnController(
         }
     }
 
-    /** Mirrors iOS's `checkForError`: a death the user asked for is not an error. */
+    /** A death the user asked for is not an error. */
     private fun onDied(reason: String?) {
         if (isStopping()) return
         val message = reason ?: "The engine stopped unexpectedly"
-        engineLog.append("engine died: $message")
+        sessionLog.append("engine died: $message")
         _state.value = VpnState.Error(message)
     }
 
@@ -378,24 +359,26 @@ class DesktopVpnController(
         val current = _state.value
         return current is VpnState.Disconnecting || current is VpnState.Disconnected
     }
+}
 
-    private fun writeAtomically(
-        target: Path,
-        text: String,
-    ) {
-        val tmp = Path(target.parent ?: paths.root, "${target.name}.tmp")
-        runCatching {
-            SystemFileSystem.sink(tmp, append = false).buffered().use { it.writeString(text) }
-            // Restricted before the rename, not after: atomicMove is a
-            // rename, which carries the tmp file's permission bits over to
-            // target's name rather than resetting them, so this closes the
-            // window where a world-readable file could briefly exist under
-            // either name.
-            restrictToOwner(tmp, isDirectory = false)
-            SystemFileSystem.atomicMove(tmp, target)
-        }.onFailure {
-            SystemFileSystem.delete(tmp, mustExist = false)
-            throw it
+/**
+ * A spin lock over one atomic flag — the only non-suspending lock common
+ * Kotlin offers without a library, and the right one for critical sections
+ * that are a field read and a write. Never held across a suspend or I/O.
+ */
+@OptIn(ExperimentalAtomicApi::class)
+private class SpinLock {
+    private val held = AtomicInt(0)
+
+    inline fun <T> locked(block: () -> T): T {
+        @Suppress("ControlFlowWithEmptyBody")
+        while (!held.compareAndSet(expectedValue = 0, newValue = 1)) {
+            // spin: the holder is a few instructions away from releasing
+        }
+        try {
+            return block()
+        } finally {
+            held.store(0)
         }
     }
 }
