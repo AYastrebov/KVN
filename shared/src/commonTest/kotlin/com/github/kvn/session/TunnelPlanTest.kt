@@ -1,0 +1,100 @@
+package com.github.kvn.session
+
+import com.github.kvn.engine.CustomDnsType
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.VlessConfig
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+private const val BY_NAME = "vless://00000000-0000-0000-0000-000000000000@proxy.example:443?security=tls"
+private const val BY_LITERAL =
+    "vless://00000000-0000-0000-0000-000000000000@203.0.113.9:443?security=tls&sni=proxy.example"
+
+private val WG_V4_ONLY =
+    """
+    [Interface]
+    PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+    Address = 10.0.0.2/32
+
+    [Peer]
+    PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+    Endpoint = 203.0.113.9:51820
+    AllowedIPs = 0.0.0.0/0, ::/0
+    """.trimIndent()
+
+class TunnelPlanTest {
+    private val cloudflare = DnsChoice.Preset(DnsProvider.Cloudflare)
+
+    @Test
+    fun `a plan without resolution hands the engine the host as named`() {
+        val plan = TunnelPlan.of(TunnelPlan.parse(BY_NAME), cloudflare, platformCarriesIpv6 = false)
+        assertEquals("proxy.example", plan.config.host)
+        assertEquals("proxy.example", plan.excludeAddress)
+        assertEquals("proxy.example", plan.named)
+        assertEquals(cloudflare.let { listOf("1.1.1.1", "1.0.0.1") }, plan.dnsServers)
+        assertTrue("address: \"proxy.example:443\"" in plan.yaml())
+    }
+
+    @Test
+    fun `the YAML carries the descriptor it is asked for`() {
+        val plan = TunnelPlan.of(TunnelPlan.parse(BY_NAME), cloudflare, platformCarriesIpv6 = true)
+        assertTrue(plan.yaml(tunFd = 42).startsWith("- device_fd: 42"))
+        assertTrue(plan.yaml().startsWith("- device_fd: 0"))
+    }
+
+    @Test
+    fun `IPv6 is carried only when the platform offers it and the peer can deliver it`() {
+        val proxy = TunnelPlan.parse(BY_NAME)
+        assertTrue(TunnelPlan.of(proxy, cloudflare, platformCarriesIpv6 = true).carryIpv6)
+        assertFalse(TunnelPlan.of(proxy, cloudflare, platformCarriesIpv6 = false).carryIpv6)
+        val v4Peer = TunnelPlan.of(TunnelPlan.parse(WG_V4_ONLY), cloudflare, platformCarriesIpv6 = true)
+        assertFalse(v4Peer.carryIpv6)
+        assertEquals("dropped: the peer has no IPv6 side", v4Peer.ipv6Note(platformCarriesIpv6 = true))
+        assertEquals("dropped by the platform's routes", v4Peer.ipv6Note(platformCarriesIpv6 = false))
+        assertTrue("- masks: \"::/0\"" in v4Peer.yaml())
+    }
+
+    /** A literal in the link passes the strict resolver on every target, so the resolved path is testable without DNS. */
+    @Test
+    fun `a resolved plan for a link naming a literal keeps the literal and the SNI`() =
+        runTest {
+            val plan = TunnelPlan.resolved(TunnelPlan.parse(BY_LITERAL), cloudflare, platformCarriesIpv6 = true)
+            assertEquals("203.0.113.9", plan.excludeAddress)
+            assertEquals("proxy.example", assertIs<VlessConfig>(plan.config).sni)
+            assertEquals("203.0.113.9", plan.named)
+        }
+
+    @Test
+    fun `a custom resolver is what the platform advertises`() {
+        val custom = DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111")
+        val plan = TunnelPlan.of(TunnelPlan.parse(BY_NAME), custom, platformCarriesIpv6 = true)
+        assertEquals(listOf("2606:4700:4700::1111"), plan.dnsServers)
+    }
+
+    @Test
+    fun `an IPv6 resolver is refused wherever IPv6 is not carried and the reason names why`() {
+        val v6 = DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111")
+        val proxy = TunnelPlan.parse(BY_NAME)
+        assertEquals(null, TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = true))
+        assertEquals(
+            ResolverRefusal("2606:4700:4700::1111", ResolverRefusal.Reason.PLATFORM_DROPS_IPV6),
+            TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = false),
+        )
+        val byPeer = TunnelPlan.refusedResolver(TunnelPlan.parse(WG_V4_ONLY), v6, platformCarriesIpv6 = true)
+        assertEquals(ResolverRefusal.Reason.PEER_HAS_NO_IPV6, byPeer?.reason)
+        assertTrue("no IPv6 address" in byPeer!!.message() && "2606:4700:4700::1111" in byPeer.message())
+        assertEquals(null, TunnelPlan.refusedResolver(proxy, cloudflare, platformCarriesIpv6 = false))
+    }
+
+    @Test
+    fun `a link that does not parse throws from parse and not later`() {
+        assertFailsWith<IllegalArgumentException> { TunnelPlan.parse("not a share link") }
+    }
+}

@@ -2,11 +2,8 @@ package com.github.kvn.vpn
 
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
-import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.advertisedIps
-import com.github.kvn.engine.parseShareLink
-import com.github.kvn.engine.requirePortHoppingHasLiteralIp
+import com.github.kvn.session.TunnelPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,18 +73,23 @@ class IosVpnController(
     ) {
         _state.value = VpnState.Connecting
         try {
-            val config = parseShareLink(shareLink)
-            requirePortHoppingHasLiteralIp(config)
-            // `device_fd: 0` is a stand-in: the Network Extension passes the real
-            // descriptor to `shoes_start_with_fd`, which overrides it.
-            val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns)
-            // The IPs the extension advertises as the tunnel's resolvers —
-            // the same values Android hands to addDnsServer. shoes answers
-            // them from the DoH provider when one is configured.
-            val dnsServers = dns.advertisedIps().joinToString(",")
-            bridge.writeConfig(yaml, dnsServers)
+            // The shared plan, unresolved: the extension resolves the proxy
+            // for itself, and `makeNetworkSettings` carries no IPv6, so the
+            // dropping shape it is. `device_fd: 0` is a stand-in — the
+            // extension passes the real descriptor to `shoes_start_with_fd`.
+            // The resolver IPs are what the extension advertises as the
+            // tunnel's resolvers, the same values Android hands to
+            // addDnsServer; shoes answers them from the DoH provider when
+            // one is configured.
+            val parsed = TunnelPlan.parse(shareLink)
+            TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = false)?.let { refusal ->
+                _state.value = VpnState.Error(refusal.message(), refusal = refusal)
+                return
+            }
+            val plan = TunnelPlan.of(parsed, dns, platformCarriesIpv6 = false)
+            bridge.writeConfig(plan.yaml(), plan.dnsServers.joinToString(","))
             bridge.startTunnel()
-            log.i { "Tunnel start requested for ${config.host}:${config.port}" }
+            log.i { "Tunnel start requested for ${plan.config.host}:${plan.config.port}" }
         } catch (e: Exception) {
             log.e(e) { "Failed to start tunnel" }
             _state.value = VpnState.Error("Failed to start: ${e.message}")

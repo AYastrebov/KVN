@@ -1,5 +1,6 @@
 package com.github.kvn.desktopApp.tray
 
+import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.VpnState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,6 +15,7 @@ private val strings =
         errorTitle = "VPN error",
         adoptedTitle = "Already connected",
         adoptedBody = { "was running via $it" },
+        refusalBody = { "no v6 for ${it.resolver}" },
     )
 
 class AnnouncementTest {
@@ -56,6 +58,13 @@ class AnnouncementTest {
         val died = announce(VpnState.Connected(), VpnState.Error("the engine stopped"))
         assertEquals(Announcement("VPN error", "the engine stopped"), died)
         assertNull(announce(VpnState.Error("a"), VpnState.Error("a")))
+    }
+
+    @Test
+    fun aRefusedResolverIsAnnouncedInTheBundlesWords() {
+        val refusal = ResolverRefusal("2606:4700:4700::1111", ResolverRefusal.Reason.PLATFORM_DROPS_IPV6)
+        val error = VpnState.Error(refusal.message(), refusal = refusal)
+        assertEquals(Announcement("VPN error", "no v6 for 2606:4700:4700::1111"), announce(VpnState.Connecting, error))
     }
 
     @Test

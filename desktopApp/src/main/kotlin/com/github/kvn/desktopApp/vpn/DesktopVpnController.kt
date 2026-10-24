@@ -2,15 +2,9 @@ package com.github.kvn.desktopApp.vpn
 
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
-import com.github.kvn.engine.ServerConfig
-import com.github.kvn.engine.ShoesConfigGenerator
+import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.advertisedIps
-import com.github.kvn.engine.parseShareLink
-import com.github.kvn.engine.requirePortHoppingHasLiteralIp
-import com.github.kvn.engine.resolveProxyHost
-import com.github.kvn.engine.supportsIpv6
-import com.github.kvn.engine.withResolvedHost
+import com.github.kvn.session.TunnelPlan
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CancellationException
@@ -39,9 +33,8 @@ private val log = Logger.withTag("KVN/Desktop")
  * shape — the config is generated here and handed over as files, and an
  * engine death after a requested stop is not an error.
  *
- * `device_fd: 0` is a stand-in inherited from the mobile generator; a desktop
- * subprocess wants `device_name:`. That is the engine milestone's change to
- * `ShoesConfigGenerator`, not this class's.
+ * `device_fd: 0` is a stand-in inherited from the mobile generator; the
+ * daemon replaces the TUN section with its own device policy.
  */
 class DesktopVpnController(
     private val engine: DesktopEngine,
@@ -162,8 +155,8 @@ class DesktopVpnController(
             )
             val session =
                 SessionRequest(
-                    excludeAddress = prepared.config.host,
-                    dnsServers = dns.advertisedIps(),
+                    excludeAddress = prepared.excludeAddress,
+                    dnsServers = prepared.dnsServers,
                 )
             engineLock.withLock {
                 // A stop() can be queued right behind this start() and win the
@@ -193,7 +186,7 @@ class DesktopVpnController(
                     // YAML in the Start request, and this copy is what a user
                     // can paste into a bug report. It carries credentials, so
                     // the directory stays owner-only.
-                    writeAtomically(paths.configYaml, prepared.yaml)
+                    writeAtomically(paths.configYaml, prepared.yaml())
                     engine.start(paths, session)
                 }.onFailure { failure ->
                     // A start failure is the routine case for a real engine — a
@@ -257,84 +250,46 @@ class DesktopVpnController(
     }
 
     /**
-     * A request's config with the proxy already resolved to the literal the
-     * daemon's host route will name, the YAML generated for it — request-local
-     * until [start] writes it under the lock — and whether that YAML carries
-     * IPv6: the daemon's offer and the peer's ability combined, as the
-     * generator decides it. [named] is what the link said, for the log.
-     */
-    private class Prepared(
-        val config: ServerConfig,
-        val yaml: String,
-        val carryIpv6: Boolean,
-        private val originalHost: String,
-    ) {
-        val named: String
-            get() = if (originalHost == config.host) config.host else "$originalHost (${config.host})"
-
-        fun ipv6Note(daemonCarriesIpv6: Boolean): String =
-            when {
-                carryIpv6 -> "carried"
-                daemonCarriesIpv6 -> "dropped: the peer has no IPv6 side"
-                else -> "dropped by the daemon's routes"
-            }
-    }
-
-    /**
-     * Parses the link, resolves the proxy and generates the config, touching
-     * no file: the YAML is written by [start] after the generation check, so
-     * a superseded request never overwrites a newer one's.
-     *
-     * Resolved here, before anything is generated and outside the engine
-     * lock (a lookup can take seconds, and a queued stop must not wait on
-     * it): the YAML must name the literal the daemon's host route will
-     * exclude. A hostname left in it made shoes resolve the name itself,
-     * through a system resolver the daemon had just pointed into the tunnel,
-     * and on a dual-stack name the v6 answer went into the tunnel being
-     * brought up — the AmneziaWG peer never saw a handshake (2026-10-24).
-     * `ServerConfig.withResolvedHost` keeps the hostname as SNI where TLS
-     * needs it. Returns null on failure, after publishing the error through
-     * [fail] — kept out of [start] to stay within detekt's `ReturnCount`.
+     * The shared [TunnelPlan] for the link, touching no file: the YAML is
+     * written by [start] after the generation check, so a superseded request
+     * never overwrites a newer one's. The plan resolves the proxy before
+     * anything is generated and outside the engine lock (a lookup can take
+     * seconds, and a queued stop must not wait on it): the YAML must name the
+     * literal the daemon's host route will exclude — a hostname left in it
+     * made shoes resolve the name itself, through a resolver the daemon had
+     * just pointed into the tunnel (2026-10-24). Returns null on failure,
+     * after publishing the error through [fail].
      *
      * A v6 resolver is refused before the lookup, wherever v6 is not carried
-     * — by the daemon's routes or by the peer: it would be advertised and
-     * then unreachable while the session reports healthy. shoesd refuses it
-     * too (for its own reason), but its error names the wire field, not the
-     * setting the user should change. The decision needs only the parsed
-     * link, so it does not wait on the network. Desktop-only by construction
-     * — this controller is the desktop pipeline — so iOS keeps accepting v6
-     * resolvers, which its extension advertises without a daemon in the way.
+     * — by the daemon's routes or by the peer — through the plan's
+     * `refusedResolver`, the same rule Android and iOS apply.
      */
-    @Suppress("RedundantSuspendModifier") // false positive: resolveProxyHost suspends inside runCatching
+    @Suppress("RedundantSuspendModifier") // false positive: TunnelPlan.resolved suspends inside runCatching
     private suspend fun prepare(
         generation: Long,
         shareLink: String,
         dns: DnsChoice,
         daemonCarriesIpv6: Boolean,
-    ): Prepared? {
+    ): TunnelPlan? {
         val parsed =
-            runCatching { parseShareLink(shareLink).also(::requirePortHoppingHasLiteralIp) }
+            runCatching { TunnelPlan.parse(shareLink) }
                 .getOrElse { failure ->
                     log.e(failure) { "Failed to parse the share link" }
                     fail(generation, "Failed to start: ${failure.message}", failure)
                     return null
                 }
-        val carryIpv6 = daemonCarriesIpv6 && parsed.supportsIpv6()
-        val refusal = refusedResolver(parsed, dns, carryIpv6)
-        if (refusal != null) fail(generation, refusal)
+        val refusal = TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = daemonCarriesIpv6)
+        if (refusal != null) fail(generation, refusal.message(), refusal = refusal)
         return if (refusal != null) {
             null
         } else {
-            runCatching {
-                val config = parsed.withResolvedHost(resolveProxyHost(parsed.host))
-                val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6)
-                Prepared(config, yaml, carryIpv6, originalHost = parsed.host)
-            }.getOrElse { failure ->
-                if (failure is CancellationException) throw failure
-                log.e(failure) { "Failed to prepare the tunnel" }
-                fail(generation, "Failed to start: ${failure.message}", failure)
-                null
-            }
+            runCatching { TunnelPlan.resolved(parsed, dns, platformCarriesIpv6 = daemonCarriesIpv6) }
+                .getOrElse { failure ->
+                    if (failure is CancellationException) throw failure
+                    log.e(failure) { "Failed to prepare the tunnel" }
+                    fail(generation, "Failed to start: ${failure.message}", failure)
+                    null
+                }
         }
     }
 
@@ -349,8 +304,9 @@ class DesktopVpnController(
         generation: Long,
         message: String,
         cause: Throwable? = null,
+        refusal: ResolverRefusal? = null,
     ) {
-        if (!publishIfCurrent(generation, VpnState.Error(message, cause))) {
+        if (!publishIfCurrent(generation, VpnState.Error(message, cause, refusal))) {
             engineLog.append("start failure dropped — superseded by a later request: $message")
         }
     }
@@ -443,29 +399,3 @@ class DesktopVpnController(
         }
     }
 }
-
-/**
- * The refusal for a v6 resolver that would be unreachable, or null when the
- * choice is fine: v6 is carried, or no v6 resolver was chosen. Decided from
- * the parsed link alone, before any lookup.
- */
-private fun refusedResolver(
-    config: ServerConfig,
-    dns: DnsChoice,
-    carryIpv6: Boolean,
-): String? {
-    val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
-    return if (carryIpv6 || ipv6Resolver == null) null else resolverRefusal(ipv6Resolver, config.supportsIpv6())
-}
-
-/** Why a v6 resolver is refused: the daemon's routes, or a peer that has no v6 side to reach it through. */
-private fun resolverRefusal(
-    ipv6Resolver: String,
-    peerHasIpv6: Boolean,
-): String =
-    if (peerHasIpv6) {
-        "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. Choose an IPv4 resolver in Settings."
-    } else {
-        "This tunnel has no IPv6 address, so an IPv6 DNS server ($ipv6Resolver) would be unreachable through it. " +
-            "Choose an IPv4 resolver in Settings."
-    }

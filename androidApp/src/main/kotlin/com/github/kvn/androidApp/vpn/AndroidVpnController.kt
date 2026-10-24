@@ -15,10 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
-import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.encodeToJson
+import com.github.kvn.engine.customJson
+import com.github.kvn.engine.providerName
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -101,16 +101,8 @@ class AndroidVpnController internal constructor(
                 Intent(context, KVNVpnService::class.java)
                     .setAction(KVNVpnService.ACTION_START)
                     .putExtra(KVNVpnService.EXTRA_SHARE_LINK, shareLink)
-                    .putExtra(
-                        KVNVpnService.EXTRA_DNS_PROVIDER,
-                        when (dns) {
-                            is DnsChoice.Preset -> dns.provider.name
-                            is DnsChoice.Custom -> DNS_CHOICE_CUSTOM_NAME
-                        },
-                    ).putExtra(
-                        KVNVpnService.EXTRA_DNS_CUSTOM,
-                        (dns as? DnsChoice.Custom)?.encodeToJson(),
-                    ),
+                    .putExtra(KVNVpnService.EXTRA_DNS_PROVIDER, dns.providerName())
+                    .putExtra(KVNVpnService.EXTRA_DNS_CUSTOM, dns.customJson()),
             )
         }
     }

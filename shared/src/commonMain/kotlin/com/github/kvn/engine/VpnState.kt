@@ -15,5 +15,15 @@ sealed class VpnState {
         val downloadBytes: Long = 0,
     ) : VpnState()
     data object Disconnecting : VpnState()
-    data class  Error(val reason: String, val cause: Throwable? = null) : VpnState()
+
+    /**
+     * [reason] is English, for the log and for a surface with no string
+     * bundle; a surface that has one formats [refusal] in the user's
+     * language when it is set, and shows [reason] otherwise.
+     */
+    data class Error(
+        val reason: String,
+        val cause: Throwable? = null,
+        val refusal: ResolverRefusal? = null,
+    ) : VpnState()
 }

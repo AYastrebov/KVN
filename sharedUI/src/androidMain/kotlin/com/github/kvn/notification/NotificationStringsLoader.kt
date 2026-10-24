@@ -1,5 +1,6 @@
 package com.github.kvn.notification
 
+import com.github.kvn.engine.ResolverRefusal
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.app_name
 import kvn.sharedui.generated.resources.connected
@@ -12,6 +13,8 @@ import kvn.sharedui.generated.resources.notification_channel_name
 import kvn.sharedui.generated.resources.notification_disconnect
 import kvn.sharedui.generated.resources.notification_establishing
 import kvn.sharedui.generated.resources.notification_tearing_down
+import kvn.sharedui.generated.resources.resolver_refused_peer
+import kvn.sharedui.generated.resources.resolver_refused_platform
 import org.jetbrains.compose.resources.getString
 
 /**
@@ -30,7 +33,20 @@ data class NotificationStrings(
     val disconnect: String,
     val channelName: String,
     val channelDescription: String,
-)
+    /** `%1$s` patterns for a refused IPv6 resolver, by reason; null falls back to the controller's English. */
+    val refusedPlatform: String? = null,
+    val refusedPeer: String? = null,
+) {
+    /** The refusal in the user's language, or null when this bundle has no pattern for it. */
+    fun refusal(refusal: ResolverRefusal): String? {
+        val pattern =
+            when (refusal.reason) {
+                ResolverRefusal.Reason.PLATFORM_DROPS_IPV6 -> refusedPlatform
+                ResolverRefusal.Reason.PEER_HAS_NO_IPV6 -> refusedPeer
+            }
+        return pattern?.format(refusal.resolver)
+    }
+}
 
 /**
  * Preload all notification strings from Compose Multiplatform resources.
@@ -51,4 +67,6 @@ suspend fun loadNotificationStrings(): NotificationStrings = NotificationStrings
     disconnect = getString(Res.string.notification_disconnect),
     channelName = getString(Res.string.notification_channel_name),
     channelDescription = getString(Res.string.notification_channel_description),
+    refusedPlatform = getString(Res.string.resolver_refused_platform),
+    refusedPeer = getString(Res.string.resolver_refused_peer),
 )

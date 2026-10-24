@@ -86,8 +86,8 @@ choice into Intent extras for the service to decode again.
 shared/
   engine/        config models, parsers, YAML, DnsChoice, LogFileStore   (today)
   engine/        resolveProxyHost, withResolvedHost, supportsIpv6         (today)
-  session/       TunnelPlan (link + DnsChoice + capabilities → yaml, literal,
-                 resolvers, carry decision)                              (phase 2)
+  session/       TunnelPlan (parse → of | resolved: config, yaml(fd),
+                 literal, resolvers, carry decision)                     (phase 2)
   session/       TunnelController: the state machine over TunnelEngine    (phase 3)
   viewmodel/     SavedConfig, ConfigSnapshot + helpers                    (phase 1)
   storage/       ConfigStore, KSafeConfigStore                            (phase 1)
@@ -95,7 +95,7 @@ shared/
   diagnostics/   DiagnosticsLog, StoreDiagnosticsLog (tail/clear)         (1 / 2)
   latency/       ServerProbeRunner, sortedByLatency                       (phase 1)
   net/           PublicIpInfoFetcher                                      (phase 1)
-  traffic/       TrafficRateTracker, LogRotationTicker                    (phase 2)
+  engine/        TrafficRateTracker, LogRotationTicker, the DnsChoice codec (phase 2)
 
 sharedUI/        Compose only: screens, view model, theme, AppInfo, QR,
                  clipboard, string resources, the Compose rate hook
