@@ -198,11 +198,16 @@ class KVNVpnService : VpnService() {
             // connection loops back into the TUN it just installed (shoes
             // does not currently call protect() on outbound sockets — see
             // shoes/src/tun/platform.rs TODO comment). Requires API 33+.
+            //
+            // cfg.host is the literal resolveHost() chose, so this is a parse,
+            // not a lookup. The prefix length comes from the address's family:
+            // a /32 on a v6 address excluded 2^96 addresses from the tunnel
+            // (docs/known-issues-ipv6-leak.md, "What fix 1 broke").
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runCatching {
                     val proxyAddr = InetAddress.getByName(cfg.host)
-                    builder.excludeRoute(IpPrefix(proxyAddr, 32))
-                    log.i { "Excluded proxy IP ${cfg.host} from TUN routes" }
+                    builder.excludeRoute(IpPrefix(proxyAddr, ProxyAddress.prefixLength(proxyAddr)))
+                    log.i { "Excluded proxy IP ${cfg.host}/${ProxyAddress.prefixLength(proxyAddr)} from TUN routes" }
                 }.onFailure { log.w(it) { "excludeRoute failed; tunnel may loop" } }
             } else {
                 log.w { "API < 33; cannot excludeRoute — tunnel will likely loop" }
@@ -323,10 +328,14 @@ class KVNVpnService : VpnService() {
      *
      * For TLS-secured profiles without an explicit SNI, the original hostname
      * becomes the SNI so cert validation still works.
+     *
+     * IPv4 preferred: the tunnel captures and drops v6, so a v4 proxy address
+     * is the one that costs nothing, and `getByName` on a dual-stack network
+     * would have returned the AAAA answer. See [ProxyAddress].
      */
     private fun resolveHost(parsed: ServerConfig): ServerConfig {
         val originalHost = parsed.host
-        val resolved = InetAddress.getByName(originalHost).hostAddress ?: originalHost
+        val resolved = ProxyAddress.resolve(originalHost).hostAddress ?: originalHost
         log.i { "Resolved $originalHost → $resolved" }
         val needsSni = parsed.security is ServerConfig.Security.Tls
         return when (parsed) {

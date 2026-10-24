@@ -11,18 +11,15 @@
 - [ ] **Verify the IPv6 fix on a device.** `curl -6 https://ifconfig.co` with
       the tunnel up must fail rather than return the real address. Fixed by
       construction and covered by unit tests, but never observed on hardware.
-- [ ] **The IPv6 fix breaks a proxy whose hostname resolves to IPv6
-      (Android, shipped in beta2).** `resolveHost` pre-resolves with
-      `InetAddress.getByName`, which on a dual-stack device returns the AAAA
-      address under RFC 6724; `KVNVpnService` then calls
-      `excludeRoute(IpPrefix(proxyAddr, 32))` with a hardcoded /32. On a v6
-      address that is legal and wrong: it excludes a /32 of IPv6 space — some
-      2^96 addresses — from the tunnel, so a large swath of the internet
-      bypasses the VPN in the clear. Before the `::/0` route was added, v6 was
-      not captured and this did not arise. Fix is both halves: resolve
-      preferring A records, since the tunnel drops v6 anyway, and derive the
-      prefix length from the address family (32 / 128) rather than hardcoding
-      it. Needs a test per half.
+- [x] **The IPv6 fix broke a proxy whose hostname resolves to IPv6
+      (Android, shipped in beta2; fixed 2026-10-24).** `resolveHost`
+      pre-resolved with `InetAddress.getByName`, which on a dual-stack device
+      returns the AAAA address under RFC 6724, and `KVNVpnService` excluded it
+      with a hardcoded `/32` — on a v6 address a legal `/32` of IPv6 space,
+      2^96 addresses bypassing the tunnel in the clear. `ProxyAddress` now
+      resolves preferring an A record, since the tunnel drops v6 anyway, and
+      takes the prefix length from the address family (32 / 128); a test per
+      half. Not observed on a device.
 - [ ] **iOS IPv6 is still unverified.** `makeNetworkSettings` sets
       `ipv4Settings` and never `ipv6Settings`; the bridge does set
       `includeAllNetworks`, and whether that alone prevents a v6 leak is not
