@@ -108,17 +108,22 @@ class LiveTunnelTest {
         val store = LogFileStore(paths.logDir)
         val channel = DaemonChannel.open(DaemonPaths.socket)
         val engine = ShoesDaemonEngine(DaemonClient(channel), scope)
-        // The daemon's session is the host's, not this process's: one that is
-        // already running belongs to whoever started it, and this test must
-        // neither measure against it nor stop it. Skip rather than fail — the
-        // user has a VPN up, which is not a defect.
-        runBlocking { assumeIdle(engine) }
-        val controller = DesktopVpnController(engine, paths, EngineLog(store), scope)
+        val run = TunnelRun(engine)
         try {
+            // The daemon's session is the host's, not this process's: one
+            // that is already running belongs to whoever started it, and this
+            // test must neither measure against it nor stop it. Skip rather
+            // than fail — the user has a VPN up, which is not a defect. Inside
+            // the try, so the skip still closes the channel and cancels the
+            // engine's status watcher instead of leaving both to the test JVM.
+            runBlocking { assumeIdle(engine) }
+            val controller = DesktopVpnController(engine, paths, EngineLog(store), scope)
+            run.controller = controller
             runBlocking {
                 val excluded = resolveHostForDesktop(parseShareLink(link).host)
                 controller.start(link, dns)
                 controller.awaitConnected()
+                run.owned = true
                 val during = HostSnapshot.take()
                 during.assertTunnelApplied(before, excluded, dns.advertisedIps())
                 val exitDuring = exitIp()
@@ -134,12 +139,13 @@ class LiveTunnelTest {
                 controller.awaitDisconnected()
             }
         } finally {
-            runBlocking { controller.ensureStopped() }
+            runBlocking { run.ensureStopped() }
             report("engine log:\n" + readEngineLog(store))
             scope.cancel()
             channel.shutdownNow()
         }
 
+        assertEquals(null, run.cleanupProblem)
         assertEquals(before, HostSnapshot.take(), "routes or DNS did not come back to their pre-tunnel state")
         assertEquals(exitBefore, exitIp(), "the exit address did not come back after stop")
     }
@@ -184,27 +190,79 @@ private suspend fun DesktopVpnController.awaitDisconnected() {
 }
 
 /**
- * The `finally` arm: whatever an assertion left behind, the host must not
- * stay rerouted because a test failed. Best effort, and it says so.
+ * What this run owns at the daemon, kept apart from the controller's state:
+ * the `finally` arm decides from this, not from what the UI happens to show,
+ * so it stops exactly the session this test started — through an Error or a
+ * stop still in flight — and never one it did not.
  */
-@Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
-private suspend fun DesktopVpnController.ensureStopped() {
-    // Only a session this run brought up — one the controller shows as
-    // Connecting or Connected — is stopped. A Start refused with
-    // ALREADY_EXISTS, because another client began a session between the idle
-    // check and ours, leaves the controller in Error, and a Stop sent then
-    // would tear down that other session: the one thing a test must not do.
-    val current = state.value
-    if (current !is VpnState.Connecting && current !is VpnState.Connected) return
-    stop()
-    val settled =
-        withTimeoutOrNull(STOP_TIMEOUT_MS) {
-            state.first { it is VpnState.Disconnected || it is VpnState.Error }
+private class TunnelRun(
+    private val engine: ShoesDaemonEngine,
+) {
+    var controller: DesktopVpnController? = null
+
+    /** Set the moment the controller reached Connected: the daemon accepted this run's Start. */
+    @Volatile
+    var owned = false
+
+    /** Set when the cleanup could not confirm the host was restored; asserted on after the `finally`. */
+    @Volatile
+    var cleanupProblem: String? = null
+
+    /**
+     * Whether the session at the daemon is this run's. [owned] once Connected
+     * was seen. Before that, a Start still in flight when the test gave up
+     * counts too: the daemon was idle at the check, and a Start another client
+     * slipped in ahead of ours is refused with ALREADY_EXISTS — Error, not
+     * Connecting — so a session running under Connecting can only be ours.
+     * Anything else (a refused Start, nothing started) is left alone.
+     */
+    private suspend fun ownsSession(): Boolean =
+        owned ||
+            (controller?.state?.value is VpnState.Connecting && daemonRunning() == true)
+
+    private suspend fun daemonRunning(): Boolean? = runCatching { engine.currentState()?.running }.getOrNull()
+
+    /**
+     * The `finally` arm: whatever an assertion left behind, the host must not
+     * stay rerouted because a test failed. Waits out a stop the test already
+     * sent, retries one that failed, and when the controller still cannot
+     * confirm Disconnected asks the daemon itself before giving up — loudly,
+     * through [cleanupProblem], not with a line in the output alone.
+     */
+    suspend fun ensureStopped() {
+        val controller = controller
+        if (controller == null || !ownsSession()) return
+        // Connecting, Connected, or an Error from a failed stop: send one.
+        // Disconnecting: the test's own stop() is still in flight; wait for it.
+        if (controller.state.value !is VpnState.Disconnecting) controller.stop()
+        var settled = controller.awaitSettled()
+        if (settled !is VpnState.Disconnected) {
+            report("stop did not confirm ($settled); retrying")
+            controller.stop()
+            settled = controller.awaitSettled()
         }
-    if (settled !is VpnState.Disconnected) {
-        report("WARNING: the tunnel may still be up after this test; check `systemctl status shoesd`")
+        if (settled !is VpnState.Disconnected) recordUnconfirmedStop(settled)
+    }
+
+    /** The controller could not confirm Disconnected; the daemon's own answer decides how loud to be. */
+    private suspend fun recordUnconfirmedStop(settled: VpnState?) {
+        val running = daemonRunning()
+        if (running == false) {
+            report("the controller shows $settled but the daemon reports no session; the host should be restored")
+        } else {
+            cleanupProblem =
+                "the tunnel may still be up after this test (controller: $settled, daemon running: $running); " +
+                "check `systemctl status shoesd`"
+            report("WARNING: $cleanupProblem")
+        }
     }
 }
+
+@Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
+private suspend fun DesktopVpnController.awaitSettled(): VpnState? =
+    withTimeoutOrNull(STOP_TIMEOUT_MS) {
+        state.first { it is VpnState.Disconnected || it is VpnState.Error }
+    }
 
 private fun readEngineLog(store: LogFileStore): String =
     runCatching { SystemFileSystem.source(store.currentPath()).buffered().use { it.readString() } }
