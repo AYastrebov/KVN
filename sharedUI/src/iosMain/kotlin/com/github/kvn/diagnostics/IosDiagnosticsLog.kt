@@ -5,7 +5,6 @@ import com.github.kvn.uikit.rootViewController
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSFileManager
@@ -15,8 +14,8 @@ import platform.UIKit.popoverPresentationController
 
 /**
  * The extension writes `shoes.log` into the App Group; the app reads it from
- * the same container. No bridge closure is needed — the container is
- * reachable from Kotlin/Native directly.
+ * the same container through the shared [StoreDiagnosticsLog]. No bridge
+ * closure is needed — the container is reachable from Kotlin/Native directly.
  *
  * Rotation is deliberately absent here. `shoes_set_log_file` rebinds within
  * the calling process, and the engine lives in the network extension, so the
@@ -25,24 +24,10 @@ import platform.UIKit.popoverPresentationController
  */
 @OptIn(ExperimentalForeignApi::class)
 class IosDiagnosticsLog(
-    private val appGroupId: String = APP_GROUP_ID,
-) : DiagnosticsLog {
-    private fun containerPath(): String? =
-        NSFileManager.defaultManager
-            .containerURLForSecurityApplicationGroupIdentifier(appGroupId)
-            ?.path
-
-    private fun store(): LogFileStore? = containerPath()?.let { LogFileStore(Path(it)) }
-
-    override suspend fun tail(maxBytes: Int): String =
-        withContext(Dispatchers.Default) { store()?.tail(maxBytes) ?: "" }
-
-    override suspend fun clear() {
-        withContext(Dispatchers.Default) { store()?.clear() }
-    }
-
+    appGroupId: String = APP_GROUP_ID,
+) : StoreDiagnosticsLog(store = { storeIn(appGroupId) }, dispatcher = Dispatchers.Default) {
     override suspend fun share() {
-        val files = withContext(Dispatchers.Default) { store()?.segments().orEmpty() }
+        val files = segments()
         if (files.isEmpty()) return
         val urls = files.map { NSURL.fileURLWithPath(it.toString()) }
         val root = rootViewController() ?: return
@@ -63,5 +48,11 @@ class IosDiagnosticsLog(
 
     companion object {
         const val APP_GROUP_ID = "group.com.github.kvn"
+
+        private fun storeIn(appGroupId: String): LogFileStore? =
+            NSFileManager.defaultManager
+                .containerURLForSecurityApplicationGroupIdentifier(appGroupId)
+                ?.path
+                ?.let { LogFileStore(Path(it)) }
     }
 }

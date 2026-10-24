@@ -7,12 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import com.github.kvn.engine.TrafficRateTracker
 import com.github.kvn.engine.TrafficRates
-import com.github.kvn.engine.TrafficSample
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.computeRates
 import kotlinx.coroutines.delay
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -21,9 +19,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Ticks on its own 1Hz timer (rather than reacting to [state] changes) so the
  * rate naturally decays to 0 when traffic stops: even if the engine emits no
- * "idle" callback, each tick re-reads the latest cumulative bytes and computes
- * the delta against the previous sample. Constant bytes → zero delta → zero
- * rate.
+ * "idle" callback, each tick re-reads the latest cumulative bytes and the
+ * shared [TrafficRateTracker] computes the delta against the previous sample.
+ * Constant bytes → zero delta → zero rate.
  *
  * MutableStateFlow dedupes structurally equal values, so a state-change-keyed
  * effect alone would never fire on idle ticks; that's why the wall-clock timer
@@ -35,33 +33,17 @@ fun rememberTrafficRates(state: VpnState): TrafficRates {
     var rates by remember { mutableStateOf(TrafficRates(0L, 0L)) }
 
     LaunchedEffect(Unit) {
-        var prevUp: TrafficSample? = null
-        var prevDn: TrafficSample? = null
+        val tracker = TrafficRateTracker()
         while (true) {
             delay(1.seconds)
             val s = currentState
-            if (s !is VpnState.Connected) {
-                rates = TrafficRates(0L, 0L)
-                prevUp = null
-                prevDn = null
-                continue
-            }
-            val now = Clock.System.now().toEpochMilliseconds()
-            val curUp = TrafficSample(s.uploadBytes, now)
-            val curDn = TrafficSample(s.downloadBytes, now)
-            val pUp = prevUp
-            val pDn = prevDn
             rates =
-                if (pUp != null && pDn != null) {
-                    TrafficRates(
-                        uploadBytesPerSec = computeRates(pUp, curUp).uploadBytesPerSec,
-                        downloadBytesPerSec = computeRates(pDn, curDn).uploadBytesPerSec,
-                    )
+                if (s is VpnState.Connected) {
+                    tracker.update(s.uploadBytes, s.downloadBytes)
                 } else {
+                    tracker.reset()
                     TrafficRates(0L, 0L)
                 }
-            prevUp = curUp
-            prevDn = curDn
         }
     }
     return rates

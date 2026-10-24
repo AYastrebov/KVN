@@ -1,5 +1,6 @@
 package com.github.kvn.desktopApp.tray
 
+import com.github.kvn.engine.ResolverRefusal
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.notify_adopted_body
 import kvn.sharedui.generated.resources.notify_adopted_title
@@ -14,6 +15,8 @@ import kvn.sharedui.generated.resources.quit_cancel
 import kvn.sharedui.generated.resources.quit_disconnect_and_quit
 import kvn.sharedui.generated.resources.quit_keep_tunnel
 import kvn.sharedui.generated.resources.quit_title
+import kvn.sharedui.generated.resources.resolver_refused_peer
+import kvn.sharedui.generated.resources.resolver_refused_platform
 import kvn.sharedui.generated.resources.tray_connect
 import kvn.sharedui.generated.resources.tray_disconnect
 import kvn.sharedui.generated.resources.tray_open
@@ -42,6 +45,8 @@ internal suspend fun loadTrayStrings(): TrayStrings {
     val connected = getString(Res.string.tray_tooltip_connected)
     val connectedBody = getString(Res.string.notify_connected_body)
     val adoptedBody = getString(Res.string.notify_adopted_body)
+    val refusedPlatform = getString(Res.string.resolver_refused_platform)
+    val refusedPeer = getString(Res.string.resolver_refused_peer)
     return TrayStrings(
         indicator =
             IndicatorStrings(
@@ -63,6 +68,12 @@ internal suspend fun loadTrayStrings(): TrayStrings {
                 errorTitle = getString(Res.string.notify_error_title),
                 adoptedTitle = getString(Res.string.notify_adopted_title),
                 adoptedBody = { adoptedBody.format(it) },
+                refusalBody = { refusal ->
+                    when (refusal.reason) {
+                        ResolverRefusal.Reason.PLATFORM_DROPS_IPV6 -> refusedPlatform
+                        ResolverRefusal.Reason.PEER_HAS_NO_IPV6 -> refusedPeer
+                    }.format(refusal.resolver)
+                },
             ),
         quit =
             QuitStrings(

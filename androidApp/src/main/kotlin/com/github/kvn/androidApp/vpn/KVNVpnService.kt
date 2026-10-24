@@ -6,20 +6,15 @@ import android.net.VpnService
 import android.os.Build
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.AmneziaWgConfig
-import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
 import com.github.kvn.engine.DnsChoice
-import com.github.kvn.engine.DnsProvider
-import com.github.kvn.notification.loadNotificationStrings
-import com.github.kvn.engine.ShoesConfigGenerator
-import com.github.kvn.engine.WireGuardConfig
-import com.github.kvn.engine.ServerConfig
+import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.TrafficRateTracker
 import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.advertisedIps
-import com.github.kvn.engine.decodeCustomDnsOrNull
-import com.github.kvn.engine.parseShareLink
-import com.github.kvn.engine.resolveProxyHost
-import com.github.kvn.engine.withResolvedHost
+import com.github.kvn.engine.WireGuardConfig
+import com.github.kvn.engine.decodeDnsChoice
+import com.github.kvn.notification.loadNotificationStrings
+import com.github.kvn.session.TunnelPlan
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,17 +92,11 @@ class KVNVpnService : VpnService() {
             ACTION_START -> {
                 val url = intent.getStringExtra(EXTRA_SHARE_LINK)
                 if (url.isNullOrBlank()) return stopWithError("Missing VLESS URL")
-                val dnsName = intent.getStringExtra(EXTRA_DNS_PROVIDER)
                 activeDns =
-                    if (dnsName == DNS_CHOICE_CUSTOM_NAME) {
-                        decodeCustomDnsOrNull(intent.getStringExtra(EXTRA_DNS_CUSTOM))
-                            ?: DnsChoice.Default
-                    } else {
-                        DnsProvider.entries
-                            .firstOrNull { it.name == dnsName }
-                            ?.let { DnsChoice.Preset(it) }
-                            ?: DnsChoice.Default
-                    }
+                    decodeDnsChoice(
+                        intent.getStringExtra(EXTRA_DNS_PROVIDER),
+                        intent.getStringExtra(EXTRA_DNS_CUSTOM),
+                    )
                 foreground.enter()
                 scope.launch {
                     // Load localized notification strings (suspend, CMP resources)
@@ -157,24 +146,34 @@ class KVNVpnService : VpnService() {
         log.i { "Connecting…" }
 
         val parsed = try {
-            parseShareLink(url)
+            TunnelPlan.parse(url)
         } catch (t: Throwable) {
             currentCoroutineContext().ensureActive()
             return failWith("Invalid share link: ${t.message}", t)
         }
         serverTag = parsed.tag
+        // The chosen DNS, judged from the parsed link before any lookup: an
+        // IPv6 resolver that the tunnel could not reach would be advertised
+        // to every app and then dropped. The same rule desktop and iOS apply.
+        TunnelPlan.refusedResolver(parsed, activeDns, platformCarriesIpv6 = true)?.let { refusal ->
+            return failWith(refusal.message(), null, refusal)
+        }
 
-        // Pre-resolve the proxy hostname while normal networking is still
-        // available. After we install the TUN, all DNS queries from this
-        // process loop through the TUN itself — shoes can't resolve its
-        // own upstream host. Keep the original hostname as TLS SNI so the
-        // server-cert validation still works.
-        val cfg = try {
-            resolveHost(parsed)
+        // The shared plan resolves the proxy while normal networking is still
+        // available — after the TUN is installed every lookup from this
+        // process loops through it — and hands shoes that literal with the
+        // hostname kept as TLS SNI. IPv6 is carried: TunInterface routes it
+        // into the tunnel, and the plan drops it only for a peer that cannot
+        // deliver it. Not yet observed on a device -- see
+        // docs/known-issues-ipv6-leak.md.
+        val plan = try {
+            TunnelPlan.resolved(parsed, activeDns, platformCarriesIpv6 = true)
         } catch (t: Throwable) {
             currentCoroutineContext().ensureActive()
             return failWith("Failed to resolve proxy host '${parsed.host}': ${t.message}", t)
         }
+        val cfg = plan.config
+        log.i { "Resolved ${plan.named}; ipv6: ${plan.ipv6Note(platformCarriesIpv6 = true)}" }
 
         chainRebindsInPlace = cfg is WireGuardConfig || cfg is AmneziaWgConfig
 
@@ -184,7 +183,7 @@ class KVNVpnService : VpnService() {
                 // IPv6 is captured rather than left alone.
                 TunInterface.addresses.forEach { addAddress(it.address, it.prefixLength) }
                 TunInterface.routes.forEach { addRoute(it.address, it.prefixLength) }
-                activeDns.advertisedIps().forEach(::addDnsServer)
+                plan.dnsServers.forEach(::addDnsServer)
                 setMtu(TunInterface.MTU)
                 setBlocking(false)
             }
@@ -195,7 +194,7 @@ class KVNVpnService : VpnService() {
             // does not currently call protect() on outbound sockets — see
             // shoes/src/tun/platform.rs TODO comment). Requires API 33+.
             //
-            // cfg.host is the literal resolveHost() chose, so this is a parse,
+            // cfg.host is the literal the plan resolved, so this is a parse,
             // not a lookup. The prefix length comes from the address's family:
             // a /32 on a v6 address excluded 2^96 addresses from the tunnel
             // (docs/known-issues-ipv6-leak.md, "What fix 1 broke").
@@ -217,10 +216,7 @@ class KVNVpnService : VpnService() {
 
         shoesSession.start(
             pfd = pfd,
-            // IPv6 is carried, not dropped: TunInterface routes it into the
-            // tunnel, and the proxy reaches v6 destinations itself. Not yet
-            // observed on a device -- see docs/known-issues-ipv6-leak.md.
-            yamlFor = { tunFd -> ShoesConfigGenerator.generate(cfg, tunFd, activeDns, carryIpv6 = true) },
+            yamlFor = { tunFd -> plan.yaml(tunFd) },
             protect = { fd -> protect(fd) },
             onTrafficUpdate = { upload, download ->
                 val current = VpnStateHolder.state.value
@@ -250,9 +246,13 @@ class KVNVpnService : VpnService() {
      * Publishes [VpnState.Error] and tears the service down. Caller does not
      * need to do extra cleanup — [teardown] handles it.
      */
-    private fun failWith(reason: String, cause: Throwable?) {
+    private fun failWith(
+        reason: String,
+        cause: Throwable?,
+        refusal: ResolverRefusal? = null,
+    ) {
         log.e(cause) { "VPN error: $reason" }
-        VpnStateHolder.update(VpnState.Error(reason, cause))
+        VpnStateHolder.update(VpnState.Error(reason, cause, refusal))
         teardown()      // VpnService.onDestroy isn't reliable; release TUN here
         stopSelf()
     }
@@ -318,27 +318,6 @@ class KVNVpnService : VpnService() {
         if (!isError && VpnStateHolder.state.value !is VpnState.Disconnected) {
             VpnStateHolder.update(VpnState.Disconnected)
         }
-    }
-
-    /**
-     * Pre-resolves [ServerConfig.host] to an IP literal. Must be called before
-     * the TUN is installed — once the TUN is up, all DNS queries from this
-     * process loop through it.
-     *
-     * For TLS-secured profiles without an explicit SNI, the original hostname
-     * becomes the SNI so cert validation still works.
-     *
-     * IPv4 preferred: the tunnel captures and drops v6, so a v4 proxy address
-     * is the one that costs nothing, and `getByName` on a dual-stack network
-     * would have returned the AAAA answer. See [ProxyAddress].
-     */
-    private suspend fun resolveHost(parsed: ServerConfig): ServerConfig {
-        val originalHost = parsed.host
-        // Shared with desktop: the resolver prefers IPv4 and is strict about
-        // a name that does not resolve; the rewrite keeps the hostname as SNI.
-        val resolved = resolveProxyHost(originalHost)
-        log.i { "Resolved $originalHost → $resolved" }
-        return parsed.withResolvedHost(resolved)
     }
 
     /**

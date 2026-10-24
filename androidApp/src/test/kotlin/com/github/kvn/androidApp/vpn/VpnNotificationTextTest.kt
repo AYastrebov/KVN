@@ -1,7 +1,9 @@
 package com.github.kvn.androidApp.vpn
 
+import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
+import com.github.kvn.notification.NotificationStrings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -35,6 +37,29 @@ class VpnNotificationTextTest {
 
     @Test
     fun `text Connecting`() = assertEquals("Establishing tunnel", notificationText(VpnState.Connecting, zeroRates))
+
+    @Test
+    fun `text Error with a refusal uses the bundle's pattern and falls back to the reason without one`() {
+        val refusal = ResolverRefusal("2606:4700:4700::1111", ResolverRefusal.Reason.PEER_HAS_NO_IPV6)
+        val error = VpnState.Error(refusal.message(), refusal = refusal)
+        val bundle =
+            NotificationStrings(
+                connecting = "",
+                connected = "",
+                disconnecting = "",
+                appName = "",
+                error = "",
+                establishing = "",
+                tearingDown = "",
+                disconnected = "",
+                disconnect = "",
+                channelName = "",
+                channelDescription = "",
+                refusedPeer = "kein v6: %1\$s",
+            )
+        assertEquals("kein v6: 2606:4700:4700::1111", notificationText(error, zeroRates, bundle))
+        assertEquals(refusal.message(), notificationText(error, zeroRates))
+    }
 
     @Test
     fun `text Connected renders rates and totals`() =

@@ -80,6 +80,7 @@ import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.displayNameMasked
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
+import com.github.kvn.vpn.localizedReason
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -685,7 +686,7 @@ private fun MainScreenSnackbars(
 
     val errorMessage =
         (vpnState as? VpnState.Error)?.let {
-            stringResource(Res.string.vpn_error, it.reason)
+            stringResource(Res.string.vpn_error, it.localizedReason())
         }
     LaunchedEffect(errorMessage) {
         if (errorMessage != null) snackbarHostState.showSnackbar(errorMessage)

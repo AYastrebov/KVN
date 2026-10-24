@@ -2,12 +2,12 @@ package com.github.kvn.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.github.kvn.engine.DNS_CHOICE_CUSTOM_NAME
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.encodeToJson
+import com.github.kvn.engine.customJson
 import com.github.kvn.engine.parseShareLink
+import com.github.kvn.engine.providerName
 import com.github.kvn.latency.ServerProbeRunner
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.ThemeMode
@@ -320,12 +320,8 @@ class VpnViewModel(
                 ConfigSnapshot(
                     configs = configs.value,
                     selectedId = selectedConfig.value?.id,
-                    dnsProvider =
-                        when (val c = dnsChoice.value) {
-                            is DnsChoice.Preset -> c.provider.name
-                            is DnsChoice.Custom -> DNS_CHOICE_CUSTOM_NAME
-                        },
-                    customDns = (dnsChoice.value as? DnsChoice.Custom)?.encodeToJson(),
+                    dnsProvider = dnsChoice.value.providerName(),
+                    customDns = dnsChoice.value.customJson(),
                     sortByLatency = sortByLatency.value,
                     hideAddresses = hideAddresses.value,
                     themeMode = themeMode.value.name,

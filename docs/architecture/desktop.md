@@ -167,7 +167,8 @@ Linux and macOS — and the controller asks
 The proxy's own address stays IPv4 either way: `exclude` goes through the
 IPv4 default gateway, the desktop resolver prefers A records, and a v6-only
 proxy is refused by the daemon with that reason. The engine log says which
-shape a session got (`ipv6: carried` / `dropped by the daemon's routes`).
+shape a session got (`ipv6: carried` / `dropped by the platform's routes` /
+`dropped: the peer has no IPv6 side`).
 The YAML's chain address is the **resolved literal**, never the link's
 hostname (`ServerConfig.withResolvedHost`, shared with Android): the daemon's
 host route excludes that literal, and a hostname left in the YAML makes

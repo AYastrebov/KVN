@@ -3,29 +3,25 @@ package com.github.kvn.androidApp.vpn
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
-import com.github.kvn.diagnostics.DiagnosticsLog
+import com.github.kvn.diagnostics.StoreDiagnosticsLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
- * Reads the engine log off the main thread. File sizes here are bounded to
- * 1 MiB by [AndroidLogFiles], but a 256 KiB decode is still not main-thread
- * work.
+ * The engine log on Android: reads and clears come from the shared
+ * [StoreDiagnosticsLog] (bounded to 1 MiB by [AndroidLogFiles], but a
+ * 256 KiB decode is still not main-thread work); sharing is the system
+ * share sheet over a `FileProvider`.
  */
 class AndroidDiagnosticsLog(
     private val context: Context,
-) : DiagnosticsLog {
-    override suspend fun tail(maxBytes: Int): String =
-        withContext(Dispatchers.IO) { AndroidLogFiles.store(context).tail(maxBytes) }
-
-    override suspend fun clear() = withContext(Dispatchers.IO) { AndroidLogFiles.clear(context) }
-
+) : StoreDiagnosticsLog(store = { AndroidLogFiles.store(context) }, dispatcher = Dispatchers.IO) {
     override suspend fun share() {
+        val files = segments().map { File(it.toString()) }
         val uris =
             withContext(Dispatchers.IO) {
-                AndroidLogFiles.shareableFiles(context).map { file ->
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                }
+                files.map { file -> FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }
             }
         if (uris.isEmpty()) return
 

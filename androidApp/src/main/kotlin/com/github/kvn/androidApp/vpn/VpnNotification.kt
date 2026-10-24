@@ -51,7 +51,7 @@ internal fun notificationText(
                 "↓${formatRateCompact(rates.downloadBytesPerSec)} · ${formatBytesCompact(state.downloadBytes)}"
         VpnState.Disconnecting -> strings?.tearingDown ?: "Tearing down"
         VpnState.Disconnected -> strings?.disconnected ?: "Disconnected"
-        is VpnState.Error -> state.reason
+        is VpnState.Error -> state.refusal?.let { strings?.refusal(it) } ?: state.reason
     }
 
 object VpnNotification {
