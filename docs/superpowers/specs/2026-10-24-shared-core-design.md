@@ -1,7 +1,7 @@
 # A shared core beneath the three apps — design
 
 **Date:** 2026-10-24
-**Status:** design, agreed in chat; phases 1, 2 and 3a implemented
+**Status:** design, agreed in chat; phases 1, 2, 3a and 3b implemented (3b not yet run on a device)
 **Plan:** [`../plans/2026-10-24-shared-core.md`](../plans/2026-10-24-shared-core.md)
 
 ## Goal
@@ -89,8 +89,8 @@ shared/
   session/       TunnelPlan (parse → of | resolved: config, yaml(fd),
                  literal, resolvers, carry decision)                     (phase 2)
   session/       TunnelEngine (the seam), TunnelController (the state
-                 machine): desktop in phase 3a; Android and iOS adapters
-                 follow as 3b and 3c, each needing a device to verify        (phase 3)
+                 machine): desktop in phase 3a, Android in 3b
+                 (AndroidTunnelEngine); the iOS adapter follows as 3c       (phase 3)
   viewmodel/     SavedConfig, ConfigSnapshot + helpers                    (phase 1)
   storage/       ConfigStore, KSafeConfigStore                            (phase 1)
   vpn/           VpnController, VpnWarning                                (phase 1)

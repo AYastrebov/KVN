@@ -83,7 +83,7 @@
 - [x] `desktopApp`: `DesktopVpnController`, `DesktopEngine`, `Capabilities` gone; `ShoesDaemonEngine(client, scope, paths)` and `SimulatedEngine` implement `TunnelEngine`; `EngineLog` is a `SessionLog`; `Main` builds a `TunnelController`. Live test on Linux is the acceptance.
 
 ### Task 7b: Android on the shared controller
-- [ ] `androidApp` wraps `ShoesSession` + the TUN builder as a `TunnelEngine` behind the `VpnService`; `VpnStateHolder` is fed by the controller's state; restart-on-network-change becomes an engine-level restart. Needs a device to verify (`docs/known-issues-ipv6-leak.md`'s checks).
+- [x] `androidApp/.../vpn/AndroidTunnelEngine.kt` wraps the TUN builder, `ShoesSession` and `NetworkObserver` as a `TunnelEngine` (`resolvesProxy = true`, `capabilities() = {ipv6}`); `KVNVpnService` keeps the intents and the foreground notification, builds a `TunnelController` over the engine, mirrors its state into `VpnStateHolder` and ends the service on Disconnected/Error; restart-on-network-change is an engine-level restart on the same plan, a failed one a `Died`. `runConnect`, `restart`, `failWith` and `teardown` are gone. Built and unit-tested; **not run on a device** — the checks in `docs/known-issues-ipv6-leak.md` are still owed.
 
 ### Task 7c: iOS on the shared controller
 - [ ] `IosVpnController` becomes an NE-bridge `TunnelEngine` (`resolvesProxy = false`; NEVPNStatus → `Running`/`Died`, the stats file → `Traffic`, `currentStatus()` → `currentState()`). Needs Xcode and a device.
