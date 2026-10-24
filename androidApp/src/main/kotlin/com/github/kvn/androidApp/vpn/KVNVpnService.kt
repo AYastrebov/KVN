@@ -61,11 +61,11 @@ class KVNVpnService : VpnService() {
 
     @Volatile private var currentRates: TrafficRates = TrafficRates(0L, 0L)
 
-    /** The state mirror, alive from the first ACTION_START until the session ends. */
-    private var mirror: Job? = null
+    /** The state mirror, alive from an ACTION_START until the session ends — so also "a session is in progress". */
+    @Volatile private var mirror: Job? = null
 
     /** Caps the engine log while a session is up. */
-    private var rotation: Job? = null
+    @Volatile private var rotation: Job? = null
 
     override fun onStartCommand(
         intent: Intent?,
@@ -80,8 +80,11 @@ class KVNVpnService : VpnService() {
                 // established, so stopSelf() alone would not reach onDestroy()
                 // until the TUN is released. The mirror calls it once the
                 // controller has landed on Disconnected, which is after the
-                // engine has released the descriptor.
-                if (controller.state.value is VpnState.Disconnected) stopSelf() else controller.stop()
+                // engine has released the descriptor. With no session in
+                // progress — idle, or a session that already ended on Error,
+                // whose sticky state the controller would otherwise be asked
+                // to leave — there is nothing to stop but the service.
+                if (mirror == null) stopSelf() else controller.stop()
                 START_NOT_STICKY
             }
             else -> {
