@@ -8,6 +8,7 @@ import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.decodeDnsChoice
 import com.github.kvn.notification.loadNotificationStrings
+import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.SessionLog
 import com.github.kvn.session.TunnelController
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Foreground VPN service that hosts the shoes engine.
@@ -33,10 +36,10 @@ import kotlinx.coroutines.launch
  *     → startForeground(NOTIFICATION_ID, Connecting-notification, SPECIAL_USE)
  *     → controller.start(link, dns); the state mirror begins
  *   onStartCommand(ACTION_STOP) → controller.stop()
- *   the mirror sees Disconnected or Error → stopForeground (REMOVE or
- *     DETACH), stopSelf()
- *   onRevoke → controller.stop(); onDestroy → engine.shutdown() as the
- *     synchronous safety net.
+ *   the mirror sees Disconnected or Error → the engine is confirmed down,
+ *     then stopForeground (REMOVE or DETACH), stopSelf()
+ *   onRevoke → controller.stop(), and the mirror ends the service as above;
+ *     onDestroy → engine.shutdown() as the synchronous safety net.
  *
  * [VpnState.Error] is sticky: once published, nothing here overwrites it, and
  * [ForegroundController.exit] uses STOP_FOREGROUND_DETACH so the user sees
@@ -66,6 +69,9 @@ class KVNVpnService : VpnService() {
 
     /** Caps the engine log while a session is up. */
     @Volatile private var rotation: Job? = null
+
+    /** Rates from the engine's own ticks, for the service's life — see [trackRates]. */
+    private var rates: Job? = null
 
     override fun onStartCommand(
         intent: Intent?,
@@ -115,40 +121,75 @@ class KVNVpnService : VpnService() {
         }
         controller.start(url, dns)
         mirrorState()
+        trackRates()
         return START_STICKY
     }
 
     /**
      * Feeds the controller's state into [VpnStateHolder] for the UI and the
-     * notification, computing the rates first so the notification built on
-     * each Connected tick carries them; and ends the service on a terminal
-     * state. Started after the first [TunnelController.start], so the first
-     * value it sees is that request's Connecting, never the idle Disconnected
-     * from before it.
+     * notification, and ends the service on a terminal state. Started after
+     * the first [TunnelController.start], so the first value it sees is that
+     * request's Connecting, never the idle Disconnected from before it.
+     *
+     * Two orderings matter. A terminal state is published only after the
+     * engine has confirmed it is down: a service that stops itself with its
+     * TUN still established keeps its system binding, and `onDestroy` — the
+     * safety net — never runs. Normally the engine is long down and this is a
+     * no-op; it is for a stop the engine could not confirm, and for a start
+     * that failed in preparation over a live session, which the controller
+     * reports as Error without touching the engine. And the bookkeeping runs
+     * on the main thread, serialised with `onStartCommand`, against the state
+     * as it is *then*: a server switch starts the next session the moment the
+     * UI sees Disconnected, and a cleanup acting on the value collected a hop
+     * earlier would end that new session instead.
      */
     private fun mirrorState() {
         if (mirror != null) return
         mirror =
             scope.launch {
-                controller.state.collect { state ->
-                    if (state is VpnState.Connected) {
-                        currentRates = trafficRateTracker.update(state.uploadBytes, state.downloadBytes)
-                        if (rotation == null) rotation = AndroidLogFiles.startRotation(scope, this@KVNVpnService)
+                controller.state.collect { collected ->
+                    if (collected is VpnState.Disconnected || collected is VpnState.Error) {
+                        runCatching { engine.stop() }.onFailure { log.e(it) { "Engine did not confirm it is down" } }
                     }
-                    VpnStateHolder.update(state)
-                    if (state is VpnState.Disconnected || state is VpnState.Error) {
-                        endSession(keepNotification = state is VpnState.Error)
+                    withContext(Dispatchers.Main) {
+                        val state = controller.state.value
+                        if (state is VpnState.Connected && rotation == null) {
+                            rotation = AndroidLogFiles.startRotation(scope, this@KVNVpnService)
+                        }
+                        VpnStateHolder.update(state)
+                        if (state is VpnState.Disconnected || state is VpnState.Error) {
+                            endSession(keepNotification = state is VpnState.Error)
+                        }
                     }
                 }
             }
     }
 
     /**
+     * The rates for the notification, from the engine's ticks rather than
+     * from the state: `controller.state` is a `StateFlow`, so two equal
+     * Connected values — counters that stopped moving — are one emission,
+     * and a rate computed there would freeze at the last speed seen instead
+     * of falling to zero. Each tick re-posts the notification while
+     * Connected; nothing else does between state changes.
+     */
+    private fun trackRates() {
+        if (rates != null) return
+        rates =
+            scope.launch {
+                engine.events.filterIsInstance<EngineEvent.Traffic>().collect { tick ->
+                    currentRates = trafficRateTracker.update(tick.uploadBytes, tick.downloadBytes)
+                    if (VpnStateHolder.state.value is VpnState.Connected) foreground.refreshNotification()
+                }
+            }
+    }
+
+    /**
      * The service's own part of a session's end — the engine's part is done
-     * by the time the controller publishes a terminal state. Demotes from
-     * foreground (REMOVE on a stop, DETACH on Error so the failure reason
-     * stays visible) and lets the service die; a later ACTION_START starts a
-     * fresh mirror on the same controller.
+     * by the time this runs. Demotes from foreground (REMOVE on a stop,
+     * DETACH on Error so the failure reason stays visible) and lets the
+     * service die; a later ACTION_START starts a fresh mirror on the same
+     * controller. Main thread only.
      */
     private fun endSession(keepNotification: Boolean) {
         mirror?.cancel()
@@ -163,16 +204,24 @@ class KVNVpnService : VpnService() {
         stopSelf()
     }
 
+    /**
+     * Not `super.onRevoke()`: its default is `stopSelf()` on the spot, which
+     * would destroy the service — cancelling the stop in flight and the
+     * mirror with it — before Disconnected reached the UI. The mirror ends
+     * the service once the controller has landed there.
+     */
     override fun onRevoke() {
         log.w { "VPN revoked by system" }
-        controller.stop()
-        super.onRevoke()
+        if (mirror == null) stopSelf() else controller.stop()
     }
 
     override fun onDestroy() {
         log.i { "onDestroy — shutting the engine down" }
         engine.shutdown()
         scope.cancel()
+        // Whatever the mirror did not get to publish: the tunnel is down now.
+        // Error stays, as everywhere.
+        if (VpnStateHolder.state.value !is VpnState.Error) VpnStateHolder.update(VpnState.Disconnected)
         super.onDestroy()
     }
 
