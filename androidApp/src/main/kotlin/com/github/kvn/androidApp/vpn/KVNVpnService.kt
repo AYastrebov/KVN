@@ -99,14 +99,16 @@ class KVNVpnService : VpnService() {
             }
         }
 
+    /**
+     * Every start goes through the controller, a blank link included: it
+     * fails to parse there and ends as any failed start does, through the
+     * mirror's cleanup. Short-circuiting it here with an Error written
+     * straight to the holder left a live session's controller at Connected,
+     * its TUN established — so `stopSelf()` could not take effect — and its
+     * next traffic tick overwrote the Error.
+     */
     private fun start(intent: Intent): Int {
-        val url = intent.getStringExtra(EXTRA_SHARE_LINK)
-        if (url.isNullOrBlank()) {
-            log.e { "ACTION_START without a share link" }
-            VpnStateHolder.update(VpnState.Error("Missing share link"))
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        val url = intent.getStringExtra(EXTRA_SHARE_LINK).orEmpty()
         val dns =
             decodeDnsChoice(
                 intent.getStringExtra(EXTRA_DNS_PROVIDER),
@@ -131,38 +133,52 @@ class KVNVpnService : VpnService() {
      * the first [TunnelController.start], so the first value it sees is that
      * request's Connecting, never the idle Disconnected from before it.
      *
-     * Two orderings matter. A terminal state is published only after the
-     * engine has confirmed it is down: a service that stops itself with its
-     * TUN still established keeps its system binding, and `onDestroy` — the
-     * safety net — never runs. Normally the engine is long down and this is a
-     * no-op; it is for a stop the engine could not confirm, and for a start
-     * that failed in preparation over a live session, which the controller
-     * reports as Error without touching the engine. And the bookkeeping runs
-     * on the main thread, serialised with `onStartCommand`, against the state
-     * as it is *then*: a server switch starts the next session the moment the
-     * UI sees Disconnected, and a cleanup acting on the value collected a hop
-     * earlier would end that new session instead.
+     * Runs on the main thread, so its bookkeeping is serialised with
+     * `onStartCommand`. A terminal state is acted on in two steps: first the
+     * engine confirms it is down — a service that stops itself with its TUN
+     * still established keeps its system binding, and `onDestroy`, the
+     * safety net, never runs; normally a no-op, this covers a stop the
+     * engine could not confirm and a start that failed in preparation over a
+     * live session, which the controller reports as Error without touching
+     * the engine — and then the state is read again. If it is still that
+     * terminal state, it is published and the session ends. If it moved on
+     * while the engine was stopping (a start that arrived meanwhile: its
+     * Connecting, or already its own failure), that is what is acted on
+     * instead, so a newer session is never ended for an older one's exit and
+     * no terminal state is published without a stop before it.
      */
     private fun mirrorState() {
         if (mirror != null) return
         mirror =
-            scope.launch {
+            scope.launch(Dispatchers.Main) {
                 controller.state.collect { collected ->
-                    if (collected is VpnState.Disconnected || collected is VpnState.Error) {
-                        runCatching { engine.stop() }.onFailure { log.e(it) { "Engine did not confirm it is down" } }
-                    }
-                    withContext(Dispatchers.Main) {
-                        val state = controller.state.value
-                        if (state is VpnState.Connected && rotation == null) {
-                            rotation = AndroidLogFiles.startRotation(scope, this@KVNVpnService)
-                        }
-                        VpnStateHolder.update(state)
-                        if (state is VpnState.Disconnected || state is VpnState.Error) {
-                            endSession(keepNotification = state is VpnState.Error)
-                        }
-                    }
+                    var state = collected
+                    while (state.isTerminal() && !engineDownAndStill(state)) state = controller.state.value
+                    publish(state)
+                    if (state.isTerminal()) endSession(keepNotification = state is VpnState.Error)
                 }
             }
+    }
+
+    private fun VpnState.isTerminal(): Boolean = this is VpnState.Disconnected || this is VpnState.Error
+
+    /**
+     * Confirms the engine down — shoes' stop blocks, so off the main thread —
+     * then says whether [state] is still the controller's.
+     */
+    private suspend fun engineDownAndStill(state: VpnState): Boolean {
+        withContext(Dispatchers.IO) {
+            runCatching { engine.stop() }.onFailure { log.e(it) { "Engine did not confirm it is down" } }
+        }
+        return controller.state.value == state
+    }
+
+    /** Main thread only. */
+    private fun publish(state: VpnState) {
+        if (state is VpnState.Connected && rotation == null) {
+            rotation = AndroidLogFiles.startRotation(scope, this@KVNVpnService)
+        }
+        VpnStateHolder.update(state)
     }
 
     /**
