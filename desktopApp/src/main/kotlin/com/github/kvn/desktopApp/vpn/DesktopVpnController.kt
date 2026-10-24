@@ -10,6 +10,7 @@ import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.engine.resolveHostForDesktop
 import com.github.kvn.engine.supportsIpv6
+import com.github.kvn.engine.withResolvedHost
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CancellationException
@@ -172,16 +173,12 @@ class DesktopVpnController(
             }
 
             engineLog.append(
-                "start requested for ${prepared.config.host}:${prepared.config.port} " +
+                "start requested for ${prepared.named}:${prepared.config.port} " +
                     "(ipv6: ${prepared.ipv6Note(daemonCarriesIpv6)})",
             )
-            // Resolved before the lock, not inside it: a DNS lookup can take
-            // seconds, and holding the engine lock across it would make a
-            // queued stop wait on the network. The daemon refuses a hostname
-            // here — it wants the literal its host route will name.
             val session =
                 SessionRequest(
-                    excludeAddress = resolveHostForDesktop(prepared.config.host),
+                    excludeAddress = prepared.config.host,
                     dnsServers = dns.advertisedIps(),
                 )
             engineLock.withLock {
@@ -276,16 +273,21 @@ class DesktopVpnController(
     }
 
     /**
-     * A request's parsed link, the YAML generated for it — request-local
+     * A request's config with the proxy already resolved to the literal the
+     * daemon's host route will name, the YAML generated for it — request-local
      * until [start] writes it under the lock — and whether that YAML carries
      * IPv6: the daemon's offer and the peer's ability combined, as the
-     * generator decides it.
+     * generator decides it. [named] is what the link said, for the log.
      */
     private class Prepared(
         val config: ServerConfig,
         val yaml: String,
         val carryIpv6: Boolean,
+        private val originalHost: String,
     ) {
+        val named: String
+            get() = if (originalHost == config.host) config.host else "$originalHost (${config.host})"
+
         fun ipv6Note(daemonCarriesIpv6: Boolean): String =
             when {
                 carryIpv6 -> "carried"
@@ -295,25 +297,37 @@ class DesktopVpnController(
     }
 
     /**
-     * Parses the link and generates the config, touching no file: the YAML
-     * is written by [start] after the generation check, so a superseded
-     * request never overwrites a newer one's. Returns null on failure, after
-     * publishing the error through [fail] — kept out of [start] to stay
-     * within detekt's `ReturnCount` limit.
+     * Parses the link, resolves the proxy and generates the config, touching
+     * no file: the YAML is written by [start] after the generation check, so
+     * a superseded request never overwrites a newer one's.
+     *
+     * Resolved here, before anything is generated and outside the engine
+     * lock (a lookup can take seconds, and a queued stop must not wait on
+     * it): the YAML must name the literal the daemon's host route will
+     * exclude. A hostname left in it made shoes resolve the name itself,
+     * through a system resolver the daemon had just pointed into the tunnel,
+     * and on a dual-stack name the v6 answer went into the tunnel being
+     * brought up — the AmneziaWG peer never saw a handshake (2026-10-24).
+     * `ServerConfig.withResolvedHost` keeps the hostname as SNI where TLS
+     * needs it. Returns null on failure, after publishing the error through
+     * [fail] — kept out of [start] to stay within detekt's `ReturnCount`.
      */
-    private fun prepare(
+    @Suppress("RedundantSuspendModifier") // false positive: resolveHostForDesktop suspends inside runCatching
+    private suspend fun prepare(
         generation: Long,
         shareLink: String,
         dns: DnsChoice,
         daemonCarriesIpv6: Boolean,
     ): Prepared? =
         runCatching {
-            val config = parseShareLink(shareLink)
-            requirePortHoppingHasLiteralIp(config)
+            val parsed = parseShareLink(shareLink)
+            requirePortHoppingHasLiteralIp(parsed)
+            val config = parsed.withResolvedHost(resolveHostForDesktop(parsed.host))
             val carryIpv6 = daemonCarriesIpv6 && config.supportsIpv6()
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 0, dns = dns, carryIpv6 = carryIpv6)
-            Prepared(config, yaml, carryIpv6)
+            Prepared(config, yaml, carryIpv6, originalHost = parsed.host)
         }.getOrElse { failure ->
+            if (failure is CancellationException) throw failure
             log.e(failure) { "Failed to prepare the tunnel" }
             fail(generation, "Failed to start: ${failure.message}", failure)
             null

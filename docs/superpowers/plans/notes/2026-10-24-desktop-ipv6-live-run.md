@@ -58,7 +58,8 @@ With a session held (`KVN_LIVE_HOLD_MS=30000`), `kill -9` on the daemon:
 
 - macOS and Windows arms. Windows is unchanged by design (rejects, no
   capability).
-- A WireGuard or AmneziaWG peer with a v6 interface address inside.
+- ~~A WireGuard or AmneziaWG peer with a v6 interface address inside.~~ Run
+  later the same day; see the last section.
 - An Android device: Android now generates the carrying shape too
   (`carryIpv6 = true` in `KVNVpnService`), unobserved there — the roadmap
   keeps that item.
@@ -75,3 +76,46 @@ DNS and both exit addresses came back after stop. The AAR's JNI classes are
 byte-for-byte the same as 0.8.0's (`javap` on `classes.jar`), and the
 vendored `daemon.proto` was refreshed from the tag — comments only, no field
 changed.
+
+## An AmneziaWG 3.1 peer with a v6 inside (later the same day)
+
+Server: the VPS's `amneziawg-31` container (docker-amneziawg, AmneziaWG 3.1
+kernel module 3.1.20260812, `IP6_SUBNET=auto` — a ULA inside with NAT66),
+peer `test`, whose `.conf` has `Address = 10.13.14.8,fd0a:d0e::8/128`,
+`AllowedIPs = 0.0.0.0/0,::/0`, `MTU = 1280`, the full 3.1 parameter set
+(`I1`, `HeaderProtectionKey`, the timer ranges, `RandomTrailers`,
+`DisableCookies`) and `Endpoint = <hostname>:32949`, a dual-stack name. The
+`.conf` text is what `LiveTunnelTest` was fed; KVN's parser took every key.
+Client: the released shoes 0.8.1 daemon, the carrying shape
+(`supportsIpv6()` is true for this peer).
+
+**First run failed, and the failure was KVN's, not the tunnel's.** Routes,
+DNS and the `ipv6: carried` shape were applied and the daemon logged
+"AmneziaWG 3.1: initializing tunnel to <hostname>:32949", but the exit-address
+fetch timed out and the server showed the peer with no handshake, no bytes
+and no endpoint. The generated YAML named the chain address as the
+*hostname*: the daemon's host route excluded the resolved IPv4 literal, and
+shoes then resolved the name itself — through a system resolver the daemon
+had just pointed at the tunnel — and on a dual-stack name a v6 answer went
+straight into the tunnel it was bringing up. The earlier live runs used a
+VLESS link with an IP literal, which is why this never showed. The same
+config with `Endpoint = 45.153.48.240:32949` passed at once.
+
+**Fix:** `ServerConfig.withResolvedHost(literal)` in `shared`, lifted from
+`KVNVpnService.resolveHost` (Android had done this since the TUN-loop fix):
+the engine is handed the literal the exclusion route protects, and a TLS or
+REALITY config keeps the hostname as SNI. The desktop controller resolves
+before it generates; the engine log reads `start requested for <name>
+(<literal>):<port>`. Rerun with the hostname config:
+
+- `ipv6: carried`; `ip -6 route` as in the first section, the ULA on `shoesd`.
+- v4 exit `45.153.48.240`, v6 exit `2a0f:f01:210:f1::` — through the AmneziaWG
+  tunnel, NAT44 and NAT66 on the VPS.
+- Counters moved (21 KiB up, 26 KiB down); routes, DNS and both exit
+  addresses came back after stop.
+- MTU 1280 over an IPv4 path whose MTU is 1280 at home: enough for this
+  traffic. Throughput was not measured (the known upload collapse at that MTU
+  over this path is a path property, not the client's).
+
+A WireGuard peer *without* a v6 side was not run live; the generator's
+`supportsIpv6()` branch is unit-tested.
