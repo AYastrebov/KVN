@@ -2,10 +2,7 @@ package com.github.kvn.desktopApp.vpn
 
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
-import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.advertisedIps
-import com.github.kvn.engine.supportsIpv6
 import com.github.kvn.session.TunnelPlan
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
@@ -263,13 +260,8 @@ class DesktopVpnController(
      * after publishing the error through [fail].
      *
      * A v6 resolver is refused before the lookup, wherever v6 is not carried
-     * — by the daemon's routes or by the peer: it would be advertised and
-     * then unreachable while the session reports healthy. shoesd refuses it
-     * too (for its own reason), but its error names the wire field, not the
-     * setting the user should change. The decision needs only the parsed
-     * link, so it does not wait on the network. Desktop-only by construction
-     * — this controller is the desktop pipeline — so iOS keeps accepting v6
-     * resolvers, which its extension advertises without a daemon in the way.
+     * — by the daemon's routes or by the peer — through the plan's
+     * `refusedResolver`, the same rule Android and iOS apply.
      */
     @Suppress("RedundantSuspendModifier") // false positive: TunnelPlan.resolved suspends inside runCatching
     private suspend fun prepare(
@@ -285,8 +277,7 @@ class DesktopVpnController(
                     fail(generation, "Failed to start: ${failure.message}", failure)
                     return null
                 }
-        val carryIpv6 = daemonCarriesIpv6 && parsed.supportsIpv6()
-        val refusal = refusedResolver(parsed, dns, carryIpv6)
+        val refusal = TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = daemonCarriesIpv6)
         if (refusal != null) fail(generation, refusal)
         return if (refusal != null) {
             null
@@ -406,29 +397,3 @@ class DesktopVpnController(
         }
     }
 }
-
-/**
- * The refusal for a v6 resolver that would be unreachable, or null when the
- * choice is fine: v6 is carried, or no v6 resolver was chosen. Decided from
- * the parsed link alone, before any lookup.
- */
-private fun refusedResolver(
-    config: ServerConfig,
-    dns: DnsChoice,
-    carryIpv6: Boolean,
-): String? {
-    val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it }
-    return if (carryIpv6 || ipv6Resolver == null) null else resolverRefusal(ipv6Resolver, config.supportsIpv6())
-}
-
-/** Why a v6 resolver is refused: the daemon's routes, or a peer that has no v6 side to reach it through. */
-private fun resolverRefusal(
-    ipv6Resolver: String,
-    peerHasIpv6: Boolean,
-): String =
-    if (peerHasIpv6) {
-        "The desktop tunnel cannot use an IPv6 DNS server ($ipv6Resolver) yet. Choose an IPv4 resolver in Settings."
-    } else {
-        "This tunnel has no IPv6 address, so an IPv6 DNS server ($ipv6Resolver) would be unreachable through it. " +
-            "Choose an IPv4 resolver in Settings."
-    }

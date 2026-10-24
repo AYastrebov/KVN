@@ -52,19 +52,19 @@
         <error line="89" column="62" source="standard:function-signature" />
         <error line="89" column="74" source="standard:function-signature" />
         <error line="147" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="162" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="173" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="174" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="210" column="21" source="standard:chain-method-continuation" />
-        <error line="242" column="26" source="standard:function-signature" />
-        <error line="242" column="42" source="standard:function-signature" />
-        <error line="242" column="59" source="standard:function-signature" />
-        <error line="245" column="20" source="standard:no-multi-spaces" />
-        <error line="278" column="25" source="standard:condition-wrapping" />
-        <error line="323" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="334" column="32" source="standard:no-multi-spaces" />
-        <error line="335" column="31" source="standard:no-multi-spaces" />
-        <error line="336" column="36" source="standard:no-multi-spaces" />
+        <error line="166" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="177" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="178" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="214" column="21" source="standard:chain-method-continuation" />
+        <error line="246" column="26" source="standard:function-signature" />
+        <error line="246" column="42" source="standard:function-signature" />
+        <error line="246" column="59" source="standard:function-signature" />
+        <error line="249" column="20" source="standard:no-multi-spaces" />
+        <error line="282" column="25" source="standard:condition-wrapping" />
+        <error line="327" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="338" column="32" source="standard:no-multi-spaces" />
+        <error line="339" column="31" source="standard:no-multi-spaces" />
+        <error line="340" column="36" source="standard:no-multi-spaces" />
     </file>
     <file name="src/main/kotlin/com/github/kvn/androidApp/vpn/NetworkObserver.kt">
         <error line="39" column="1" source="standard:spacing-between-declarations-with-annotations" />

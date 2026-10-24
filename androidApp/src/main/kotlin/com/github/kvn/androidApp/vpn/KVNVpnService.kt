@@ -151,6 +151,10 @@ class KVNVpnService : VpnService() {
             return failWith("Invalid share link: ${t.message}", t)
         }
         serverTag = parsed.tag
+        // The chosen DNS, judged from the parsed link before any lookup: an
+        // IPv6 resolver that the tunnel could not reach would be advertised
+        // to every app and then dropped. The same rule desktop and iOS apply.
+        TunnelPlan.refusedResolver(parsed, activeDns, platformCarriesIpv6 = true)?.let { return failWith(it, null) }
 
         // The shared plan resolves the proxy while normal networking is still
         // available — after the TUN is installed every lookup from this

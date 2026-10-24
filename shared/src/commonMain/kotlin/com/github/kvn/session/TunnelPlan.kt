@@ -24,9 +24,10 @@ import com.github.kvn.engine.withResolvedHost
  *
  * Built in two steps so a platform can look at the parsed link before the
  * one step that touches the network: [parse], then [of] (no lookup) or
- * [resolved] (the proxy resolved first). Desktop refuses an IPv6 resolver
- * from the parsed link before resolving; Android needs the TUN descriptor,
- * so the YAML is a function of it ([yaml]) rather than a stored string.
+ * [resolved] (the proxy resolved first). Between the two every platform
+ * asks [refusedResolver] whether the chosen DNS would be unreachable, so
+ * that rule lands once too. Android needs the TUN descriptor, so the YAML
+ * is a function of it ([yaml]) rather than a stored string.
  */
 class TunnelPlan private constructor(
     /** What the engine dials: the link's config, host replaced by the resolved literal where resolved. */
@@ -85,7 +86,13 @@ class TunnelPlan private constructor(
          * A plan with the proxy resolved to the literal the platform will
          * exclude (`resolveProxyHost`, IPv4 first, strict) and handed to the
          * engine as such, the hostname kept as SNI where TLS needs it. Throws
-         * the lookup's own error for a name that does not resolve.
+         * the lookup's own error for a name that does not resolve. Port
+         * hopping needs no check here: the host is a literal by construction.
+         *
+         * **Not on iOS.** Its `lookupHost` actual throws
+         * `UnsupportedOperationException` — the Network Extension resolves
+         * the proxy for itself — so an iOS caller gets a failed start, not a
+         * plan. iOS uses [of] until a real resolver lands there.
          */
         suspend fun resolved(
             parsed: ServerConfig,
@@ -93,13 +100,40 @@ class TunnelPlan private constructor(
             platformCarriesIpv6: Boolean,
         ): TunnelPlan {
             val config = parsed.withResolvedHost(resolveProxyHost(parsed.host))
-            requirePortHoppingHasLiteralIp(config)
             return TunnelPlan(
                 config = config,
                 originalHost = parsed.host,
                 dns = dns,
                 carryIpv6 = platformCarriesIpv6 && config.supportsIpv6(),
             )
+        }
+
+        /**
+         * Why the chosen DNS cannot be used with this tunnel, or null when it
+         * can. An IPv6 resolver is unreachable wherever IPv6 is not carried —
+         * the platform's routes drop it, or the peer has no IPv6 side — yet
+         * it would be advertised, and every lookup would then fail while the
+         * session reports Connected. Decided from the parsed link alone, so
+         * it waits on no lookup; the platform publishes the message as the
+         * start's failure. The engine refuses it too (shoesd for its own
+         * reason), but names the wire field rather than the setting to change.
+         */
+        fun refusedResolver(
+            parsed: ServerConfig,
+            dns: DnsChoice,
+            platformCarriesIpv6: Boolean,
+        ): String? {
+            val ipv6Resolver = dns.advertisedIps().firstOrNull { ':' in it } ?: return null
+            val peerHasIpv6 = parsed.supportsIpv6()
+            return when {
+                platformCarriesIpv6 && peerHasIpv6 -> null
+                peerHasIpv6 ->
+                    "This tunnel does not carry IPv6 here, so an IPv6 DNS server ($ipv6Resolver) would be " +
+                        "unreachable through it. Choose an IPv4 resolver in Settings."
+                else ->
+                    "This tunnel has no IPv6 address, so an IPv6 DNS server ($ipv6Resolver) would be unreachable " +
+                        "through it. Choose an IPv4 resolver in Settings."
+            }
         }
     }
 }

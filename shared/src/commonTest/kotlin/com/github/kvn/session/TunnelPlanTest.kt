@@ -78,6 +78,18 @@ class TunnelPlanTest {
     }
 
     @Test
+    fun `an IPv6 resolver is refused wherever IPv6 is not carried and the reason names why`() {
+        val v6 = DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111")
+        val proxy = TunnelPlan.parse(BY_NAME)
+        assertEquals(null, TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = true))
+        val byPlatform = TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = false)
+        assertTrue(byPlatform != null && "2606:4700:4700::1111" in byPlatform && "does not carry IPv6" in byPlatform)
+        val byPeer = TunnelPlan.refusedResolver(TunnelPlan.parse(WG_V4_ONLY), v6, platformCarriesIpv6 = true)
+        assertTrue(byPeer != null && "no IPv6 address" in byPeer)
+        assertEquals(null, TunnelPlan.refusedResolver(proxy, cloudflare, platformCarriesIpv6 = false))
+    }
+
+    @Test
     fun `a link that does not parse throws from parse and not later`() {
         assertFailsWith<IllegalArgumentException> { TunnelPlan.parse("not a share link") }
     }

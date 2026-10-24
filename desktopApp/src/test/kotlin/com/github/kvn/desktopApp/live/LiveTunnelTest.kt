@@ -136,7 +136,7 @@ class LiveTunnelTest {
                 // The daemon decides whether v6 is carried or dropped; the
                 // assertions follow its word, which is the contract under test.
                 val carrying = CAPABILITY_IPV6 in engine.capabilities()
-                report("ipv6: ${if (carrying) "carried" else "dropped by the daemon's routes"}")
+                report("ipv6: ${if (carrying) "carried" else "dropped by the platform's routes"}")
                 val during = HostSnapshot.take()
                 during.assertTunnelApplied(before, excluded, dns.advertisedIps(), carrying)
                 val exitDuring = exitIp()

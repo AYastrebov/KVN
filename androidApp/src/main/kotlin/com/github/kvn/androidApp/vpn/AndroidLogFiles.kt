@@ -59,15 +59,4 @@ object AndroidLogFiles {
     ) {
         ticker(context).start(scope)
     }
-
-    /** Rotates if the current segment has outgrown its cap, then re-points the engine at the fresh file. */
-    fun rotateIfNeeded(context: Context) {
-        ticker(context).rotateIfNeeded()
-    }
-
-    /** Files to hand to the share sheet, newest first. [LogFileStore.segments] already drops empty ones. */
-    fun shareableFiles(context: Context): List<File> = store(context).segments().map { File(it.toString()) }
-
-    /** No engine call: truncation leaves shoes' handle valid. See [LogFileStore.clear]. */
-    fun clear(context: Context) = store(context).clear()
 }

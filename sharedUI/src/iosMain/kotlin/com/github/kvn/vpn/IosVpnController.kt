@@ -81,7 +81,12 @@ class IosVpnController(
             // tunnel's resolvers, the same values Android hands to
             // addDnsServer; shoes answers them from the DoH provider when
             // one is configured.
-            val plan = TunnelPlan.of(TunnelPlan.parse(shareLink), dns, platformCarriesIpv6 = false)
+            val parsed = TunnelPlan.parse(shareLink)
+            TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = false)?.let { reason ->
+                _state.value = VpnState.Error(reason)
+                return
+            }
+            val plan = TunnelPlan.of(parsed, dns, platformCarriesIpv6 = false)
             bridge.writeConfig(plan.yaml(), plan.dnsServers.joinToString(","))
             bridge.startTunnel()
             log.i { "Tunnel start requested for ${plan.config.host}:${plan.config.port}" }
