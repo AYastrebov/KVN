@@ -12,23 +12,32 @@ package com.github.kvn.engine
  * excluded — the handshake then goes into the tunnel it is meant to carry.
  * Found on 2026-10-24 with an AmneziaWG peer named by hostname on desktop.
  *
- * SNI: a TLS or REALITY server validates the name, not the address, so a
- * config without an explicit SNI gets the hostname as one. A blank SNI
- * counts as absent: a share link with an empty `sni=` parses to `""`, which
- * the generator writes as `sni_hostname: ""`, and shoes 0.8.1 treats an
- * empty name as no SNI and verifies the certificate against the host it
- * dials — once that host is the literal, a certificate issued for the
- * hostname alone stops verifying. Hysteria2 is always TLS; Shadowsocks,
- * mieru and the WireGuard family have no name to keep. A [literal] equal
- * to [host] (the link already named one) changes nothing, SNI included.
+ * SNI: a TLS server validates the name, not the address, so a TLS config
+ * without an explicit SNI gets the hostname as one. **Not REALITY**: there
+ * the name to send is the camouflage site the server lists in
+ * `serverNames`, never the proxy's own hostname — a link that names one
+ * carries it in `sni=`, and a link that does not is left without, which
+ * shoes accepts (`docs/shoes-engine.md`). A blank SNI counts as absent: a
+ * share link with an empty `sni=` parses to `""`, which the generator
+ * writes as `sni_hostname: ""`, and shoes 0.8.1 treats an empty name as no
+ * SNI and verifies the certificate against the host it dials — once that
+ * host is the literal, a certificate issued for the hostname alone stops
+ * verifying. Hysteria2 is always TLS; Shadowsocks, mieru and the WireGuard
+ * family have no name to keep.
+ *
+ * A link that already names an IP literal, in any spelling, is returned as
+ * it is: nothing was resolved, so nothing moves and no SNI is invented.
+ * Decided by [isIpLiteral], not by comparing [literal] with [host] — a
+ * resolver returns an IPv6 literal expanded, so a compressed `2001:db8::1`
+ * in the link would otherwise look like a hostname and become the SNI.
  */
 fun ServerConfig.withResolvedHost(literal: String): ServerConfig {
-    if (literal == host) return this
-    val named = security !is ServerConfig.Security.None
+    if (literal == host || isIpLiteral(host)) return this
+    val tls = security is ServerConfig.Security.Tls
     return when (this) {
-        is VlessConfig -> copy(host = literal, sni = sni.orHost(host.takeIf { named }))
+        is VlessConfig -> copy(host = literal, sni = sni.orHost(host.takeIf { tls }))
         is Hysteria2Config -> copy(host = literal, sni = sni.orHost(host))
-        is NaiveProxyConfig -> copy(host = literal, sni = sni.orHost(host.takeIf { named }))
+        is NaiveProxyConfig -> copy(host = literal, sni = sni.orHost(host.takeIf { tls }))
         is ShadowsocksConfig -> copy(host = literal)
         is MieruConfig -> copy(host = literal)
         is WireGuardConfig -> copy(host = literal)
