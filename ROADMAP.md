@@ -59,7 +59,7 @@ A generated-config assertion plus a socket scan after start is small, and it
 protects the one property that must never regress. Pairs with 1: together they
 move the security story from *we are careful* to *it is verified*.
 
-### 3. Run the desktop against a live tunnel *(Linux done 2026-10-23; macOS and Windows open)*
+### 3. Run the desktop against a live tunnel *(Linux done 2026-10-23, Windows 2026-10-25; macOS open)*
 
 Linux has: install, connect through VLESS + REALITY, exit address changed,
 counters moved, routes and resolved configuration reverted byte-for-byte,
@@ -70,7 +70,14 @@ that no unit test could reach (the gRPC `:authority` and the rule order
 above), both fixed. Still unrun: the install through the app's own dialog
 (needs a person at the polkit prompt), adoption on relaunch, the
 `resolv.conf` DNS backend, Tailscale with an exit node, and **every packet on
-macOS and Windows** — both fixes apply there too and are untested there.
+macOS** — both fixes apply there too and are untested there.
+
+Windows has the same set, plus what Linux still lacks: the install through the
+app's own dialog and UAC, crash recovery by the SCM, adoption on relaunch and
+the tray indicator — `docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`.
+It found one defect, a packaging check that refused every MSI, fixed. Open
+there: IPv6 is dropped by routing it to loopback, which blackholes a v6
+connect for 15 s instead of refusing it.
 
 ### 4. Integration test: start → verify traffic → stop *(desktop has one; mobile does not)*
 
@@ -100,8 +107,8 @@ the first thing testers ask for.
 
 ### Then
 
-Retry with backoff and fallback server selection; the desktop indicator on Plasma, macOS and
-Windows; the two recorded desktop gaps (adopted sessions show frozen counters, a second client's stop leaves
+Retry with backoff and fallback server selection; the desktop indicator on Plasma and
+macOS; the two recorded desktop gaps (adopted sessions show frozen counters, a second client's stop leaves
 this UI on Connected); after those, split tunneling, the `ws` and gRPC
 transports, iOS Network Extension memory profiling, UI tests, the API matrix,
 store distribution, certificate pinning and Simplified Chinese.
@@ -235,22 +242,29 @@ daemon that owns a real tunnel device instead.
 - [x] **Linux ran against a live tunnel (2026-10-23):** install, connect,
       counters, disconnect, routes and `resolvectl` back to byte-identical;
       `kill -9` recovered. `docs/superpowers/plans/notes/2026-10-23-linux-daemon-live-run.md`
-- [ ] **macOS and Windows have still never carried a packet** — install,
-      connect, watch counters, disconnect, and confirm `netstat -rn` /
-      `scutil --dns` (macOS) come back unchanged. Both of the Linux run's
-      fixes apply to them untested
+- [x] **Windows ran against a live tunnel (2026-10-25):** installed through
+      the app's dialog and UAC, connect, counters, disconnect, routes, NRPT and
+      adapter DNS back to identical; a killed service recovered by the SCM;
+      adoption on relaunch. `docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`
+- [ ] Windows drops IPv6 by routing `::/1` + `8000::/1` to loopback: a v6
+      connect blackholes for 15 s instead of failing fast. Needs shoes —
+      carry v6 as Linux and macOS do, or reject with WFP
+- [ ] **macOS has still never carried a packet** — install, connect, watch
+      counters, disconnect, and confirm `netstat -rn` / `scutil --dns` come
+      back unchanged. Both of the Linux run's fixes apply to it untested
 - [ ] Install through the app's own dialog (`pkexec` / the administrator
-      prompt / UAC) watched end to end, and adoption of a running session on
-      relaunch — neither has been observed; the Linux run installed with `sudo`
+      prompt) watched end to end, and adoption of a running session on
+      relaunch, on Linux and macOS — both observed on Windows only; the Linux
+      run installed with `sudo`
 - [x] **Status indicator (2026-10-24):** a tray icon with Open / Connect /
       Disconnect / Quit and notifications on every state change —
       StatusNotifierItem + dbusmenu on Linux, Compose's Tray on macOS and
       Windows, chosen by capability. Close hides the window; Quit over a live
       tunnel asks. Verified on GNOME with the AppIndicator extension (and
       without it: log line, no icon). `docs/superpowers/specs/2026-10-24-desktop-status-indicator-design.md`
-- [ ] The indicator on Plasma (nested-session procedure in the plan), on
-      macOS and on Windows — not yet run; macOS template images are a
-      follow-up
+- [ ] The indicator on Plasma (nested-session procedure in the plan) and on
+      macOS — not yet run (Windows verified 2026-10-25); macOS template
+      images are a follow-up
 - [ ] Adopted sessions show frozen counters (`WatchStats` only starts from this
       client's own `start()`)
 - [ ] A second client stopping the session leaves this UI reporting Connected
@@ -262,8 +276,9 @@ daemon that owns a real tunnel device instead.
       `docs/shoes-agent-prompt-windows-daemon.md`; `daemonAssetName` names
       `shoesd-windows-x86_64.tar.gz` and `-arm64`, so an MSI packages a real
       daemon instead of refusing
-- [ ] The Windows client has been measured against a Rust tonic server over
-      AF_UNIX, never against the released `shoesd.exe`
+- [x] The Windows client against the released `shoesd.exe` (0.8.1), not only
+      a tonic server: an unelevated administrator, whose Administrators SID is
+      deny-only, is admitted, and the socket's `AU` ACE is all the connect needs
 
 ### UI improvements
 - [x] Navigation: server list → connect → settings → logs (`SettingsScreen`
@@ -360,8 +375,8 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 | iOS | Done (MVP) |
 | Desktop (macOS) | Built and packaged; never run against a live tunnel |
 | Desktop (Linux) | Carries traffic: verified against a live VLESS + REALITY tunnel on Fedora 44, 2026-10-23 (`LiveTunnelTest`); install via the app's dialog and adoption on relaunch not yet watched |
-| Desktop (Windows) | Client built and the daemon published (shoes 0.5.2); the two have never been run against each other |
+| Desktop (Windows) | Carries traffic: verified against a live AmneziaWG tunnel on Windows 11, 2026-10-25 (`LiveTunnelTest`); installed through the app's UAC dialog, adoption and crash recovery observed; IPv6 dropped with a 15 s blackhole |
 
-"Built and packaged" is not "works". On macOS and Windows the desktop daemon
-has never carried traffic, so its route and DNS handling, and its route
-monitor, are unexercised there; Linux is the one platform where it has.
+"Built and packaged" is not "works". On macOS the desktop daemon has never
+carried traffic, so its route and DNS handling, and its route monitor, are
+unexercised there; Linux and Windows are the platforms where it has.

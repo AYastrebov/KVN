@@ -84,10 +84,11 @@ private val HTTP_TIMEOUT: Duration = Duration.ofSeconds(15)
  * the daemon's socket exists. The link is read from a file rather than the
  * environment so a credential never appears in a process listing.
  *
- * Linux-shaped for now: routes are read with `ip` and DNS with `resolvectl`,
- * which is the systemd-resolved backend. The resolv.conf backend and macOS
- * each want their own snapshot; see the live-run notes under
- * `docs/superpowers/plans/notes/`.
+ * Linux and Windows: routes and DNS are read through each host's own tools --
+ * `ip` and `resolvectl` (the systemd-resolved backend) on Linux,
+ * `Get-NetRoute`, NRPT and adapter DNS through PowerShell on Windows. The
+ * resolv.conf backend and macOS each want their own snapshot; see the
+ * live-run notes under `docs/superpowers/plans/notes/`.
  *
  * What it asserts, in order: the controller reaches Connected; the tunnel
  * routes (`0.0.0.0/1`, `128.0.0.0/1`, the v6 reject pair, the exclusion host
@@ -266,7 +267,7 @@ private class TunnelRun(
         } else {
             cleanupProblem =
                 "the tunnel may still be up after this test (controller: $settled, daemon running: $running); " +
-                "check `systemctl status shoesd`"
+                "check `systemctl status shoesd` (Linux) or `sc.exe query shoesd` (Windows)"
             report("WARNING: $cleanupProblem")
         }
     }
@@ -309,8 +310,15 @@ private fun assertIpv6Exit(
     carrying: Boolean,
     before6: String?,
 ) {
+    // Timed: where v6 is dropped, how fast the refusal comes decides how long
+    // a dual-stack client stalls before falling back to v4 -- a reject route
+    // answers at once, a blackhole makes it wait out the timeout. Windows has
+    // only the second kind (a route to loopback), so this is the number that
+    // says what Happy Eyeballs costs there.
+    val started = System.nanoTime()
     val during6 = runCatching { exitIp6() }.getOrNull()
-    report("v6 exit address through the tunnel: ${during6 ?: "none"}")
+    val elapsedMs = (System.nanoTime() - started) / 1_000_000
+    report("v6 exit address through the tunnel: ${during6 ?: "none"} (answered in $elapsedMs ms)")
     if (carrying) {
         assertTrue(during6 != null, "carrying v6, a v6 site must be reachable through the tunnel")
         if (before6 != null) {
@@ -326,26 +334,64 @@ private fun report(line: String) {
 }
 
 /**
- * What the daemon is allowed to change, read the way an administrator would
- * read it. `resolvectl dns` and `resolvectl domain` rather than `resolvectl
- * status`: the status output carries "Current DNS Server", which resolved
- * rotates on its own and would make the before/after comparison flaky.
+ * What the daemon is allowed to change on this host, and the assertions on
+ * it while connected. One flow for every platform -- the test above -- and
+ * one snapshot per host-networking backend, because each reads routes and
+ * DNS through its own tools: [LinuxHostSnapshot] (`ip`, systemd-resolved)
+ * and [WindowsHostSnapshot] (`Get-NetRoute`, NRPT). Equality is the
+ * before/after check, so each keeps only what must come back exactly.
  */
-private data class HostSnapshot(
-    val routes4: String,
-    val routes6: String,
-    val dns: String,
-    val domains: String,
-    val resolvConf: String,
-) {
-    fun tunnelInterface(): String? = TUNNEL_ROUTE.find(routes4)?.groupValues?.get(1)
-
+private sealed interface HostSnapshot {
     fun assertTunnelApplied(
         before: HostSnapshot,
         excluded: String,
         resolvers: List<String>,
         carrying: Boolean,
+    )
+
+    companion object {
+        private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
+
+        fun take(): HostSnapshot = if (windows) WindowsHostSnapshot.take() else LinuxHostSnapshot.take()
+
+        /**
+         * The first snapshot doubles as the precondition check: a host whose
+         * tools this test cannot read yet (macOS, the `resolv.conf` backend)
+         * is a skip, not a failure of the tunnel.
+         */
+        fun takeOrSkip(): HostSnapshot {
+            val attempt = runCatching { take() }
+            assumeTrue(
+                "cannot snapshot this host's routes and DNS: ${attempt.exceptionOrNull()?.message}",
+                attempt.isSuccess,
+            )
+            return attempt.getOrThrow()
+        }
+    }
+}
+
+/**
+ * Linux, read the way an administrator would read it. `resolvectl dns` and
+ * `resolvectl domain` rather than `resolvectl status`: the status output
+ * carries "Current DNS Server", which resolved rotates on its own and would
+ * make the before/after comparison flaky.
+ */
+private data class LinuxHostSnapshot(
+    val routes4: String,
+    val routes6: String,
+    val dns: String,
+    val domains: String,
+    val resolvConf: String,
+) : HostSnapshot {
+    fun tunnelInterface(): String? = TUNNEL_ROUTE.find(routes4)?.groupValues?.get(1)
+
+    override fun assertTunnelApplied(
+        before: HostSnapshot,
+        excluded: String,
+        resolvers: List<String>,
+        carrying: Boolean,
     ) {
+        before as LinuxHostSnapshot
         val tun = tunnelInterface() ?: fail("no 0.0.0.0/1 route in the table while Connected:\n$routes4")
         report("tunnel interface: $tun")
         report("IPv4 routes while connected:\n$routes4")
@@ -382,7 +428,7 @@ private data class HostSnapshot(
     }
 
     private fun assertDnsOnTunnelLink(
-        before: HostSnapshot,
+        before: LinuxHostSnapshot,
         tun: String,
         resolvers: List<String>,
     ) {
@@ -407,8 +453,9 @@ private data class HostSnapshot(
         /** The kernel counts a router-advertised route's lifetime down in `ip route show`; not a change. */
         private val EXPIRES = Regex(""" expires \d+sec""")
 
-        fun take(): HostSnapshot =
-            HostSnapshot(
+        /** Fails on a host without `ip` or `resolvectl`; [HostSnapshot.takeOrSkip] turns that into a skip. */
+        fun take(): LinuxHostSnapshot =
+            LinuxHostSnapshot(
                 routes4 = sh("ip", "-4", "route", "show").replace(EXPIRES, ""),
                 routes6 = sh("ip", "-6", "route", "show").replace(EXPIRES, ""),
                 dns = sh("resolvectl", "dns"),
@@ -416,33 +463,222 @@ private data class HostSnapshot(
                 resolvConf = resolvConf(),
             )
 
-        /**
-         * The first snapshot doubles as the precondition check: a host without
-         * `ip` or `resolvectl` cannot be asserted against by this test yet (the
-         * `resolv.conf` backend wants its own), and that is a skip, not a
-         * failure of the tunnel.
-         */
-        fun takeOrSkip(): HostSnapshot {
-            val attempt = runCatching { take() }
-            assumeTrue(
-                "cannot snapshot this host's routes and resolved state: ${attempt.exceptionOrNull()?.message}",
-                attempt.isSuccess,
-            )
-            return attempt.getOrThrow()
-        }
-
         /** The link target where `/etc/resolv.conf` is one, else its contents — either must come back unchanged. */
         private fun resolvConf(): String {
             val path = Paths.get("/etc/resolv.conf")
             return if (Files.isSymbolicLink(path)) Files.readSymbolicLink(path).toString() else path.readText()
         }
+    }
+}
 
-        private fun sh(vararg command: String): String {
-            val process = ProcessBuilder(command.toList()).redirectErrorStream(true).start()
-            val output = process.inputStream.bufferedReader().readText()
-            val code = process.waitFor()
-            check(code == 0) { "${command.joinToString(" ")} exited $code:\n$output" }
-            return output
+/**
+ * Windows, read through PowerShell the way an administrator would, keeping
+ * only fields that must come back exactly: a route is its prefix, interface
+ * and next hop (metrics and lifetimes move on their own), an NRPT rule its
+ * namespace, servers and comment, an adapter's DNS its alias and servers.
+ * Sorted, so the order PowerShell happens to list things in is not a change.
+ *
+ * Every line names its interface by alias, and the daemon's adapter is
+ * always `shoesd` -- the device policy in shoes fixes the name, because a
+ * wintun adapter's GUID is derived from it.
+ */
+private data class WindowsHostSnapshot(
+    val routes4: List<String>,
+    val routes6: List<String>,
+    val nrpt: List<String>,
+    val adapterDns: List<String>,
+    /**
+     * The lowest-metric `0.0.0.0/0` next hop. Already implied by [routes4],
+     * which carries the default route, so it adds nothing to equality that
+     * the routes do not -- as on Linux, where the default route is a line of
+     * `ip route show`.
+     */
+    val defaultGateway: String?,
+    /** The loopback interface's alias, where the daemon sends the v6 halves it does not carry. */
+    val loopback: String,
+) : HostSnapshot {
+    override fun assertTunnelApplied(
+        before: HostSnapshot,
+        excluded: String,
+        resolvers: List<String>,
+        carrying: Boolean,
+    ) {
+        before as WindowsHostSnapshot
+        report("IPv4 routes while connected:\n${routes4.joinToString("\n")}")
+        report("IPv6 routes while connected:\n${routes6.joinToString("\n")}")
+        report("NRPT while connected:\n${nrpt.joinToString("\n")}")
+        report("adapter DNS while connected:\n${adapterDns.joinToString("\n")}")
+
+        assertTrue("0.0.0.0/1 $ADAPTER 0.0.0.0" in routes4, "the lower half-route is missing:\n$routes4")
+        assertTrue("128.0.0.0/1 $ADAPTER 0.0.0.0" in routes4, "the upper half-route is missing:\n$routes4")
+        val gateway = before.defaultGateway
+        if (gateway != null) {
+            assertTrue(
+                routes4.any { it.startsWith("$excluded/32 ") && it.endsWith(" $gateway") },
+                "no host route keeping $excluded outside the tunnel via $gateway:\n$routes4",
+            )
         }
+        assertIpv6Routes(carrying)
+        assertDns(before, resolvers)
+    }
+
+    /**
+     * The Windows arm does not carry v6 (`carries_ipv6` is false there), so
+     * the two halves go to the loopback interface, which drops them -- the
+     * nearest Windows has to a reject route.
+     */
+    private fun assertIpv6Routes(carrying: Boolean) {
+        assertFalse(carrying, "the Windows daemon reported carrying IPv6, which its arm does not implement")
+        for (half in listOf("::/1", "8000::/1")) {
+            assertTrue(
+                routes6.any { it.startsWith("$half $loopback ") },
+                "the $half route to $loopback is missing:\n$routes6",
+            )
+        }
+    }
+
+    /**
+     * One NRPT rule for `.` naming exactly the session's resolvers -- what
+     * stops multi-homed resolution leaking lookups around the tunnel -- the
+     * same resolvers on the tunnel adapter, and no other rule or adapter
+     * changed.
+     */
+    private fun assertDns(
+        before: WindowsHostSnapshot,
+        resolvers: List<String>,
+    ) {
+        val ours = nrpt.filter { it.endsWith(" shoesd") }
+        assertEquals(1, ours.size, "expected exactly one NRPT rule of shoesd's:\n$nrpt")
+        assertTrue(ours.single().startsWith(". "), "shoesd's NRPT rule is not for the . namespace: ${ours.single()}")
+        resolvers.forEach { assertTrue(it in ours.single(), "$it is not in shoesd's NRPT rule: ${ours.single()}") }
+        assertEquals(before.nrpt, nrpt - ours.toSet(), "another NRPT rule changed")
+
+        val tunnel = adapterDns.filter { it.startsWith("$ADAPTER ") }
+        resolvers.forEach { ip ->
+            assertTrue(tunnel.any { ip in it }, "$ip is not a resolver on $ADAPTER:\n$adapterDns")
+        }
+        assertEquals(before.adapterDns, adapterDns - tunnel.toSet(), "another adapter's resolvers changed")
+    }
+
+    companion object {
+        private const val ADAPTER = "shoesd"
+
+        /**
+         * What a section header starts with. Not `#`: PowerShell's progress
+         * stream serialises as a `#< CLIXML` block, and a parser keyed on `#`
+         * once filed every IPv4 route under it.
+         */
+        private const val SECTION = "@@"
+
+        fun take(): WindowsHostSnapshot {
+            val text =
+                powershell(
+                    """
+                    ${'$'}ErrorActionPreference = 'Stop'
+                    # Progress records arrive as a `#< CLIXML` block, which nothing here wants.
+                    ${'$'}ProgressPreference = 'SilentlyContinue'
+                    # Interface names are localised; the console code page would mangle them.
+                    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+                    function Routes(${'$'}family) {
+                        Get-NetRoute -AddressFamily ${'$'}family -PolicyStore ActiveStore |
+                            ForEach-Object { "${'$'}(${'$'}_.DestinationPrefix) ${'$'}(${'$'}_.InterfaceAlias) ${'$'}(${'$'}_.NextHop)" } |
+                            Sort-Object -Unique
+                    }
+                    "@@routes4"; Routes IPv4
+                    "@@routes6"; Routes IPv6
+                    "@@nrpt"
+                    Get-DnsClientNrptRule |
+                        ForEach-Object { "${'$'}((${'$'}_.Namespace) -join ',') ${'$'}((${'$'}_.NameServers) -join ',') ${'$'}(${'$'}_.Comment)" } |
+                        Sort-Object
+                    "@@dns"
+                    Get-DnsClientServerAddress | Where-Object { ${'$'}_.ServerAddresses } |
+                        ForEach-Object { "${'$'}(${'$'}_.InterfaceAlias) ${'$'}(${'$'}_.AddressFamily) ${'$'}((${'$'}_.ServerAddresses) -join ',')" } |
+                        Sort-Object
+                    "@@loopback"
+                    # By index, not by name: the alias is localised on some editions.
+                    (Get-NetIPInterface -AddressFamily IPv6 -InterfaceIndex ([System.Net.NetworkInformation.NetworkInterface]::IPv6LoopbackInterfaceIndex)).InterfaceAlias
+                    "@@gateway"
+                    Get-NetRoute -DestinationPrefix 0.0.0.0/0 -ErrorAction SilentlyContinue |
+                        Sort-Object { ${'$'}_.RouteMetric + (Get-NetIPInterface -InterfaceIndex ${'$'}_.InterfaceIndex -AddressFamily IPv4).InterfaceMetric } |
+                        Select-Object -First 1 -ExpandProperty NextHop
+                    """.trimIndent(),
+                )
+            val sections = mutableMapOf<String, MutableList<String>>()
+            var current = ""
+            for (line in text.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+                if (line.startsWith(SECTION)) current = line else sections.getOrPut(current) { mutableListOf() } += line
+            }
+            return WindowsHostSnapshot(
+                routes4 = sections["@@routes4"].orEmpty(),
+                routes6 = sections["@@routes6"].orEmpty(),
+                nrpt = sections["@@nrpt"].orEmpty(),
+                adapterDns = sections["@@dns"].orEmpty(),
+                defaultGateway = sections["@@gateway"]?.firstOrNull(),
+                loopback = sections["@@loopback"]?.firstOrNull() ?: error("no IPv6 loopback interface"),
+            )
+        }
+    }
+}
+
+/** A command's output, failing on a non-zero exit. */
+private fun sh(vararg command: String): String {
+    val process = ProcessBuilder(command.toList()).redirectErrorStream(true).start()
+    val output = process.inputStream.bufferedReader().readText()
+    val code = process.waitFor()
+    check(code == 0) { "${command.joinToString(" ")} exited $code:\n$output" }
+    return output
+}
+
+/**
+ * As `-EncodedCommand`, for the reason `UacElevation` gives: `ProcessBuilder`
+ * quotes an argument for the Windows command line without escaping the
+ * double quotes inside it, so a `-Command` script loses its own quotes.
+ *
+ * Stdout only: stderr carries PowerShell's own serialised records, which are
+ * not part of the answer -- they go into the failure message instead.
+ */
+private fun powershell(script: String): String {
+    val encoded =
+        java.util.Base64
+            .getEncoder()
+            .encodeToString(script.toByteArray(Charsets.UTF_16LE))
+    val process =
+        ProcessBuilder(
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-EncodedCommand",
+            encoded,
+        ).start()
+    val errors =
+        java.util.concurrent.CompletableFuture
+            .supplyAsync { process.errorStream.bufferedReader().readText() }
+    val output = process.inputStream.bufferedReader().readText()
+    val code = process.waitFor()
+    check(code == 0) { "powershell exited $code:\n$output\n${errors.get()}" }
+    return output
+}
+
+/**
+ * The Windows snapshot against this host, with no tunnel and no privilege:
+ * the PowerShell parses, every section arrives, and the loopback alias the
+ * v6 assertion keys on resolves. Cheap enough to run wherever the suite runs
+ * on Windows, so a broken script fails here rather than half-way through a
+ * live run that has already rerouted the host.
+ */
+class WindowsHostSnapshotTest {
+    @Test
+    fun aSnapshotOfThisHostReadsEverySection() {
+        assumeTrue(System.getProperty("os.name").orEmpty().startsWith("Windows"))
+
+        val snapshot = WindowsHostSnapshot.take()
+
+        assertTrue(snapshot.routes4.any { it.startsWith("127.0.0.0/8 ") }, "no loopback v4 route:\n${snapshot.routes4}")
+        assertTrue(snapshot.routes6.isNotEmpty(), "no v6 routes read")
+        assertTrue(snapshot.loopback.isNotBlank(), "no loopback alias")
+        assertTrue(snapshot.routes6.any { it.contains(" ${snapshot.loopback} ") }, "loopback alias matches no route")
+        assertEquals(snapshot, WindowsHostSnapshot.take(), "two snapshots of an idle host differ")
     }
 }

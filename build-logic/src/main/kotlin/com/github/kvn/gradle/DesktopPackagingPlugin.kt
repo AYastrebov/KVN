@@ -398,9 +398,13 @@ internal fun daemonBinaryFileName(osName: String): String = if (osName.startsWit
 /**
  * Where Compose's `prepareAppResources` stages `appResourcesRootDir`, relative
  * to the build directory — the `--resource-dir` every jpackage task on the
- * host is then handed. Measured on Windows, where `packageMsi` reads it.
+ * host is then handed. Measured on Windows against a build that actually
+ * staged a daemon: the directory is named after the task. An earlier value,
+ * `compose/tmp/resources`, was read off a build directory that held no
+ * resources at all, and made every MSI fail with "carries no shoesd.exe"
+ * over a `prepareAppResources` that had staged it.
  */
-internal const val STAGED_APP_RESOURCES = "compose/tmp/resources"
+internal const val STAGED_APP_RESOURCES = "compose/tmp/prepareAppResources"
 
 /**
  * The installer tasks that run jpackage straight from the staged resources

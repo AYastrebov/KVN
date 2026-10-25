@@ -28,7 +28,10 @@ import org.gradle.api.tasks.TaskAction
  * must look at the staged tree every time it is asked.
  */
 abstract class VerifyStagedDaemon : DefaultTask() {
-    /** `build/compose/tmp/resources`. `@Internal` for the reason given on [FixDaemonExecuteBitInAppImage.appDir]. */
+    /**
+     * `build/compose/tmp/prepareAppResources`. `@Internal` for the reason
+     * given on [FixDaemonExecuteBitInAppImage.appDir].
+     */
     @get:Internal
     abstract val stagedDir: DirectoryProperty
 
