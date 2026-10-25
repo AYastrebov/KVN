@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
@@ -96,8 +97,19 @@ class AndroidTunnelEngine(
                     log.i { "Network handover; chain rebinds in place, not restarting" }
                 } else if (synchronized(registration) { plan } != null) {
                     log.i { "Network handover; asking the controller to rebuild the session" }
-                    _events.tryEmit(EngineEvent.NetworkChanged)
+                    // A suspending emit: the buffer is shared with the traffic
+                    // ticks, and a handover must not be dropped for a full one.
+                    scope.launch { _events.emit(EngineEvent.NetworkChanged) }
                 }
+            },
+            // Tell Android which physical network we're routing over. Without
+            // this, downstream apps' NetworkCapabilities still report the VPN
+            // itself as the underlying network, breaking metered behavior.
+            // From the observer, which knows it first and on every switch —
+            // the observer is started after the session is registered, so
+            // this never runs without one.
+            onActiveNetwork = { network ->
+                if (synchronized(registration) { plan } != null) service.setUnderlyingNetworks(arrayOf(network))
             },
             onNetworkChanged = {
                 // Safe from any thread and when nothing is running; does no I/O
@@ -203,10 +215,6 @@ class AndroidTunnelEngine(
                 protect = { fd -> service.protect(fd) },
                 onTrafficUpdate = { upload, download -> _events.tryEmit(EngineEvent.Traffic(upload, download)) },
             ).getOrThrow()
-        // Tell Android which physical network we're routing over. Without
-        // this, downstream apps' NetworkCapabilities still report the VPN
-        // itself as the underlying network, breaking metered behavior.
-        networkObserver.activeNetwork?.let { service.setUnderlyingNetworks(arrayOf(it)) }
         log.i { "Connected (server=${plan.config.host}:${plan.config.port})" }
     }
 

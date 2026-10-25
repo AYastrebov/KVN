@@ -69,7 +69,7 @@ class TunnelControllerLifecycleTest {
         }
 
     @Test
-    fun aNetworkChangeRebuildsTheSessionOnTheSamePlan() =
+    fun aNetworkChangeRebuildsTheSessionFromTheSameRequest() =
         runTest {
             val c = controller(scope = backgroundScope)
             connected(c)
@@ -79,11 +79,46 @@ class TunnelControllerLifecycleTest {
             awaitCondition { engine.starts >= 2 }
 
             assertEquals(listOf("start", "stop", "start"), engine.calls)
-            assertTrue(plan === engine.lastPlan, "the same plan, not a new resolution")
+            val rebuilt = assertNotNull(engine.lastPlan)
+            assertTrue(plan !== rebuilt, "prepared again on the new network, not reused")
+            assertEquals(plan.config, rebuilt.config)
             assertEquals(VpnState.Connecting, c.state.value, "the UI sees the rebuild")
             assertTrue(log.lines.any { "network changed" in it }, log.lines.toString())
             engine.emit(EngineEvent.Running)
             awaitCondition { c.state.value is VpnState.Connected }
+        }
+
+    /** A session this controller only adopted has no request to rebuild from; it is left running. */
+    @Test
+    fun aNetworkChangeOverAnAdoptedSessionLeavesItAlone() =
+        runTest {
+            engine.current = EngineState(running = true, uploadBytes = 5, downloadBytes = 6)
+            val c = controller(scope = backgroundScope)
+            awaitCondition { c.state.value is VpnState.Connected }
+
+            engine.emit(EngineEvent.NetworkChanged)
+            awaitCondition { log.lines.any { "left as it is" in it } }
+            runCurrent()
+
+            assertIs<VpnState.Connected>(c.state.value, "not stuck at Connecting")
+            assertEquals(0, engine.stops)
+            assertEquals(0, engine.starts)
+        }
+
+    /** The engine reporting the session gone ends it: the next start has nothing to bring down first. */
+    @Test
+    fun aDeathEndsTheSessionTheNextStartWouldOtherwiseStop() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            connected(c)
+
+            engine.emit(EngineEvent.Died("gone"))
+            awaitCondition { c.state.value is VpnState.Error }
+            runCurrent()
+
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 2 }
+            assertEquals(0, engine.stops, "nothing was live to stop")
         }
 
     @Test
