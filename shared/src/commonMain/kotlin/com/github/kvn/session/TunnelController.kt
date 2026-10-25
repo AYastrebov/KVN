@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 
 private val log = Logger.withTag("KVN/Tunnel")
 
@@ -91,8 +92,10 @@ class TunnelController(
     /**
      * The generation of the last request whose `engine.start()` succeeded —
      * not merely ran: a rejected start owns nothing, and the tunnel that may
-     * have made the engine reject it still has to come down. Read and
-     * written under [engineLock] only. A stop that reaches the lock after a
+     * have made the engine reject it still has to come down. Written under
+     * [engineLock] only; volatile for [onDied], which reads it off the event
+     * collector to tell a death of the current request's session from a
+     * death of an older one. A stop that reaches the lock after a
      * *newer* start has already brought the engine up must leave it running:
      * that stop was superseded, and stopping would take the new session down
      * while its stale generation keeps it from even publishing Disconnected —
@@ -101,7 +104,7 @@ class TunnelController(
      * publication (a `state` collector resumed inline that answers
      * Disconnecting with `start()`), which is exactly when this check decides.
      */
-    private var lastStarted = 0L
+    @Volatile private var lastStarted = 0L
 
     // The request generation answers "is my queued request still the latest
     // one?" for a start() or stop() coroutine waiting on engineLock. A
@@ -189,6 +192,7 @@ class TunnelController(
                 runCatching { engine.start(plan) }
                     .onSuccess { lastStarted = myGeneration }
                     .onFailure { failure ->
+                        if (failure is CancellationException) throw failure
                         // A start failure is the routine case for a real engine — a
                         // missing binary, a missing driver, an unapproved system
                         // extension — not an exceptional one. Mirrors prepare()'s
@@ -226,6 +230,7 @@ class TunnelController(
                 }
                 runCatching { engine.stop() }
                     .onFailure { failure ->
+                        if (failure is CancellationException) throw failure
                         // The interface documents stop() as "returns once it is
                         // down" — a throw breaks that promise, so we cannot claim
                         // Disconnected without lying. Reporting Error (rather than
@@ -281,6 +286,10 @@ class TunnelController(
             if (state !is VpnState.Disconnected && state !is VpnState.Error) return@withLock false
             runCatching { engine.stop() }
                 .onFailure { failure ->
+                    // A cancelled caller — the service being destroyed — is
+                    // not a failed stop: turned into Error and false, it would
+                    // have a cancelled mirror retrying forever.
+                    if (failure is CancellationException) throw failure
                     log.e(failure) { "Engine failed to stop" }
                     sessionLog.append("engine failed to stop: ${failure.message}")
                     newRequest(
@@ -411,19 +420,28 @@ class TunnelController(
     }
 
     /**
-     * A death the user asked for is not an error. The check and the write
-     * are one compare-and-set: a stop completing, or a newer start
-     * publishing Connecting, between a separate check and the write would
-     * have put this old session's Error — sticky — over their state.
+     * A death the user asked for is not an error, and neither is a death of
+     * a session the current request never started: while a start's
+     * `engine.start()` has not run yet ([lastStarted] behind the current
+     * generation), any death is an older session's — a restart that failed
+     * after a stop and a replacement start were already queued behind it —
+     * and must not become the new request's sticky Error, which would have
+     * its own Running ignored. The check and the write are one
+     * compare-and-set: a stop completing, or a newer start publishing
+     * Connecting, between a separate check and the write would have put this
+     * old session's Error over their state.
      */
     private fun onDied(reason: String?) {
         val message = reason ?: "The engine stopped unexpectedly"
         var published = false
+        var preceded = false
         current.update {
-            published = !it.state.isStopping()
+            preceded = it.state == VpnState.Connecting && lastStarted != it.generation
+            published = !it.state.isStopping() && !preceded
             if (published) it.copy(state = VpnState.Error(message)) else it
         }
         if (published) sessionLog.append("engine died: $message")
+        if (preceded) sessionLog.append("engine died before the current request reached it — dropped: $message")
     }
 
     /** True while a user-requested stop is in flight or has already landed. */

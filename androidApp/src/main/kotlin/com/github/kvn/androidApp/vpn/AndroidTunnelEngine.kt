@@ -107,9 +107,13 @@ class AndroidTunnelEngine(
             if (this.plan != null) {
                 // A start over a live session — only reachable through the
                 // controller's ordering edge cases, never from the UI, which
-                // offers a stop instead. The old session comes down first.
+                // offers a stop instead. The old session comes down first,
+                // and must be confirmed down: a second session over a
+                // descriptor shoes may still be reading is not a start.
                 log.i { "start over a live session; stopping it first" }
-                bringDown()
+                check(withContext(Dispatchers.IO) { bringDown() }) {
+                    "the previous session did not release its TUN descriptor in time; the tunnel may still be up"
+                }
             }
             bringUp(plan)
             this.plan = plan
@@ -154,14 +158,15 @@ class AndroidTunnelEngine(
                 return
             }
             log.i { "Restarting after network change" }
-            shoesSession.stop()
-            runCatching { bringUp(current) }
-                .onFailure { failure ->
-                    currentCoroutineContext().ensureActive()
-                    log.e(failure) { "Reconnect after a network change failed" }
-                    bringDown()
-                    _events.emit(EngineEvent.Died("Reconnect after a network change failed: ${failure.message}"))
-                }
+            runCatching {
+                check(shoesSession.stop()) { "shoes did not release the TUN descriptor in time" }
+                bringUp(current)
+            }.onFailure { failure ->
+                currentCoroutineContext().ensureActive()
+                log.e(failure) { "Reconnect after a network change failed" }
+                bringDown()
+                _events.emit(EngineEvent.Died("Reconnect after a network change failed: ${failure.message}"))
+            }
         }
     }
 
