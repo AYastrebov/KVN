@@ -441,14 +441,6 @@ class TunnelController(
     private fun onEvent(event: EngineEvent) {
         when (event) {
             is EngineEvent.Running -> {
-                // A Running that names another session than the one handed
-                // over is a superseded start's — an engine whose native
-                // start blocks past the controller's next request — and is
-                // not this request's tunnel coming up.
-                if (event.of != null && event.of !== handedPlan) {
-                    sessionLog.append("engine running, but not the current request's session — ignored")
-                    return
-                }
                 // Only a state of Connecting may become Connected here. First:
                 // a Running event can land while stop()'s coroutine is still
                 // awaiting engine.stop() — a requested disconnect must not be
@@ -462,12 +454,25 @@ class TunnelController(
                 // it, so Connecting is exactly the state a legitimate
                 // Running arrives in — including a reconnect, since start()
                 // sets Connecting again first.
-                if (current.value.state == VpnState.Connecting) {
-                    sessionLog.append("engine running — connected")
-                    current.update {
-                        if (it.state == VpnState.Connecting) it.copy(state = VpnState.Connected()) else it
-                    }
+                //
+                // And only the current request's tunnel: a Running that
+                // arrives before the current request was handed to the engine
+                // (handedToEngine behind its generation), or that names
+                // another session than the one handed over (event.of), is a
+                // superseded start's — an engine whose native start blocks
+                // past the controller's next request — and must not mark a
+                // request Connected that has no tunnel yet. Decided inside the
+                // one compare-and-set with the state, as for a death.
+                var connected = false
+                var stale = false
+                current.update {
+                    stale = (it.state == VpnState.Connecting && handedToEngine != it.generation) ||
+                        (event.of != null && event.of !== handedPlan)
+                    connected = it.state == VpnState.Connecting && !stale
+                    if (connected) it.copy(state = VpnState.Connected()) else it
                 }
+                if (connected) sessionLog.append("engine running — connected")
+                if (stale) sessionLog.append("engine running, but not the current request's session — ignored")
             }
             is EngineEvent.Traffic ->
                 current.update {

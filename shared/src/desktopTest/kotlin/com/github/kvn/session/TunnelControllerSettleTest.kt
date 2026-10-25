@@ -116,6 +116,34 @@ class TunnelControllerSettleTest {
             awaitCondition { c.state.value is VpnState.Connected }
         }
 
+    /** Before the replacement is handed over, no Running — named or not — can be its tunnel coming up. */
+    @Test
+    fun aRunningBeforeTheReplacementIsHandedOverDoesNotConnectIt() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+            val first = assertNotNull(engine.lastPlan)
+
+            // The replacement is Connecting and held before its hand-over
+            // when the first start's tunnel reports up — named, and unnamed.
+            val held = CompletableDeferred<Unit>()
+            engine.capabilityGate = held
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            assertEquals(VpnState.Connecting, c.state.value)
+            engine.emit(EngineEvent.Running(of = first))
+            engine.emit(EngineEvent.Running())
+            runCurrent()
+            assertEquals(VpnState.Connecting, c.state.value, "a tunnel the replacement did not start is not its own")
+            assertEquals(2, log.lines.count { "ignored" in it }, log.lines.toString())
+
+            engine.capabilityGate = null
+            held.complete(Unit)
+            awaitCondition { engine.starts >= 2 }
+            engine.emit(EngineEvent.Running(of = assertNotNull(engine.lastPlan)))
+            awaitCondition { c.state.value is VpnState.Connected }
+        }
+
     /** An engine may report a death between accepting a start and Running; it is this session's. */
     @Test
     fun aDeathWhileConnectingIsTheCurrentSessionsError() =

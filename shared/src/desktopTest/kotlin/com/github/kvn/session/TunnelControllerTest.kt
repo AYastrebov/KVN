@@ -459,6 +459,7 @@ class TunnelControllerTest {
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS)
+            awaitCondition { engine.starts >= 1 }
             engine.emit(EngineEvent.Running())
             engine.emit(EngineEvent.Traffic(uploadBytes = 10, downloadBytes = 20))
             runCurrent()
@@ -470,6 +471,7 @@ class TunnelControllerTest {
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS)
+            awaitCondition { engine.starts >= 1 }
             engine.emit(EngineEvent.Running())
             engine.emit(EngineEvent.Died("handshake timeout"))
             runCurrent()
@@ -481,6 +483,7 @@ class TunnelControllerTest {
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS)
+            awaitCondition { engine.starts >= 1 }
             engine.emit(EngineEvent.Running())
             runCurrent()
             c.stop()
@@ -549,6 +552,7 @@ class TunnelControllerTest {
             val slow = SlowStopEngine(stopGate)
             val c = controller(engine = slow, scope = backgroundScope)
             c.start(VLESS)
+            awaitCondition { slow.starts >= 1 }
             slow.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(), c.state.value)
@@ -577,6 +581,7 @@ class TunnelControllerTest {
             val slow = SlowStopEngine(stopGate)
             val c = controller(engine = slow, scope = backgroundScope)
             c.start(VLESS)
+            awaitCondition { slow.starts >= 1 }
             slow.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(), c.state.value)
@@ -607,6 +612,7 @@ class TunnelControllerTest {
             val throwing = ThrowingStopEngine()
             val c = controller(engine = throwing, scope = backgroundScope)
             c.start(VLESS)
+            awaitCondition { throwing.starts >= 1 }
             throwing.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(), c.state.value)
@@ -627,6 +633,7 @@ class TunnelControllerTest {
             val throwing = ThrowingStopEngine()
             val c = controller(engine = throwing, scope = backgroundScope)
             c.start(VLESS)
+            awaitCondition { throwing.starts >= 1 }
             throwing.emit(EngineEvent.Running())
             runCurrent()
             c.stop()
@@ -643,6 +650,7 @@ class TunnelControllerTest {
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS)
+            awaitCondition { engine.starts >= 1 }
             engine.emit(EngineEvent.Running())
             engine.emit(EngineEvent.Traffic(uploadBytes = 100, downloadBytes = 200))
             runCurrent()
