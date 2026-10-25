@@ -79,8 +79,16 @@ class AndroidTunnelEngine(
     /** The plan of the live session — what a network-change restart re-runs; null between sessions. */
     @Volatile private var plan: TunnelPlan? = null
 
-    /** Set by [shutdown]: the service is being destroyed, and nothing may be brought up after it. */
-    @Volatile private var shutDown = false
+    /**
+     * Set by [shutdown]: the service is being destroyed, and nothing may be
+     * brought up after it. Decided together with a session's registration
+     * (the plan and the network callback) under [registration], since
+     * [shutdown] cannot take the suspending [lifecycle] lock: either the
+     * start registers and shutdown then unregisters, or shutdown comes first
+     * and the start finds it and brings its session down.
+     */
+    private var shutDown = false
+    private val registration = Any()
 
     /**
      * True while the active chain is a UDP tunnel (WireGuard / AmneziaWG),
@@ -134,8 +142,14 @@ class AndroidTunnelEngine(
                 }
             }
             bringUp(plan)
-            this.plan = plan
-            networkObserver.start()
+            synchronized(registration) {
+                if (shutDown) {
+                    bringDown()
+                    error("the engine has been shut down")
+                }
+                this.plan = plan
+                networkObserver.start()
+            }
             _events.emit(EngineEvent.Running)
         }
 
@@ -153,13 +167,25 @@ class AndroidTunnelEngine(
             check(released) { "shoes did not release the TUN descriptor in time; the tunnel may still be up" }
         }
 
-    /** A controller request: counted from before it waits for the lock until it has released it. */
+    /**
+     * A controller request: counted as pending from before it waits for the
+     * lock until it holds it — the count is read by a failing restart under
+     * the lock, so it must drop before this request releases the lock, or a
+     * restart acquiring it next would see a request that has already run and
+     * report nothing. A request cancelled while waiting is uncounted in the
+     * `finally`.
+     */
     private suspend fun request(block: suspend () -> Unit) {
         pendingRequests.incrementAndGet()
+        var waiting = true
         try {
-            lifecycle.withLock { block() }
+            lifecycle.withLock {
+                waiting = false
+                pendingRequests.decrementAndGet()
+                block()
+            }
         } finally {
-            pendingRequests.decrementAndGet()
+            if (waiting) pendingRequests.decrementAndGet()
         }
     }
 
@@ -174,13 +200,15 @@ class AndroidTunnelEngine(
      * handed over is refused and closed at the hand-over.
      */
     fun shutdown() {
-        shutDown = true
-        networkObserver.stop()
+        synchronized(registration) {
+            shutDown = true
+            networkObserver.stop()
+            plan = null
+        }
         // Terminal in the session wrapper too, under its lock: a start that
-        // passed the check above and is between establishing its TUN and
-        // handing the descriptor over has it refused and closed.
+        // is between establishing its TUN and handing the descriptor over
+        // has it refused and closed.
         shoesSession.terminate()
-        plan = null
     }
 
     /**
@@ -196,7 +224,7 @@ class AndroidTunnelEngine(
      */
     private suspend fun restart(requested: TunnelPlan) {
         lifecycle.withLock {
-            if (shutDown || plan !== requested) {
+            if (synchronized(registration) { shutDown } || plan !== requested) {
                 log.i { "Restart requested for a session that is no longer the live one; skipping" }
                 return
             }

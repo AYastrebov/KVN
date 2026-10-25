@@ -14,7 +14,8 @@ import kotlinx.coroutines.ensureActive
  * [stop] is idempotent and safe to call multiple times.
  *
  * Cancellation is propagated as `CancellationException` (never wrapped in
- * `Result.failure`) via `runCatching { … }.onFailure { ensureActive() }`.
+ * `Result.failure`) via `runCatching { … }.onFailure { stop(); ensureActive() }`
+ * — after the rollback, which a cancelled start needs as much as a failed one.
  */
 class ShoesSession(
     private val log: Logger = Logger.withTag("KVN"),
@@ -110,8 +111,11 @@ class ShoesSession(
             log.i { "Started; handle=$handle" }
             handle
         }.onFailure {
-            currentCoroutineContext().ensureActive() // re-throws on cancel
-            stop() // rollback on real failures
+            // Rollback first, then let a cancellation propagate: a start
+            // cancelled by the service's destruction has nobody left to
+            // release its descriptor afterwards.
+            stop()
+            currentCoroutineContext().ensureActive()
         }
 
     /**
