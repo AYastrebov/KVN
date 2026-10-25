@@ -36,10 +36,11 @@ class ShoesSession(
      * would hand its number to the next socket while shoes may still read
      * it), the TUN interface stays up until the process exits, and no
      * session may start over it: every [stop] reports false and every
-     * [start] fails until the app is restarted.
+     * [start] fails until the app is restarted. Process-wide, not this
+     * instance's: the service, and this wrapper with it, is recreated on the
+     * next connect in the same process, and the leak outlives both.
      */
-    @Volatile var leaked: Boolean = false
-        private set
+    val leaked: Boolean get() = leakedInProcess
 
     /** Set by [terminate]: the process is shutting the engine down, and no descriptor is accepted after it. */
     private var terminated = false
@@ -173,10 +174,15 @@ class ShoesSession(
             runCatching { tunPfd?.close() }
                 .onFailure { log.e(it) { "tunPfd.close threw" } }
         } else {
-            leaked = true
+            leakedInProcess = true
             log.e { "shoes did not release the TUN fd in time; leaking it instead of closing" }
         }
         tunPfd = null
         return released && !leaked
+    }
+
+    private companion object {
+        /** See [leaked]: the latch for the whole process, since the leaked descriptor is the process's. */
+        @Volatile var leakedInProcess = false
     }
 }

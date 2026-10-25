@@ -440,7 +440,15 @@ class TunnelController(
 
     private fun onEvent(event: EngineEvent) {
         when (event) {
-            EngineEvent.Running -> {
+            is EngineEvent.Running -> {
+                // A Running that names another session than the one handed
+                // over is a superseded start's — an engine whose native
+                // start blocks past the controller's next request — and is
+                // not this request's tunnel coming up.
+                if (event.of != null && event.of !== handedPlan) {
+                    sessionLog.append("engine running, but not the current request's session — ignored")
+                    return
+                }
                 // Only a state of Connecting may become Connected here. First:
                 // a Running event can land while stop()'s coroutine is still
                 // awaiting engine.stop() — a requested disconnect must not be

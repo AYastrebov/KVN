@@ -229,7 +229,7 @@ class TunnelControllerTest {
             slowRefusal.complete(Unit)
             runCurrent()
             assertEquals(VpnState.Connecting, c.state.value)
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(), c.state.value)
         }
@@ -409,7 +409,7 @@ class TunnelControllerTest {
             // The engine dials the literal the platform excludes; the name stays as SNI.
             assertTrue("address: \"${plan.excludeAddress}:443\"" in yaml, yaml)
             assertTrue("sni_hostname: \"example.com\"" in yaml, yaml)
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(), c.state.value)
         }
@@ -459,7 +459,7 @@ class TunnelControllerTest {
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS)
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             engine.emit(EngineEvent.Traffic(uploadBytes = 10, downloadBytes = 20))
             runCurrent()
             assertEquals(VpnState.Connected(uploadBytes = 10, downloadBytes = 20), c.state.value)
@@ -470,7 +470,7 @@ class TunnelControllerTest {
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS)
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             engine.emit(EngineEvent.Died("handshake timeout"))
             runCurrent()
             assertEquals("handshake timeout", assertIs<VpnState.Error>(c.state.value).reason)
@@ -481,7 +481,7 @@ class TunnelControllerTest {
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS)
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             runCurrent()
             c.stop()
             runCurrent()
@@ -520,7 +520,7 @@ class TunnelControllerTest {
             c.start(VLESS)
             // The "start requested" line follows the off-thread resolution.
             awaitCondition { engine.starts >= 1 }
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             runCurrent()
             c.stop()
             runCurrent()
@@ -549,7 +549,7 @@ class TunnelControllerTest {
             val slow = SlowStopEngine(stopGate)
             val c = controller(engine = slow, scope = backgroundScope)
             c.start(VLESS)
-            slow.emit(EngineEvent.Running)
+            slow.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(), c.state.value)
 
@@ -557,7 +557,7 @@ class TunnelControllerTest {
             runCurrent()
             assertEquals(VpnState.Disconnecting, c.state.value)
 
-            slow.emit(EngineEvent.Running)
+            slow.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(
                 VpnState.Disconnecting,
@@ -577,7 +577,7 @@ class TunnelControllerTest {
             val slow = SlowStopEngine(stopGate)
             val c = controller(engine = slow, scope = backgroundScope)
             c.start(VLESS)
-            slow.emit(EngineEvent.Running)
+            slow.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(), c.state.value)
             awaitCondition { slow.starts >= 1 }
@@ -607,7 +607,7 @@ class TunnelControllerTest {
             val throwing = ThrowingStopEngine()
             val c = controller(engine = throwing, scope = backgroundScope)
             c.start(VLESS)
-            throwing.emit(EngineEvent.Running)
+            throwing.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(), c.state.value)
             awaitCondition { throwing.starts >= 1 }
@@ -627,13 +627,13 @@ class TunnelControllerTest {
             val throwing = ThrowingStopEngine()
             val c = controller(engine = throwing, scope = backgroundScope)
             c.start(VLESS)
-            throwing.emit(EngineEvent.Running)
+            throwing.emit(EngineEvent.Running())
             runCurrent()
             c.stop()
             runCurrent()
             val errorState = assertIs<VpnState.Error>(c.state.value)
 
-            throwing.emit(EngineEvent.Running)
+            throwing.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(errorState, c.state.value, "a Running event must not overwrite a sticky Error")
         }
@@ -643,10 +643,10 @@ class TunnelControllerTest {
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS)
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             engine.emit(EngineEvent.Traffic(uploadBytes = 100, downloadBytes = 200))
             runCurrent()
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             runCurrent()
             assertEquals(VpnState.Connected(uploadBytes = 100, downloadBytes = 200), c.state.value)
         }

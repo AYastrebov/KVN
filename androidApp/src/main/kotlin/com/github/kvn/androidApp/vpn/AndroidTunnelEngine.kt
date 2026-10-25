@@ -157,7 +157,7 @@ class AndroidTunnelEngine(
                 bringDown()
                 error("the engine has been shut down")
             }
-            _events.emit(EngineEvent.Running)
+            _events.emit(EngineEvent.Running(of = plan))
         }
 
     /**

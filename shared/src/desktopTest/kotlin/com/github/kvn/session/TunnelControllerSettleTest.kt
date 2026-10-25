@@ -37,7 +37,7 @@ class TunnelControllerSettleTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
             awaitCondition { engine.starts >= 1 }
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             awaitCondition { c.state.value is VpnState.Connected }
 
             // A replacement start, held before it is handed to the engine, so
@@ -55,7 +55,7 @@ class TunnelControllerSettleTest {
             engine.capabilityGate = null
             held.complete(Unit)
             awaitCondition { engine.starts >= 2 }
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             awaitCondition { c.state.value is VpnState.Connected }
 
             // Its own death, once handed over, is its error.
@@ -75,7 +75,7 @@ class TunnelControllerSettleTest {
             c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
             awaitCondition { engine.starts >= 1 }
             val first = assertNotNull(engine.lastPlan)
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             awaitCondition { c.state.value is VpnState.Connected }
 
             c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
@@ -90,6 +90,30 @@ class TunnelControllerSettleTest {
 
             engine.emit(EngineEvent.Died("the second session fell over", of = second))
             awaitCondition { c.state.value is VpnState.Error }
+        }
+
+    /** The mirror of the death rule: a superseded start's session coming up is not the replacement's tunnel. */
+    @Test
+    fun aRunningNamingAnEarlierPlanDoesNotConnectTheReplacement() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+            val first = assertNotNull(engine.lastPlan)
+
+            // The replacement is handed over (held before the engine lock
+            // would be, in a real engine) when the first start's tunnel
+            // reports up.
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 2 }
+            val second = assertNotNull(engine.lastPlan)
+            engine.emit(EngineEvent.Running(of = first))
+            runCurrent()
+            assertEquals(VpnState.Connecting, c.state.value, "the first session's Running is not the second's")
+            assertTrue(log.lines.any { "ignored" in it }, log.lines.toString())
+
+            engine.emit(EngineEvent.Running(of = second))
+            awaitCondition { c.state.value is VpnState.Connected }
         }
 
     /** An engine may report a death between accepting a start and Running; it is this session's. */
@@ -113,7 +137,7 @@ class TunnelControllerSettleTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
             awaitCondition { engine.starts >= 1 }
-            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Running())
             awaitCondition { c.state.value is VpnState.Connected }
 
             // A second start over the live session that fails before the lock:

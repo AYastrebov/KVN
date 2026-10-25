@@ -76,9 +76,16 @@ interface TunnelEngine {
 sealed interface EngineEvent {
     /**
      * The tunnel is up. Exists because shoes' control API has no Starting
-     * state and a GUI that shows Connected at `start()` is lying.
+     * state and a GUI that shows Connected at `start()` is lying. [of] names
+     * the session, as for [Died], when the engine can say: an engine whose
+     * start blocks uninterruptibly may report a session up after the
+     * controller has already handed a newer plan over, and the controller
+     * ignores a Running that names another plan than its current one. Null
+     * when the engine has nothing of its own in flight.
      */
-    data object Running : EngineEvent
+    data class Running(
+        val of: TunnelPlan? = null,
+    ) : EngineEvent
 
     /** Cumulative counters since [Running]. */
     data class Traffic(
