@@ -36,7 +36,7 @@ class SimulatedEngineTest {
             assertTrue(seen.isEmpty(), "nothing before the delay: $seen")
             advanceTimeBy(1)
             runCurrent()
-            assertEquals(listOf<EngineEvent>(EngineEvent.Running()), seen)
+            assertEquals(listOf<EngineEvent>(EngineEvent.Running), seen)
             advanceTimeBy(3000)
             runCurrent()
             assertEquals(4, seen.size, "$seen")

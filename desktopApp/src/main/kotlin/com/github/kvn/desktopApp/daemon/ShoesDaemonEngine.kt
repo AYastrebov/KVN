@@ -339,7 +339,7 @@ class ShoesDaemonEngine(
         when (status.state) {
             StatusState.RUNNING -> {
                 sawRunning = true
-                _events.emit(EngineEvent.Running())
+                _events.emit(EngineEvent.Running)
             }
             StatusState.STOPPED -> {
                 if (status.reason == REQUESTED) {

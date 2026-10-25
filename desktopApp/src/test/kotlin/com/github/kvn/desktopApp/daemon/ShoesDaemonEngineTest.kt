@@ -295,9 +295,9 @@ class ShoesDaemonEngineTest {
 
             engine.start(session())
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
-            awaitCondition { seen.contains(EngineEvent.Running()) }
+            awaitCondition { seen.contains(EngineEvent.Running) }
 
-            assertTrue(seen.contains(EngineEvent.Running()), "$seen")
+            assertTrue(seen.contains(EngineEvent.Running), "$seen")
         }
 
     @Test
@@ -325,7 +325,7 @@ class ShoesDaemonEngineTest {
             // the other, so its absence from `seen` is settled, not merely
             // not-yet-observed.
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
-            awaitCondition { seen.contains(EngineEvent.Running()) }
+            awaitCondition { seen.contains(EngineEvent.Running) }
 
             assertTrue(seen.none { it is EngineEvent.Died }, "$seen")
         }
@@ -383,7 +383,7 @@ class ShoesDaemonEngineTest {
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
-            awaitCondition { seen.contains(EngineEvent.Running()) }
+            awaitCondition { seen.contains(EngineEvent.Running) }
 
             watchStatusChannels[0].close(RuntimeException("stream dropped"))
             awaitCondition { watchStatusChannels.size >= 2 }
@@ -415,7 +415,7 @@ class ShoesDaemonEngineTest {
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
-            awaitCondition { seen.contains(EngineEvent.Running()) }
+            awaitCondition { seen.contains(EngineEvent.Running) }
 
             statusReply =
                 Status
@@ -444,7 +444,7 @@ class ShoesDaemonEngineTest {
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
-            awaitCondition { seen.contains(EngineEvent.Running()) }
+            awaitCondition { seen.contains(EngineEvent.Running) }
 
             statusReply =
                 Status
@@ -472,7 +472,7 @@ class ShoesDaemonEngineTest {
 
             engine.start(session())
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
-            awaitCondition { seen.contains(EngineEvent.Running()) }
+            awaitCondition { seen.contains(EngineEvent.Running) }
 
             watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.STOPPED).build())
             awaitCondition { seen.any { it is EngineEvent.Died } }

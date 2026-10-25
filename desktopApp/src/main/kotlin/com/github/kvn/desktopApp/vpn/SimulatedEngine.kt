@@ -45,7 +45,7 @@ class SimulatedEngine(
         script =
             scope.launch {
                 delay(connectDelay)
-                _events.emit(EngineEvent.Running())
+                _events.emit(EngineEvent.Running)
                 var up = 0L
                 var down = 0L
                 while (true) {
