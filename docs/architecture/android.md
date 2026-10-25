@@ -5,28 +5,61 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
 
 ## The service
 
-- `KVNVpnService` runs shoes in-process; `ShoesSession` holds the shoes handle
-  and the TUN `ParcelFileDescriptor`.
+- `KVNVpnService` is the intents, the foreground notification and a mirror of
+  the controller's state into `VpnStateHolder`, which the UI in this process
+  reads. The connect pipeline is the shared `TunnelController` (since
+  2026-10-25, phase 3b of the shared-core refactor): parse, judge the
+  resolver, resolve the proxy, generate, order the engine's start and stop —
+  the same state machine the desktop runs, with its tests.
+- `AndroidTunnelEngine` is the `TunnelEngine` behind it: it builds the TUN
+  from `TunInterface` (both families) and the plan's `dnsServers`
+  (`addDnsServer`), hands the descriptor to `ShoesSession` — which holds the
+  shoes handle and the TUN `ParcelFileDescriptor` — and emits `Running` once
+  `ShoesNative.start` has returned a handle, `Traffic` from its callback.
+  `resolvesProxy` is true: the controller pre-resolves the proxy before the
+  TUN is installed (a DNS lookup through a tunnel that does not exist yet
+  would loop) and the engine's config carries that literal, hostname kept as
+  SNI where TLS or REALITY needs it (`ServerConfig.withResolvedHost`); a
+  hostname left in the config made shoes resolve it through the tunnel being
+  brought up. `capabilities()` reports `ipv6`, because `TunInterface` routes
+  both families, so the plan carries IPv6 rather than dropping it.
+- On API 33+ the proxy's literal is `excludeRoute`d from the tunnel as the
+  `protect_socket` workaround. Which address the resolver prefers is the
+  shared `resolveProxyHost` (IPv4 first); `ProxyAddress` gives the prefix
+  length by family, `/32` or `/128` — an AAAA answer used to be excluded as a
+  `/32` of IPv6 space (see `docs/known-issues-ipv6-leak.md`, "What fix 1
+  broke").
 - `ShoesNative.start(yaml, protectCallback, trafficCallback)` takes three
   arguments; pass the `protect` and traffic lambdas. `ShoesNative.getLastError()`
   carries the engine's reason after a failure.
-- `NetworkObserver` restarts shoes on connectivity transitions.
-- `KVNVpnService.runConnect` builds the shared `TunnelPlan` (`parse`, then
-  `resolved`): the proxy hostname is pre-resolved before the TUN is installed
-  (a DNS lookup through a tunnel that does not exist yet would loop), the
-  plan's `dnsServers` are what `addDnsServer` gets and `plan.yaml(tunFd)` is
-  the engine config once the descriptor exists; and on API 33+ the
-  proxy's address is `excludeRoute`d from the tunnel as the `protect_socket`
-  workaround. `ProxyAddress` chooses that address — the first A record, AAAA
-  only when it is all there is — and the prefix length by family, `/32` or
-  `/128`; an AAAA answer used to be excluded as a `/32` of IPv6 space (see
-  `docs/known-issues-ipv6-leak.md`, "What fix 1 broke"). The rewrite of the
-  parsed config to that literal — hostname kept as SNI where TLS or REALITY
-  needs it — is `ServerConfig.withResolvedHost` in `shared`, since 2026-10-24
-  also what the desktop controller uses; a hostname left in the engine's
-  config made shoes resolve it through the tunnel being brought up.
-- The tunnel's addressing (both families, and the `::/0` route that captures
-  IPv6 so it can be dropped) lives in `TunInterface.kt`.
+- `NetworkObserver` lives in the engine. Every change calls
+  `ShoesNative.networkChanged()`, which rebinds a UDP tunnel's endpoint in
+  place; a real handover is reported to the controller as
+  `EngineEvent.NetworkChanged`, and the controller rebuilds the session — a
+  stop and a start on the same plan, minted as a request like any other, so
+  a stop or a start the user issues meanwhile supersedes it by generation.
+  The engine never restarts a session on its own: every event it emits is
+  about the session the controller last started, which is what keeps the
+  controller's bookkeeping to one lock and one generation counter.
+  WireGuard and AmneziaWG are never rebuilt: the rebind is the whole
+  recovery. The UI passes through Connecting during a rebuild.
+- The controller stops a live session before it starts another, so a
+  terminal state (Disconnected, or an Error) always means the engine is
+  down, except for a stop the engine could not confirm, which is its own
+  Error ("may still be running"). That is what lets the service end when it
+  sees one: a `VpnService` that stops itself with its TUN established keeps
+  its system binding and never reaches `onDestroy`. The service demotes from
+  foreground (REMOVE, or DETACH on Error so the reason stays in the shade)
+  and stops itself. `onRevoke` asks the controller to stop; `onDestroy`
+  calls the engine's synchronous `shutdown()` as the safety net, since no
+  coroutine can be awaited there, and publishes the unconfirmed-stop Error
+  only when the descriptor is known leaked.
+- `ShoesSession` keeps what is inherent to Android: `ShoesNative.start` is a
+  blocking native call nothing can interrupt, so a stop that lands during it
+  is recorded and carried out when the call returns; a stop shoes does not
+  confirm within its bound leaks the descriptor rather than closing it, and
+  a process-wide latch then refuses every start until the app is restarted.
+- The tunnel's addressing (both families, carried) lives in `TunInterface.kt`.
 
 ## Descriptor ownership
 

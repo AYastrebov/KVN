@@ -8,9 +8,10 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Process-wide hot state for the VPN tunnel.
  *
- * Written by [KVNVpnService] (and by the activity for permission-denied /
- * pre-start transitions). Read by any UI that wants to observe the tunnel
- * state.
+ * Written by [KVNVpnService], which mirrors the shared `TunnelController`'s
+ * state into it while a session runs (and by the activity for
+ * permission-denied / pre-start transitions). Read by any UI that wants to
+ * observe the tunnel state.
  *
  * Same-process design: Android's `VpnService` runs in the main process, so a
  * singleton works without IPC. iOS goes through `NEVPNManager` instead.

@@ -33,45 +33,65 @@ class NetworkObserver(
     private val scope: CoroutineScope,
     private val onRestartNeeded: () -> Unit,
     private val onNetworkChanged: () -> Unit = {},
+    /** The underlying network the tunnel should be declared to ride on: the first adopted, and each one switched to. */
+    private val onActiveNetwork: (Network) -> Unit = {},
     private val log: Logger = Logger.withTag("KVN"),
 ) {
     @Volatile private var callback: ConnectivityManager.NetworkCallback? = null
+
     @Volatile private var restartJob: Job? = null
-    private val selector = NetworkSelector<Network>(
-        onAdoptInitial = { net -> log.i { "Initial underlying network: $net" } },
-        onSwitch = { oldId, newId ->
-            log.i { "Switching $oldId → $newId; scheduling restart" }
-            scheduleRestart()
-        },
-        onLost = { log.i { "No fallback available; waiting for next onAvailable" } },
-    )
+
+    private val selector =
+        NetworkSelector<Network>(
+            onAdoptInitial = { net ->
+                log.i { "Initial underlying network: $net" }
+                onActiveNetwork(net)
+            },
+            onSwitch = { oldId, newId ->
+                log.i { "Switching $oldId → $newId; scheduling restart" }
+                onActiveNetwork(newId)
+                scheduleRestart()
+            },
+            onLost = { log.i { "No fallback available; waiting for next onAvailable" } },
+        )
 
     val activeNetwork: Network? get() = selector.activeNetwork
 
     fun start() {
         if (callback != null) return
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: run { log.w { "No ConnectivityManager" }; return }
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                log.i { "Network available: $network" }
-                onNetworkChanged()
-                selector.onAvailable(network)
-            }
-            override fun onLost(network: Network) {
-                log.i { "Network lost: $network" }
-                onNetworkChanged()
-                selector.onLost(network)
-            }
-            override fun onLinkPropertiesChanged(network: Network, props: LinkProperties) {
-                onNetworkChanged()
-                selector.onLinkChanged(network)
-            }
+        if (cm == null) {
+            log.w { "No ConnectivityManager" }
+            return
         }
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            .build()
+        val cb =
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    log.i { "Network available: $network" }
+                    onNetworkChanged()
+                    selector.onAvailable(network)
+                }
+
+                override fun onLost(network: Network) {
+                    log.i { "Network lost: $network" }
+                    onNetworkChanged()
+                    selector.onLost(network)
+                }
+
+                override fun onLinkPropertiesChanged(
+                    network: Network,
+                    props: LinkProperties,
+                ) {
+                    onNetworkChanged()
+                    selector.onLinkChanged(network)
+                }
+            }
+        val request =
+            NetworkRequest
+                .Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
         runCatching {
             cm.registerNetworkCallback(request, cb)
             callback = cb
@@ -93,10 +113,11 @@ class NetworkObserver(
 
     private fun scheduleRestart() {
         restartJob?.cancel()
-        restartJob = scope.launch {
-            delay(NETWORK_DEBOUNCE_MS)
-            onRestartNeeded()
-        }
+        restartJob =
+            scope.launch {
+                delay(NETWORK_DEBOUNCE_MS)
+                onRestartNeeded()
+            }
     }
 
     companion object {
