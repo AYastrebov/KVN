@@ -76,16 +76,9 @@ interface TunnelEngine {
 sealed interface EngineEvent {
     /**
      * The tunnel is up. Exists because shoes' control API has no Starting
-     * state and a GUI that shows Connected at `start()` is lying. [of] names
-     * the session, as for [Died], when the engine can say: an engine whose
-     * start blocks uninterruptibly may report a session up after the
-     * controller has already handed a newer plan over, and the controller
-     * ignores a Running that names another plan than its current one. Null
-     * when the engine has nothing of its own in flight.
+     * state and a GUI that shows Connected at `start()` is lying.
      */
-    data class Running(
-        val of: TunnelPlan? = null,
-    ) : EngineEvent
+    data object Running : EngineEvent
 
     /** Cumulative counters since [Running]. */
     data class Traffic(
@@ -93,19 +86,21 @@ sealed interface EngineEvent {
         val downloadBytes: Long,
     ) : EngineEvent
 
-    /**
-     * Ended without [TunnelEngine.stop]; [reason] is the engine's message, or
-     * null. [of] names the session that died — the plan it was started on —
-     * when the engine can say: an engine that restarts a session on its own
-     * may report its failure after the controller has already handed a newer
-     * plan over, and the controller drops a death that names another plan
-     * than its current one. Null when the engine has one session at a time
-     * and nothing of its own in flight, like the daemon's.
-     */
+    /** Ended without [TunnelEngine.stop]; [reason] is the engine's message, or null. */
     data class Died(
         val reason: String?,
-        val of: TunnelPlan? = null,
     ) : EngineEvent
+
+    /**
+     * The host moved to another network and the session cannot follow it
+     * in place: the controller rebuilds it — a stop and a start on the same
+     * plan, ordered with every other request under its lock. An engine
+     * reports this rather than restarting on its own, so that every event
+     * it emits is about the session the controller last started. An engine
+     * that can rebind in place (a UDP tunnel's endpoint socket) handles the
+     * change itself and reports nothing.
+     */
+    data object NetworkChanged : EngineEvent
 }
 
 /**

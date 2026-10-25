@@ -34,15 +34,31 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   carries the engine's reason after a failure.
 - `NetworkObserver` lives in the engine. Every change calls
   `ShoesNative.networkChanged()`, which rebinds a UDP tunnel's endpoint in
-  place; a real handover restarts the session inside the engine, on the same
-  plan — the controller sees nothing unless the restart fails, which arrives
-  as `Died` and becomes the sticky Error. WireGuard and AmneziaWG are never
-  restarted: the rebind is the whole recovery.
-- A session ends when the controller publishes Disconnected or Error: the
-  service demotes from foreground (REMOVE, or DETACH on Error so the reason
-  stays in the shade) and stops itself. `onRevoke` asks the controller to
-  stop; `onDestroy` calls the engine's synchronous `shutdown()` as the safety
-  net, since no coroutine can be awaited there.
+  place; a real handover is reported to the controller as
+  `EngineEvent.NetworkChanged`, and the controller rebuilds the session — a
+  stop and a start on the same plan, minted as a request like any other, so
+  a stop or a start the user issues meanwhile supersedes it by generation.
+  The engine never restarts a session on its own: every event it emits is
+  about the session the controller last started, which is what keeps the
+  controller's bookkeeping to one lock and one generation counter.
+  WireGuard and AmneziaWG are never rebuilt: the rebind is the whole
+  recovery. The UI passes through Connecting during a rebuild.
+- The controller stops a live session before it starts another, so a
+  terminal state (Disconnected, or an Error) always means the engine is
+  down, except for a stop the engine could not confirm, which is its own
+  Error ("may still be running"). That is what lets the service end when it
+  sees one: a `VpnService` that stops itself with its TUN established keeps
+  its system binding and never reaches `onDestroy`. The service demotes from
+  foreground (REMOVE, or DETACH on Error so the reason stays in the shade)
+  and stops itself. `onRevoke` asks the controller to stop; `onDestroy`
+  calls the engine's synchronous `shutdown()` as the safety net, since no
+  coroutine can be awaited there, and publishes the unconfirmed-stop Error
+  only when the descriptor is known leaked.
+- `ShoesSession` keeps what is inherent to Android: `ShoesNative.start` is a
+  blocking native call nothing can interrupt, so a stop that lands during it
+  is recorded and carried out when the call returns; a stop shoes does not
+  confirm within its bound leaks the descriptor rather than closing it, and
+  a process-wide latch then refuses every start until the app is restarted.
 - The tunnel's addressing (both families, carried) lives in `TunInterface.kt`.
 
 ## Descriptor ownership

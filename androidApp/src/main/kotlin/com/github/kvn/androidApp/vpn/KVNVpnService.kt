@@ -132,56 +132,22 @@ class KVNVpnService : VpnService() {
      * the first [TunnelController.start], so the first value it sees is that
      * request's Connecting, never the idle Disconnected from before it.
      *
-     * Runs on the main thread, so its bookkeeping is serialised with
-     * `onStartCommand`. A terminal state is acted on in two steps: first
-     * [TunnelController.settleEngine] confirms the engine down — a service
-     * that stops itself with its TUN still established keeps its system
-     * binding, and `onDestroy`, the safety net, never runs — under the
-     * controller's engine lock, so it can never land on a session a newer
-     * start brought up (the view model's server switch starts the next
-     * session after a bounded wait, Disconnected seen or not); and then the
-     * state is read again here. If it is still that terminal state, it is
-     * published and the session ends. If it moved on meanwhile (a start that
-     * arrived: its Connecting, or already its own failure), that is what is
-     * acted on instead, so a newer session is never ended for an older one's
-     * exit and no terminal state is published without a stop before it.
+     * On the main thread, serialised with `onStartCommand`, and a
+     * `StateFlow` hands a collector the value current when it resumes: a
+     * server switch that starts the next session the moment the UI sees
+     * Disconnected is seen here as that session's Connecting, never as the
+     * Disconnected before it, so the new session is not ended for the old
+     * one's exit. A terminal state means the engine is down — the controller
+     * stops a live session before it starts another, and a stop it could not
+     * confirm is its own Error — so the service may end: a `VpnService` that
+     * stops itself with its TUN established would keep its system binding
+     * and never reach `onDestroy`.
      */
     private fun mirrorState() {
         if (mirror != null) return
         mirror =
             scope.launch(Dispatchers.Main) {
-                controller.state.collect { collected ->
-                    var state = collected
-                    var settling = state.isTerminal()
-                    while (settling) {
-                        val settlement = controller.settleEngine()
-                        val now = controller.state.value
-                        when (settlement) {
-                            // Down — unless a newer request moved the state on
-                            // in the meantime, which is then settled in turn.
-                            TunnelController.Settlement.DOWN -> {
-                                settling = now != state && now.isTerminal()
-                                state = now
-                            }
-                            // A newer request's state: its Connecting, or
-                            // already its own terminal outcome, settled next.
-                            TunnelController.Settlement.MOVED_ON -> {
-                                state = now
-                                settling = state.isTerminal()
-                            }
-                            // The engine cannot confirm the tunnel down — a
-                            // leaked descriptor — and the state is now the
-                            // Error that says so. Not retried: the engine has
-                            // said all it can, it refuses every start until
-                            // the app is restarted, and the TUN stays up until
-                            // then. The session ends on that Error.
-                            TunnelController.Settlement.UNCONFIRMED -> {
-                                log.e { "engine not confirmed down; ending the session on its Error" }
-                                state = now
-                                settling = false
-                            }
-                        }
-                    }
+                controller.state.collect { state ->
                     publish(state)
                     if (state.isTerminal()) endSession(keepNotification = state is VpnState.Error)
                 }
@@ -190,8 +156,12 @@ class KVNVpnService : VpnService() {
 
     private fun VpnState.isTerminal(): Boolean = this is VpnState.Disconnected || this is VpnState.Error
 
-    /** Main thread only. */
+    /** Main thread only. A new session's Connecting starts the rates afresh. */
     private fun publish(state: VpnState) {
+        if (state is VpnState.Connecting) {
+            trafficRateTracker.reset()
+            currentRates = TrafficRates(0L, 0L)
+        }
         if (state is VpnState.Connected && rotation == null) {
             rotation = AndroidLogFiles.startRotation(scope, this@KVNVpnService)
         }
