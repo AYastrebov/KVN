@@ -77,7 +77,7 @@ app's own dialog and UAC, crash recovery by the SCM, adoption on relaunch and
 the tray indicator — `docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`.
 It found one defect, a packaging check that refused every MSI, fixed. Open
 there: IPv6 is dropped by routing it to loopback, which blackholes a v6
-connect for 15 s instead of refusing it.
+connect until the client's own timeout instead of refusing it.
 
 ### 4. Integration test: start → verify traffic → stop *(desktop has one; mobile does not)*
 
@@ -247,7 +247,8 @@ daemon that owns a real tunnel device instead.
       adapter DNS back to identical; a killed service recovered by the SCM;
       adoption on relaunch. `docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`
 - [ ] Windows drops IPv6 by routing `::/1` + `8000::/1` to loopback: a v6
-      connect blackholes for 15 s instead of failing fast. Needs shoes —
+      connect blackholes until the client's own timeout instead of failing
+      fast. Needs shoes —
       carry v6 as Linux and macOS do, or reject with WFP
 - [ ] **macOS has still never carried a packet** — install, connect, watch
       counters, disconnect, and confirm `netstat -rn` / `scutil --dns` come
@@ -375,7 +376,7 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 | iOS | Done (MVP) |
 | Desktop (macOS) | Built and packaged; never run against a live tunnel |
 | Desktop (Linux) | Carries traffic: verified against a live VLESS + REALITY tunnel on Fedora 44, 2026-10-23 (`LiveTunnelTest`); install via the app's dialog and adoption on relaunch not yet watched |
-| Desktop (Windows) | Carries traffic: verified against a live AmneziaWG tunnel on Windows 11, 2026-10-25 (`LiveTunnelTest`); installed through the app's UAC dialog, adoption and crash recovery observed; IPv6 dropped with a 15 s blackhole |
+| Desktop (Windows) | Carries traffic: verified against a live AmneziaWG tunnel on Windows 11, 2026-10-25 (`LiveTunnelTest`); installed through the app's UAC dialog, adoption and crash recovery observed; IPv6 dropped as a blackhole, not a refusal |
 
 "Built and packaged" is not "works". On macOS the desktop daemon has never
 carried traffic, so its route and DNS handling, and its route monitor, are

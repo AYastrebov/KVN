@@ -523,17 +523,17 @@ private data class WindowsHostSnapshot(
     }
 
     /**
-     * The Windows arm does not carry v6 (`carries_ipv6` is false there), so
-     * the two halves go to the loopback interface, which drops them -- the
-     * nearest Windows has to a reject route.
+     * Via the adapter when carried; when dropped -- all the Windows arm does
+     * today (`carries_ipv6` is false there) -- the two halves go to the
+     * loopback interface, which drops them, the nearest Windows has to a
+     * reject route. Never neither.
      */
     private fun assertIpv6Routes(carrying: Boolean) {
-        assertFalse(carrying, "the Windows daemon reported carrying IPv6, which its arm does not implement")
+        val via = if (carrying) ADAPTER else loopback
+        val other = if (carrying) loopback else ADAPTER
         for (half in listOf("::/1", "8000::/1")) {
-            assertTrue(
-                routes6.any { it.startsWith("$half $loopback ") },
-                "the $half route to $loopback is missing:\n$routes6",
-            )
+            assertTrue(routes6.any { it.startsWith("$half $via ") }, "the $half route via $via is missing:\n$routes6")
+            assertFalse(routes6.any { it.startsWith("$half $other ") }, "a $half route via $other is left:\n$routes6")
         }
     }
 
@@ -550,12 +550,14 @@ private data class WindowsHostSnapshot(
         val ours = nrpt.filter { it.endsWith(" shoesd") }
         assertEquals(1, ours.size, "expected exactly one NRPT rule of shoesd's:\n$nrpt")
         assertTrue(ours.single().startsWith(". "), "shoesd's NRPT rule is not for the . namespace: ${ours.single()}")
-        resolvers.forEach { assertTrue(it in ours.single(), "$it is not in shoesd's NRPT rule: ${ours.single()}") }
+        resolvers.forEach {
+            assertTrue(it in tokens(ours.single()), "$it is not in shoesd's NRPT rule: ${ours.single()}")
+        }
         assertEquals(before.nrpt, nrpt - ours.toSet(), "another NRPT rule changed")
 
         val tunnel = adapterDns.filter { it.startsWith("$ADAPTER ") }
         resolvers.forEach { ip ->
-            assertTrue(tunnel.any { ip in it }, "$ip is not a resolver on $ADAPTER:\n$adapterDns")
+            assertTrue(tunnel.any { ip in tokens(it) }, "$ip is not a resolver on $ADAPTER:\n$adapterDns")
         }
         assertEquals(before.adapterDns, adapterDns - tunnel.toSet(), "another adapter's resolvers changed")
     }
@@ -569,6 +571,18 @@ private data class WindowsHostSnapshot(
          * once filed every IPv4 route under it.
          */
         private const val SECTION = "@@"
+
+        /**
+         * A v6 `/128`: the host route Windows keeps for each local address,
+         * temporary (privacy) ones included, which it rotates and expires on
+         * its own schedule -- the counterpart of the `expires` the Linux
+         * snapshot strips. The daemon adds no v6 host route, its exclusion
+         * being IPv4, so nothing it does is lost with them.
+         */
+        private fun isHostRoute6(line: String) = line.substringBefore(' ').endsWith("/128")
+
+        /** A snapshot line's words and comma-separated list items, for exact address matches. */
+        private fun tokens(line: String) = line.split(' ', ',').toSet()
 
         fun take(): WindowsHostSnapshot {
             val text =
@@ -610,7 +624,7 @@ private data class WindowsHostSnapshot(
             }
             return WindowsHostSnapshot(
                 routes4 = sections["@@routes4"].orEmpty(),
-                routes6 = sections["@@routes6"].orEmpty(),
+                routes6 = sections["@@routes6"].orEmpty().filterNot(::isHostRoute6),
                 nrpt = sections["@@nrpt"].orEmpty(),
                 adapterDns = sections["@@dns"].orEmpty(),
                 defaultGateway = sections["@@gateway"]?.firstOrNull(),
@@ -667,11 +681,18 @@ private fun powershell(script: String): String {
  * v6 assertion keys on resolves. Cheap enough to run wherever the suite runs
  * on Windows, so a broken script fails here rather than half-way through a
  * live run that has already rerouted the host.
+ *
+ * Skipped, not failed, on a Windows host that cannot be snapshotted at all --
+ * one without the networking cmdlets (Server Core, a container image) or
+ * with IPv6 disabled, where the loopback index lookup throws. The skip is
+ * decided by asking for those directly, so a script that merely broke still
+ * fails here.
  */
 class WindowsHostSnapshotTest {
     @Test
     fun aSnapshotOfThisHostReadsEverySection() {
         assumeTrue(System.getProperty("os.name").orEmpty().startsWith("Windows"))
+        assumeTrue("this host lacks the networking cmdlets or IPv6", snapshotPrerequisites())
 
         val snapshot = WindowsHostSnapshot.take()
 
@@ -680,5 +701,19 @@ class WindowsHostSnapshotTest {
         assertTrue(snapshot.loopback.isNotBlank(), "no loopback alias")
         assertTrue(snapshot.routes6.any { it.contains(" ${snapshot.loopback} ") }, "loopback alias matches no route")
         assertEquals(snapshot, WindowsHostSnapshot.take(), "two snapshots of an idle host differ")
+    }
+
+    private fun snapshotPrerequisites(): Boolean {
+        val ipv6Loopback =
+            java.net.NetworkInterface.networkInterfaces().anyMatch { nic ->
+                nic.isLoopback && nic.inetAddresses().anyMatch { it is java.net.Inet6Address }
+            }
+        val cmdlets =
+            listOf("Get-NetRoute", "Get-NetIPInterface", "Get-DnsClientNrptRule", "Get-DnsClientServerAddress")
+        val found =
+            runCatching {
+                powershell("@(Get-Command ${cmdlets.joinToString(",")} -ErrorAction SilentlyContinue).Count").trim()
+            }.getOrNull()
+        return ipv6Loopback && found == cmdlets.size.toString()
     }
 }

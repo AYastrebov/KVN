@@ -9,7 +9,7 @@ own dialog and UAC, connects through an AmneziaWG server, carries traffic,
 reverts routes, NRPT and adapter DNS exactly, survives the service being
 killed, and adopts a running session on relaunch. One build defect found and
 fixed here (the MSI could not be built at all); one engine gap recorded (IPv6
-is a 15 s blackhole, not a fast failure). Everything below is observed; the
+is a blackhole, not a fast failure). Everything below is observed; the
 connect / revert checks are repeatable as `desktopApp`'s opt-in
 `LiveTunnelTest`, which now snapshots a Windows host as well as a Linux one.
 
@@ -22,18 +22,22 @@ connect / revert checks are repeatable as `desktopApp`'s opt-in
 | Other tenants | Tailscale up — two NRPT rules of its own, no exit node |
 | User | a local administrator, running unelevated (split token) |
 | Daemon | `shoesd 0.8.1` from `shoesd-windows-x86_64.tar.gz`, fetched by `downloadShoesDaemon`; `wintun.dll` 0.14.1 from `downloadWintun`, SHA-256 pinned |
-| Server | AmneziaWG 1.x config over UDP (endpoint named by hostname, resolved by the client) |
+| Server | an AmneziaWG `.conf` over UDP (version not recorded) (endpoint named by hostname, resolved by the client) |
 | Client | the packaged app image (`createDistributable`), JetBrains Runtime 21 jlinked in |
 
 ## Defect: no MSI could ever be built
 
 `packageMsi` failed in `verifyStagedDaemon` with "the staged resource
 directory carries no shoesd.exe" while `desktopApp/daemon/windows-x86_64/`
-held both files. `STAGED_APP_RESOURCES` named `compose/tmp/resources`; Compose
-stages app resources in `compose/tmp/prepareAppResources`, so the check looked
-at a directory that never exists and refused every Windows build. Unit tests
-had passed because they set `stagedDir` themselves. Fixed in
-`DesktopPackagingPlugin.kt`; `createDistributable` and `packageMsi` now build.
+held both files. The check's directory was a path copied from Compose's build
+layout, `compose/tmp/resources`; Compose stages app resources in
+`compose/tmp/prepareAppResources`, so the check looked at a directory that
+never exists and refused every Windows build, saying the daemon was missing.
+No test covered the check. Fixed at the root in `DesktopPackagingPlugin.kt`:
+the directory is now read off `prepareAppResources`' own output, so no copied
+path is left to go stale, and a staged directory that does not exist fails
+as exactly that (`checkStagedDaemon`, tested in `StagedDaemonCheckTest`).
+`createDistributable` and `packageMsi` now build.
 
 ## Install through the app's dialog
 
@@ -79,7 +83,9 @@ during and after, unchanged.
 
 ## Crash recovery
 
-`taskkill /F` on the service process while connected: the SCM restarted it
+The service process force-killed from an elevated prompt while connected
+(raised through UAC; an unelevated user cannot terminate a LocalSystem
+service, which is also the point): the SCM restarted it
 after ~4 s, the restarted daemon found the revert record and undid the
 session — the persistent NRPT rule and the routes were gone. The client logged
 `WatchStatus stream dropped; reconnecting`, then
@@ -102,10 +108,12 @@ close hides the window to the tray.
 
 ## Gaps
 
-- **IPv6 blackholes for 15 s rather than failing fast.** The drop routes point
+- **IPv6 blackholes rather than failing fast.** The drop routes point
   `::/1` and `8000::/1` at the loopback interface; a v6 connect is neither
-  refused nor unreachable, it times out — `LiveTunnelTest`'s v6 probe answered
-  in 15 004 ms. No leak (nothing left the host over v6), but every v6-first
+  refused nor unreachable, it times out — `LiveTunnelTest`'s v6 probe gave up
+  after 15 004 ms, which is its own 15 s HTTP timeout expiring, not a figure
+  of the host's: a plain socket connect waits out Windows' SYN retries, a
+  Happy Eyeballs browser falls back to v4 after its own short delay. No leak (nothing left the host over v6), but every v6-first
   client waits out its own timeout before falling back. Needs shoes: carry v6
   through the device as Linux and macOS do since 0.8.1, or a WFP block that
   rejects.

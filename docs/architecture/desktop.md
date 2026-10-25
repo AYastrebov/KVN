@@ -47,7 +47,7 @@ credentials: no token, no TLS, never TCP.
   UAC dialog, connect, revert of routes, NRPT and adapter DNS, crash recovery
   and adoption (`docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`).
   Windows drops IPv6 by routing it to loopback, which blackholes a v6 connect
-  for 15 s rather than refusing it. Two gaps are
+  until the client's own timeout rather than refusing it. Two gaps are
   recorded rather than fixed, both
   single-client posture: an adopted session (the app relaunched over a tunnel
   that was already running) shows frozen counters, because the status watch

@@ -105,8 +105,14 @@ class DesktopPackagingPlugin : Plugin<Project> {
         val verify =
             project.tasks.register("verifyStagedDaemon", VerifyStagedDaemon::class.java) {
                 description = "Fail the installer build if the staged app resources carry no daemon"
-                dependsOn("prepareAppResources")
-                stagedDir.set(project.layout.buildDirectory.dir(STAGED_APP_RESOURCES))
+                dependsOn(PREPARE_APP_RESOURCES)
+                stagedDir.fileProvider(
+                    project.provider {
+                        project.tasks
+                            .getByName(PREPARE_APP_RESOURCES)
+                            .outputs.files.singleFile
+                    },
+                )
                 daemonBinaryName.set(ext.daemonBinaryName)
                 this.requireDaemon.set(requireDaemon)
                 companions.set(stagedDaemonCompanions(osName))
@@ -396,15 +402,15 @@ internal fun appImageDaemonPath(
 internal fun daemonBinaryFileName(osName: String): String = if (osName.startsWith("Windows")) "shoesd.exe" else "shoesd"
 
 /**
- * Where Compose's `prepareAppResources` stages `appResourcesRootDir`, relative
- * to the build directory — the `--resource-dir` every jpackage task on the
- * host is then handed. Measured on Windows against a build that actually
- * staged a daemon: the directory is named after the task. An earlier value,
- * `compose/tmp/resources`, was read off a build directory that held no
- * resources at all, and made every MSI fail with "carries no shoesd.exe"
- * over a `prepareAppResources` that had staged it.
+ * Compose's task that stages `appResourcesRootDir` — its one output directory
+ * is the `--resource-dir` every jpackage task on the host is then handed.
+ * [VerifyStagedDaemon] reads that directory off the task rather than off a
+ * path copied from Compose's build layout: a copied path, read off a build
+ * directory that held no resources at all, once named `compose/tmp/resources`
+ * (the task stages into `compose/tmp/prepareAppResources`) and made every
+ * MSI fail with "carries no shoesd.exe" over a staging that had it.
  */
-internal const val STAGED_APP_RESOURCES = "compose/tmp/prepareAppResources"
+internal const val PREPARE_APP_RESOURCES = "prepareAppResources"
 
 /**
  * The installer tasks that run jpackage straight from the staged resources
