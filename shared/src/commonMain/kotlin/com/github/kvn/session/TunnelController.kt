@@ -279,23 +279,24 @@ class TunnelController(
      * Android `VpnService` keeps its system binding while its TUN is
      * established, so a service that stops itself over a live engine never
      * reaches `onDestroy`. With the state terminal (Disconnected or Error),
-     * confirms the engine is down and returns true. Returns false when a
-     * newer request has moved the state on; the engine is then left alone,
-     * since that request owns it. Decided under the engine lock: a newer
-     * start publishes its Connecting synchronously before its coroutine can
-     * reach the lock, so what the lock finds is decisive, and no stop here
-     * can land on a session a later start brought up.
+     * confirms the engine is down: [Settlement.DOWN]. [Settlement.MOVED_ON]
+     * when a newer request has moved the state on; the engine is then left
+     * alone, since that request owns it. Decided under the engine lock: a
+     * newer start publishes its Connecting synchronously before its
+     * coroutine can reach the lock, so what the lock finds is decisive, and
+     * no stop here can land on a session a later start brought up.
      *
      * Normally the stop is a no-op. It is for a start that failed in
      * preparation over a live session — reported as Error without touching
      * the engine — and for a stop the engine could not confirm, which takes
-     * the same safety path as [stop]'s failure: Error, a fresh generation,
-     * and false.
+     * the same safety path as [stop]'s failure (Error, a fresh generation)
+     * and is [Settlement.UNCONFIRMED]: not to be retried, the engine having
+     * said all it can.
      */
-    suspend fun settleEngine(): Boolean =
+    suspend fun settleEngine(): Settlement =
         engineLock.withLock {
             val state = current.value.state
-            if (state !is VpnState.Disconnected && state !is VpnState.Error) return@withLock false
+            if (state !is VpnState.Disconnected && state !is VpnState.Error) return@withLock Settlement.MOVED_ON
             runCatching { engine.stop() }
                 .onFailure { failure ->
                     // A cancelled caller — the service being destroyed — is
@@ -310,10 +311,22 @@ class TunnelController(
                             failure,
                         ),
                     )
-                    return@withLock false
+                    return@withLock Settlement.UNCONFIRMED
                 }
-            true
+            Settlement.DOWN
         }
+
+    /** What [settleEngine] found. */
+    enum class Settlement {
+        /** The state is terminal and the engine confirmed it is down. */
+        DOWN,
+
+        /** A newer request has moved the state on; the engine is its. */
+        MOVED_ON,
+
+        /** The engine could not confirm it is down; the state is now the Error that says so. */
+        UNCONFIRMED,
+    }
 
     /**
      * The [TunnelPlan] for the link: parsed, the resolver judged from the

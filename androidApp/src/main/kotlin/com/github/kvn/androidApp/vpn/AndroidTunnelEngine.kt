@@ -168,13 +168,19 @@ class AndroidTunnelEngine(
      * awaited: stops shoes and releases the descriptor without the lock or
      * the controller, which by then has nothing left to drive. Terminal: a
      * start or restart that reaches the lock afterwards brings nothing up,
-     * and a native start already in flight — which nothing can interrupt —
-     * is stopped by [ShoesSession] the moment it returns rather than having
-     * its descriptor closed under it.
+     * a native start already in flight — which nothing can interrupt — is
+     * stopped by [ShoesSession] the moment it returns rather than having its
+     * descriptor closed under it, and a descriptor established but not yet
+     * handed over is refused and closed at the hand-over.
      */
     fun shutdown() {
         shutDown = true
-        bringDown()
+        networkObserver.stop()
+        // Terminal in the session wrapper too, under its lock: a start that
+        // passed the check above and is between establishing its TUN and
+        // handing the descriptor over has it refused and closed.
+        shoesSession.terminate()
+        plan = null
     }
 
     /**

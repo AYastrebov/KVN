@@ -154,21 +154,32 @@ class KVNVpnService : VpnService() {
                     var state = collected
                     var settling = state.isTerminal()
                     while (settling) {
-                        val settled = controller.settleEngine()
+                        val settlement = controller.settleEngine()
                         val now = controller.state.value
-                        if (now != state) {
-                            // Moved on while settling: a newer request's state,
-                            // or the controller's own "failed to stop" Error.
-                            state = now
-                            settling = state.isTerminal()
-                        } else {
+                        when (settlement) {
+                            // Down — unless a newer request moved the state on
+                            // in the meantime, which is then settled in turn.
+                            TunnelController.Settlement.DOWN -> {
+                                settling = now != state && now.isTerminal()
+                                state = now
+                            }
+                            // A newer request's state: its Connecting, or
+                            // already its own terminal outcome, settled next.
+                            TunnelController.Settlement.MOVED_ON -> {
+                                state = now
+                                settling = state.isTerminal()
+                            }
                             // The engine cannot confirm the tunnel down — a
-                            // leaked descriptor — and said so again for the
-                            // same state. The session ends on that Error; the
-                            // engine refuses every start until the app is
-                            // restarted, and the TUN stays up until then.
-                            if (!settled) log.e { "engine not confirmed down; ending the session on its Error" }
-                            settling = false
+                            // leaked descriptor — and the state is now the
+                            // Error that says so. Not retried: the engine has
+                            // said all it can, it refuses every start until
+                            // the app is restarted, and the TUN stays up until
+                            // then. The session ends on that Error.
+                            TunnelController.Settlement.UNCONFIRMED -> {
+                                log.e { "engine not confirmed down; ending the session on its Error" }
+                                state = now
+                                settling = false
+                            }
                         }
                     }
                     publish(state)

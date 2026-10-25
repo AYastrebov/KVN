@@ -40,6 +40,9 @@ class ShoesSession(
     @Volatile var leaked: Boolean = false
         private set
 
+    /** Set by [terminate]: the process is shutting the engine down, and no descriptor is accepted after it. */
+    private var terminated = false
+
     /**
      * Hands [pfd] to shoes and starts the engine.
      *
@@ -71,8 +74,12 @@ class ShoesSession(
     ): Result<Long> =
         runCatching {
             synchronized(lock) {
-                if (leaked) {
+                // The checks and the registration are one step under the lock,
+                // so a terminate() or a leak can never slip in between them
+                // and find a descriptor it does not know about.
+                if (leaked || terminated) {
                     runCatching { pfd.close() }
+                    if (terminated) error("the engine has been shut down")
                     error("a previous session's TUN descriptor was never released; restart the app to connect again")
                 }
                 // Stored before anything that can throw, so a failure below
@@ -81,8 +88,14 @@ class ShoesSession(
                 starting = true
                 stopRequested = false
             }
-            val yaml = yamlFor(pfd.fd)
-            val handle = ShoesNative.start(yaml, protect, onTrafficUpdate)
+            // No native call is left to carry a recorded stop out when this
+            // throws, so the marker must not outlive the attempt: with it set,
+            // the rollback below and every later stop() would only record and
+            // never release.
+            val handle =
+                runCatching { ShoesNative.start(yamlFor(pfd.fd), protect, onTrafficUpdate) }
+                    .onFailure { synchronized(lock) { starting = false } }
+                    .getOrThrow()
             synchronized(lock) {
                 starting = false
                 require(handle > 0) {
@@ -128,6 +141,18 @@ class ShoesSession(
             } else {
                 releaseLocked()
             }
+        }
+
+    /**
+     * Terminal [stop]: releases what there is and refuses every descriptor
+     * handed over afterwards — for a service being destroyed while a start
+     * may still be between establishing its TUN and registering it here.
+     * Returns what [stop] would.
+     */
+    fun terminate(): Boolean =
+        synchronized(lock) {
+            terminated = true
+            stop()
         }
 
     /** Under [lock]. */

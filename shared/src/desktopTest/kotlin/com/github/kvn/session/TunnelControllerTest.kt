@@ -489,7 +489,7 @@ class TunnelControllerTest {
             awaitCondition { c.state.value is VpnState.Error }
             assertEquals(0, engine.stops)
 
-            assertTrue(c.settleEngine())
+            assertEquals(TunnelController.Settlement.DOWN, c.settleEngine())
             assertEquals(1, engine.stops, "the session the failed start left behind must come down")
             assertIs<VpnState.Error>(c.state.value, "settling does not disturb the terminal state")
         }
@@ -498,11 +498,11 @@ class TunnelControllerTest {
     fun settleEngineLeavesTheEngineToANewerStart() =
         runTest {
             val c = controller(scope = backgroundScope)
-            assertTrue(c.settleEngine(), "idle: nothing to do, and the state is terminal")
+            assertEquals(TunnelController.Settlement.DOWN, c.settleEngine(), "idle: nothing to do, the state terminal")
             assertEquals(1, engine.stops, "the idempotent stop is still asked for")
 
             c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
-            assertFalse(c.settleEngine(), "a start is in flight: it owns the engine now")
+            assertEquals(TunnelController.Settlement.MOVED_ON, c.settleEngine(), "a start in flight owns the engine")
             assertEquals(1, engine.stops)
             awaitCondition { engine.starts >= 1 }
         }
@@ -511,7 +511,7 @@ class TunnelControllerTest {
     fun settleEngineReportsAStopItCouldNotConfirm() =
         runTest {
             val c = controller(engine = ThrowingStopEngine(), scope = backgroundScope)
-            assertFalse(c.settleEngine())
+            assertEquals(TunnelController.Settlement.UNCONFIRMED, c.settleEngine())
 
             val state = assertIs<VpnState.Error>(c.state.value)
             assertTrue("may still be running" in state.reason, state.reason)
