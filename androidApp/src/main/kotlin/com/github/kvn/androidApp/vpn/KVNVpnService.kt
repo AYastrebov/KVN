@@ -250,11 +250,20 @@ class KVNVpnService : VpnService() {
 
     override fun onDestroy() {
         log.i { "onDestroy — shutting the engine down" }
-        engine.shutdown()
+        val released = engine.shutdown()
         scope.cancel()
-        // Whatever the mirror did not get to publish: the tunnel is down now.
-        // Error stays, as everywhere.
-        if (VpnStateHolder.state.value !is VpnState.Error) VpnStateHolder.update(VpnState.Disconnected)
+        // Whatever the mirror did not get to publish. Error stays, as
+        // everywhere; otherwise the tunnel is down — or, when the engine
+        // could not confirm its release, the UI must not say so.
+        if (VpnStateHolder.state.value !is VpnState.Error) {
+            VpnStateHolder.update(
+                if (released) {
+                    VpnState.Disconnected
+                } else {
+                    VpnState.Error("Failed to stop — the tunnel may still be running")
+                },
+            )
+        }
         super.onDestroy()
     }
 

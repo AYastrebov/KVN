@@ -11,18 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +26,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Named `localhost` so no test needs the network: the controller resolves the proxy before it generates. */
-private const val VLESS = "vless://00000000-0000-0000-0000-000000000000@localhost:443?security=tls&sni=example.com"
+internal const val VLESS = "vless://00000000-0000-0000-0000-000000000000@localhost:443?security=tls&sni=example.com"
 
 /** A WireGuard peer with an IPv4 interface address only: it cannot deliver a v6 packet whatever the platform offers. */
 private val WIREGUARD_V4_ONLY =
@@ -48,9 +41,9 @@ private val WIREGUARD_V4_ONLY =
     AllowedIPs = 0.0.0.0/0, ::/0
     """.trimIndent()
 
-/** Real wall-clock budget for [TunnelControllerTest.awaitCondition]. */
-private const val REAL_WAIT_TIMEOUT_MS = 5000L
-private const val POLL_MS = 2L
+/** Real wall-clock budget for [awaitCondition]. */
+internal const val REAL_WAIT_TIMEOUT_MS = 5000L
+internal const val POLL_MS = 2L
 
 /** How long a settled state is watched for a late write in the contention test. */
 private const val SETTLE_MS = 20L
@@ -63,13 +56,13 @@ private const val REENTRANT_ROUNDS = 40
 
 /**
  * A dispatcher genuinely backed by a real thread — see
- * [TunnelControllerTest.awaitCondition]'s KDoc for why this is needed at
+ * [awaitCondition]'s KDoc for why this is needed at
  * all. `InjectDispatcher` is a production-code rule; this is test-only code
  * whose whole purpose is naming a real dispatcher to escape `runTest`'s
  * virtual one.
  */
 @Suppress("InjectDispatcher")
-private val realWaitDispatcher = Dispatchers.Default.limitedParallelism(1)
+internal val realWaitDispatcher = Dispatchers.Default.limitedParallelism(1)
 
 /**
  * JVM-only on purpose: the controller resolves `localhost` through the
@@ -86,32 +79,6 @@ class TunnelControllerTest {
         scope: CoroutineScope,
         log: SessionLog = this.log,
     ) = TunnelController(engine, log, scope)
-
-    /**
-     * Waits for [condition] to hold, escaping `runTest`'s virtual dispatcher
-     * to do it.
-     *
-     * `TunnelController.start` resolves the proxy host — a real
-     * `InetAddress.getAllByName` lookup on an IO dispatcher — before it ever
-     * reaches `engine.start()`. That is a genuine hop onto a real thread, and
-     * its completion resumes back onto the *test*'s virtual dispatcher, so no
-     * number of `runCurrent()` calls on their own can be trusted to observe
-     * it. Any assertion that depends on `engine.start()` having run needs
-     * this instead of a bare `runCurrent()`. Bounded: either [condition]
-     * becomes true promptly or the real timeout fails the test loudly.
-     */
-    @Suppress("RedundantSuspendModifier")
-    private suspend fun TestScope.awaitCondition(condition: () -> Boolean) {
-        if (condition()) return
-        withContext(realWaitDispatcher) {
-            withTimeout(REAL_WAIT_TIMEOUT_MS) {
-                while (!condition()) {
-                    runCurrent()
-                    yield()
-                }
-            }
-        }
-    }
 
     @Test
     fun aCustomIpv6ResolverIsRefusedBeforeTheEngineSeesIt() =
@@ -427,103 +394,7 @@ class TunnelControllerTest {
         }
     }
 
-    @Test
-    fun aDeathBeforeTheCurrentStartReachedTheEngineIsAnOlderSessionsAndIsDropped() =
-        runTest {
-            val c = controller(scope = backgroundScope)
-            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
-            awaitCondition { engine.starts >= 1 }
-            engine.emit(EngineEvent.Running)
-            awaitCondition { c.state.value is VpnState.Connected }
-
-            // A replacement start, held before it is handed to the engine, so
-            // the death — the old session's, say a failed restart — lands
-            // while the new request is Connecting and owns no session yet.
-            val held = CompletableDeferred<Unit>()
-            engine.capabilityGate = held
-            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
-            assertEquals(VpnState.Connecting, c.state.value)
-            engine.emit(EngineEvent.Died("old session fell over"))
-            runCurrent()
-            assertEquals(VpnState.Connecting, c.state.value, "an older session's death is not the new request's error")
-            assertTrue(log.lines.any { "older session" in it }, log.lines.toString())
-
-            engine.capabilityGate = null
-            held.complete(Unit)
-            awaitCondition { engine.starts >= 2 }
-            engine.emit(EngineEvent.Running)
-            awaitCondition { c.state.value is VpnState.Connected }
-
-            // Its own death, once handed over, is its error.
-            engine.emit(EngineEvent.Died("new session fell over"))
-            awaitCondition { c.state.value is VpnState.Error }
-        }
-
     /** An engine may report a death between accepting a start and Running; it is this session's. */
-    @Test
-    fun aDeathWhileConnectingIsTheCurrentSessionsError() =
-        runTest {
-            val c = controller(scope = backgroundScope)
-            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
-            awaitCondition { engine.starts >= 1 }
-            assertEquals(VpnState.Connecting, c.state.value)
-
-            engine.emit(EngineEvent.Died("refused by the peer"))
-            awaitCondition { c.state.value is VpnState.Error }
-
-            assertEquals("refused by the peer", assertIs<VpnState.Error>(c.state.value).reason)
-        }
-
-    @Test
-    fun settleEngineStopsAnEngineLeftUpByAStartThatFailedInPreparation() =
-        runTest {
-            val c = controller(scope = backgroundScope)
-            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
-            awaitCondition { engine.starts >= 1 }
-            engine.emit(EngineEvent.Running)
-            awaitCondition { c.state.value is VpnState.Connected }
-
-            // A second start over the live session that fails before the lock:
-            // Error, and the controller has not touched the engine.
-            c.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
-            awaitCondition { c.state.value is VpnState.Error }
-            assertEquals(0, engine.stops)
-
-            assertEquals(TunnelController.Settlement.DOWN, c.settleEngine())
-            assertEquals(1, engine.stops, "the session the failed start left behind must come down")
-            assertIs<VpnState.Error>(c.state.value, "settling does not disturb the terminal state")
-        }
-
-    @Test
-    fun settleEngineLeavesTheEngineToANewerStart() =
-        runTest {
-            val c = controller(scope = backgroundScope)
-            assertEquals(TunnelController.Settlement.DOWN, c.settleEngine(), "idle: nothing to do, the state terminal")
-            assertEquals(1, engine.stops, "the idempotent stop is still asked for")
-
-            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
-            assertEquals(TunnelController.Settlement.MOVED_ON, c.settleEngine(), "a start in flight owns the engine")
-            assertEquals(1, engine.stops)
-            awaitCondition { engine.starts >= 1 }
-        }
-
-    @Test
-    fun settleEngineReportsAStopItCouldNotConfirm() =
-        runTest {
-            val c = controller(engine = ThrowingStopEngine(), scope = backgroundScope)
-            assertEquals(TunnelController.Settlement.UNCONFIRMED, c.settleEngine())
-
-            val state = assertIs<VpnState.Error>(c.state.value)
-            assertTrue("may still be running" in state.reason, state.reason)
-            assertTrue(log.lines.any { "engine failed to stop" in it }, log.lines.toString())
-        }
-
-    private fun awaitReal(condition: () -> Boolean): Boolean {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REAL_WAIT_TIMEOUT_MS)
-        while (!condition() && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
-        return condition()
-    }
-
     @Test
     fun startHandsTheEngineThePlanAndReachesConnectedOnRunning() =
         runTest {
@@ -821,108 +692,4 @@ class TunnelControllerTest {
             runCurrent()
             assertEquals(VpnState.Disconnected, c.state.value)
         }
-
-    private class RecordingLog : SessionLog {
-        val lines = CopyOnWriteArrayList<String>()
-
-        override fun append(line: String) {
-            lines += line
-        }
-    }
-
-    /** Like [FakeEngine], but [stop] suspends until the test completes [stopGate]. */
-    private class SlowStopEngine(
-        private val stopGate: CompletableDeferred<Unit>,
-    ) : TunnelEngine {
-        private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
-        override val resolvesProxy: Boolean = true
-        override val events: Flow<EngineEvent> = flow
-        var starts = 0
-        var stops = 0
-
-        override suspend fun start(plan: TunnelPlan) {
-            starts++
-        }
-
-        override suspend fun stop() {
-            stopGate.await()
-            stops++
-        }
-
-        fun emit(event: EngineEvent) {
-            check(flow.tryEmit(event))
-        }
-    }
-
-    /** Like [FakeEngine], but [start] throws — the routine failure mode of a real engine. */
-    private class ThrowingStartEngine : TunnelEngine {
-        private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
-        override val resolvesProxy: Boolean = true
-        override val events: Flow<EngineEvent> = flow
-
-        override suspend fun start(plan: TunnelPlan): Unit = error("boom")
-
-        override suspend fun stop() = Unit
-    }
-
-    /** Like [FakeEngine], but [stop] throws — the failure this class must survive without lying. */
-    private class ThrowingStopEngine : TunnelEngine {
-        private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
-        override val resolvesProxy: Boolean = true
-        override val events: Flow<EngineEvent> = flow
-        var starts = 0
-
-        override suspend fun start(plan: TunnelPlan) {
-            starts++
-        }
-
-        override suspend fun stop(): Unit = error("boom")
-
-        fun emit(event: EngineEvent) {
-            check(flow.tryEmit(event))
-        }
-    }
-
-    private class FakeEngine : TunnelEngine {
-        private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
-        override val events: Flow<EngineEvent> = flow
-        override var resolvesProxy: Boolean = true
-        var starts = 0
-        var stops = 0
-        var current: EngineState? = null
-        var lastPlan: TunnelPlan? = null
-        var capabilities: Set<String> = emptySet()
-
-        /** Every start and stop, in the order the engine saw them. */
-        val calls = CopyOnWriteArrayList<String>()
-
-        /** When set, every start is counted and then rejected with it. */
-        var startFailure: Throwable? = null
-
-        /** When set, the next [capabilities] call waits on it — an engine slow to answer. */
-        var capabilityGate: CompletableDeferred<Unit>? = null
-
-        override suspend fun start(plan: TunnelPlan) {
-            starts++
-            lastPlan = plan
-            calls += "start"
-            startFailure?.let { throw it }
-        }
-
-        override suspend fun stop() {
-            stops++
-            calls += "stop"
-        }
-
-        override suspend fun currentState() = current
-
-        override suspend fun capabilities(): Set<String> {
-            capabilityGate?.await()
-            return capabilities
-        }
-
-        fun emit(event: EngineEvent) {
-            check(flow.tryEmit(event))
-        }
-    }
 }

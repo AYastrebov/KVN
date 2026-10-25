@@ -86,9 +86,18 @@ sealed interface EngineEvent {
         val downloadBytes: Long,
     ) : EngineEvent
 
-    /** Ended without [TunnelEngine.stop]; [reason] is the engine's message, or null. */
+    /**
+     * Ended without [TunnelEngine.stop]; [reason] is the engine's message, or
+     * null. [of] names the session that died — the plan it was started on —
+     * when the engine can say: an engine that restarts a session on its own
+     * may report its failure after the controller has already handed a newer
+     * plan over, and the controller drops a death that names another plan
+     * than its current one. Null when the engine has one session at a time
+     * and nothing of its own in flight, like the daemon's.
+     */
     data class Died(
         val reason: String?,
+        val of: TunnelPlan? = null,
     ) : EngineEvent
 }
 

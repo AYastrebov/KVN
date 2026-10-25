@@ -117,6 +117,9 @@ class TunnelController(
      */
     @Volatile private var handedToEngine = 0L
 
+    /** The plan handed over with [handedToEngine]; a death naming another plan is an older session's. */
+    @Volatile private var handedPlan: TunnelPlan? = null
+
     // The request generation answers "is my queued request still the latest
     // one?" for a start() or stop() coroutine waiting on engineLock. A
     // state-based check (isStopping) cannot: by the time a queued coroutine
@@ -200,6 +203,7 @@ class TunnelController(
                 // check, never earlier: a start that resumed late (a slow
                 // capabilities() answer) must not hand the engine the old
                 // request's config under a newer request's name.
+                handedPlan = plan
                 handedToEngine = myGeneration
                 runCatching { engine.start(plan) }
                     .onSuccess { lastStarted = myGeneration }
@@ -440,33 +444,37 @@ class TunnelController(
                         it
                     }
                 }
-            is EngineEvent.Died -> onDied(event.reason)
+            is EngineEvent.Died -> onDied(event.reason, event.of)
         }
     }
 
     /**
      * A death the user asked for is not an error, and neither is one that
      * arrives before the current request was handed to the engine — see
-     * [handedToEngine]. From the hand-over on, a death during Connecting is
-     * this session's and counts. An engine whose own internal restart can
-     * fail after a newer request has reached it must then not report that
-     * as a death — the Android engine's rule — since from here it cannot be
-     * told apart. The check and the write are one compare-and-set: a stop
-     * completing, or a newer start publishing Connecting, between a
-     * separate check and the write would have put this old session's Error
-     * — sticky — over their state.
+     * [handedToEngine]; nor one that names a plan other than the one handed
+     * over ([EngineEvent.Died.of]) — an engine's own restart failing for a
+     * session this controller has already replaced, however late the event
+     * is consumed. From the hand-over on, an unnamed death during Connecting
+     * is this session's and counts. The check and the write are one
+     * compare-and-set: a stop completing, or a newer start publishing
+     * Connecting, between a separate check and the write would have put
+     * this old session's Error — sticky — over their state.
      */
-    private fun onDied(reason: String?) {
+    private fun onDied(
+        reason: String?,
+        of: TunnelPlan?,
+    ) {
         val message = reason ?: "The engine stopped unexpectedly"
         var published = false
-        var preceded = false
+        var stale = false
         current.update {
-            preceded = it.state == VpnState.Connecting && handedToEngine != it.generation
-            published = !it.state.isStopping() && !preceded
+            stale = (it.state == VpnState.Connecting && handedToEngine != it.generation) ||
+                (of != null && of !== handedPlan)
+            published = !it.state.isStopping() && !stale
             if (published) it.copy(state = VpnState.Error(message)) else it
         }
         if (published) sessionLog.append("engine died: $message")
-        if (preceded) sessionLog.append("engine died before the current request reached it — an older session's")
+        if (stale) sessionLog.append("engine died, but not the current request's session — an older session's")
     }
 
     /** True while a user-requested stop is in flight or has already landed. */

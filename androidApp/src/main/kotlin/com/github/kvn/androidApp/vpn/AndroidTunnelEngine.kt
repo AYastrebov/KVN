@@ -192,14 +192,15 @@ class AndroidTunnelEngine(
     /**
      * The synchronous safety net for `onDestroy`, where no coroutine can be
      * awaited: stops shoes and releases the descriptor without the lock or
-     * the controller, which by then has nothing left to drive. Terminal: a
+     * the controller, which by then has nothing left to drive. Returns
+     * whether the TUN is confirmed released. Terminal: a
      * start or restart that reaches the lock afterwards brings nothing up,
      * a native start already in flight — which nothing can interrupt — is
      * stopped by [ShoesSession] the moment it returns rather than having its
      * descriptor closed under it, and a descriptor established but not yet
      * handed over is refused and closed at the hand-over.
      */
-    fun shutdown() {
+    fun shutdown(): Boolean {
         synchronized(registration) {
             shutDown = true
             networkObserver.stop()
@@ -207,8 +208,10 @@ class AndroidTunnelEngine(
         }
         // Terminal in the session wrapper too, under its lock: a start that
         // is between establishing its TUN and handing the descriptor over
-        // has it refused and closed.
-        shoesSession.terminate()
+        // has it refused and closed. Whether the TUN is confirmed released;
+        // false also for a native start still in flight, whose descriptor
+        // the wrapper releases when the call returns.
+        return shoesSession.terminate()
     }
 
     /**
@@ -241,7 +244,12 @@ class AndroidTunnelEngine(
                 log.e(failure) { "Reconnect after a network change failed" }
                 bringDown()
                 if (pendingRequests.get() == 0) {
-                    _events.emit(EngineEvent.Died("Reconnect after a network change failed: ${failure.message}"))
+                    // Named after the session it is about, so a replacement
+                    // handed over before the controller consumes it is not
+                    // charged with it.
+                    _events.emit(
+                        EngineEvent.Died("Reconnect after a network change failed: ${failure.message}", of = requested),
+                    )
                 } else {
                     log.i { "A request is queued behind the failed restart; it reports the state, not this death" }
                 }
