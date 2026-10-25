@@ -129,6 +129,15 @@ class TunnelController(
     private var live: Live? = null
 
     /**
+     * Whether the engine has a session up that this controller must take
+     * down before it starts another — its own ([live]), or one adopted at
+     * construction, which has no request to rebuild from but is a tunnel all
+     * the same. Under [engineLock] only; adoption sets it from the collector
+     * that found the session, before any request can reach the lock.
+     */
+    @Volatile private var engineUp = false
+
+    /**
      * The generation of the request last handed to `engine.start()` —
      * recorded just before the call, under [engineLock]. Read by [onEvent]
      * off the event collector: an engine's start can block past the next
@@ -171,6 +180,7 @@ class TunnelController(
                     .getOrNull()
             if (existing != null && existing.running && current.value.state == VpnState.Disconnected) {
                 sessionLog.append("adopted a session already running")
+                engineUp = true
                 _adopted.value = true
                 val found =
                     VpnState.Connected(
@@ -219,7 +229,7 @@ class TunnelController(
             if (!current) sessionLog.append("start skipped — superseded by a later request")
             return current
         }
-        val cleared = engineLock.withLock { stillCurrent() && (live == null || bringDown()) }
+        val cleared = engineLock.withLock { stillCurrent() && (!engineUp || bringDown()) }
         if (!cleared) return
         // What the engine's host can do decides the config's shape, so it
         // is asked before anything is generated. An engine that cannot
@@ -255,6 +265,7 @@ class TunnelController(
                 .onSuccess {
                     lastStarted = myGeneration
                     live = Live(plan, shareLink, dns)
+                    engineUp = true
                 }.onFailure { failure ->
                     if (failure is CancellationException) throw failure
                     // A start failure is the routine case for a real engine —
@@ -325,6 +336,7 @@ class TunnelController(
                 return false
             }
         live = null
+        engineUp = false
         return true
     }
 
@@ -530,7 +542,12 @@ class TunnelController(
         // and its credentials — unless a newer request has taken over
         // meanwhile, whose session this is not.
         scope.launch {
-            engineLock.withLock { if (current.value.state is VpnState.Error) live = null }
+            engineLock.withLock {
+                if (current.value.state is VpnState.Error) {
+                    live = null
+                    engineUp = false
+                }
+            }
         }
     }
 }
