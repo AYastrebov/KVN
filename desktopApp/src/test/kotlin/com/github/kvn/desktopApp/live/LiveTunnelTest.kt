@@ -541,24 +541,30 @@ private data class WindowsHostSnapshot(
      * One NRPT rule for `.` naming exactly the session's resolvers -- what
      * stops multi-homed resolution leaking lookups around the tunnel -- the
      * same resolvers on the tunnel adapter, and no other rule or adapter
-     * changed.
+     * changed. Exact sets, not "contains": a stray server beside the
+     * session's -- the LAN's router, say -- is a lookup that leaves the
+     * tunnel.
      */
     private fun assertDns(
         before: WindowsHostSnapshot,
         resolvers: List<String>,
     ) {
+        val expected = resolvers.toSet()
         val ours = nrpt.filter { it.endsWith(" shoesd") }
         assertEquals(1, ours.size, "expected exactly one NRPT rule of shoesd's:\n$nrpt")
-        assertTrue(ours.single().startsWith(". "), "shoesd's NRPT rule is not for the . namespace: ${ours.single()}")
-        resolvers.forEach {
-            assertTrue(it in tokens(ours.single()), "$it is not in shoesd's NRPT rule: ${ours.single()}")
-        }
+        val rule = ours.single()
+        assertTrue(rule.startsWith(". "), "shoesd's NRPT rule is not for the . namespace: $rule")
+        // `<namespace> <server,server> <comment>`
+        assertEquals(expected, servers(rule.split(' ')[1]), "shoesd's NRPT rule names other servers: $rule")
         assertEquals(before.nrpt, nrpt - ours.toSet(), "another NRPT rule changed")
 
+        // `<alias> <family> <server,server>`, one line per address family
         val tunnel = adapterDns.filter { it.startsWith("$ADAPTER ") }
-        resolvers.forEach { ip ->
-            assertTrue(tunnel.any { ip in tokens(it) }, "$ip is not a resolver on $ADAPTER:\n$adapterDns")
-        }
+        assertEquals(
+            expected,
+            tunnel.flatMap { servers(it.substringAfterLast(' ')) }.toSet(),
+            "$ADAPTER's resolvers are not exactly the session's:\n$adapterDns",
+        )
         assertEquals(before.adapterDns, adapterDns - tunnel.toSet(), "another adapter's resolvers changed")
     }
 
@@ -581,8 +587,8 @@ private data class WindowsHostSnapshot(
          */
         private fun isHostRoute6(line: String) = line.substringBefore(' ').endsWith("/128")
 
-        /** A snapshot line's words and comma-separated list items, for exact address matches. */
-        private fun tokens(line: String) = line.split(' ', ',').toSet()
+        /** A snapshot line's comma-joined server list, as a set. */
+        private fun servers(field: String) = field.split(',').filter { it.isNotEmpty() }.toSet()
 
         fun take(): WindowsHostSnapshot {
             val text =
