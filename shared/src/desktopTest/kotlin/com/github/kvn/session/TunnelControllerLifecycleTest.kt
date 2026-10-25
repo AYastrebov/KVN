@@ -88,6 +88,21 @@ class TunnelControllerLifecycleTest {
             awaitCondition { c.state.value is VpnState.Connected }
         }
 
+    /** An adopted session is a tunnel too: a replacement start takes it down first, even one that fails to parse. */
+    @Test
+    fun aFailedStartOverAnAdoptedSessionStopsItFirst() =
+        runTest {
+            engine.current = EngineState(running = true, uploadBytes = 1, downloadBytes = 2)
+            val c = controller(scope = backgroundScope)
+            awaitCondition { c.state.value is VpnState.Connected }
+
+            c.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { c.state.value is VpnState.Error }
+
+            assertEquals(1, engine.stops, "the adopted tunnel came down before the link was parsed")
+            assertEquals(0, engine.starts)
+        }
+
     /** A session this controller only adopted has no request to rebuild from; it is left running. */
     @Test
     fun aNetworkChangeOverAnAdoptedSessionLeavesItAlone() =
