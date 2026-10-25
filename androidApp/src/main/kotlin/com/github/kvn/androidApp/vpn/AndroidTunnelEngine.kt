@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Traffic ticks arrive once a second from the engine's thread; a short buffer absorbs a slow collector. */
 private const val EVENT_BUFFER = 16
@@ -65,6 +66,16 @@ class AndroidTunnelEngine(
 
     private val lifecycle = Mutex()
 
+    /**
+     * Requests — the controller's start and stop — waiting for or holding
+     * [lifecycle]. A restart that fails while one is queued reports no
+     * death: the request that follows produces the state (a stop its
+     * Disconnected, a start its own outcome), and a `Died` emitted then
+     * would land on that newer request as its sticky Error — the controller
+     * cannot tell whose death it is.
+     */
+    private val pendingRequests = AtomicInteger(0)
+
     /** The plan of the live session — what a network-change restart re-runs; null between sessions. */
     @Volatile private var plan: TunnelPlan? = null
 
@@ -84,10 +95,13 @@ class AndroidTunnelEngine(
             context = service,
             scope = scope,
             onRestartNeeded = {
+                // Decided again under the lock in restart(): by the time the
+                // coroutine gets there the session may be another.
+                val requested = plan
                 if (chainRebindsInPlace) {
                     log.i { "Network handover; chain rebinds in place, not restarting" }
-                } else {
-                    scope.launch { restart() }
+                } else if (requested != null) {
+                    scope.launch { restart(requested) }
                 }
             },
             onNetworkChanged = {
@@ -103,7 +117,7 @@ class AndroidTunnelEngine(
     override suspend fun capabilities(): Set<String> = setOf(CAPABILITY_IPV6)
 
     override suspend fun start(plan: TunnelPlan) =
-        lifecycle.withLock {
+        request {
             if (this.plan != null) {
                 // A start over a live session — only reachable through the
                 // controller's ordering edge cases, never from the UI, which
@@ -130,10 +144,20 @@ class AndroidTunnelEngine(
      * from the service's main-thread mirror.
      */
     override suspend fun stop() =
-        lifecycle.withLock {
+        request {
             val released = withContext(Dispatchers.IO) { bringDown() }
             check(released) { "shoes did not release the TUN descriptor in time; the tunnel may still be up" }
         }
+
+    /** A controller request: counted from before it waits for the lock until it has released it. */
+    private suspend fun request(block: suspend () -> Unit) {
+        pendingRequests.incrementAndGet()
+        try {
+            lifecycle.withLock { block() }
+        } finally {
+            pendingRequests.decrementAndGet()
+        }
+    }
 
     /**
      * The synchronous safety net for `onDestroy`, where no coroutine can be
@@ -146,26 +170,38 @@ class AndroidTunnelEngine(
 
     /**
      * A real network handover: the session comes down and up again on the
-     * same plan — same resolved literal, same TUN description. A failure here
-     * ends the session the way an engine death does; the controller shows
-     * the sticky Error and the user connects again.
+     * same plan — same resolved literal, same TUN description. Only the
+     * session it was asked for ([requested]), and only if that chain still
+     * wants a restart rather than the in-place rebind: both are decided
+     * again under the lock, since a replacement session may have taken the
+     * lock first. A failure ends the session the way an engine death does —
+     * the controller shows the sticky Error and the user connects again —
+     * unless a request is already queued behind it, which then speaks for
+     * the state instead (see [pendingRequests]).
      */
-    private suspend fun restart() {
+    private suspend fun restart(requested: TunnelPlan) {
         lifecycle.withLock {
-            val current = plan
-            if (current == null) {
-                log.w { "Restart requested with no live session; skipping" }
+            if (plan !== requested) {
+                log.i { "Restart requested for a session that is no longer the live one; skipping" }
+                return
+            }
+            if (chainRebindsInPlace) {
+                log.i { "Network handover; chain rebinds in place, not restarting" }
                 return
             }
             log.i { "Restarting after network change" }
             runCatching {
                 check(shoesSession.stop()) { "shoes did not release the TUN descriptor in time" }
-                bringUp(current)
+                bringUp(requested)
             }.onFailure { failure ->
                 currentCoroutineContext().ensureActive()
                 log.e(failure) { "Reconnect after a network change failed" }
                 bringDown()
-                _events.emit(EngineEvent.Died("Reconnect after a network change failed: ${failure.message}"))
+                if (pendingRequests.get() == 0) {
+                    _events.emit(EngineEvent.Died("Reconnect after a network change failed: ${failure.message}"))
+                } else {
+                    log.i { "A request is queued behind the failed restart; it reports the state, not this death" }
+                }
             }
         }
     }

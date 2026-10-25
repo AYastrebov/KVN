@@ -427,36 +427,19 @@ class TunnelControllerTest {
         }
     }
 
+    /** An engine may report a death between accepting a start and Running; it is this session's. */
     @Test
-    fun aDeathBeforeTheCurrentStartReachedTheEngineIsAnOlderSessionsAndIsDropped() =
+    fun aDeathWhileConnectingIsTheCurrentSessionsError() =
         runTest {
             val c = controller(scope = backgroundScope)
             c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
             awaitCondition { engine.starts >= 1 }
-            engine.emit(EngineEvent.Running)
-            awaitCondition { c.state.value is VpnState.Connected }
-
-            // A replacement start, held before the lock, so the engine's
-            // death — the old session's, say a failed restart — lands while
-            // the new request is Connecting and has not started anything.
-            val held = CompletableDeferred<Unit>()
-            engine.capabilityGate = held
-            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
             assertEquals(VpnState.Connecting, c.state.value)
-            engine.emit(EngineEvent.Died("old session fell over"))
-            runCurrent()
-            assertEquals(VpnState.Connecting, c.state.value, "an older session's death is not the new request's error")
-            assertTrue(log.lines.any { "dropped" in it }, log.lines.toString())
 
-            engine.capabilityGate = null
-            held.complete(Unit)
-            awaitCondition { engine.starts >= 2 }
-            engine.emit(EngineEvent.Running)
-            awaitCondition { c.state.value is VpnState.Connected }
-
-            // Its own death, after its start reached the engine, is its error.
-            engine.emit(EngineEvent.Died("new session fell over"))
+            engine.emit(EngineEvent.Died("refused by the peer"))
             awaitCondition { c.state.value is VpnState.Error }
+
+            assertEquals("refused by the peer", assertIs<VpnState.Error>(c.state.value).reason)
         }
 
     @Test
