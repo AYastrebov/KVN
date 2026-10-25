@@ -1,350 +1,270 @@
 package com.github.kvn.androidApp.vpn
 
 import android.content.Intent
-import android.net.IpPrefix
 import android.net.VpnService
-import android.os.Build
 import co.touchlab.kermit.Logger
-import com.github.kvn.engine.AmneziaWgConfig
-import com.github.kvn.engine.DnsChoice
-import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.TrafficRateTracker
 import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.decodeDnsChoice
 import com.github.kvn.notification.loadNotificationStrings
-import com.github.kvn.session.TunnelPlan
-import com.shoesproxy.ShoesNative
+import com.github.kvn.session.EngineEvent
+import com.github.kvn.session.SessionLog
+import com.github.kvn.session.TunnelController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
-import java.net.InetAddress
 
 /**
  * Foreground VPN service that hosts the shoes engine.
  *
+ * The connect pipeline — parse, judge the resolver, resolve the proxy, build
+ * the config, order the engine's start and stop — is the shared
+ * [TunnelController], the same state machine the desktop runs; what is
+ * Android's is [AndroidTunnelEngine] (the TUN, shoes over JNI, the network
+ * watch) and this service around it: the intents, the foreground
+ * notification, and the mirror of the controller's state into
+ * [VpnStateHolder], which the UI in this process reads.
+ *
  * Lifecycle:
  *   onStartCommand(ACTION_START, EXTRA_SHARE_LINK=…)
  *     → startForeground(NOTIFICATION_ID, Connecting-notification, SPECIAL_USE)
- *     → notificationRefreshJob = collect VpnStateHolder.state, repost on change
- *     → connect(url): parse → resolve host → install TUN → shoes.start
- *   onStartCommand(ACTION_STOP) → teardown(), stopSelf()
- *   onDestroy / onRevoke → shoes.stop, close the TUN fd, cancel the session
- *                          coroutines, stopForeground (REMOVE or DETACH).
+ *     → controller.start(link, dns); the state mirror begins
+ *   onStartCommand(ACTION_STOP) → controller.stop()
+ *   the mirror sees Disconnected or Error → the engine is confirmed down,
+ *     then stopForeground (REMOVE or DETACH), stopSelf()
+ *   onRevoke → controller.stop(), and the mirror ends the service as above;
+ *     onDestroy → engine.shutdown() as the synchronous safety net.
  *
- * State is published through [VpnStateHolder]. [VpnState.Error] is sticky:
- * once published, [onDestroy] does not overwrite it, and [stopForeground]
- * uses STOP_FOREGROUND_DETACH so the user sees the failure reason in the
- * notification shade after the service stops.
+ * [VpnState.Error] is sticky: once published, nothing here overwrites it, and
+ * [ForegroundController.exit] uses STOP_FOREGROUND_DETACH so the user sees
+ * the failure reason in the notification shade after the service stops.
  */
 class KVNVpnService : VpnService() {
-
     private val log = Logger.withTag("KVN")
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val shoesSession = ShoesSession()
     private val trafficRateTracker = TrafficRateTracker()
 
-    private val foreground = ForegroundController(
-        service = this,
-        state = VpnStateHolder.state,
-        serverTagProvider = { serverTag },
-        ratesProvider = { currentRates },
-        scope = scope,
-    )
-    @Volatile private var activeDns: DnsChoice = DnsChoice.Default
-    @Volatile private var serverTag: String? = null
-    @Volatile private var connectUrl: String? = null
+    private val engine by lazy { AndroidTunnelEngine(this, scope) }
+    private val controller by lazy { TunnelController(engine, SessionLog { log.i { "session: $it" } }, scope) }
+
+    private val foreground =
+        ForegroundController(
+            service = this,
+            state = VpnStateHolder.state,
+            serverTagProvider = { engine.serverTag },
+            ratesProvider = { currentRates },
+            scope = scope,
+        )
+
     @Volatile private var currentRates: TrafficRates = TrafficRates(0L, 0L)
 
-    /**
-     * True while the active chain is a UDP tunnel (WireGuard / AmneziaWG),
-     * whose endpoint socket shoes can rebind in place on a network change.
-     * For those, a restart is strictly worse than the rebind: same recovery,
-     * but it also tears down the TUN and every connection through it.
-     */
-    @Volatile private var chainRebindsInPlace: Boolean = false
-    private val networkObserver = NetworkObserver(
-        context = this,
-        scope = scope,
-        onRestartNeeded = {
-            if (chainRebindsInPlace) {
-                log.i { "Network handover; chain rebinds in place, not restarting" }
-            } else {
-                scope.launch { restart() }
-            }
-        },
-        onNetworkChanged = {
-            // Safe from any thread and when nothing is running; does no I/O
-            // on the calling thread.
-            runCatching { ShoesNative.networkChanged() }
-                .onSuccess { rebound -> if (rebound > 0) log.i { "shoes rebound $rebound endpoint(s)" } }
-                .onFailure { log.w(it) { "ShoesNative.networkChanged threw" } }
-        },
-    )
+    /** The state mirror, alive from an ACTION_START until the session ends — so also "a session is in progress". */
+    @Volatile private var mirror: Job? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START -> {
-                val url = intent.getStringExtra(EXTRA_SHARE_LINK)
-                if (url.isNullOrBlank()) return stopWithError("Missing VLESS URL")
-                activeDns =
-                    decodeDnsChoice(
-                        intent.getStringExtra(EXTRA_DNS_PROVIDER),
-                        intent.getStringExtra(EXTRA_DNS_CUSTOM),
-                    )
-                foreground.enter()
-                scope.launch {
-                    // Load localized notification strings (suspend, CMP resources)
-                    foreground.strings = loadNotificationStrings()
-                    VpnNotification.ensureChannel(this@KVNVpnService, foreground.strings)
-                    connect(url)
-                }
-                return START_STICKY
-            }
+    /** Caps the engine log while a session is up. */
+    @Volatile private var rotation: Job? = null
+
+    /** Rates from the engine's own ticks, for the service's life — see [trackRates]. */
+    private var rates: Job? = null
+
+    /** The most recent `onStartCommand`, for [endSession]: a stop that a newer start has overtaken must not take. */
+    private var lastStartId = 0
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        lastStartId = startId
+        return when (intent?.action) {
+            ACTION_START -> start(intent)
             ACTION_STOP -> {
                 log.i { "ACTION_STOP received" }
                 // VpnService holds an implicit system binding while the TUN is
-                // established. stopSelf() alone won't reach onDestroy() until
-                // the TUN is released — which only happens when we stop shoes.
-                // Run the full teardown inline so the system can actually let
-                // the service die. teardown() is idempotent: onDestroy may
-                // still fire later and re-run it as a no-op.
-                teardown()
-                stopSelf()
+                // established, so stopSelf() alone would not reach onDestroy()
+                // until the TUN is released. The mirror calls it once the
+                // controller has landed on Disconnected, which is after the
+                // engine has released the descriptor. With no session in
+                // progress — idle, or a session that already ended on Error,
+                // whose sticky state the controller would otherwise be asked
+                // to leave — there is nothing to stop but the service.
+                if (mirror == null) stopSelf() else controller.stop()
+                START_NOT_STICKY
             }
-            else -> log.w { "Unknown action: ${intent?.action}" }
-        }
-        return START_NOT_STICKY
-    }
-
-    private suspend fun connect(url: String) {
-        connectUrl = url
-        runConnect(url)
-        // Register only after the first successful Connected publish.
-        // Skipped on Error paths because runConnect already called failWith → stopSelf.
-        // Both belong here and not in runConnect: restart() re-enters runConnect
-        // on every network handover without tearing down, and each pass would
-        // otherwise stack another ticker onto the scope.
-        if (VpnStateHolder.state.value is VpnState.Connected) {
-            networkObserver.start()
-            AndroidLogFiles.startRotation(scope, this)
+            else -> {
+                log.w { "Unknown action: ${intent?.action}" }
+                START_NOT_STICKY
+            }
         }
     }
 
     /**
-     * Runs the full connect path: parse → resolve → install TUN → start shoes.
-     * Used by both first-time connect and the restart-on-network-change
-     * path. Idempotent in the sense that it can run on top of a previously-torn-
-     * down session as long as `shoesSession.stop()` was called first.
+     * Every start goes through the controller, a blank link included: it
+     * fails to parse there and ends as any failed start does, through the
+     * mirror's cleanup. Short-circuiting it here with an Error written
+     * straight to the holder left a live session's controller at Connected,
+     * its TUN established — so `stopSelf()` could not take effect — and its
+     * next traffic tick overwrote the Error.
      */
-    private suspend fun runConnect(url: String) {
-        log.i { "Connecting…" }
-
-        val parsed = try {
-            TunnelPlan.parse(url)
-        } catch (t: Throwable) {
-            currentCoroutineContext().ensureActive()
-            return failWith("Invalid share link: ${t.message}", t)
+    private fun start(intent: Intent): Int {
+        val url = intent.getStringExtra(EXTRA_SHARE_LINK).orEmpty()
+        val dns =
+            decodeDnsChoice(
+                intent.getStringExtra(EXTRA_DNS_PROVIDER),
+                intent.getStringExtra(EXTRA_DNS_CUSTOM),
+            )
+        foreground.enter()
+        scope.launch {
+            // Localized notification strings (suspend, CMP resources); the
+            // next state change re-posts with them.
+            foreground.strings = loadNotificationStrings()
+            VpnNotification.ensureChannel(this@KVNVpnService, foreground.strings)
         }
-        serverTag = parsed.tag
-        // The chosen DNS, judged from the parsed link before any lookup: an
-        // IPv6 resolver that the tunnel could not reach would be advertised
-        // to every app and then dropped. The same rule desktop and iOS apply.
-        TunnelPlan.refusedResolver(parsed, activeDns, platformCarriesIpv6 = true)?.let { refusal ->
-            return failWith(refusal.message(), null, refusal)
-        }
+        controller.start(url, dns)
+        mirrorState()
+        trackRates()
+        return START_STICKY
+    }
 
-        // The shared plan resolves the proxy while normal networking is still
-        // available — after the TUN is installed every lookup from this
-        // process loops through it — and hands shoes that literal with the
-        // hostname kept as TLS SNI. IPv6 is carried: TunInterface routes it
-        // into the tunnel, and the plan drops it only for a peer that cannot
-        // deliver it. Not yet observed on a device -- see
-        // docs/known-issues-ipv6-leak.md.
-        val plan = try {
-            TunnelPlan.resolved(parsed, activeDns, platformCarriesIpv6 = true)
-        } catch (t: Throwable) {
-            currentCoroutineContext().ensureActive()
-            return failWith("Failed to resolve proxy host '${parsed.host}': ${t.message}", t)
-        }
-        val cfg = plan.config
-        log.i { "Resolved ${plan.named}; ipv6: ${plan.ipv6Note(platformCarriesIpv6 = true)}" }
-
-        chainRebindsInPlace = cfg is WireGuardConfig || cfg is AmneziaWgConfig
-
-        val pfd = try {
-            val builder = Builder().apply {
-                // Both families, from one description -- see TunInterface for why
-                // IPv6 is captured rather than left alone.
-                TunInterface.addresses.forEach { addAddress(it.address, it.prefixLength) }
-                TunInterface.routes.forEach { addRoute(it.address, it.prefixLength) }
-                plan.dnsServers.forEach(::addDnsServer)
-                setMtu(TunInterface.MTU)
-                setBlocking(false)
+    /**
+     * Feeds the controller's state into [VpnStateHolder] for the UI and the
+     * notification, and ends the service on a terminal state. Started after
+     * the first [TunnelController.start], so the first value it sees is that
+     * request's Connecting, never the idle Disconnected from before it.
+     *
+     * On the main thread, serialised with `onStartCommand`, and a
+     * `StateFlow` hands a collector the value current when it resumes: a
+     * server switch that starts the next session the moment the UI sees
+     * Disconnected is seen here as that session's Connecting, never as the
+     * Disconnected before it, so the new session is not ended for the old
+     * one's exit. A terminal state means the engine is down — the controller
+     * stops a live session before it starts another, and a stop it could not
+     * confirm is its own Error — so the service may end: a `VpnService` that
+     * stops itself with its TUN established would keep its system binding
+     * and never reach `onDestroy`.
+     */
+    private fun mirrorState() {
+        if (mirror != null) return
+        mirror =
+            scope.launch(Dispatchers.Main) {
+                controller.state.collect { state ->
+                    publish(state)
+                    // Publishing a terminal state can resume the view model's
+                    // server switch inline, on this thread, inside publish():
+                    // it starts the next session before publish() returns,
+                    // and the controller is already at that request's
+                    // Connecting. A session that has been replaced like that
+                    // is not ended — the mirror and the foreground carry on
+                    // for the new one.
+                    if (state.isTerminal() && controller.state.value.isTerminal()) {
+                        endSession(keepNotification = state is VpnState.Error)
+                    }
+                }
             }
+    }
 
-            // Exclude the proxy server's IP from the TUN routes so shoes' own
-            // upstream socket bypasses the tunnel. Otherwise shoes' proxy
-            // connection loops back into the TUN it just installed (shoes
-            // does not currently call protect() on outbound sockets — see
-            // shoes/src/tun/platform.rs TODO comment). Requires API 33+.
-            //
-            // cfg.host is the literal the plan resolved, so this is a parse,
-            // not a lookup. The prefix length comes from the address's family:
-            // a /32 on a v6 address excluded 2^96 addresses from the tunnel
-            // (docs/known-issues-ipv6-leak.md, "What fix 1 broke").
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                runCatching {
-                    val proxyAddr = InetAddress.getByName(cfg.host)
-                    builder.excludeRoute(IpPrefix(proxyAddr, ProxyAddress.prefixLength(proxyAddr)))
-                    log.i { "Excluded proxy IP ${cfg.host}/${ProxyAddress.prefixLength(proxyAddr)} from TUN routes" }
-                }.onFailure { log.w(it) { "excludeRoute failed; tunnel may loop" } }
-            } else {
-                log.w { "API < 33; cannot excludeRoute — tunnel will likely loop" }
-            }
+    private fun VpnState.isTerminal(): Boolean = this is VpnState.Disconnected || this is VpnState.Error
 
-            builder.establish()
-        } catch (t: Throwable) {
-            currentCoroutineContext().ensureActive()
-            return failWith("Failed to build TUN: ${t.message}", t)
-        } ?: return failWith("Builder.establish() returned null", null)
+    /** Main thread only. A new session's Connecting starts the rates afresh. */
+    private fun publish(state: VpnState) {
+        if (state is VpnState.Connecting) {
+            trafficRateTracker.reset()
+            currentRates = TrafficRates(0L, 0L)
+        }
+        if (state is VpnState.Connected && rotation == null) {
+            rotation = AndroidLogFiles.startRotation(scope, this@KVNVpnService)
+        }
+        VpnStateHolder.update(state)
+    }
 
-        shoesSession.start(
-            pfd = pfd,
-            yamlFor = { tunFd -> plan.yaml(tunFd) },
-            protect = { fd -> protect(fd) },
-            onTrafficUpdate = { upload, download ->
-                val current = VpnStateHolder.state.value
-                if (current is VpnState.Connected) {
-                    VpnStateHolder.update(VpnState.Connected(upload, download))
-                    currentRates = trafficRateTracker.update(upload, download)
+    /**
+     * The rates for the notification, from the engine's ticks rather than
+     * from the state: `controller.state` is a `StateFlow`, so two equal
+     * Connected values — counters that stopped moving — are one emission,
+     * and a rate computed there would freeze at the last speed seen instead
+     * of falling to zero. Each tick re-posts the notification while
+     * Connected; nothing else does between state changes. On the main
+     * thread, serialised with the mirror and [endSession]: a tick buffered
+     * across a session's end must not refill the samples that were just
+     * reset, so ticks count only while the published state is Connected.
+     */
+    private fun trackRates() {
+        if (rates != null) return
+        rates =
+            scope.launch(Dispatchers.Main) {
+                engine.events.filterIsInstance<EngineEvent.Traffic>().collect { tick ->
+                    if (VpnStateHolder.state.value !is VpnState.Connected) return@collect
+                    currentRates = trafficRateTracker.update(tick.uploadBytes, tick.downloadBytes)
                     foreground.refreshNotification()
                 }
-            },
-        ).fold(
-            onSuccess = { handle ->
-                // Tell Android which physical network we're routing over. Without
-                // this, downstream apps' NetworkCapabilities still report the VPN
-                // itself as the underlying network, breaking metered behavior.
-                networkObserver.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
-                VpnStateHolder.update(VpnState.Connected())
-                log.i { "Connected (handle=$handle, server=${cfg.host}:${cfg.port})" }
-            },
-            onFailure = { e ->
-                currentCoroutineContext().ensureActive()
-                return failWith(e.message ?: "shoes start failed", e)
-            },
-        )
+            }
     }
 
     /**
-     * Publishes [VpnState.Error] and tears the service down. Caller does not
-     * need to do extra cleanup — [teardown] handles it.
+     * The service's own part of a session's end — the engine's part is done
+     * by the time this runs. Demotes from foreground (REMOVE on a stop,
+     * DETACH on Error so the failure reason stays visible) and lets the
+     * service die; a later ACTION_START starts a fresh mirror on the same
+     * controller. Main thread only.
      */
-    private fun failWith(
-        reason: String,
-        cause: Throwable?,
-        refusal: ResolverRefusal? = null,
-    ) {
-        log.e(cause) { "VPN error: $reason" }
-        VpnStateHolder.update(VpnState.Error(reason, cause, refusal))
-        teardown()      // VpnService.onDestroy isn't reliable; release TUN here
-        stopSelf()
-    }
-
-    private fun stopWithError(reason: String): Int {
-        failWith(reason, null)
-        return START_NOT_STICKY
-    }
-
-    override fun onRevoke() {
-        log.w { "VPN revoked by system" }
-        stopSelf() // teardown happens in onDestroy
-        super.onRevoke()
-    }
-
-    override fun onDestroy() {
-        log.i { "onDestroy — tearing down" }
-        teardown()
-        super.onDestroy()
-    }
-
-    /**
-     * Idempotent teardown. Stops shoes (which releases the TUN fd, letting the
-     * system release its VpnService binding), closes the pfd, cancels coroutine
-     * jobs, demotes from foreground (REMOVE on normal stop, DETACH on Error so
-     * the failure reason stays visible), and updates [VpnStateHolder].
-     *
-     * Called from both [onDestroy] and the ACTION_STOP path because Android
-     * doesn't reliably invoke onDestroy on a VpnService until its TUN is
-     * released — so we must do the release ourselves before stopSelf().
-     */
-    private fun teardown() {
-        val isError = VpnStateHolder.state.value is VpnState.Error
-        if (!isError && VpnStateHolder.state.value !is VpnState.Disconnecting &&
-            VpnStateHolder.state.value !is VpnState.Disconnected
-        ) {
-            VpnStateHolder.update(VpnState.Disconnecting)
-        }
-
-        shoesSession.stop()
-        networkObserver.stop()
-
-        // Cancel the session's coroutines, not the scope itself. A cancelled
-        // scope never accepts work again, and this service instance outlives a
-        // stop: Android does not destroy a VpnService while its TUN is up, so
-        // the next ACTION_START used to launch connect() into a dead scope and
-        // sit in Connecting forever. Both collaborators cancel and clear their
-        // own jobs, so this only has to catch the connect coroutine.
-        scope.coroutineContext.cancelChildren()
-
-        foreground.exit(keepNotification = isError)
-
-        // The URL contains the user's UUID and any REALITY keys — drop the
-        // reference once the session is over so it doesn't survive in memory
-        // until the process dies.
-        connectUrl = null
-
+    private fun endSession(keepNotification: Boolean) {
+        mirror?.cancel()
+        mirror = null
+        rotation?.cancel()
+        rotation = null
         // Drop the previous-tick samples and zero the cached rates so a fresh
         // connect doesn't carry stale numbers into the first notification frame.
         trafficRateTracker.reset()
         currentRates = TrafficRates(0L, 0L)
-
-        if (!isError && VpnStateHolder.state.value !is VpnState.Disconnected) {
-            VpnStateHolder.update(VpnState.Disconnected)
-        }
+        foreground.exit(keepNotification)
+        // By start id: an ACTION_START already queued behind this one — the
+        // view model's next session, sent before the cleanup ran — keeps the
+        // service alive, and its onStartCommand enters the foreground again.
+        if (!stopSelfResult(lastStartId)) log.i { "a newer start is queued; the service stays" }
     }
 
     /**
-     * Tears down shoes (releasing the TUN fd) and re-runs [runConnect] with
-     * the cached [connectUrl]. State briefly transitions through Connecting
-     * and back to Connected. Sticky Error is honored: if state is already
-     * Error, we don't auto-recover (user must Connect again).
+     * Not `super.onRevoke()`: its default is `stopSelf()` on the spot, which
+     * would destroy the service — cancelling the stop in flight and the
+     * mirror with it — before Disconnected reached the UI. The mirror ends
+     * the service once the controller has landed there.
      */
-    private suspend fun restart() {
-        if (VpnStateHolder.state.value is VpnState.Error) {
-            log.i { "Skipping restart; state is sticky Error" }
-            return
+    override fun onRevoke() {
+        log.w { "VPN revoked by system" }
+        if (mirror == null) stopSelf() else controller.stop()
+    }
+
+    override fun onDestroy() {
+        log.i { "onDestroy — shutting the engine down" }
+        val shutdown = engine.shutdown()
+        scope.cancel()
+        // Whatever the mirror did not get to publish — only while a session
+        // of this instance was still in progress: after one ended, the
+        // holder may already carry a newer instance's Connecting. Error
+        // stays, as everywhere; otherwise the tunnel is down, or, when the
+        // descriptor is known leaked, the UI must not say so. A native start
+        // still in flight reads as down: see AndroidTunnelEngine.Shutdown.
+        if (mirror != null && VpnStateHolder.state.value !is VpnState.Error) {
+            VpnStateHolder.update(
+                if (shutdown == AndroidTunnelEngine.Shutdown.LEAKED) {
+                    TunnelController.unconfirmedStopError()
+                } else {
+                    VpnState.Disconnected
+                },
+            )
         }
-        val url = connectUrl ?: run {
-            log.w { "Restart requested but no connectUrl stored; skipping" }
-            return
-        }
-        log.i { "Restarting after network change" }
-        VpnStateHolder.update(VpnState.Connecting)
-        shoesSession.stop()
-        runConnect(url)
+        super.onDestroy()
     }
 
     companion object {
-        const val ACTION_START      = "com.github.kvn.action.START"
-        const val ACTION_STOP       = "com.github.kvn.action.STOP"
-        const val EXTRA_SHARE_LINK   = "com.github.kvn.extra.VLESS_URL"
+        const val ACTION_START = "com.github.kvn.action.START"
+        const val ACTION_STOP = "com.github.kvn.action.STOP"
+        const val EXTRA_SHARE_LINK = "com.github.kvn.extra.VLESS_URL"
         const val EXTRA_DNS_PROVIDER = "com.github.kvn.extra.DNS_PROVIDER"
         const val EXTRA_DNS_CUSTOM = "com.github.kvn.extra.DNS_CUSTOM"
     }

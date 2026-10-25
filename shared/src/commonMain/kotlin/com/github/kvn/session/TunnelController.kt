@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 
 private val log = Logger.withTag("KVN/Tunnel")
 
@@ -37,6 +38,13 @@ private val log = Logger.withTag("KVN/Tunnel")
  * error. The engine behind it is the platform's — the daemon, the Android
  * service's in-process engine, the iOS Network Extension bridge — and gets
  * only [TunnelEngine.start], [TunnelEngine.stop] and its own events.
+ *
+ * Every change to the engine goes through here, in order, under one lock:
+ * a start over a live session stops it first, and a network handover the
+ * engine reports ([EngineEvent.NetworkChanged]) is a stop and a start on the
+ * same plan, minted as a request like any other. An engine never rebuilds
+ * a session on its own, so every event it emits is about the session this
+ * controller last started, and no event needs to say which.
  */
 class TunnelController(
     private val engine: TunnelEngine,
@@ -103,6 +111,36 @@ class TunnelController(
      */
     private var lastStarted = 0L
 
+    /**
+     * The session the engine runs, from a successful `engine.start()` until
+     * the stop that follows, or its death; null between sessions. It tells a
+     * start that a session is live and must come down first, and gives a
+     * network handover the request to rebuild from — the link and the DNS
+     * choice, prepared again on the new network, as the old service did.
+     * Under [engineLock] only, and cleared as soon as the session is down:
+     * it carries the link's credentials.
+     */
+    private data class Live(
+        val plan: TunnelPlan,
+        val shareLink: String,
+        val dns: DnsChoice,
+    )
+
+    private var live: Live? = null
+
+    /**
+     * The generation of the request last handed to `engine.start()` —
+     * recorded just before the call, under [engineLock]. Read by [onEvent]
+     * off the event collector: an engine's start can block past the next
+     * request (the native start on Android), and the Running it emits when
+     * it finally returns — or a death its session reports — belongs to the
+     * request that called it, not to the one now Connecting and waiting for
+     * the lock, which owns no session yet. So an event that arrives while
+     * the current request has not been handed over is ignored; from the
+     * hand-over on every event counts, including one during the call.
+     */
+    @Volatile private var handedToEngine = 0L
+
     // The request generation answers "is my queued request still the latest
     // one?" for a start() or stop() coroutine waiting on engineLock. A
     // state-based check (isStopping) cannot: by the time a queued coroutine
@@ -151,53 +189,82 @@ class TunnelController(
         _adopted.value = false
         // Published and minted as one step, synchronously, before this
         // request's coroutine is even launched — see the note on the request
-        // generation above and the interleaving analysis below.
+        // generation above and the interleaving analysis in connect().
         val myGeneration = newRequest(VpnState.Connecting)
-        scope.launch {
-            // What the engine's host can do decides the config's shape, so it
-            // is asked before anything is generated. An engine that cannot
-            // say reports nothing, and nothing means "drop IPv6" — the shape
-            // that promises no more than the routes deliver. The peer has a
-            // say too (ServerConfig.supportsIpv6), which is why the link is
-            // parsed before the resolver is judged.
-            val carriesIpv6 = CAPABILITY_IPV6 in engine.capabilities()
-            val plan = prepare(myGeneration, shareLink, dns, carriesIpv6) ?: return@launch
+        scope.launch { connect(myGeneration, shareLink, dns, "Failed to start") }
+    }
 
-            sessionLog.append(
-                "start requested for ${plan.named}:${plan.config.port} (ipv6: ${plan.ipv6Note(carriesIpv6)})",
-            )
-            engineLock.withLock {
-                // A stop() can be queued right behind this start() and win the
-                // lock first, or land while this coroutine was merely waiting
-                // for the lock. A state check (isStopping()) cannot tell "a
-                // stop ran and finished, so I must not start" apart from "a
-                // stop ran and finished, but a *newer* start (mine) is what
-                // should own the outcome" — both land on Disconnected. Only
-                // the generation counter answers the right question: is this
-                // still the most recent request? If a stop (or another start)
-                // was requested after this one, myGeneration is stale and the
-                // engine must not be started — whichever request is current
-                // owns starting or stopping it instead.
-                if (current.value.generation != myGeneration) {
-                    sessionLog.append("start skipped — superseded by a later request")
-                    return@withLock
+    /**
+     * A request's work after its Connecting is published: a live session
+     * down, the plan prepared, the engine started — each step under the
+     * lock with the generation checked, the lookup between them outside it.
+     * [what] names the request in the Error a failure becomes.
+     */
+    private suspend fun connect(
+        myGeneration: Long,
+        shareLink: String,
+        dns: DnsChoice,
+        what: String,
+    ) {
+        // A session still up — a start issued without a stop before it,
+        // which the UI never does but the controller allows, or the session
+        // a network handover is rebuilding — comes down first, before the
+        // lookup, so that a request that then fails to prepare leaves no
+        // tunnel behind its Error. Under the lock, with the generation
+        // checked, like every engine call.
+        // Under the lock: whether this is still the latest request; a stale
+        // one is logged as skipped.
+        fun stillCurrent(): Boolean {
+            val current = current.value.generation == myGeneration
+            if (!current) sessionLog.append("start skipped — superseded by a later request")
+            return current
+        }
+        val cleared = engineLock.withLock { stillCurrent() && (live == null || bringDown()) }
+        if (!cleared) return
+        // What the engine's host can do decides the config's shape, so it
+        // is asked before anything is generated. An engine that cannot
+        // say reports nothing, and nothing means "drop IPv6" — the shape
+        // that promises no more than the routes deliver. The peer has a
+        // say too (ServerConfig.supportsIpv6), which is why the link is
+        // parsed before the resolver is judged.
+        val carriesIpv6 = CAPABILITY_IPV6 in engine.capabilities()
+        val plan = prepare(myGeneration, shareLink, dns, carriesIpv6, what) ?: return
+
+        sessionLog.append(
+            "start requested for ${plan.named}:${plan.config.port} (ipv6: ${plan.ipv6Note(carriesIpv6)})",
+        )
+        engineLock.withLock {
+            // A stop() can be queued right behind this start() and win the
+            // lock first, or land while this coroutine was merely waiting
+            // for the lock. A state check (isStopping()) cannot tell "a
+            // stop ran and finished, so I must not start" apart from "a
+            // stop ran and finished, but a *newer* start (mine) is what
+            // should own the outcome" — both land on Disconnected. Only
+            // the generation counter answers the right question: is this
+            // still the most recent request? If a stop (or another start)
+            // was requested after this one, myGeneration is stale and the
+            // engine must not be started — whichever request is current
+            // owns starting or stopping it instead.
+            if (!stillCurrent()) return@withLock
+            // The plan reaches the engine here, after the generation
+            // check, never earlier: a start that resumed late (a slow
+            // capabilities() answer) must not hand the engine the old
+            // request's config under a newer request's name.
+            handedToEngine = myGeneration
+            runCatching { engine.start(plan) }
+                .onSuccess {
+                    lastStarted = myGeneration
+                    live = Live(plan, shareLink, dns)
+                }.onFailure { failure ->
+                    if (failure is CancellationException) throw failure
+                    // A start failure is the routine case for a real engine —
+                    // a missing binary, a missing driver, an unapproved
+                    // system extension — not an exceptional one. Mirrors
+                    // prepare()'s parse-failure handling: both end in Error.
+                    log.e(failure) { "Engine failed to start" }
+                    sessionLog.append("engine failed to start: ${failure.message}")
+                    publishIfCurrent(myGeneration, VpnState.Error("$what: ${failure.message}", failure))
                 }
-                // The plan reaches the engine here, after the generation
-                // check, never earlier: a start that resumed late (a slow
-                // capabilities() answer) must not hand the engine the old
-                // request's config under a newer request's name.
-                runCatching { engine.start(plan) }
-                    .onSuccess { lastStarted = myGeneration }
-                    .onFailure { failure ->
-                        // A start failure is the routine case for a real engine — a
-                        // missing binary, a missing driver, an unapproved system
-                        // extension — not an exceptional one. Mirrors prepare()'s
-                        // parse-failure handling: both end in Error.
-                        log.e(failure) { "Engine failed to start" }
-                        sessionLog.append("engine failed to start: ${failure.message}")
-                        publishIfCurrent(myGeneration, VpnState.Error("Failed to start: ${failure.message}", failure))
-                    }
-            }
         }
     }
 
@@ -224,37 +291,96 @@ class TunnelController(
                     sessionLog.append("stop skipped — a later start already owns the engine")
                     return@withLock
                 }
-                runCatching { engine.stop() }
-                    .onFailure { failure ->
-                        // The interface documents stop() as "returns once it is
-                        // down" — a throw breaks that promise, so we cannot claim
-                        // Disconnected without lying. Reporting Error (rather than
-                        // silently landing on Disconnected) tells the user a
-                        // tunnel may still be up, which is the safer failure: a
-                        // wrongly-shown Disconnected could leave them thinking
-                        // they are off the VPN when they are not.
-                        log.e(failure) { "Engine failed to stop" }
-                        sessionLog.append("engine failed to stop: ${failure.message}")
-                        // Safety decision, not bookkeeping: a failed stop leaves
-                        // the engine's real state unknown, so we bump the
-                        // generation again — past whatever a start queued
-                        // behind this stop captured — to force that queued
-                        // start to see itself as superseded and skip. Running
-                        // the engine's start() against an unconfirmed stop
-                        // could double-start it or race a still-live tunnel;
-                        // the user has to take a fresh action (which mints its
-                        // own, later generation) to retry after seeing Error.
-                        newRequest(
-                            VpnState.Error(
-                                "Failed to stop — the tunnel may still be running: ${failure.message}",
-                                failure,
-                            ),
-                        )
-                        return@withLock
-                    }
-                publishIfCurrent(myGeneration, VpnState.Disconnected)
+                if (bringDown()) publishIfCurrent(myGeneration, VpnState.Disconnected)
             }
         }
+    }
+
+    /**
+     * `engine.stop()` under the lock; true once the engine is confirmed down.
+     *
+     * The interface documents stop() as "returns once it is down" — a throw
+     * breaks that promise, so we cannot claim Disconnected without lying.
+     * Reporting Error (rather than silently landing on Disconnected) tells
+     * the user a tunnel may still be up, which is the safer failure: a
+     * wrongly-shown Disconnected could leave them thinking they are off the
+     * VPN when they are not. Safety decision, not bookkeeping: a failed stop
+     * leaves the engine's real state unknown, so the generation is bumped
+     * again — past whatever a request queued behind this one captured — to
+     * force that request to see itself as superseded and skip. Running the
+     * engine's start() against an unconfirmed stop could double-start it or
+     * race a still-live tunnel; the user has to take a fresh action (which
+     * mints its own, later generation) to retry after seeing Error. An Error
+     * already showing stays with the new generation — it is the one that
+     * tells the user what to do.
+     */
+    private suspend fun bringDown(): Boolean {
+        runCatching { engine.stop() }
+            .onFailure { failure ->
+                if (failure is CancellationException) throw failure
+                log.e(failure) { "Engine failed to stop" }
+                sessionLog.append("engine failed to stop: ${failure.message}")
+                val error = unconfirmedStopError(failure)
+                current.update { Current(it.generation + 1, it.state as? VpnState.Error ?: error) }
+                return false
+            }
+        live = null
+        return true
+    }
+
+    /**
+     * The engine's host moved to another network and the session must be
+     * rebuilt: a stop and a start from the same request — the link prepared
+     * again, so the proxy is resolved on the new network, as the old
+     * service did — as a request of its own: minted and published
+     * (Connecting) like one, so a stop or a start the user issues meanwhile
+     * supersedes it by generation exactly as it would any other. Only a
+     * Connected session restarts; a handover reported while connecting,
+     * stopping or in error changes nothing. A session this controller did
+     * not start — one adopted at construction — has no request to rebuild
+     * from and is left as it is.
+     */
+    private fun restart() {
+        var myGeneration = 0L
+        current.update {
+            // Re-evaluated on every attempt of the compare-and-set: a retry
+            // that finds the state no longer Connected must leave nothing
+            // minted from the attempt before it.
+            if (it.state is VpnState.Connected) {
+                myGeneration = it.generation + 1
+                Current(myGeneration, VpnState.Connecting)
+            } else {
+                myGeneration = 0L
+                it
+            }
+        }
+        if (myGeneration == 0L) return
+        scope.launch {
+            val request = engineLock.withLock { live }
+            if (request == null) {
+                sessionLog.append("network changed, but the session is not one this controller started — left as it is")
+                publishIfCurrent(myGeneration, VpnState.Connected())
+                return@launch
+            }
+            sessionLog.append("network changed — rebuilding the session")
+            connect(myGeneration, request.shareLink, request.dns, "Failed to reconnect after a network change")
+        }
+    }
+
+    companion object {
+        /**
+         * The Error for a stop the engine could not confirm — one text for
+         * the controller and for a host's own shutdown path, so the user
+         * reads the same warning wherever it comes from.
+         */
+        fun unconfirmedStopError(cause: Throwable? = null): VpnState.Error =
+            VpnState.Error(
+                buildString {
+                    append("Failed to stop — the tunnel may still be running")
+                    cause?.message?.let { append(": ").append(it) }
+                },
+                cause,
+            )
     }
 
     /**
@@ -271,16 +397,32 @@ class TunnelController(
         shareLink: String,
         dns: DnsChoice,
         carriesIpv6: Boolean,
+        what: String,
     ): TunnelPlan? {
+        // A failure found before the lock — a refused resolver, an
+        // unparseable link — is published only while the request is still
+        // the current one. A start that resumed late, after a stop() or a
+        // newer start() bumped the generation, must not write Error over
+        // their state: Error is sticky, and it would make the newer
+        // session's Running event ignored.
+        fun fail(
+            message: String,
+            cause: Throwable? = null,
+            refusal: ResolverRefusal? = null,
+        ) {
+            if (!publishIfCurrent(generation, VpnState.Error(message, cause, refusal))) {
+                sessionLog.append("start failure dropped — superseded by a later request: $message")
+            }
+        }
         val parsed =
             runCatching { TunnelPlan.parse(shareLink) }
                 .getOrElse { failure ->
                     log.e(failure) { "Failed to parse the share link" }
-                    fail(generation, "Failed to start: ${failure.message}", failure)
+                    fail("$what: ${failure.message}", failure)
                     return null
                 }
         val refusal = TunnelPlan.refusedResolver(parsed, dns, platformCarriesIpv6 = carriesIpv6)
-        if (refusal != null) fail(generation, refusal.message(), refusal = refusal)
+        if (refusal != null) fail(refusal.message(), refusal = refusal)
         return if (refusal != null) {
             null
         } else {
@@ -293,27 +435,9 @@ class TunnelController(
             }.getOrElse { failure ->
                 if (failure is CancellationException) throw failure
                 log.e(failure) { "Failed to prepare the tunnel" }
-                fail(generation, "Failed to start: ${failure.message}", failure)
+                fail("$what: ${failure.message}", failure)
                 null
             }
-        }
-    }
-
-    /**
-     * Publishes a start failure found before the lock — a refused resolver,
-     * an unparseable link — but only while the request is still the current
-     * one. A start that resumed late, after a stop() or a newer start()
-     * bumped the generation, must not write Error over their state: Error is
-     * sticky, and it would make the newer session's Running event ignored.
-     */
-    private fun fail(
-        generation: Long,
-        message: String,
-        cause: Throwable? = null,
-        refusal: ResolverRefusal? = null,
-    ) {
-        if (!publishIfCurrent(generation, VpnState.Error(message, cause, refusal))) {
-            sessionLog.append("start failure dropped — superseded by a later request: $message")
         }
     }
 
@@ -354,12 +478,19 @@ class TunnelController(
                 // it, so Connecting is exactly the state a legitimate
                 // Running arrives in — including a reconnect, since start()
                 // sets Connecting again first.
-                if (current.value.state == VpnState.Connecting) {
-                    sessionLog.append("engine running — connected")
-                    current.update {
-                        if (it.state == VpnState.Connecting) it.copy(state = VpnState.Connected()) else it
-                    }
+                //
+                // And only once this request has been handed to the engine
+                // (handedToEngine): before that, a Running is a previous
+                // start's, still returning from a blocked call.
+                var connected = false
+                var early = false
+                current.update {
+                    early = it.state == VpnState.Connecting && handedToEngine != it.generation
+                    connected = it.state == VpnState.Connecting && !early
+                    if (connected) it.copy(state = VpnState.Connected()) else it
                 }
+                if (connected) sessionLog.append("engine running — connected")
+                if (early) sessionLog.append("engine running before the current request reached it — ignored")
             }
             is EngineEvent.Traffic ->
                 current.update {
@@ -370,28 +501,42 @@ class TunnelController(
                     }
                 }
             is EngineEvent.Died -> onDied(event.reason)
+            EngineEvent.NetworkChanged -> restart()
         }
     }
 
     /**
-     * A death the user asked for is not an error. The check and the write
-     * are one compare-and-set: a stop completing, or a newer start
-     * publishing Connecting, between a separate check and the write would
-     * have put this old session's Error — sticky — over their state.
+     * A death the user asked for is not an error, and never over an Error:
+     * that is sticky (`VpnState`'s contract) and already names the cause — a
+     * start that threw, whose session the engine then reports gone, must
+     * not have its reason replaced by the generic one. Nor before the
+     * current request was handed to the engine ([handedToEngine]): no
+     * session of its exists to have died, so the death is a previous
+     * session's, which the request is about to replace anyway. The check
+     * and the write are one compare-and-set: a stop completing, or a newer
+     * start publishing Connecting, between a separate check and the write
+     * would have put this old session's Error over their state.
      */
     private fun onDied(reason: String?) {
         val message = reason ?: "The engine stopped unexpectedly"
         var published = false
         current.update {
-            published = !it.state.isStopping()
+            val early = it.state == VpnState.Connecting && handedToEngine != it.generation
+            published = !it.state.isStopping() && it.state !is VpnState.Error && !early
             if (published) it.copy(state = VpnState.Error(message)) else it
         }
         if (published) sessionLog.append("engine died: $message")
+        // The session is down, and with it goes the request it came from
+        // and its credentials — unless a newer request has taken over
+        // meanwhile, whose session this is not.
+        scope.launch {
+            engineLock.withLock { if (current.value.state is VpnState.Error) live = null }
+        }
     }
-
-    /** True while a user-requested stop is in flight or has already landed. */
-    private fun VpnState.isStopping(): Boolean = this is VpnState.Disconnecting || this is VpnState.Disconnected
 }
+
+/** True while a user-requested stop is in flight or has already landed. */
+private fun VpnState.isStopping(): Boolean = this is VpnState.Disconnecting || this is VpnState.Disconnected
 
 /**
  * [source] seen through [transform], as a `StateFlow`: the current value is

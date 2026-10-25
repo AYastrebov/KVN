@@ -6,6 +6,7 @@ import com.github.kvn.engine.LogFileStore
 import com.github.kvn.engine.LogRotationTicker
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.io.files.Path
 import java.io.File
 
@@ -52,11 +53,9 @@ object AndroidLogFiles {
             log.i { "Rotated shoes log (setLogFile rc=$rc)" }
         })
 
-    /** Caps the engine log for as long as [scope] lives — see [LogRotationTicker] for why a timer. */
+    /** Caps the engine log until the returned job is cancelled or [scope] ends — see [LogRotationTicker]. */
     fun startRotation(
         scope: CoroutineScope,
         context: Context,
-    ) {
-        ticker(context).start(scope)
-    }
+    ): Job = ticker(context).start(scope)
 }

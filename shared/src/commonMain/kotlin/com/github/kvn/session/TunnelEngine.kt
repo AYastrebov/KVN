@@ -90,6 +90,17 @@ sealed interface EngineEvent {
     data class Died(
         val reason: String?,
     ) : EngineEvent
+
+    /**
+     * The host moved to another network and the session cannot follow it
+     * in place: the controller rebuilds it — a stop and a start on the same
+     * plan, ordered with every other request under its lock. An engine
+     * reports this rather than restarting on its own, so that every event
+     * it emits is about the session the controller last started. An engine
+     * that can rebind in place (a UDP tunnel's endpoint socket) handles the
+     * change itself and reports nothing.
+     */
+    data object NetworkChanged : EngineEvent
 }
 
 /**
