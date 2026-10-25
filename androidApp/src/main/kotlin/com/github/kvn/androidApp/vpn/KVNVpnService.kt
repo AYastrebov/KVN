@@ -72,12 +72,16 @@ class KVNVpnService : VpnService() {
     /** Rates from the engine's own ticks, for the service's life — see [trackRates]. */
     private var rates: Job? = null
 
+    /** The most recent `onStartCommand`, for [endSession]: a stop that a newer start has overtaken must not take. */
+    private var lastStartId = 0
+
     override fun onStartCommand(
         intent: Intent?,
         flags: Int,
         startId: Int,
-    ): Int =
-        when (intent?.action) {
+    ): Int {
+        lastStartId = startId
+        return when (intent?.action) {
             ACTION_START -> start(intent)
             ACTION_STOP -> {
                 log.i { "ACTION_STOP received" }
@@ -97,6 +101,7 @@ class KVNVpnService : VpnService() {
                 START_NOT_STICKY
             }
         }
+    }
 
     /**
      * Every start goes through the controller, a blank link included: it
@@ -149,7 +154,16 @@ class KVNVpnService : VpnService() {
             scope.launch(Dispatchers.Main) {
                 controller.state.collect { state ->
                     publish(state)
-                    if (state.isTerminal()) endSession(keepNotification = state is VpnState.Error)
+                    // Publishing a terminal state can resume the view model's
+                    // server switch inline, on this thread, inside publish():
+                    // it starts the next session before publish() returns,
+                    // and the controller is already at that request's
+                    // Connecting. A session that has been replaced like that
+                    // is not ended — the mirror and the foreground carry on
+                    // for the new one.
+                    if (state.isTerminal() && controller.state.value.isTerminal()) {
+                        endSession(keepNotification = state is VpnState.Error)
+                    }
                 }
             }
     }
@@ -208,7 +222,10 @@ class KVNVpnService : VpnService() {
         trafficRateTracker.reset()
         currentRates = TrafficRates(0L, 0L)
         foreground.exit(keepNotification)
-        stopSelf()
+        // By start id: an ACTION_START already queued behind this one — the
+        // view model's next session, sent before the cleanup ran — keeps the
+        // service alive, and its onStartCommand enters the foreground again.
+        if (!stopSelfResult(lastStartId)) log.i { "a newer start is queued; the service stays" }
     }
 
     /**

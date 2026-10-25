@@ -93,13 +93,19 @@ class AndroidTunnelEngine(
             context = service,
             scope = scope,
             onRestartNeeded = {
+                val session = synchronized(registration) { plan }
                 if (chainRebindsInPlace) {
                     log.i { "Network handover; chain rebinds in place, not restarting" }
-                } else if (synchronized(registration) { plan } != null) {
+                } else if (session != null) {
                     log.i { "Network handover; asking the controller to rebuild the session" }
                     // A suspending emit: the buffer is shared with the traffic
                     // ticks, and a handover must not be dropped for a full one.
-                    scope.launch { _events.emit(EngineEvent.NetworkChanged) }
+                    // Still about the same session when it goes out: a stop
+                    // and a replacement in the meantime make it moot, and the
+                    // replacement may be a chain that rebinds in place.
+                    scope.launch {
+                        if (synchronized(registration) { plan } === session) _events.emit(EngineEvent.NetworkChanged)
+                    }
                 }
             },
             // Tell Android which physical network we're routing over. Without
