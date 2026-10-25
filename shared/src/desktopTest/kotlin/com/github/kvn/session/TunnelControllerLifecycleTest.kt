@@ -159,6 +159,60 @@ class TunnelControllerLifecycleTest {
             assertEquals(2, engine.stops, "the rebuilt session came down too")
         }
 
+    /** A stop that lands while the rebuild's own stop is in flight supersedes it: the old plan is not started again. */
+    @Test
+    fun aStopDuringTheRebuildsTeardownKeepsTheOldPlanDown() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            connected(c)
+            val held = CompletableDeferred<Unit>()
+            engine.stopGate = held
+            engine.emit(EngineEvent.NetworkChanged)
+            awaitCondition { c.state.value == VpnState.Connecting }
+            runCurrent()
+
+            c.stop()
+            assertEquals(VpnState.Disconnecting, c.state.value)
+            engine.stopGate = null
+            held.complete(Unit)
+            awaitCondition { c.state.value == VpnState.Disconnected }
+            // The rebuild's own coroutine is still preparing on another
+            // thread; it reports finding itself superseded once it is back.
+            awaitCondition { log.lines.any { "superseded" in it } }
+
+            assertEquals(1, engine.starts, "the rebuild found itself superseded after its teardown and started nothing")
+        }
+
+    /**
+     * An engine's start can block past the next request. The events it then
+     * emits — Running when it returns, a death of its session — are its
+     * caller's, not the request now Connecting and waiting for the lock.
+     */
+    @Test
+    fun eventsBeforeTheCurrentRequestIsHandedOverBelongToThePreviousStart() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+
+            // The replacement, held before its hand-over, when the first
+            // start's tunnel reports up and then falls over.
+            val held = CompletableDeferred<Unit>()
+            engine.capabilityGate = held
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            assertEquals(VpnState.Connecting, c.state.value)
+            engine.emit(EngineEvent.Running)
+            engine.emit(EngineEvent.Died("the first one fell over"))
+            runCurrent()
+            assertEquals(VpnState.Connecting, c.state.value, "neither event is the replacement's")
+
+            engine.capabilityGate = null
+            held.complete(Unit)
+            awaitCondition { engine.starts >= 2 }
+            engine.emit(EngineEvent.Running)
+            awaitCondition { c.state.value is VpnState.Connected }
+        }
+
     /** A rebuild whose start fails is the session's error, named for what it was. */
     @Test
     fun aRebuildThatFailsToStartIsAnError() =

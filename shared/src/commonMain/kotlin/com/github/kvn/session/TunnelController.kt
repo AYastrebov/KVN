@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 
 private val log = Logger.withTag("KVN/Tunnel")
 
@@ -127,6 +128,19 @@ class TunnelController(
 
     private var live: Live? = null
 
+    /**
+     * The generation of the request last handed to `engine.start()` —
+     * recorded just before the call, under [engineLock]. Read by [onEvent]
+     * off the event collector: an engine's start can block past the next
+     * request (the native start on Android), and the Running it emits when
+     * it finally returns — or a death its session reports — belongs to the
+     * request that called it, not to the one now Connecting and waiting for
+     * the lock, which owns no session yet. So an event that arrives while
+     * the current request has not been handed over is ignored; from the
+     * hand-over on every event counts, including one during the call.
+     */
+    @Volatile private var handedToEngine = 0L
+
     // The request generation answers "is my queued request still the latest
     // one?" for a start() or stop() coroutine waiting on engineLock. A
     // state-based check (isStopping) cannot: by the time a queued coroutine
@@ -198,7 +212,14 @@ class TunnelController(
         // lookup, so that a request that then fails to prepare leaves no
         // tunnel behind its Error. Under the lock, with the generation
         // checked, like every engine call.
-        val cleared = engineLock.withLock { stillCurrent(myGeneration) && (live == null || bringDown()) }
+        // Under the lock: whether this is still the latest request; a stale
+        // one is logged as skipped.
+        fun stillCurrent(): Boolean {
+            val current = current.value.generation == myGeneration
+            if (!current) sessionLog.append("start skipped — superseded by a later request")
+            return current
+        }
+        val cleared = engineLock.withLock { stillCurrent() && (live == null || bringDown()) }
         if (!cleared) return
         // What the engine's host can do decides the config's shape, so it
         // is asked before anything is generated. An engine that cannot
@@ -224,11 +245,12 @@ class TunnelController(
             // was requested after this one, myGeneration is stale and the
             // engine must not be started — whichever request is current
             // owns starting or stopping it instead.
-            if (!stillCurrent(myGeneration)) return@withLock
+            if (!stillCurrent()) return@withLock
             // The plan reaches the engine here, after the generation
             // check, never earlier: a start that resumed late (a slow
             // capabilities() answer) must not hand the engine the old
             // request's config under a newer request's name.
+            handedToEngine = myGeneration
             runCatching { engine.start(plan) }
                 .onSuccess {
                     lastStarted = myGeneration
@@ -244,13 +266,6 @@ class TunnelController(
                     publishIfCurrent(myGeneration, VpnState.Error("$what: ${failure.message}", failure))
                 }
         }
-    }
-
-    /** Under [engineLock]: whether [generation] is still the latest request; a stale one is logged as skipped. */
-    private fun stillCurrent(generation: Long): Boolean {
-        val current = current.value.generation == generation
-        if (!current) sessionLog.append("start skipped — superseded by a later request")
-        return current
     }
 
     override fun stop() {
@@ -328,10 +343,14 @@ class TunnelController(
     private fun restart() {
         var myGeneration = 0L
         current.update {
+            // Re-evaluated on every attempt of the compare-and-set: a retry
+            // that finds the state no longer Connected must leave nothing
+            // minted from the attempt before it.
             if (it.state is VpnState.Connected) {
                 myGeneration = it.generation + 1
                 Current(myGeneration, VpnState.Connecting)
             } else {
+                myGeneration = 0L
                 it
             }
         }
@@ -459,12 +478,19 @@ class TunnelController(
                 // it, so Connecting is exactly the state a legitimate
                 // Running arrives in — including a reconnect, since start()
                 // sets Connecting again first.
+                //
+                // And only once this request has been handed to the engine
+                // (handedToEngine): before that, a Running is a previous
+                // start's, still returning from a blocked call.
                 var connected = false
+                var early = false
                 current.update {
-                    connected = it.state == VpnState.Connecting
+                    early = it.state == VpnState.Connecting && handedToEngine != it.generation
+                    connected = it.state == VpnState.Connecting && !early
                     if (connected) it.copy(state = VpnState.Connected()) else it
                 }
                 if (connected) sessionLog.append("engine running — connected")
+                if (early) sessionLog.append("engine running before the current request reached it — ignored")
             }
             is EngineEvent.Traffic ->
                 current.update {
@@ -474,31 +500,37 @@ class TunnelController(
                         it
                     }
                 }
-            is EngineEvent.Died -> {
-                // A death the user asked for is not an error, and never over
-                // an Error: that is sticky (VpnState's contract) and already
-                // names the cause — a start that threw, whose session the
-                // engine then reports gone, must not have its reason replaced
-                // by the generic one. The check and the write are one
-                // compare-and-set: a stop completing, or a newer start
-                // publishing Connecting, between a separate check and the
-                // write would have put this old session's Error over their
-                // state.
-                val message = event.reason ?: "The engine stopped unexpectedly"
-                var published = false
-                current.update {
-                    published = !it.state.isStopping() && it.state !is VpnState.Error
-                    if (published) it.copy(state = VpnState.Error(message)) else it
-                }
-                if (published) sessionLog.append("engine died: $message")
-                // The session is down, and with it goes the request it came
-                // from and its credentials — unless a newer request has
-                // taken over meanwhile, whose session this is not.
-                scope.launch {
-                    engineLock.withLock { if (current.value.state is VpnState.Error) live = null }
-                }
-            }
+            is EngineEvent.Died -> onDied(event.reason)
             EngineEvent.NetworkChanged -> restart()
+        }
+    }
+
+    /**
+     * A death the user asked for is not an error, and never over an Error:
+     * that is sticky (`VpnState`'s contract) and already names the cause — a
+     * start that threw, whose session the engine then reports gone, must
+     * not have its reason replaced by the generic one. Nor before the
+     * current request was handed to the engine ([handedToEngine]): no
+     * session of its exists to have died, so the death is a previous
+     * session's, which the request is about to replace anyway. The check
+     * and the write are one compare-and-set: a stop completing, or a newer
+     * start publishing Connecting, between a separate check and the write
+     * would have put this old session's Error over their state.
+     */
+    private fun onDied(reason: String?) {
+        val message = reason ?: "The engine stopped unexpectedly"
+        var published = false
+        current.update {
+            val early = it.state == VpnState.Connecting && handedToEngine != it.generation
+            published = !it.state.isStopping() && it.state !is VpnState.Error && !early
+            if (published) it.copy(state = VpnState.Error(message)) else it
+        }
+        if (published) sessionLog.append("engine died: $message")
+        // The session is down, and with it goes the request it came from
+        // and its credentials — unless a newer request has taken over
+        // meanwhile, whose session this is not.
+        scope.launch {
+            engineLock.withLock { if (current.value.state is VpnState.Error) live = null }
         }
     }
 }

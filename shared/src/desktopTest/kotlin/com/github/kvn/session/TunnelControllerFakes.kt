@@ -102,6 +102,9 @@ internal class FakeEngine : TunnelEngine {
     /** When set, [start] waits on it before returning — a start in flight. */
     var startGate: CompletableDeferred<Unit>? = null
 
+    /** When set, [stop] waits on it before counting — a stop in flight. */
+    var stopGate: CompletableDeferred<Unit>? = null
+
     override suspend fun start(plan: TunnelPlan) {
         starts++
         lastPlan = plan
@@ -111,6 +114,7 @@ internal class FakeEngine : TunnelEngine {
     }
 
     override suspend fun stop() {
+        stopGate?.await()
         stops++
         calls += "stop"
     }
