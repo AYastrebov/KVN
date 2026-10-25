@@ -13,6 +13,7 @@ import com.github.kvn.session.TunnelEngine
 import com.github.kvn.session.TunnelPlan
 import com.shoesproxy.ShoesNative
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
 /** Traffic ticks arrive once a second from the engine's thread; a short buffer absorbs a slow collector. */
@@ -115,9 +117,18 @@ class AndroidTunnelEngine(
             _events.emit(EngineEvent.Running)
         }
 
+    /**
+     * Throws when shoes did not confirm the stop within its bound: the
+     * descriptor is then leaked rather than closed (see [ShoesSession.stop])
+     * and the tunnel may still be up, which the controller must report as
+     * such rather than as Disconnected. Off the main thread, because that
+     * wait is a blocking 5 s and the controller's `settleEngine()` is called
+     * from the service's main-thread mirror.
+     */
     override suspend fun stop() =
         lifecycle.withLock {
-            bringDown()
+            val released = withContext(Dispatchers.IO) { bringDown() }
+            check(released) { "shoes did not release the TUN descriptor in time; the tunnel may still be up" }
         }
 
     /**
@@ -125,7 +136,9 @@ class AndroidTunnelEngine(
      * awaited: stops shoes and releases the descriptor without the lock or
      * the controller, which by then has nothing left to drive.
      */
-    fun shutdown() = bringDown()
+    fun shutdown() {
+        bringDown()
+    }
 
     /**
      * A real network handover: the session comes down and up again on the
@@ -209,10 +222,14 @@ class AndroidTunnelEngine(
         return builder.establish() ?: error("Builder.establish() returned null")
     }
 
-    /** Idempotent: the observer, then shoes and the descriptor it reads, then the plan. */
-    private fun bringDown() {
+    /**
+     * Idempotent: the observer, then shoes and the descriptor it reads, then
+     * the plan. True when the TUN is confirmed released.
+     */
+    private fun bringDown(): Boolean {
         networkObserver.stop()
-        shoesSession.stop()
+        val released = shoesSession.stop()
         plan = null
+        return released
     }
 }

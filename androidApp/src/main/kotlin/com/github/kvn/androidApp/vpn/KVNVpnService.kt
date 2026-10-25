@@ -18,7 +18,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Foreground VPN service that hosts the shoes engine.
@@ -134,18 +133,18 @@ class KVNVpnService : VpnService() {
      * request's Connecting, never the idle Disconnected from before it.
      *
      * Runs on the main thread, so its bookkeeping is serialised with
-     * `onStartCommand`. A terminal state is acted on in two steps: first the
-     * engine confirms it is down — a service that stops itself with its TUN
-     * still established keeps its system binding, and `onDestroy`, the
-     * safety net, never runs; normally a no-op, this covers a stop the
-     * engine could not confirm and a start that failed in preparation over a
-     * live session, which the controller reports as Error without touching
-     * the engine — and then the state is read again. If it is still that
-     * terminal state, it is published and the session ends. If it moved on
-     * while the engine was stopping (a start that arrived meanwhile: its
-     * Connecting, or already its own failure), that is what is acted on
-     * instead, so a newer session is never ended for an older one's exit and
-     * no terminal state is published without a stop before it.
+     * `onStartCommand`. A terminal state is acted on in two steps: first
+     * [TunnelController.settleEngine] confirms the engine down — a service
+     * that stops itself with its TUN still established keeps its system
+     * binding, and `onDestroy`, the safety net, never runs — under the
+     * controller's engine lock, so it can never land on a session a newer
+     * start brought up (the view model's server switch starts the next
+     * session after a bounded wait, Disconnected seen or not); and then the
+     * state is read again here. If it is still that terminal state, it is
+     * published and the session ends. If it moved on meanwhile (a start that
+     * arrived: its Connecting, or already its own failure), that is what is
+     * acted on instead, so a newer session is never ended for an older one's
+     * exit and no terminal state is published without a stop before it.
      */
     private fun mirrorState() {
         if (mirror != null) return
@@ -153,7 +152,9 @@ class KVNVpnService : VpnService() {
             scope.launch(Dispatchers.Main) {
                 controller.state.collect { collected ->
                     var state = collected
-                    while (state.isTerminal() && !engineDownAndStill(state)) state = controller.state.value
+                    while (state.isTerminal() && !(controller.settleEngine() && controller.state.value == state)) {
+                        state = controller.state.value
+                    }
                     publish(state)
                     if (state.isTerminal()) endSession(keepNotification = state is VpnState.Error)
                 }
@@ -161,17 +162,6 @@ class KVNVpnService : VpnService() {
     }
 
     private fun VpnState.isTerminal(): Boolean = this is VpnState.Disconnected || this is VpnState.Error
-
-    /**
-     * Confirms the engine down — shoes' stop blocks, so off the main thread —
-     * then says whether [state] is still the controller's.
-     */
-    private suspend fun engineDownAndStill(state: VpnState): Boolean {
-        withContext(Dispatchers.IO) {
-            runCatching { engine.stop() }.onFailure { log.e(it) { "Engine did not confirm it is down" } }
-        }
-        return controller.state.value == state
-    }
 
     /** Main thread only. */
     private fun publish(state: VpnState) {

@@ -427,6 +427,50 @@ class TunnelControllerTest {
         }
     }
 
+    @Test
+    fun settleEngineStopsAnEngineLeftUpByAStartThatFailedInPreparation() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { engine.starts >= 1 }
+            engine.emit(EngineEvent.Running)
+            awaitCondition { c.state.value is VpnState.Connected }
+
+            // A second start over the live session that fails before the lock:
+            // Error, and the controller has not touched the engine.
+            c.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { c.state.value is VpnState.Error }
+            assertEquals(0, engine.stops)
+
+            assertTrue(c.settleEngine())
+            assertEquals(1, engine.stops, "the session the failed start left behind must come down")
+            assertIs<VpnState.Error>(c.state.value, "settling does not disturb the terminal state")
+        }
+
+    @Test
+    fun settleEngineLeavesTheEngineToANewerStart() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            assertTrue(c.settleEngine(), "idle: nothing to do, and the state is terminal")
+            assertEquals(1, engine.stops, "the idempotent stop is still asked for")
+
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            assertFalse(c.settleEngine(), "a start is in flight: it owns the engine now")
+            assertEquals(1, engine.stops)
+            awaitCondition { engine.starts >= 1 }
+        }
+
+    @Test
+    fun settleEngineReportsAStopItCouldNotConfirm() =
+        runTest {
+            val c = controller(engine = ThrowingStopEngine(), scope = backgroundScope)
+            assertFalse(c.settleEngine())
+
+            val state = assertIs<VpnState.Error>(c.state.value)
+            assertTrue("may still be running" in state.reason, state.reason)
+            assertTrue(log.lines.any { "engine failed to stop" in it }, log.lines.toString())
+        }
+
     private fun awaitReal(condition: () -> Boolean): Boolean {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REAL_WAIT_TIMEOUT_MS)
         while (!condition() && System.nanoTime() < deadline) Thread.sleep(POLL_MS)

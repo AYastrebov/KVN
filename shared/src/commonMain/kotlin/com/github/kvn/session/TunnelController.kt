@@ -258,6 +258,43 @@ class TunnelController(
     }
 
     /**
+     * For a host whose service must not end while its engine is up — the
+     * Android `VpnService` keeps its system binding while its TUN is
+     * established, so a service that stops itself over a live engine never
+     * reaches `onDestroy`. With the state terminal (Disconnected or Error),
+     * confirms the engine is down and returns true. Returns false when a
+     * newer request has moved the state on; the engine is then left alone,
+     * since that request owns it. Decided under the engine lock: a newer
+     * start publishes its Connecting synchronously before its coroutine can
+     * reach the lock, so what the lock finds is decisive, and no stop here
+     * can land on a session a later start brought up.
+     *
+     * Normally the stop is a no-op. It is for a start that failed in
+     * preparation over a live session — reported as Error without touching
+     * the engine — and for a stop the engine could not confirm, which takes
+     * the same safety path as [stop]'s failure: Error, a fresh generation,
+     * and false.
+     */
+    suspend fun settleEngine(): Boolean =
+        engineLock.withLock {
+            val state = current.value.state
+            if (state !is VpnState.Disconnected && state !is VpnState.Error) return@withLock false
+            runCatching { engine.stop() }
+                .onFailure { failure ->
+                    log.e(failure) { "Engine failed to stop" }
+                    sessionLog.append("engine failed to stop: ${failure.message}")
+                    newRequest(
+                        VpnState.Error(
+                            "Failed to stop — the tunnel may still be running: ${failure.message}",
+                            failure,
+                        ),
+                    )
+                    return@withLock false
+                }
+            true
+        }
+
+    /**
      * The [TunnelPlan] for the link: parsed, the resolver judged from the
      * parsed link alone (`refusedResolver`, no lookup), then resolved where
      * the engine wants the literal — before anything is generated and outside

@@ -66,7 +66,8 @@ class ShoesSession(
 
     /**
      * Idempotent: stops shoes, then closes the TUN fd. After this, both are
-     * zero/null.
+     * zero/null. Returns whether the TUN is confirmed released — true when
+     * there was nothing to stop.
      *
      * Order matters — shoes is reading the descriptor until it stops, and the
      * close is what actually takes the TUN interface down.
@@ -76,9 +77,10 @@ class ShoesSession(
      * still be reading the descriptor, so closing it would hand the fd
      * number to the next socket this process opens while shoes still reads
      * it — the descriptor is deliberately leaked instead (the TUN interface
-     * then stays up until the process exits, which is the lesser failure).
+     * then stays up until the process exits, which is the lesser failure),
+     * and the caller learns that it cannot claim the tunnel is down.
      */
-    fun stop() {
+    fun stop(): Boolean {
         var released = true
         if (shoesHandle != 0L) {
             released =
@@ -94,5 +96,6 @@ class ShoesSession(
             log.e { "shoes did not release the TUN fd in time; leaking it instead of closing" }
         }
         tunPfd = null
+        return released
     }
 }
