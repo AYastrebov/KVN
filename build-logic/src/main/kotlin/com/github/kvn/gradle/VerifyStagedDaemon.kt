@@ -7,6 +7,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import java.io.File
 
 /**
  * Refuses to start an installer build whose staged resources carry no daemon.
@@ -18,7 +19,7 @@ import org.gradle.api.tasks.TaskAction
  * to gain from opening it — and checking what jpackage is *about* to be given
  * fails before it spends a minute building the wrong thing.
  *
- * What is checked is `prepareAppResources`' output ([STAGED_APP_RESOURCES]),
+ * What is checked is `prepareAppResources`' output ([PREPARE_APP_RESOURCES]),
  * not `desktopApp/daemon/`: the staging copy is what jpackage reads, and a
  * daemon in the source tree under a subdirectory Compose does not sync (see
  * `daemonResourceSubdir`) would pass a source-tree check and still ship
@@ -28,7 +29,10 @@ import org.gradle.api.tasks.TaskAction
  * must look at the staged tree every time it is asked.
  */
 abstract class VerifyStagedDaemon : DefaultTask() {
-    /** `build/compose/tmp/resources`. `@Internal` for the reason given on [FixDaemonExecuteBitInAppImage.appDir]. */
+    /**
+     * `prepareAppResources`' output directory, read off the task. `@Internal`
+     * for the reason given on [FixDaemonExecuteBitInAppImage.appDir].
+     */
     @get:Internal
     abstract val stagedDir: DirectoryProperty
 
@@ -49,15 +53,36 @@ abstract class VerifyStagedDaemon : DefaultTask() {
 
     @TaskAction
     fun run() {
-        val staged = stagedDir.get().asFile
-        if (!staged.resolve(daemonBinaryName.get()).isFile) {
-            checkDaemonNotRequired(requireDaemon.get(), "The staged resource directory", daemonBinaryName.get())
-            return
-        }
-        val missing = companions.get().filterNot { staged.resolve(it).isFile }
-        check(missing.isEmpty()) {
-            "The staged resource directory has ${daemonBinaryName.get()} but not ${missing.joinToString()}, " +
-                "without which it cannot install. Run :downloadWintun."
-        }
+        checkStagedDaemon(stagedDir.get().asFile, daemonBinaryName.get(), requireDaemon.get(), companions.get())
+    }
+}
+
+/**
+ * [VerifyStagedDaemon]'s check, apart from the task so it can be tested.
+ *
+ * A [staged] directory that does not exist is its own failure, not "carries
+ * no daemon": that message, over a directory nothing had ever staged into,
+ * is what kept a wrong staging path hidden while the daemon sat in the
+ * source tree. `prepareAppResources` creates nothing when it has nothing to
+ * stage, so without [requireDaemon] a missing directory is simply no daemon.
+ */
+internal fun checkStagedDaemon(
+    staged: File,
+    daemonBinaryName: String,
+    requireDaemon: Boolean,
+    companions: List<String>,
+) {
+    check(staged.isDirectory || !requireDaemon) {
+        "The staged resource directory $staged does not exist: either prepareAppResources had nothing " +
+            "to stage (run :downloadShoesDaemon) or this is not where it stages."
+    }
+    if (!staged.resolve(daemonBinaryName).isFile) {
+        checkDaemonNotRequired(requireDaemon, "The staged resource directory", daemonBinaryName)
+        return
+    }
+    val missing = companions.filterNot { staged.resolve(it).isFile }
+    check(missing.isEmpty()) {
+        "The staged resource directory has $daemonBinaryName but not ${missing.joinToString()}, " +
+            "without which it cannot install. Run :downloadWintun."
     }
 }

@@ -42,9 +42,12 @@ credentials: no token, no TLS, never TCP.
   RunAs` (`UacElevation`, script in `resources/daemon/uac-install.ps1`), which
   cannot capture the child's output, so a failure is reported by exit code and
   1223 means the prompt was dismissed. The daemon shipped in shoes 0.5.2,
-  against the contract in `docs/shoes-agent-prompt-windows-daemon.md`; the
-  client here has been measured against a Rust tonic server over AF_UNIX, not
-  yet against that released `shoesd.exe`. Two gaps are
+  against the contract in `docs/shoes-agent-prompt-windows-daemon.md`, and
+  first carried traffic for this client on 2026-10-25 — install through the
+  UAC dialog, connect, revert of routes, NRPT and adapter DNS, crash recovery
+  and adoption (`docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`).
+  Windows drops IPv6 by routing it to loopback, which blackholes a v6 connect
+  until the client's own timeout rather than refusing it. Two gaps are
   recorded rather than fixed, both
   single-client posture: an adopted session (the app relaunched over a tunnel
   that was already running) shows frozen counters, because the status watch
