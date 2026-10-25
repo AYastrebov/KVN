@@ -79,6 +79,9 @@ class AndroidTunnelEngine(
     /** The plan of the live session — what a network-change restart re-runs; null between sessions. */
     @Volatile private var plan: TunnelPlan? = null
 
+    /** Set by [shutdown]: the service is being destroyed, and nothing may be brought up after it. */
+    @Volatile private var shutDown = false
+
     /**
      * True while the active chain is a UDP tunnel (WireGuard / AmneziaWG),
      * whose endpoint socket shoes rebinds in place on a network change. For
@@ -118,6 +121,7 @@ class AndroidTunnelEngine(
 
     override suspend fun start(plan: TunnelPlan) =
         request {
+            check(!shutDown) { "the service is shutting down" }
             if (this.plan != null) {
                 // A start over a live session — only reachable through the
                 // controller's ordering edge cases, never from the UI, which
@@ -162,9 +166,14 @@ class AndroidTunnelEngine(
     /**
      * The synchronous safety net for `onDestroy`, where no coroutine can be
      * awaited: stops shoes and releases the descriptor without the lock or
-     * the controller, which by then has nothing left to drive.
+     * the controller, which by then has nothing left to drive. Terminal: a
+     * start or restart that reaches the lock afterwards brings nothing up,
+     * and a native start already in flight — which nothing can interrupt —
+     * is stopped by [ShoesSession] the moment it returns rather than having
+     * its descriptor closed under it.
      */
     fun shutdown() {
+        shutDown = true
         bringDown()
     }
 
@@ -181,7 +190,7 @@ class AndroidTunnelEngine(
      */
     private suspend fun restart(requested: TunnelPlan) {
         lifecycle.withLock {
-            if (plan !== requested) {
+            if (shutDown || plan !== requested) {
                 log.i { "Restart requested for a session that is no longer the live one; skipping" }
                 return
             }

@@ -152,8 +152,24 @@ class KVNVpnService : VpnService() {
             scope.launch(Dispatchers.Main) {
                 controller.state.collect { collected ->
                     var state = collected
-                    while (state.isTerminal() && !(controller.settleEngine() && controller.state.value == state)) {
-                        state = controller.state.value
+                    var settling = state.isTerminal()
+                    while (settling) {
+                        val settled = controller.settleEngine()
+                        val now = controller.state.value
+                        if (now != state) {
+                            // Moved on while settling: a newer request's state,
+                            // or the controller's own "failed to stop" Error.
+                            state = now
+                            settling = state.isTerminal()
+                        } else {
+                            // The engine cannot confirm the tunnel down — a
+                            // leaked descriptor — and said so again for the
+                            // same state. The session ends on that Error; the
+                            // engine refuses every start until the app is
+                            // restarted, and the TUN stays up until then.
+                            if (!settled) log.e { "engine not confirmed down; ending the session on its Error" }
+                            settling = false
+                        }
                     }
                     publish(state)
                     if (state.isTerminal()) endSession(keepNotification = state is VpnState.Error)

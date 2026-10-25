@@ -19,8 +19,26 @@ import kotlinx.coroutines.ensureActive
 class ShoesSession(
     private val log: Logger = Logger.withTag("KVN"),
 ) {
-    @Volatile private var shoesHandle: Long = 0L
-    @Volatile private var tunPfd: ParcelFileDescriptor? = null
+    private val lock = Any()
+    private var shoesHandle: Long = 0L
+    private var tunPfd: ParcelFileDescriptor? = null
+
+    /** True while [ShoesNative.start] is running — a blocking native call nothing can interrupt. */
+    private var starting = false
+
+    /** A [stop] that arrived during [starting]; the start's completion carries it out. */
+    private var stopRequested = false
+
+    /**
+     * True once a stop could not confirm that shoes released the descriptor.
+     * The descriptor is then leaked for the life of the process (closing it
+     * would hand its number to the next socket while shoes may still read
+     * it), the TUN interface stays up until the process exits, and no
+     * session may start over it: every [stop] reports false and every
+     * [start] fails until the app is restarted.
+     */
+    @Volatile var leaked: Boolean = false
+        private set
 
     /**
      * Hands [pfd] to shoes and starts the engine.
@@ -37,6 +55,10 @@ class ShoesSession(
      *   is a final verdict with the reason behind [ShoesNative.getLastError] —
      *   there is nothing to poll for afterwards.
      *
+     * A [stop] that lands during the native call cannot interrupt it and must
+     * not close the descriptor under it; it is recorded, and the start stops
+     * the engine it got and closes the descriptor itself before failing.
+     *
      * On any failure (other than cancellation), closes [pfd], leaves the
      * session in stopped state, returns `Result.failure(throwable)`.
      * On success, returns `Result.success(handle)` with `handle > 0`.
@@ -46,31 +68,49 @@ class ShoesSession(
         yamlFor: (tunFd: Int) -> String,
         protect: (fd: Int) -> Boolean,
         onTrafficUpdate: (uploadBytes: Long, downloadBytes: Long) -> Unit = { _, _ -> },
-    ): Result<Long> = runCatching {
-        // Stored before anything that can throw, so a failure below still
-        // reaches stop() and closes it.
-        tunPfd = pfd
-        val tunFd = pfd.fd
-        val yaml = yamlFor(tunFd)
-        val handle = ShoesNative.start(yaml, protect, onTrafficUpdate)
-        require(handle > 0) {
-            ShoesNative.getLastError() ?: "shoes failed to start (handle = $handle)"
+    ): Result<Long> =
+        runCatching {
+            synchronized(lock) {
+                if (leaked) {
+                    runCatching { pfd.close() }
+                    error("a previous session's TUN descriptor was never released; restart the app to connect again")
+                }
+                // Stored before anything that can throw, so a failure below
+                // still reaches stop() and closes it.
+                tunPfd = pfd
+                starting = true
+                stopRequested = false
+            }
+            val yaml = yamlFor(pfd.fd)
+            val handle = ShoesNative.start(yaml, protect, onTrafficUpdate)
+            synchronized(lock) {
+                starting = false
+                require(handle > 0) {
+                    ShoesNative.getLastError() ?: "shoes failed to start (handle = $handle)"
+                }
+                shoesHandle = handle
+                if (stopRequested) {
+                    releaseLocked()
+                    error("stopped while starting")
+                }
+            }
+            log.i { "Started; handle=$handle" }
+            handle
+        }.onFailure {
+            currentCoroutineContext().ensureActive() // re-throws on cancel
+            stop() // rollback on real failures
         }
-        shoesHandle = handle
-        log.i { "Started; handle=$handle" }
-        handle
-    }.onFailure {
-        currentCoroutineContext().ensureActive()    // re-throws on cancel
-        stop()                                      // rollback on real failures
-    }
 
     /**
      * Idempotent: stops shoes, then closes the TUN fd. After this, both are
      * zero/null. Returns whether the TUN is confirmed released — true when
-     * there was nothing to stop.
+     * there was nothing to stop, false for as long as [leaked].
      *
      * Order matters — shoes is reading the descriptor until it stops, and the
      * close is what actually takes the TUN interface down.
+     *
+     * During a [start]'s native call the stop is only recorded (false: not
+     * released yet); the start carries it out when the call returns.
      *
      * Since shoes 0.2.18, [ShoesNative.stop] reports whether the engine
      * confirmed the stop within its 5 s bound. On `false` the engine may
@@ -80,7 +120,18 @@ class ShoesSession(
      * then stays up until the process exits, which is the lesser failure),
      * and the caller learns that it cannot claim the tunnel is down.
      */
-    fun stop(): Boolean {
+    fun stop(): Boolean =
+        synchronized(lock) {
+            if (starting) {
+                stopRequested = true
+                false
+            } else {
+                releaseLocked()
+            }
+        }
+
+    /** Under [lock]. */
+    private fun releaseLocked(): Boolean {
         var released = true
         if (shoesHandle != 0L) {
             released =
@@ -93,9 +144,10 @@ class ShoesSession(
             runCatching { tunPfd?.close() }
                 .onFailure { log.e(it) { "tunPfd.close threw" } }
         } else {
+            leaked = true
             log.e { "shoes did not release the TUN fd in time; leaking it instead of closing" }
         }
         tunPfd = null
-        return released
+        return released && !leaked
     }
 }

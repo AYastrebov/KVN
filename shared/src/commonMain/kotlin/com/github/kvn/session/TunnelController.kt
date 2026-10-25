@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 
 private val log = Logger.withTag("KVN/Tunnel")
 
@@ -102,6 +103,19 @@ class TunnelController(
      * Disconnecting with `start()`), which is exactly when this check decides.
      */
     private var lastStarted = 0L
+
+    /**
+     * The generation of the last request handed to `engine.start()` —
+     * recorded just before the call, under [engineLock], success or not.
+     * Read by [onDied] off the event collector: while the current request
+     * has not been handed to the engine, no session of its exists to have
+     * died, so a death then is an older session's — a restart that failed
+     * while the replacement was still resolving its host, say — and must not
+     * become the new request's sticky Error. Once the request is handed over
+     * every death counts, including one during the call: an engine may
+     * report a death between accepting a start and Running.
+     */
+    @Volatile private var handedToEngine = 0L
 
     // The request generation answers "is my queued request still the latest
     // one?" for a start() or stop() coroutine waiting on engineLock. A
@@ -186,6 +200,7 @@ class TunnelController(
                 // check, never earlier: a start that resumed late (a slow
                 // capabilities() answer) must not hand the engine the old
                 // request's config under a newer request's name.
+                handedToEngine = myGeneration
                 runCatching { engine.start(plan) }
                     .onSuccess { lastStarted = myGeneration }
                     .onFailure { failure ->
@@ -417,26 +432,28 @@ class TunnelController(
     }
 
     /**
-     * A death the user asked for is not an error. The check and the write
-     * are one compare-and-set: a stop completing, or a newer start
-     * publishing Connecting, between a separate check and the write would
-     * have put this old session's Error — sticky — over their state.
-     *
-     * A death during Connecting is the current session's and counts: an
-     * engine may report one between accepting a start and Running. An
-     * engine whose own internal restart fails after newer requests have
-     * queued behind it must therefore not report that as a death at all —
-     * the Android engine's rule — since the controller cannot tell whose it
-     * is.
+     * A death the user asked for is not an error, and neither is one that
+     * arrives before the current request was handed to the engine — see
+     * [handedToEngine]. From the hand-over on, a death during Connecting is
+     * this session's and counts. An engine whose own internal restart can
+     * fail after a newer request has reached it must then not report that
+     * as a death — the Android engine's rule — since from here it cannot be
+     * told apart. The check and the write are one compare-and-set: a stop
+     * completing, or a newer start publishing Connecting, between a
+     * separate check and the write would have put this old session's Error
+     * — sticky — over their state.
      */
     private fun onDied(reason: String?) {
         val message = reason ?: "The engine stopped unexpectedly"
         var published = false
+        var preceded = false
         current.update {
-            published = !it.state.isStopping()
+            preceded = it.state == VpnState.Connecting && handedToEngine != it.generation
+            published = !it.state.isStopping() && !preceded
             if (published) it.copy(state = VpnState.Error(message)) else it
         }
         if (published) sessionLog.append("engine died: $message")
+        if (preceded) sessionLog.append("engine died before the current request reached it — an older session's")
     }
 
     /** True while a user-requested stop is in flight or has already landed. */
