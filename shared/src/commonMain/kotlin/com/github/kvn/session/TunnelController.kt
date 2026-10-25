@@ -117,7 +117,13 @@ class TunnelController(
      */
     @Volatile private var handedToEngine = 0L
 
-    /** The plan handed over with [handedToEngine]; a death naming another plan is an older session's. */
+    /**
+     * The plan handed over with [handedToEngine]; a death naming another plan
+     * is an older session's. Cleared once the engine is confirmed down (or
+     * the start failed): it carries the link's credentials, and must not
+     * outlive the session it ran — a reference the old desktop and Android
+     * code dropped on purpose.
+     */
     @Volatile private var handedPlan: TunnelPlan? = null
 
     // The request generation answers "is my queued request still the latest
@@ -209,6 +215,7 @@ class TunnelController(
                     .onSuccess { lastStarted = myGeneration }
                     .onFailure { failure ->
                         if (failure is CancellationException) throw failure
+                        handedPlan = null
                         // A start failure is the routine case for a real engine — a
                         // missing binary, a missing driver, an unapproved system
                         // extension — not an exceptional one. Mirrors prepare()'s
@@ -254,8 +261,6 @@ class TunnelController(
                         // tunnel may still be up, which is the safer failure: a
                         // wrongly-shown Disconnected could leave them thinking
                         // they are off the VPN when they are not.
-                        log.e(failure) { "Engine failed to stop" }
-                        sessionLog.append("engine failed to stop: ${failure.message}")
                         // Safety decision, not bookkeeping: a failed stop leaves
                         // the engine's real state unknown, so we bump the
                         // generation again — past whatever a start queued
@@ -265,14 +270,12 @@ class TunnelController(
                         // could double-start it or race a still-live tunnel;
                         // the user has to take a fresh action (which mints its
                         // own, later generation) to retry after seeing Error.
-                        newRequest(
-                            VpnState.Error(
-                                "Failed to stop — the tunnel may still be running: ${failure.message}",
-                                failure,
-                            ),
-                        )
+                        newRequest(unconfirmedStop(failure))
                         return@withLock
                     }
+                // Down: the plan it ran on is not needed any more, and it
+                // carries the link's credentials.
+                handedPlan = null
                 publishIfCurrent(myGeneration, VpnState.Disconnected)
             }
         }
@@ -293,9 +296,13 @@ class TunnelController(
      * Normally the stop is a no-op. It is for a start that failed in
      * preparation over a live session — reported as Error without touching
      * the engine — and for a stop the engine could not confirm, which takes
-     * the same safety path as [stop]'s failure (Error, a fresh generation)
-     * and is [Settlement.UNCONFIRMED]: not to be retried, the engine having
-     * said all it can.
+     * the same safety path as [stop]'s failure and is
+     * [Settlement.UNCONFIRMED]: not to be retried, the engine having said all
+     * it can. Over Disconnected that path publishes the unconfirmed-stop
+     * Error with a fresh generation; over an Error already showing it keeps
+     * that one — Error is sticky, and the message the user has is the one
+     * that tells them what to do ("restart the app", say), which the generic
+     * one would replace.
      */
     suspend fun settleEngine(): Settlement =
         engineLock.withLock {
@@ -307,18 +314,36 @@ class TunnelController(
                     // not a failed stop: turned into Error and false, it would
                     // have a cancelled mirror retrying forever.
                     if (failure is CancellationException) throw failure
-                    log.e(failure) { "Engine failed to stop" }
-                    sessionLog.append("engine failed to stop: ${failure.message}")
-                    newRequest(
-                        VpnState.Error(
-                            "Failed to stop — the tunnel may still be running: ${failure.message}",
-                            failure,
-                        ),
-                    )
+                    val error = unconfirmedStop(failure)
+                    if (state is VpnState.Disconnected) newRequest(error)
                     return@withLock Settlement.UNCONFIRMED
                 }
+            handedPlan = null
             Settlement.DOWN
         }
+
+    /** Logs a stop the engine could not confirm and builds its Error — the one place both failure paths share. */
+    private fun unconfirmedStop(failure: Throwable): VpnState.Error {
+        log.e(failure) { "Engine failed to stop" }
+        sessionLog.append("engine failed to stop: ${failure.message}")
+        return unconfirmedStopError(failure)
+    }
+
+    companion object {
+        /**
+         * The Error for a stop the engine could not confirm — one text for
+         * the controller's two paths and for a host's own shutdown path, so
+         * the user reads the same warning wherever it comes from.
+         */
+        fun unconfirmedStopError(cause: Throwable? = null): VpnState.Error =
+            VpnState.Error(
+                buildString {
+                    append("Failed to stop — the tunnel may still be running")
+                    cause?.message?.let { append(": ").append(it) }
+                },
+                cause,
+            )
+    }
 
     /** What [settleEngine] found. */
     enum class Settlement {
@@ -455,10 +480,13 @@ class TunnelController(
      * over ([EngineEvent.Died.of]) — an engine's own restart failing for a
      * session this controller has already replaced, however late the event
      * is consumed. From the hand-over on, an unnamed death during Connecting
-     * is this session's and counts. The check and the write are one
+     * is this session's and counts. Never over an Error: that is sticky
+     * (`VpnState`'s contract) and already names the cause — a start that
+     * threw, whose session the engine then reports gone, must not have its
+     * reason replaced by the generic one. The check and the write are one
      * compare-and-set: a stop completing, or a newer start publishing
      * Connecting, between a separate check and the write would have put
-     * this old session's Error — sticky — over their state.
+     * this old session's Error over their state.
      */
     private fun onDied(
         reason: String?,
@@ -470,16 +498,16 @@ class TunnelController(
         current.update {
             stale = (it.state == VpnState.Connecting && handedToEngine != it.generation) ||
                 (of != null && of !== handedPlan)
-            published = !it.state.isStopping() && !stale
+            published = !it.state.isStopping() && it.state !is VpnState.Error && !stale
             if (published) it.copy(state = VpnState.Error(message)) else it
         }
         if (published) sessionLog.append("engine died: $message")
         if (stale) sessionLog.append("engine died, but not the current request's session — an older session's")
     }
-
-    /** True while a user-requested stop is in flight or has already landed. */
-    private fun VpnState.isStopping(): Boolean = this is VpnState.Disconnecting || this is VpnState.Disconnected
 }
+
+/** True while a user-requested stop is in flight or has already landed. */
+private fun VpnState.isStopping(): Boolean = this is VpnState.Disconnecting || this is VpnState.Disconnected
 
 /**
  * [source] seen through [transform], as a `StateFlow`: the current value is

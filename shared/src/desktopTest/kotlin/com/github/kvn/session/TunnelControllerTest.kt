@@ -394,7 +394,6 @@ class TunnelControllerTest {
         }
     }
 
-    /** An engine may report a death between accepting a start and Running; it is this session's. */
     @Test
     fun startHandsTheEngineThePlanAndReachesConnectedOnRunning() =
         runTest {

@@ -56,6 +56,10 @@ internal class ThrowingStartEngine : TunnelEngine {
     override suspend fun start(plan: TunnelPlan): Unit = error("boom")
 
     override suspend fun stop() = Unit
+
+    fun emit(event: EngineEvent) {
+        check(flow.tryEmit(event))
+    }
 }
 
 /** Like [FakeEngine], but [stop] throws — the failure this class must survive without lying. */

@@ -92,6 +92,7 @@ class TunnelControllerSettleTest {
             awaitCondition { c.state.value is VpnState.Error }
         }
 
+    /** An engine may report a death between accepting a start and Running; it is this session's. */
     @Test
     fun aDeathWhileConnectingIsTheCurrentSessionsError() =
         runTest {
@@ -137,6 +138,41 @@ class TunnelControllerSettleTest {
             assertEquals(TunnelController.Settlement.MOVED_ON, c.settleEngine(), "a start in flight owns the engine")
             assertEquals(1, engine.stops)
             awaitCondition { engine.starts >= 1 }
+        }
+
+    /** Error is sticky: the daemon reporting a session gone after its start already threw changes nothing. */
+    @Test
+    fun aDeathDoesNotOverwriteAStickyError() =
+        runTest {
+            val throwing = ThrowingStartEngine()
+            val c = controller(engine = throwing, scope = backgroundScope)
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { c.state.value is VpnState.Error }
+            val reason = assertIs<VpnState.Error>(c.state.value).reason
+            assertTrue("boom" in reason, reason)
+
+            throwing.emit(EngineEvent.Died(null))
+            runCurrent()
+
+            assertEquals(reason, assertIs<VpnState.Error>(c.state.value).reason)
+        }
+
+    /**
+     * Over an Error already showing, a stop that cannot be confirmed keeps
+     * that Error — it is the one that tells the user what to do.
+     */
+    @Test
+    fun settleEngineKeepsAnExistingErrorOverTheGenericOne() =
+        runTest {
+            val c = controller(engine = ThrowingStopEngine(), scope = backgroundScope)
+            c.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { c.state.value is VpnState.Error }
+            val reason = assertIs<VpnState.Error>(c.state.value).reason
+
+            assertEquals(TunnelController.Settlement.UNCONFIRMED, c.settleEngine())
+
+            assertEquals(reason, assertIs<VpnState.Error>(c.state.value).reason)
+            assertTrue(log.lines.any { "engine failed to stop" in it }, log.lines.toString())
         }
 
     @Test

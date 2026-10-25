@@ -67,12 +67,12 @@ class AndroidTunnelEngine(
     private val lifecycle = Mutex()
 
     /**
-     * Requests — the controller's start and stop — waiting for or holding
-     * [lifecycle]. A restart that fails while one is queued reports no
-     * death: the request that follows produces the state (a stop its
-     * Disconnected, a start its own outcome), and a `Died` emitted then
-     * would land on that newer request as its sticky Error — the controller
-     * cannot tell whose death it is.
+     * Requests — the controller's start and stop — waiting for [lifecycle].
+     * A restart that wins the lock with one waiting does not run: the
+     * request will take the session down or replace it anyway, and a
+     * teardown and a blocking native start in between would only hold it
+     * up for seconds. (Whose death a failed restart is, the controller
+     * decides by the plan the `Died` names — this count is not for that.)
      */
     private val pendingRequests = AtomicInteger(0)
 
@@ -142,13 +142,20 @@ class AndroidTunnelEngine(
                 }
             }
             bringUp(plan)
-            synchronized(registration) {
-                if (shutDown) {
-                    bringDown()
-                    error("the engine has been shut down")
+            // Decide and register under the monitor shutdown() takes on the
+            // main thread; the teardown a lost race needs runs outside it —
+            // shoes' stop blocks for seconds.
+            val refused =
+                synchronized(registration) {
+                    if (!shutDown) {
+                        this.plan = plan
+                        networkObserver.start()
+                    }
+                    shutDown
                 }
-                this.plan = plan
-                networkObserver.start()
+            if (refused) {
+                bringDown()
+                error("the engine has been shut down")
             }
             _events.emit(EngineEvent.Running)
         }
@@ -169,11 +176,10 @@ class AndroidTunnelEngine(
 
     /**
      * A controller request: counted as pending from before it waits for the
-     * lock until it holds it — the count is read by a failing restart under
-     * the lock, so it must drop before this request releases the lock, or a
-     * restart acquiring it next would see a request that has already run and
-     * report nothing. A request cancelled while waiting is uncounted in the
-     * `finally`.
+     * lock until it holds it — the count is read by a restart under the
+     * lock, so it must drop before this request releases the lock, or a
+     * restart acquiring it next would skip for a request that has already
+     * run. A request cancelled while waiting is uncounted in the `finally`.
      */
     private suspend fun request(block: suspend () -> Unit) {
         pendingRequests.incrementAndGet()
@@ -192,8 +198,8 @@ class AndroidTunnelEngine(
     /**
      * The synchronous safety net for `onDestroy`, where no coroutine can be
      * awaited: stops shoes and releases the descriptor without the lock or
-     * the controller, which by then has nothing left to drive. Returns
-     * whether the TUN is confirmed released. Terminal: a
+     * the controller, which by then has nothing left to drive. Returns false
+     * only when the descriptor is known leaked. Terminal: a
      * start or restart that reaches the lock afterwards brings nothing up,
      * a native start already in flight — which nothing can interrupt — is
      * stopped by [ShoesSession] the moment it returns rather than having its
@@ -208,10 +214,11 @@ class AndroidTunnelEngine(
         }
         // Terminal in the session wrapper too, under its lock: a start that
         // is between establishing its TUN and handing the descriptor over
-        // has it refused and closed. Whether the TUN is confirmed released;
-        // false also for a native start still in flight, whose descriptor
-        // the wrapper releases when the call returns.
-        return shoesSession.terminate()
+        // has it refused and closed. True unless the descriptor is known
+        // leaked — a native start still in flight is not a leak: the wrapper
+        // releases its descriptor the moment the call returns.
+        shoesSession.terminate()
+        return !shoesSession.leaked
     }
 
     /**
@@ -220,15 +227,23 @@ class AndroidTunnelEngine(
      * session it was asked for ([requested]), and only if that chain still
      * wants a restart rather than the in-place rebind: both are decided
      * again under the lock, since a replacement session may have taken the
-     * lock first. A failure ends the session the way an engine death does —
-     * the controller shows the sticky Error and the user connects again —
-     * unless a request is already queued behind it, which then speaks for
-     * the state instead (see [pendingRequests]).
+     * lock first, and not with a request already waiting (see
+     * [pendingRequests]). A failure ends the session the way an engine death
+     * does — the controller shows the sticky Error and the user connects
+     * again — and the `Died` names the session, so a replacement the
+     * controller has already handed over is never charged with it.
      */
     private suspend fun restart(requested: TunnelPlan) {
         lifecycle.withLock {
-            if (synchronized(registration) { shutDown } || plan !== requested) {
-                log.i { "Restart requested for a session that is no longer the live one; skipping" }
+            val stale = synchronized(registration) { shutDown } || plan !== requested
+            val superseded =
+                when {
+                    stale -> "the session is no longer the live one"
+                    pendingRequests.get() > 0 -> "a request is waiting for the engine and will change the session"
+                    else -> null
+                }
+            if (superseded != null) {
+                log.i { "Restart skipped: $superseded" }
                 return
             }
             if (chainRebindsInPlace) {
@@ -243,16 +258,12 @@ class AndroidTunnelEngine(
                 currentCoroutineContext().ensureActive()
                 log.e(failure) { "Reconnect after a network change failed" }
                 bringDown()
-                if (pendingRequests.get() == 0) {
-                    // Named after the session it is about, so a replacement
-                    // handed over before the controller consumes it is not
-                    // charged with it.
-                    _events.emit(
-                        EngineEvent.Died("Reconnect after a network change failed: ${failure.message}", of = requested),
-                    )
-                } else {
-                    log.i { "A request is queued behind the failed restart; it reports the state, not this death" }
-                }
+                // Named after the session it is about, so a replacement
+                // handed over before the controller consumes it is not
+                // charged with it.
+                _events.emit(
+                    EngineEvent.Died("Reconnect after a network change failed: ${failure.message}", of = requested),
+                )
             }
         }
     }
