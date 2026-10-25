@@ -20,7 +20,14 @@ import kotlinx.coroutines.ensureActive
 class ShoesSession(
     private val log: Logger = Logger.withTag("KVN"),
 ) {
-    private val lock = Any()
+    /**
+     * One lock for every instance in the process: shoes itself is a process
+     * singleton, and the service — this wrapper with it — is recreated on the
+     * next connect, so a new instance deciding admission against only its own
+     * state could enter the native start while an older instance's deferred
+     * stop was still pending.
+     */
+    private val lock = processLock
     private var shoesHandle: Long = 0L
     private var tunPfd: ParcelFileDescriptor? = null
 
@@ -78,16 +85,21 @@ class ShoesSession(
             synchronized(lock) {
                 // The checks and the registration are one step under the lock,
                 // so a terminate() or a leak can never slip in between them
-                // and find a descriptor it does not know about.
-                if (leaked || terminated) {
+                // and find a descriptor it does not know about. A native start
+                // of any instance still in flight — an older service's,
+                // whose deferred stop has not run yet — refuses this one too:
+                // its outcome is not known, and a leak would be found too late.
+                if (leaked || terminated || startsInFlight > 0) {
                     runCatching { pfd.close() }
                     if (terminated) error("the engine has been shut down")
+                    if (startsInFlight > 0) error("a previous session is still starting; try again in a moment")
                     error("a previous session's TUN descriptor was never released; restart the app to connect again")
                 }
                 // Stored before anything that can throw, so a failure below
                 // still reaches stop() and closes it.
                 tunPfd = pfd
                 starting = true
+                startsInFlight++
                 stopRequested = false
             }
             // No native call is left to carry a recorded stop out when this
@@ -96,10 +108,10 @@ class ShoesSession(
             // never release.
             val handle =
                 runCatching { ShoesNative.start(yamlFor(pfd.fd), protect, onTrafficUpdate) }
-                    .onFailure { synchronized(lock) { starting = false } }
+                    .onFailure { synchronized(lock) { startFinished() } }
                     .getOrThrow()
             synchronized(lock) {
-                starting = false
+                startFinished()
                 require(handle > 0) {
                     ShoesNative.getLastError() ?: "shoes failed to start (handle = $handle)"
                 }
@@ -160,6 +172,12 @@ class ShoesSession(
             stop()
         }
 
+    /** Under [lock]: the native call has returned, whatever it returned. */
+    private fun startFinished() {
+        starting = false
+        startsInFlight--
+    }
+
     /** Under [lock]. */
     private fun releaseLocked(): Boolean {
         var released = true
@@ -182,7 +200,13 @@ class ShoesSession(
     }
 
     private companion object {
+        /** See [lock]. */
+        val processLock = Any()
+
         /** See [leaked]: the latch for the whole process, since the leaked descriptor is the process's. */
         @Volatile var leakedInProcess = false
+
+        /** Native starts in flight across every instance; under [processLock]. */
+        var startsInFlight = 0
     }
 }

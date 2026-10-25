@@ -198,15 +198,15 @@ class AndroidTunnelEngine(
     /**
      * The synchronous safety net for `onDestroy`, where no coroutine can be
      * awaited: stops shoes and releases the descriptor without the lock or
-     * the controller, which by then has nothing left to drive. Returns false
-     * only when the descriptor is known leaked. Terminal: a
+     * the controller, which by then has nothing left to drive. Says what
+     * became of the descriptor ([Shutdown]). Terminal: a
      * start or restart that reaches the lock afterwards brings nothing up,
      * a native start already in flight — which nothing can interrupt — is
      * stopped by [ShoesSession] the moment it returns rather than having its
      * descriptor closed under it, and a descriptor established but not yet
      * handed over is refused and closed at the hand-over.
      */
-    fun shutdown(): Boolean {
+    fun shutdown(): Shutdown {
         synchronized(registration) {
             shutDown = true
             networkObserver.stop()
@@ -214,11 +214,30 @@ class AndroidTunnelEngine(
         }
         // Terminal in the session wrapper too, under its lock: a start that
         // is between establishing its TUN and handing the descriptor over
-        // has it refused and closed. True unless the descriptor is known
-        // leaked — a native start still in flight is not a leak: the wrapper
-        // releases its descriptor the moment the call returns.
-        shoesSession.terminate()
-        return !shoesSession.leaked
+        // has it refused and closed.
+        val released = shoesSession.terminate()
+        return when {
+            shoesSession.leaked -> Shutdown.LEAKED
+            released -> Shutdown.RELEASED
+            else -> Shutdown.IN_FLIGHT
+        }
+    }
+
+    /** What [shutdown] could say about the descriptor. */
+    enum class Shutdown {
+        /** Released, or there was none. */
+        RELEASED,
+
+        /**
+         * A native start was still in flight; the wrapper releases its
+         * descriptor the moment the call returns, and should that release
+         * fail, the process-wide leak latch refuses the next start with the
+         * reason — the UI learns it then, nothing being left to tell it now.
+         */
+        IN_FLIGHT,
+
+        /** Known leaked: the tunnel may still be up. */
+        LEAKED,
     }
 
     /**

@@ -6,6 +6,7 @@ import com.github.kvn.engine.VpnState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -225,6 +226,36 @@ class TunnelControllerSettleTest {
 
             assertEquals(reason, assertIs<VpnState.Error>(c.state.value).reason)
             assertTrue(log.lines.any { "engine failed to stop" in it }, log.lines.toString())
+        }
+
+    /**
+     * A settle-stop that fails while a start has queued behind it: the
+     * generation advances so that start does not run against an engine of
+     * unknown state, and the Error that was showing stays.
+     */
+    @Test
+    fun aStartQueuedBehindAFailedSettleStopDoesNotRun() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val gated = GatedThrowingStopEngine(gate)
+            val c = controller(engine = gated, scope = backgroundScope)
+            c.start("not a share link", DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { c.state.value is VpnState.Error }
+            val reason = assertIs<VpnState.Error>(c.state.value).reason
+
+            val settling = backgroundScope.async { c.settleEngine() }
+            runCurrent()
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            assertEquals(VpnState.Connecting, c.state.value)
+            gate.complete(Unit)
+            awaitCondition { settling.isCompleted }
+
+            assertEquals(TunnelController.Settlement.UNCONFIRMED, settling.await())
+            awaitCondition { c.state.value is VpnState.Error }
+            runCurrent()
+            assertEquals(0, gated.starts, "the queued start must see itself superseded")
+            val after = assertIs<VpnState.Error>(c.state.value).reason
+            assertTrue("may still be running" in after || after == reason, after)
         }
 
     @Test

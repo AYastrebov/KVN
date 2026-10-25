@@ -298,11 +298,13 @@ class TunnelController(
      * the engine — and for a stop the engine could not confirm, which takes
      * the same safety path as [stop]'s failure and is
      * [Settlement.UNCONFIRMED]: not to be retried, the engine having said all
-     * it can. Over Disconnected that path publishes the unconfirmed-stop
-     * Error with a fresh generation; over an Error already showing it keeps
-     * that one — Error is sticky, and the message the user has is the one
-     * that tells them what to do ("restart the app", say), which the generic
-     * one would replace.
+     * it can. The generation advances either way, so a start queued behind
+     * the stop sees itself superseded and does not run against an engine of
+     * unknown state — [stop]'s rule. What is published with it: an Error
+     * already showing stays — Error is sticky, and the message the user has
+     * is the one that tells them what to do ("restart the app", say), which
+     * the generic one would replace — and anything else becomes the
+     * unconfirmed-stop Error.
      */
     suspend fun settleEngine(): Settlement =
         engineLock.withLock {
@@ -315,7 +317,7 @@ class TunnelController(
                     // have a cancelled mirror retrying forever.
                     if (failure is CancellationException) throw failure
                     val error = unconfirmedStop(failure)
-                    if (state is VpnState.Disconnected) newRequest(error)
+                    current.update { Current(it.generation + 1, it.state as? VpnState.Error ?: error) }
                     return@withLock Settlement.UNCONFIRMED
                 }
             handedPlan = null

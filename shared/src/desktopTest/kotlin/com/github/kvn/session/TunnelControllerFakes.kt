@@ -62,6 +62,25 @@ internal class ThrowingStartEngine : TunnelEngine {
     }
 }
 
+/** [stop] waits for [stopGate] and then throws: a stop that fails while other requests have queued behind it. */
+internal class GatedThrowingStopEngine(
+    private val stopGate: CompletableDeferred<Unit>,
+) : TunnelEngine {
+    private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
+    override val resolvesProxy: Boolean = true
+    override val events: Flow<EngineEvent> = flow
+    var starts = 0
+
+    override suspend fun start(plan: TunnelPlan) {
+        starts++
+    }
+
+    override suspend fun stop() {
+        stopGate.await()
+        error("stop timed out")
+    }
+}
+
 /** Like [FakeEngine], but [stop] throws — the failure this class must survive without lying. */
 internal class ThrowingStopEngine : TunnelEngine {
     private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)

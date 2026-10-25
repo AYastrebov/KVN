@@ -204,15 +204,19 @@ class KVNVpnService : VpnService() {
      * Connected values — counters that stopped moving — are one emission,
      * and a rate computed there would freeze at the last speed seen instead
      * of falling to zero. Each tick re-posts the notification while
-     * Connected; nothing else does between state changes.
+     * Connected; nothing else does between state changes. On the main
+     * thread, serialised with the mirror and [endSession]: a tick buffered
+     * across a session's end must not refill the samples that were just
+     * reset, so ticks count only while the published state is Connected.
      */
     private fun trackRates() {
         if (rates != null) return
         rates =
-            scope.launch {
+            scope.launch(Dispatchers.Main) {
                 engine.events.filterIsInstance<EngineEvent.Traffic>().collect { tick ->
+                    if (VpnStateHolder.state.value !is VpnState.Connected) return@collect
                     currentRates = trafficRateTracker.update(tick.uploadBytes, tick.downloadBytes)
-                    if (VpnStateHolder.state.value is VpnState.Connected) foreground.refreshNotification()
+                    foreground.refreshNotification()
                 }
             }
     }
@@ -250,15 +254,22 @@ class KVNVpnService : VpnService() {
 
     override fun onDestroy() {
         log.i { "onDestroy — shutting the engine down" }
-        val released = engine.shutdown()
+        val shutdown = engine.shutdown()
         scope.cancel()
         // Whatever the mirror did not get to publish — only while a session
         // of this instance was still in progress: after one ended, the
         // holder may already carry a newer instance's Connecting. Error
         // stays, as everywhere; otherwise the tunnel is down, or, when the
-        // descriptor is known leaked, the UI must not say so.
+        // descriptor is known leaked, the UI must not say so. A native start
+        // still in flight reads as down: see AndroidTunnelEngine.Shutdown.
         if (mirror != null && VpnStateHolder.state.value !is VpnState.Error) {
-            VpnStateHolder.update(if (released) VpnState.Disconnected else TunnelController.unconfirmedStopError())
+            VpnStateHolder.update(
+                if (shutdown == AndroidTunnelEngine.Shutdown.LEAKED) {
+                    TunnelController.unconfirmedStopError()
+                } else {
+                    VpnState.Disconnected
+                },
+            )
         }
         super.onDestroy()
     }
