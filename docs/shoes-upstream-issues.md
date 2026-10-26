@@ -21,9 +21,14 @@ client on a Pixel 10 over WiFi.
 
 ## 8. macOS: DNS revert loses everything but the resolvers, and pins `Setup:`
 
-> **Open.** Found 2026-10-26 on the first live macOS desktop run, against
-> **shoes 0.8.1** (`shoesd-macos-arm64`). Record:
-> `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`.
+> **Open — fix written, not released, not yet run live.** Found 2026-10-26
+> on the first live macOS desktop run, against **shoes 0.8.1**
+> (`shoesd-macos-arm64`). Record:
+> `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`. Fix:
+> shoes branch `fix/macos-dns-revert` (`d4e9d136`) — both keys snapshotted
+> whole into `DnsState::store_keys` and restored exactly; daemon tests and
+> gate green, the revert itself unverified until a build of it is installed
+> and `LiveTunnelTest` passes on macOS.
 
 **Severity: high** — every session on macOS leaves the host's DNS
 configuration changed after a clean stop, and the change outlives the network
