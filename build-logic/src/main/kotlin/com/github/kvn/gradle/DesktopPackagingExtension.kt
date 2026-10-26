@@ -47,9 +47,22 @@ abstract class DesktopPackagingExtension {
      */
     abstract val daemonBinaryName: Property<String>
 
+    /**
+     * The application's main class — **must equal `compose.desktop.application.mainClass`**
+     * in the consuming script, for the same reason [appName] must mirror
+     * `packageName`. On X11 the JDK names every window's `WM_CLASS` after it
+     * (dots become dashes, [awtWindowClass]), and the Linux packages' menu
+     * entry must carry that as `StartupWMClass` or GNOME and KDE cannot tie
+     * the running window to the entry and show a generic icon for it.
+     *
+     * Convention: `com.github.kvn.desktopApp.MainKt`.
+     */
+    abstract val mainClass: Property<String>
+
     init {
         appName.convention("KVN")
         installRoot.convention("/opt/kvn")
         daemonBinaryName.convention("shoesd")
+        mainClass.convention("com.github.kvn.desktopApp.MainKt")
     }
 }
