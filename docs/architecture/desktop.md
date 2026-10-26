@@ -231,6 +231,22 @@ shells out to `rpmbuild` (`dnf install rpm-build` on Fedora, `apt install rpm`
 on Debian and Ubuntu) and to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
 Host prerequisites, not something the project can carry.
 
+The same Linux round trip mends jpackage's menu entry (`DesktopEntry.kt`).
+jpackage writes it without `StartupWMClass`, and on X11 the JDK names every
+window after the main class with its dots turned into dashes
+(`com-github-kvn-desktopApp-MainKt`), so GNOME and KDE could not tie the
+running window to the entry and showed a generic gear in the dash and the
+task switcher; the repair adds the line, from `desktopPackaging.mainClass`,
+which must equal `compose.desktop.application.mainClass`. In the `.rpm` it
+also guards jpackage's `%preun`: that unregisters the entry unconditionally,
+and RPM runs the old package's `%preun` after the new package's `%post`, so
+every upgrade or reinstall removed the entry the new version had just put
+there. The guard limits it to a real removal (`$1 = 0`). It is the *old*
+package's scriptlet that runs, so the first update from a package built
+before this still loses the entry once — `sudo xdg-desktop-menu install
+/opt/kvn/lib/kvn-KVN.desktop` puts it back. A `.deb` needs no guard: dpkg
+runs the old `prerm` before the new `postinst`.
+
 A build on macOS, Linux or Windows fails rather than producing a daemon-less
 artifact: without `shoesd` the installed app offers no install and quietly
 runs `SimulatedEngine`, which reports Connected and tunnels nothing. On

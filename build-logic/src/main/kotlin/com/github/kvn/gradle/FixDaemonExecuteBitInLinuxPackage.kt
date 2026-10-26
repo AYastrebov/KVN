@@ -12,7 +12,10 @@ import java.io.File
 import javax.inject.Inject
 
 /**
- * Restores the daemon's execute bit inside a finished `.deb` or `.rpm`.
+ * Restores the daemon's execute bit inside a finished `.deb` or `.rpm`, and
+ * gives the package's menu entry the `StartupWMClass` jpackage leaves out
+ * ([withStartupWmClass]) — one round trip of the finished artifact for both,
+ * since each needs one and the second is cheap once the first is open.
  *
  * `packageRpm` and `packageDeb` seal a finished archive in the same task action
  * that builds it, so by the time anything downstream runs, the wrong mode is
@@ -48,6 +51,14 @@ abstract class FixDaemonExecuteBitInLinuxPackage
         /** See [checkDaemonNotRequired]. */
         @get:Input
         abstract val requireDaemon: Property<Boolean>
+
+        /** The `packageName`; locates the menu entry ([installedDesktopEntryPath]). */
+        @get:Input
+        abstract val appName: Property<String>
+
+        /** The windows' `WM_CLASS`, written to the menu entry ([awtWindowClass]). */
+        @get:Input
+        abstract val windowClass: Property<String>
 
         private fun output(vararg command: String): String {
             val out = ByteArrayOutputStream()
@@ -87,7 +98,6 @@ abstract class FixDaemonExecuteBitInLinuxPackage
             val debFile = artifact("deb") ?: return
             if ("/$daemon" !in output("dpkg-deb", "-c", debFile.absolutePath)) {
                 checkDaemonNotRequired(requireDaemon.get(), debFile.name, daemon)
-                return
             }
 
             val stagingDir = temporaryDir.resolve("shoesd-exec-fix-deb")
@@ -97,6 +107,10 @@ abstract class FixDaemonExecuteBitInLinuxPackage
             if (staged.isFile) {
                 check(staged.setExecutable(true, false)) { "could not make ${staged.absolutePath} executable" }
             }
+            val entryPath = installedDesktopEntryPath(installRoot.get(), appName.get())
+            val entry = stagingDir.resolve(entryPath.removePrefix("/"))
+            check(entry.isFile) { "${debFile.name} carries no menu entry at ${entry.absolutePath}" }
+            entry.writeText(withStartupWmClass(entry.readText(), windowClass.get()))
             check(debFile.delete()) { "could not remove ${debFile.absolutePath} to rebuild it" }
             execOperations.exec {
                 commandLine("dpkg-deb", "--build", "--root-owner-group", stagingDir.absolutePath, debFile.absolutePath)
@@ -119,17 +133,38 @@ abstract class FixDaemonExecuteBitInLinuxPackage
         // does not scatter files under the build user's home directory.
         // Needs `rpmrebuild` on the build host, beyond the already-required
         // `rpmbuild` — `dnf install rpmrebuild` on Fedora.
+        // jpackage's %preun unregisters the menu entry unconditionally, and
+        // RPM runs the old package's %preun *after* the new package's %post
+        // on an upgrade or a reinstall — so every update of KVN removed the
+        // entry the new version had just registered (seen on a `dnf
+        // reinstall` of this very package). The filter guards that one line
+        // on `$1 = 0`, a real removal. Only packages built from now on carry
+        // the guard, and it is the *old* package's %preun that runs, so the
+        // first update from an unguarded 1.0.0 still loses the entry once.
         private fun fixRpm() {
             val daemon = daemonBinaryName.get()
             val rpmFile = artifact("rpm") ?: return
-            if ("/$daemon" !in output("rpm", "-qlp", rpmFile.absolutePath)) {
-                checkDaemonNotRequired(requireDaemon.get(), rpmFile.name, daemon)
-                return
-            }
+            val listing = output("rpm", "-qlp", rpmFile.absolutePath)
+            val hasDaemon = "/$daemon" in listing
+            if (!hasDaemon) checkDaemonNotRequired(requireDaemon.get(), rpmFile.name, daemon)
+            val entry = installedDesktopEntryPath(installRoot.get(), appName.get())
+            check(entry in listing.lines()) { "${rpmFile.name} carries no menu entry at $entry" }
 
             val topDir = temporaryDir.resolve("shoesd-exec-fix-rpm")
             topDir.deleteRecursively()
             val installed = installedDaemonPath(installRoot.get(), daemon)
+            // The same edit as withStartupWmClass, in sed because it runs
+            // inside rpmrebuild's shell against its private copy of the payload.
+            val wmClass = windowClass.get()
+            val fixEntry =
+                "sed -i -e '/^StartupWMClass=/d' -e '/^\\[Desktop Entry\\]/a StartupWMClass=$wmClass' " +
+                    "\"${'$'}RPM_BUILD_ROOT$entry\""
+            val changeFiles =
+                if (hasDaemon) {
+                    "chmod +x \"${'$'}RPM_BUILD_ROOT$installed\" && $fixEntry"
+                } else {
+                    fixEntry
+                }
             val rebuildLog =
                 output(
                     "rpmrebuild",
@@ -139,7 +174,9 @@ abstract class FixDaemonExecuteBitInLinuxPackage
                     "-D",
                     "_topdir ${topDir.absolutePath}",
                     "-m",
-                    """chmod +x "${'$'}RPM_BUILD_ROOT$installed"""",
+                    changeFiles,
+                    "-f",
+                    GUARD_PREUN_MENU_UNINSTALL,
                     rpmFile.absolutePath,
                 )
             val rebuiltPath =
@@ -153,3 +190,12 @@ abstract class FixDaemonExecuteBitInLinuxPackage
             File(rebuiltPath).copyTo(rpmFile)
         }
     }
+
+/**
+ * The rpmrebuild spec filter for [FixDaemonExecuteBitInLinuxPackage]'s rpm
+ * pass: `xdg-desktop-menu uninstall …` becomes `if [ "$1" = 0 ]; then …; fi`.
+ * An `if`, not `[ … ] &&`, so the scriptlet still exits 0 on an upgrade —
+ * RPM reports a failed %preun otherwise.
+ */
+internal const val GUARD_PREUN_MENU_UNINSTALL =
+    "sed -e 's|^\\(xdg-desktop-menu uninstall .*\\)${'$'}|if [ \"${'$'}1\" = 0 ]; then \\1; fi|'"
