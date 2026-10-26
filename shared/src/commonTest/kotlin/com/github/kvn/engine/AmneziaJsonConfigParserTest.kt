@@ -140,6 +140,26 @@ class AmneziaJsonConfigParserTest {
         assertNull(config.presharedKey)
     }
 
+    /** An explicit `null` is absent too — not the literal text "null" a primitive would read as. */
+    @Test
+    fun anExplicitNullIsAbsent() {
+        val json =
+            """
+            {"type": "awg", "private_key": "$PRIVATE", "address": "10.0.0.2/32", "jc": 2, "jmin": 10, "jmax": 50,
+             "i1": null, "header_protection_key": null, "tag": null,
+             "peers": [{"endpoint": null, "address": "awg.example.org", "port": 1, "public_key": "$PUBLIC",
+                        "preshared_key": null, "persistent_keepalive_interval": null}]}
+            """.trimIndent()
+        val config = assertIs<AmneziaWgConfig>(parseAmneziaJsonConfig(json))
+        assertNull(config.i1)
+        assertNull(config.headerProtectionKey)
+        assertNull(config.presharedKey)
+        assertNull(config.persistentKeepalive)
+        assertNull(config.tag)
+        assertEquals("awg.example.org", config.host, "a null endpoint falls back to address and port")
+        assertEquals(1, config.port)
+    }
+
     @Test
     fun aTagGivenByTheCallerBeatsTheExports() {
         assertEquals("mine", parseAmneziaJsonConfig(AWG_JSON, tag = "mine").tag)

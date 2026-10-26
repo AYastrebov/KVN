@@ -3,6 +3,7 @@ package com.github.kvn.engine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -103,11 +104,14 @@ fun parseAmneziaJsonConfig(
 
 /**
  * The element as the INI parser would read it: a primitive's text, an array
- * joined with `, ` (`address`, `allowed_ips`), and nothing for a blank or an
- * object — a blank value is absent in the INI too.
+ * joined with `, ` (`address`, `allowed_ips`), and nothing for a blank, a
+ * `null` or an object — a blank value is absent in the INI too, and an
+ * explicit `null` is a primitive whose text is "null", which would otherwise
+ * become a literal key.
  */
 private fun JsonElement.asIniValue(): String? =
     when (this) {
+        is JsonNull -> null
         is JsonPrimitive -> content.takeIf { it.isNotBlank() }
         is JsonArray -> mapNotNull { it.asIniValue() }.joinToString(", ").takeIf { it.isNotBlank() }
         else -> null
