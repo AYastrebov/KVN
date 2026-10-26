@@ -84,10 +84,10 @@ private val HTTP_TIMEOUT: Duration = Duration.ofSeconds(15)
  * the daemon's socket exists. The link is read from a file rather than the
  * environment so a credential never appears in a process listing.
  *
- * Linux and Windows: routes and DNS are read through each host's own tools --
- * `ip` and `resolvectl` (the systemd-resolved backend) on Linux,
- * `Get-NetRoute`, NRPT and adapter DNS through PowerShell on Windows. The
- * resolv.conf backend and macOS each want their own snapshot; see the
+ * Routes and DNS are read through each host's own tools -- `ip` and
+ * `resolvectl` (the systemd-resolved backend) on Linux, `netstat` and
+ * `scutil` on macOS, `Get-NetRoute`, NRPT and adapter DNS through PowerShell
+ * on Windows. The resolv.conf backend wants its own snapshot; see the
  * live-run notes under `docs/superpowers/plans/notes/`.
  *
  * What it asserts, in order: the controller reaches Connected; the tunnel
@@ -267,7 +267,8 @@ private class TunnelRun(
         } else {
             cleanupProblem =
                 "the tunnel may still be up after this test (controller: $settled, daemon running: $running); " +
-                "check `systemctl status shoesd` (Linux) or `sc.exe query shoesd` (Windows)"
+                "check `systemctl status shoesd` (Linux), " +
+                "`sudo launchctl print system/com.shoesproxy.daemon` (macOS) or `sc.exe query shoesd` (Windows)"
             report("WARNING: $cleanupProblem")
         }
     }
@@ -337,8 +338,9 @@ private fun report(line: String) {
  * What the daemon is allowed to change on this host, and the assertions on
  * it while connected. One flow for every platform -- the test above -- and
  * one snapshot per host-networking backend, because each reads routes and
- * DNS through its own tools: [LinuxHostSnapshot] (`ip`, systemd-resolved)
- * and [WindowsHostSnapshot] (`Get-NetRoute`, NRPT). Equality is the
+ * DNS through its own tools: [LinuxHostSnapshot] (`ip`, systemd-resolved),
+ * [MacHostSnapshot] (`netstat`, `scutil`) and [WindowsHostSnapshot]
+ * (`Get-NetRoute`, NRPT). Equality is the
  * before/after check, so each keeps only what must come back exactly.
  */
 private sealed interface HostSnapshot {
@@ -350,9 +352,14 @@ private sealed interface HostSnapshot {
     )
 
     companion object {
-        private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
+        private val osName = System.getProperty("os.name").orEmpty()
 
-        fun take(): HostSnapshot = if (windows) WindowsHostSnapshot.take() else LinuxHostSnapshot.take()
+        fun take(): HostSnapshot =
+            when {
+                osName.startsWith("Windows") -> WindowsHostSnapshot.take()
+                osName.startsWith("Mac") -> MacHostSnapshot.take()
+                else -> LinuxHostSnapshot.take()
+            }
 
         /**
          * The first snapshot doubles as the precondition check: a host whose
@@ -640,6 +647,164 @@ private data class WindowsHostSnapshot(
     }
 }
 
+/**
+ * macOS, read the way an administrator would: `netstat -rn` for the routes
+ * and `scutil` for the dynamic store, which is where `shoesd` writes DNS --
+ * on the primary service's `State:` and `Setup:` keys, by service id.
+ *
+ * A route is its destination, gateway, flags and interface; the expiry
+ * column counts down on its own. Cloned rows (`W`: ARP and neighbour cache
+ * entries, per-destination clones) come and go with traffic and are left out
+ * -- the daemon adds none of them.
+ */
+private data class MacHostSnapshot(
+    val routes4: List<String>,
+    val routes6: List<String>,
+    /** Every service's `State:` and `Setup:` DNS key and the global one, as `scutil` shows them. */
+    val dns: Map<String, String>,
+    val primaryService: String,
+    val defaultGateway: String?,
+) : HostSnapshot {
+    override fun assertTunnelApplied(
+        before: HostSnapshot,
+        excluded: String,
+        resolvers: List<String>,
+        carrying: Boolean,
+    ) {
+        before as MacHostSnapshot
+        report("IPv4 routes while connected:\n${routes4.joinToString("\n")}")
+        report("IPv6 routes while connected:\n${routes6.joinToString("\n")}")
+        report("DNS while connected:\n${dns.entries.joinToString("\n") { "${it.key}\n${it.value}" }}")
+
+        val tun =
+            interfaceOf(routes4, LOWER_HALF4)
+                ?: fail("no 0.0.0.0/1 route in the table while Connected:\n$routes4")
+        report("tunnel interface: $tun")
+        assertTrue(tun.startsWith("utun"), "the lower half-route is not on a utun: $tun")
+        assertEquals(tun, interfaceOf(routes4, UPPER_HALF4), "the upper half-route is missing or elsewhere:\n$routes4")
+        val gateway = before.defaultGateway
+        if (gateway != null) {
+            assertTrue(
+                routes4.any { it.split(' ').let { f -> f[0] == excluded && f[1] == gateway } },
+                "no host route keeping $excluded outside the tunnel via $gateway:\n$routes4",
+            )
+        }
+        assertIpv6Routes(tun, carrying)
+        assertDns(before, resolvers)
+    }
+
+    /** Via the utun with the ULA on it when carried; reject routes when dropped. Never neither. */
+    private fun assertIpv6Routes(
+        tun: String,
+        carrying: Boolean,
+    ) {
+        for (half in listOf("::/1", "8000::/1")) {
+            val row = routes6.firstOrNull { it.substringBefore(' ') == half } ?: fail("no $half route:\n$routes6")
+            val fields = row.split(' ')
+            val flags = fields[2]
+            val netif = fields[3]
+            if (carrying) {
+                assertEquals(tun, netif, "the $half route is not on the tunnel: $row")
+                assertFalse('R' in flags, "the $half route is a reject route beside the carried v6: $row")
+            } else {
+                assertTrue('R' in flags, "the $half route is not a reject route: $row")
+            }
+        }
+        if (carrying) {
+            val addresses = sh("ifconfig", tun)
+            assertTrue(
+                TUNNEL_ULA.substringBefore('/') in addresses,
+                "the utun has no ULA, so v6 has no source:\n$addresses",
+            )
+        }
+    }
+
+    /**
+     * The primary service's two keys name exactly the session's resolvers --
+     * a stray server beside them is a lookup that leaves the tunnel -- and no
+     * other service's DNS changed. The global key is derived from the
+     * services, so it is compared only after stop.
+     */
+    private fun assertDns(
+        before: MacHostSnapshot,
+        resolvers: List<String>,
+    ) {
+        val ours = listOf(stateKey(primaryService), setupKey(primaryService))
+        for (key in ours) {
+            val shown = dns[key] ?: fail("no $key while Connected:\n$dns")
+            assertEquals(
+                resolvers.toSet(),
+                serverAddresses(shown),
+                "$key does not name exactly the session's resolvers:\n$shown",
+            )
+        }
+        val untouched = { m: Map<String, String> -> m.filterKeys { it !in ours && it != GLOBAL_DNS } }
+        assertEquals(untouched(before.dns), untouched(dns), "another service's DNS changed")
+    }
+
+    companion object {
+        private val LOWER_HALF4 = setOf("0/1", "0.0.0.0/1")
+        private val UPPER_HALF4 = setOf("128/1", "128.0/1", "128.0.0.0/1")
+        private const val GLOBAL_DNS = "State:/Network/Global/DNS"
+
+        /** `<index> : <address>` inside a `ServerAddresses` array. */
+        private val ARRAY_ENTRY = Regex("""^\s*\d+ : (\S+)$""", RegexOption.MULTILINE)
+
+        private fun stateKey(service: String) = "State:/Network/Service/$service/DNS"
+
+        private fun setupKey(service: String) = "Setup:/Network/Service/$service/DNS"
+
+        private fun interfaceOf(
+            routes: List<String>,
+            destinations: Set<String>,
+        ): String? = routes.firstOrNull { it.substringBefore(' ') in destinations }?.split(' ')?.get(3)
+
+        private fun serverAddresses(shown: String): Set<String> {
+            val array = shown.substringAfter("ServerAddresses : <array> {", "").substringBefore('}')
+            return ARRAY_ENTRY.findAll(array).map { it.groupValues[1] }.toSet()
+        }
+
+        /** `<destination> <gateway> <flags> <netif>`, cloned rows dropped, sorted. */
+        private fun routes(family: String): List<String> =
+            sh("netstat", "-rn", "-f", family)
+                .lines()
+                .map { it.trim().split(Regex("""\s+""")) }
+                .filter { it.size >= 4 && it[0] != "Destination" && it[0] != "Routing" && it[0] != "Internet:" }
+                .filter { it[0] != "Internet6:" && 'W' !in it[2] }
+                .map { it.take(4).joinToString(" ") }
+                .sorted()
+
+        /** Each command's output, one `show` or `list` per key. */
+        private fun scutil(command: String): String {
+            val process = ProcessBuilder("scutil").redirectErrorStream(true).start()
+            process.outputStream.bufferedWriter().use { it.write("$command\n") }
+            val output = process.inputStream.bufferedReader().readText()
+            check(process.waitFor() == 0) { "scutil exited ${process.exitValue()}:\n$output" }
+            return output
+        }
+
+        private fun keys(pattern: String): List<String> =
+            Regex("""subKey \[\d+] = (\S+)""").findAll(scutil("list $pattern")).map { it.groupValues[1] }.toList()
+
+        fun take(): MacHostSnapshot {
+            val global = scutil("show State:/Network/Global/IPv4")
+            val primary =
+                Regex("""PrimaryService : (\S+)""").find(global)?.groupValues?.get(1)
+                    ?: error("no primary IPv4 service:\n$global")
+            val dnsKeys =
+                keys("State:/Network/Service/[^/]+/DNS") + keys("Setup:/Network/Service/[^/]+/DNS") + GLOBAL_DNS
+            val routes4 = routes("inet")
+            return MacHostSnapshot(
+                routes4 = routes4,
+                routes6 = routes("inet6"),
+                dns = dnsKeys.sorted().associateWith { scutil("show $it").trim() },
+                primaryService = primary,
+                defaultGateway = Regex("""Router : (\S+)""").find(global)?.groupValues?.get(1),
+            )
+        }
+    }
+}
+
 /** A command's output, failing on a non-zero exit. */
 private fun sh(vararg command: String): String {
     val process = ProcessBuilder(command.toList()).redirectErrorStream(true).start()
@@ -721,5 +886,29 @@ class WindowsHostSnapshotTest {
                 powershell("@(Get-Command ${cmdlets.joinToString(",")} -ErrorAction SilentlyContinue).Count").trim()
             }.getOrNull()
         return ipv6Loopback && found == cmdlets.size.toString()
+    }
+}
+
+/**
+ * The macOS snapshot against this host, with no tunnel and no privilege:
+ * `netstat` and `scutil` parse, the primary service resolves, and two
+ * snapshots of an idle host agree -- so a broken parser or a row that drifts
+ * on its own fails here rather than half-way through a live run that has
+ * already rerouted the host.
+ */
+class MacHostSnapshotTest {
+    @Test
+    fun aSnapshotOfThisHostReadsRoutesAndDns() {
+        assumeTrue(System.getProperty("os.name").orEmpty().startsWith("Mac"))
+
+        val snapshot = MacHostSnapshot.take()
+
+        assertTrue(snapshot.routes4.any { it.startsWith("127 ") }, "no loopback v4 route:\n${snapshot.routes4}")
+        assertTrue(snapshot.routes6.any { it.startsWith("::1 ") }, "no loopback v6 route:\n${snapshot.routes6}")
+        assertTrue(
+            snapshot.dns.keys.any { snapshot.primaryService in it },
+            "no DNS key for the primary service ${snapshot.primaryService}:\n${snapshot.dns.keys}",
+        )
+        assertEquals(snapshot, MacHostSnapshot.take(), "two snapshots of an idle host differ")
     }
 }

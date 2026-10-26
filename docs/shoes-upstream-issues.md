@@ -19,6 +19,42 @@ client on a Pixel 10 over WiFi.
 
 ---
 
+## 8. macOS: DNS revert loses everything but the resolvers, and pins `Setup:`
+
+> **Open.** Found 2026-10-26 on the first live macOS desktop run, against
+> **shoes 0.8.1** (`shoesd-macos-arm64`). Record:
+> `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`.
+
+**Severity: high** — every session on macOS leaves the host's DNS
+configuration changed after a clean stop, and the change outlives the network
+it was made on.
+
+`host/macos/mod.rs` `read_dns` saves `DnsState::servers(...)` alone, read by
+`DnsStore::read` from `State:/Network/Service/<primary>/DNS`. On revert,
+`DnsStore::write` writes that list to **both** `State:` and `Setup:` as a
+dictionary holding only `ServerAddresses`. Observed on a DHCP Wi-Fi service:
+
+| key | before | after stop |
+|---|---|---|
+| `State:…/DNS` | `ServerAddresses` + `DomainName` | `ServerAddresses` only |
+| `Setup:…/DNS` | `ServerAddresses` = empty array | the `State:` resolvers |
+| `State:/Network/Global/DNS` | `SearchDomains`, `__IF_INDEX__` | neither |
+
+The search domain is gone until the lease renews, and `Setup:` — the user's
+configuration, which overrides DHCP — now pins the resolvers of the network
+the session ran on, so the Mac keeps asking them on the next network it joins
+until preferences are next applied.
+
+**Fix:** what the Linux arm does for `resolv.conf` (`DnsState`'s byte
+replay): record each key separately — its whole dictionary, or that it was
+absent — and restore exactly that. While connected, writing only
+`ServerAddresses` into a copy of each existing dictionary rather than
+replacing it would also keep `DomainName` / `SearchDomains` in force for the
+session. `DnsState` would need a field for the two dictionaries (serialised
+as plists or JSON), so a revert record from 0.8.1 has to keep loading.
+
+---
+
 ## 7. A rule-level block is invisible, and a `/0` mask is not what it reads as
 
 > **Open.** Found 2026-10-23 on the first live desktop run, against

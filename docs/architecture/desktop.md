@@ -83,7 +83,19 @@ reject routes hang off `lo`, not the tunnel device, and outlive it too, so
 the recovery record has to cover them (it does); and shoes logs a rule-level
 drop at debug, which `release_max_level_info` compiles out, so a tunnel that
 "reports Connected, carries nothing" leaves the daemon's log silent and a
-packet capture is the tool. macOS and Windows have still carried nothing.
+packet capture is the tool.
+
+Windows carried traffic on 2026-10-25
+(`docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`), and
+macOS on 2026-10-26 — `shoesd 0.8.1` on Apple silicon against an AmneziaWG
+server, installed through the app's administrator prompt: connect, v4 and v6
+exit addresses changed, counters moved, routes identical after stop. DNS is
+**not** reverted exactly on macOS: the daemon saves only the resolvers and
+writes them back to both the `State:` and `Setup:` keys, dropping
+`DomainName` and pinning `Setup:` — a shoes defect,
+`docs/shoes-upstream-issues.md` §8, which keeps `LiveTunnelTest` red there
+(`docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`). The
+macOS launchd label is `com.shoesproxy.daemon`.
 
 ## Status indicator
 
