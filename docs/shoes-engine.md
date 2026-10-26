@@ -131,9 +131,12 @@ YAML *accepted*:
   discarding datagrams it had already dequeued, and lets the netstack exit when
   its tunnel is gone rather than polling smoltcp at 100 Hz forever — a wakeup
   source that never stopped, on a phone.
-- WireGuard and AmneziaWG configs are stored as their `.conf` text in
-  `SavedConfig.shareLink` and edited through `WireGuardFields` (the protocol
-  dropdown offers both), not the share-link form. `writeWireGuardConfig` is
+- WireGuard and AmneziaWG configs are stored as pasted in
+  `SavedConfig.shareLink` — their `.conf` text, or the JSON the Amnezia client
+  exports (`"type": "awg"`, snake_case keys, a `peers` array), which
+  `parseAmneziaJsonConfig` reads into the same `[Interface]`/`[Peer]` keys and
+  hands to the INI parser's second half — and edited through `WireGuardFields`
+  (the protocol dropdown offers both), not the share-link form. `writeWireGuardConfig` is
   the mirror of `parseWireGuardConfig` and the third place the
   write-by-omission rule applies, after the parser and `ShoesConfigGenerator`.
   A config with every obfuscation field at its default writes plain WireGuard

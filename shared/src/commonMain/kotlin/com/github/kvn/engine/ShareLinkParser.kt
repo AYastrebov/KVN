@@ -24,6 +24,8 @@ private val REMOVED_SCHEMES =
  * - Share links: `vless://`, `ss://`, `hy2://` / `hysteria2://`, `naive+https://`,
  *   `mierus://`
  * - WireGuard/AmneziaWG INI config (starts with `[Interface]`)
+ * - WireGuard/AmneziaWG JSON config as the Amnezia client exports it (starts
+ *   with `{`; see [parseAmneziaJsonConfig])
  *
  * Throws [RemovedProtocolException] for a dropped protocol, or plain
  * [IllegalArgumentException] on malformed or never-supported input.
@@ -44,6 +46,7 @@ fun parseShareLink(link: String): ServerConfig {
         trimmed.startsWith("mierus://") || trimmed.startsWith("mieru://") ->
             parseMieruUrl(trimmed)
         trimmed.startsWith("[Interface]", ignoreCase = true) -> parseWireGuardConfig(trimmed)
+        trimmed.startsWith("{") -> parseAmneziaJsonConfig(trimmed)
         else -> throw IllegalArgumentException(
             "Unsupported protocol or config format",
         )

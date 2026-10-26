@@ -34,6 +34,20 @@ fun parseWireGuardConfig(
     tag: String? = null,
 ): ServerConfig {
     val (iface, peer) = parseIniSections(text)
+    return buildWireGuardConfig(iface, peer, tag)
+}
+
+/**
+ * The config for an `[Interface]` and a `[Peer]` section already split into
+ * their keys — the INI parser's second half, shared with
+ * [parseAmneziaJsonConfig], which reads the same keys out of JSON. Key names
+ * are the INI ones (`PrivateKey`, `Jc`, `H1`, …).
+ */
+internal fun buildWireGuardConfig(
+    iface: Map<String, String>,
+    peer: Map<String, String>,
+    tag: String?,
+): ServerConfig {
     val common = CommonFields(iface, peer, tag)
 
     // AmneziaWG 2.0 always carries H1-H4, but a 3.0 config may omit them (shoes
@@ -78,77 +92,84 @@ private class CommonFields(
     peer: Map<String, String>,
     val tag: String?,
 ) {
-    val privateKey = iface["PrivateKey"]
-        ?: throw IllegalArgumentException("Missing PrivateKey in [Interface]")
-    val addresses = iface["Address"]?.split(",")?.map { it.trim() }
-        ?: throw IllegalArgumentException("Missing Address in [Interface]")
+    val privateKey =
+        iface["PrivateKey"]
+            ?: throw IllegalArgumentException("Missing PrivateKey in [Interface]")
+    val addresses =
+        iface["Address"]?.split(",")?.map { it.trim() }
+            ?: throw IllegalArgumentException("Missing Address in [Interface]")
     val mtu = iface["MTU"]?.toIntOrNull() ?: DEFAULT_MTU
-    val publicKey = peer["PublicKey"]
-        ?: throw IllegalArgumentException("Missing PublicKey in [Peer]")
+    val publicKey =
+        peer["PublicKey"]
+            ?: throw IllegalArgumentException("Missing PublicKey in [Peer]")
     val presharedKey = peer["PresharedKey"]
-    val allowedIps = peer["AllowedIPs"]?.split(",")?.map { it.trim() }
-        ?: listOf("0.0.0.0/0", "::/0")
+    val allowedIps =
+        peer["AllowedIPs"]?.split(",")?.map { it.trim() }
+            ?: listOf("0.0.0.0/0", "::/0")
 
     // AmneziaWG 3.0 allows a range here in place of WireGuard's scalar.
     private val keepaliveRaw = peer["PersistentKeepalive"]
     val keepalive = keepaliveRaw?.toIntOrNull()
     val keepaliveRange = keepaliveRaw?.takeIf { it.isNotBlank() && it.toIntOrNull() == null }
 
-    val endpoint = parseEndpoint(
-        peer["Endpoint"] ?: throw IllegalArgumentException("Missing Endpoint in [Peer]"),
-    )
+    val endpoint =
+        parseEndpoint(
+            peer["Endpoint"] ?: throw IllegalArgumentException("Missing Endpoint in [Peer]"),
+        )
 
-    fun toWireGuard() = WireGuardConfig(
-        privateKey = privateKey,
-        peerPublicKey = publicKey,
-        presharedKey = presharedKey,
-        localAddresses = addresses,
-        allowedIps = allowedIps,
-        persistentKeepalive = keepalive,
-        mtu = mtu,
-        host = endpoint.first,
-        port = endpoint.second,
-        tag = tag,
-    )
+    fun toWireGuard() =
+        WireGuardConfig(
+            privateKey = privateKey,
+            peerPublicKey = publicKey,
+            presharedKey = presharedKey,
+            localAddresses = addresses,
+            allowedIps = allowedIps,
+            persistentKeepalive = keepalive,
+            mtu = mtu,
+            host = endpoint.first,
+            port = endpoint.second,
+            tag = tag,
+        )
 
-    fun toAmneziaWg(iface: Map<String, String>) = AmneziaWgConfig(
-        privateKey = privateKey,
-        peerPublicKey = publicKey,
-        presharedKey = presharedKey,
-        localAddresses = addresses,
-        allowedIps = allowedIps,
-        persistentKeepalive = keepalive,
-        mtu = mtu,
-        jc = iface["Jc"]?.toIntOrNull() ?: 0,
-        jmin = iface["Jmin"]?.toIntOrNull() ?: 0,
-        jmax = iface["Jmax"]?.toIntOrNull() ?: 0,
-        s1 = iface["S1"]?.toIntOrNull() ?: 0,
-        s2 = iface["S2"]?.toIntOrNull() ?: 0,
-        s3 = iface["S3"]?.toIntOrNull() ?: 0,
-        s4 = iface["S4"]?.toIntOrNull() ?: 0,
-        h1 = iface.amneziaValue("H1"),
-        h2 = iface.amneziaValue("H2"),
-        h3 = iface.amneziaValue("H3"),
-        h4 = iface.amneziaValue("H4"),
-        i1 = iface.amneziaValue("I1"),
-        i2 = iface.amneziaValue("I2"),
-        i3 = iface.amneziaValue("I3"),
-        i4 = iface.amneziaValue("I4"),
-        i5 = iface.amneziaValue("I5"),
-        headerProtectionKey = iface.amneziaValue("HeaderProtectionKey"),
-        contentPaddingAddition = iface.amneziaValue("ContentPaddingAddition"),
-        rekeyAfterTime = iface.amneziaValue("RekeyAfterTime"),
-        rekeyTimeout = iface.amneziaValue("RekeyTimeout"),
-        rejectAfterTime = iface.amneziaValue("RejectAfterTime"),
-        keepaliveTimeout = iface.amneziaValue("KeepaliveTimeout"),
-        maxHandshakeAttempts = iface.amneziaValue("MaxHandshakeAttempts"),
-        persistentKeepaliveInterval = keepaliveRange,
-        randomTrailers = iface.amneziaFlag("RandomTrailers"),
-        disableCookies = iface.amneziaFlag("DisableCookies"),
-        host = endpoint.first,
-        port = endpoint.second,
-        tag = tag,
-    )
+    fun toAmneziaWg(iface: Map<String, String>) =
+        AmneziaWgConfig(
+            privateKey = privateKey,
+            peerPublicKey = publicKey,
+            presharedKey = presharedKey,
+            localAddresses = addresses,
+            allowedIps = allowedIps,
+            persistentKeepalive = keepalive,
+            mtu = mtu,
+            jc = iface["Jc"]?.toIntOrNull() ?: 0,
+            jmin = iface["Jmin"]?.toIntOrNull() ?: 0,
+            jmax = iface["Jmax"]?.toIntOrNull() ?: 0,
+            s1 = iface["S1"]?.toIntOrNull() ?: 0,
+            s2 = iface["S2"]?.toIntOrNull() ?: 0,
+            s3 = iface["S3"]?.toIntOrNull() ?: 0,
+            s4 = iface["S4"]?.toIntOrNull() ?: 0,
+            h1 = iface.amneziaValue("H1"),
+            h2 = iface.amneziaValue("H2"),
+            h3 = iface.amneziaValue("H3"),
+            h4 = iface.amneziaValue("H4"),
+            i1 = iface.amneziaValue("I1"),
+            i2 = iface.amneziaValue("I2"),
+            i3 = iface.amneziaValue("I3"),
+            i4 = iface.amneziaValue("I4"),
+            i5 = iface.amneziaValue("I5"),
+            headerProtectionKey = iface.amneziaValue("HeaderProtectionKey"),
+            contentPaddingAddition = iface.amneziaValue("ContentPaddingAddition"),
+            rekeyAfterTime = iface.amneziaValue("RekeyAfterTime"),
+            rekeyTimeout = iface.amneziaValue("RekeyTimeout"),
+            rejectAfterTime = iface.amneziaValue("RejectAfterTime"),
+            keepaliveTimeout = iface.amneziaValue("KeepaliveTimeout"),
+            maxHandshakeAttempts = iface.amneziaValue("MaxHandshakeAttempts"),
+            persistentKeepaliveInterval = keepaliveRange,
+            randomTrailers = iface.amneziaFlag("RandomTrailers"),
+            disableCookies = iface.amneziaFlag("DisableCookies"),
+            host = endpoint.first,
+            port = endpoint.second,
+            tag = tag,
+        )
 }
 
 /** WireGuard's conventional default when the config does not say. */
