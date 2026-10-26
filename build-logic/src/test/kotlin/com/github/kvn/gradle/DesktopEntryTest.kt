@@ -55,6 +55,7 @@ class DesktopEntryTest {
 
     /** The spec filter, run through a shell as rpmrebuild runs it, on the scriptlet jpackage writes. */
     @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.LINUX)
     fun theUninstallScriptletOnlyRemovesTheEntryOnARealRemoval() {
         val preun =
             listOf(
