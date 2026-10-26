@@ -143,12 +143,16 @@ class DesktopPackagingPlugin : Plugin<Project> {
             }
         } else {
             project.tasks.register(target.fixTaskName, FixDaemonExecuteBitInLinuxPackage::class.java) {
-                description = "Restore the bundled daemon's execute bit inside ${target.packagingTaskName}'s package"
+                description =
+                    "Restore the bundled daemon's execute bit and the menu entry's window class " +
+                    "inside ${target.packagingTaskName}'s package"
                 packageDir.set(outputDir)
                 format.set(target.format)
                 installRoot.set(ext.installRoot)
                 daemonBinaryName.set(ext.daemonBinaryName)
                 this.requireDaemon.set(requireDaemon)
+                appName.set(ext.appName)
+                windowClass.set(ext.mainClass.map(::awtWindowClass))
             }
         }
     }
