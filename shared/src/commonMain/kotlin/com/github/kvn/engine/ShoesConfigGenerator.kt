@@ -100,7 +100,7 @@ object ShoesConfigGenerator {
             // neither shape ever contains a /0.
             appendMaskRule(if (carryIpv6) IPV4_HALVES + IPV6_HALVES else IPV4_HALVES, action = "allow")
             appendLine("      client_chain:")
-            appendLine("        address: \"${config.host}:${config.port}\"")
+            appendLine("        address: ${yamlString("${config.host}:${config.port}")}")
             appendLine("        protocol:")
             appendClientChain(config, indent = "          ")
             // QUIC-native protocols own their transport, so their TLS options sit
@@ -131,7 +131,7 @@ object ShoesConfigGenerator {
         action: String,
     ) {
         appendLine("    - masks:")
-        masks.forEach { appendLine("        - \"$it\"") }
+        masks.forEach { appendLine("        - ${yamlString(it)}") }
         appendLine("      action: $action")
     }
 
@@ -141,7 +141,7 @@ object ShoesConfigGenerator {
     ) {
         if (config !is Hysteria2Config) return
         appendLine("${indent}quic_settings:")
-        appendLine("$indent  sni_hostname: \"${config.sni ?: config.host}\"")
+        appendLine("$indent  sni_hostname: ${yamlString(config.sni ?: config.host)}")
         appendLine("$indent  verify: ${config.verify}")
     }
 
@@ -185,7 +185,7 @@ object ShoesConfigGenerator {
         indent: String,
     ) {
         appendLine("${indent}type: vless")
-        appendLine("${indent}user_id: \"${config.uuid}\"")
+        appendLine("${indent}user_id: ${yamlString(config.uuid)}")
         appendLine("${indent}udp_enabled: true")
     }
 
@@ -197,8 +197,8 @@ object ShoesConfigGenerator {
     ) {
         // Shadowsocks has its own encryption — no outer TLS/REALITY needed
         appendLine("${indent}type: shadowsocks")
-        appendLine("${indent}cipher: \"${config.method}\"")
-        appendLine("${indent}password: \"${config.password}\"")
+        appendLine("${indent}cipher: ${yamlString(config.method)}")
+        appendLine("${indent}password: ${yamlString(config.password)}")
     }
 
     // --- Hysteria2 ---
@@ -208,19 +208,19 @@ object ShoesConfigGenerator {
         indent: String,
     ) {
         appendLine("${indent}type: hysteria2")
-        appendLine("${indent}password: \"${config.password}\"")
+        appendLine("${indent}password: ${yamlString(config.password)}")
         if (!config.udpEnabled) appendLine("${indent}udp_enabled: false")
         config.obfsPassword?.let {
             appendLine("${indent}obfs:")
             appendLine("$indent  type: salamander")
-            appendLine("$indent  password: \"$it\"")
+            appendLine("$indent  password: ${yamlString(it)}")
         }
         // No interval: the multi-port authority carries no place for one, and
         // shoes' own default (30 s, floor 5 s) is upstream's. Writing a number
         // we invented would be a wire-behaviour decision made by accident.
         config.portHopping?.let {
             appendLine("${indent}port_hopping:")
-            appendLine("$indent  ports: \"$it\"")
+            appendLine("$indent  ports: ${yamlString(it)}")
         }
     }
 
@@ -235,8 +235,8 @@ object ShoesConfigGenerator {
         indent: String,
     ) {
         appendLine("${indent}type: mieru")
-        appendLine("${indent}username: \"${config.username}\"")
-        appendLine("${indent}password: \"${config.password}\"")
+        appendLine("${indent}username: ${yamlString(config.username)}")
+        appendLine("${indent}password: ${yamlString(config.password)}")
     }
 
     // --- Shared layers ---
@@ -247,7 +247,7 @@ object ShoesConfigGenerator {
         vision: Boolean = false,
     ) {
         appendLine("${indent}type: tls")
-        sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
+        sni?.let { appendLine("${indent}sni_hostname: ${yamlString(it)}") }
         appendLine("${indent}verify: true")
         if (vision) appendLine("${indent}vision: true")
         appendLine("${indent}protocol:")
@@ -260,9 +260,9 @@ object ShoesConfigGenerator {
         vision: Boolean = false,
     ) {
         appendLine("${indent}type: reality")
-        appendLine("${indent}public_key: \"${reality.publicKey}\"")
-        appendLine("${indent}short_id: \"${reality.shortId}\"")
-        sni?.let { appendLine("${indent}sni_hostname: \"$it\"") }
+        appendLine("${indent}public_key: ${yamlString(reality.publicKey)}")
+        appendLine("${indent}short_id: ${yamlString(reality.shortId)}")
+        sni?.let { appendLine("${indent}sni_hostname: ${yamlString(it)}") }
         if (vision) appendLine("${indent}vision: true")
         appendLine("${indent}protocol:")
     }
@@ -276,13 +276,13 @@ object ShoesConfigGenerator {
         // NaiveProxy requires TLS with ALPN h2 (HTTP/2 CONNECT)
         appendLine("${indent}type: tls")
         val sni = config.sni ?: config.host
-        appendLine("${indent}sni_hostname: \"$sni\"")
+        appendLine("${indent}sni_hostname: ${yamlString(sni)}")
         appendLine("${indent}verify: true")
         appendLine("${indent}alpn_protocols: [\"h2\"]")
         appendLine("${indent}protocol:")
         appendLine("$indent  type: naiveproxy")
-        appendLine("$indent  username: \"${config.username}\"")
-        appendLine("$indent  password: \"${config.password}\"")
+        appendLine("$indent  username: ${yamlString(config.username)}")
+        appendLine("$indent  password: ${yamlString(config.password)}")
     }
 
     // --- WireGuard ---
@@ -292,9 +292,9 @@ object ShoesConfigGenerator {
         indent: String,
     ) {
         appendLine("${indent}type: wireguard")
-        appendLine("${indent}private_key: \"${config.privateKey}\"")
-        appendLine("${indent}peer_public_key: \"${config.peerPublicKey}\"")
-        config.presharedKey?.let { appendLine("${indent}preshared_key: \"$it\"") }
+        appendLine("${indent}private_key: ${yamlString(config.privateKey)}")
+        appendLine("${indent}peer_public_key: ${yamlString(config.peerPublicKey)}")
+        config.presharedKey?.let { appendLine("${indent}preshared_key: ${yamlString(it)}") }
         appendAddressList(indent, "local_addresses", config.localAddresses)
         appendAddressList(indent, "allowed_ips", config.allowedIps)
         config.persistentKeepalive?.let { appendLine("${indent}persistent_keepalive: $it") }
@@ -308,9 +308,9 @@ object ShoesConfigGenerator {
         indent: String,
     ) {
         appendLine("${indent}type: amneziawg")
-        appendLine("${indent}private_key: \"${config.privateKey}\"")
-        appendLine("${indent}peer_public_key: \"${config.peerPublicKey}\"")
-        config.presharedKey?.let { appendLine("${indent}preshared_key: \"$it\"") }
+        appendLine("${indent}private_key: ${yamlString(config.privateKey)}")
+        appendLine("${indent}peer_public_key: ${yamlString(config.peerPublicKey)}")
+        config.presharedKey?.let { appendLine("${indent}preshared_key: ${yamlString(it)}") }
         appendAddressList(indent, "local_addresses", config.localAddresses)
         appendAddressList(indent, "allowed_ips", config.allowedIps)
         config.persistentKeepalive?.let { appendLine("${indent}persistent_keepalive: $it") }
@@ -323,10 +323,10 @@ object ShoesConfigGenerator {
         appendLine("$indent  s2: ${config.s2}")
         appendLine("$indent  s3: ${config.s3}")
         appendLine("$indent  s4: ${config.s4}")
-        config.h1.ifSet { appendLine("$indent  h1: \"$it\"") }
-        config.h2.ifSet { appendLine("$indent  h2: \"$it\"") }
-        config.h3.ifSet { appendLine("$indent  h3: \"$it\"") }
-        config.h4.ifSet { appendLine("$indent  h4: \"$it\"") }
+        config.h1.ifSet { appendLine("$indent  h1: ${yamlString(it)}") }
+        config.h2.ifSet { appendLine("$indent  h2: ${yamlString(it)}") }
+        config.h3.ifSet { appendLine("$indent  h3: ${yamlString(it)}") }
+        config.h4.ifSet { appendLine("$indent  h4: ${yamlString(it)}") }
         appendAmneziaWg3(config, "$indent  ")
     }
 
@@ -370,7 +370,7 @@ object ShoesConfigGenerator {
             "max_handshake_attempts" to config.maxHandshakeAttempts,
             "persistent_keepalive_interval" to config.persistentKeepaliveInterval,
         ).forEach { (key, value) ->
-            value.ifSet { appendLine("$indent$key: \"$it\"") }
+            value.ifSet { appendLine("$indent$key: ${yamlString(it)}") }
         }
         if (config.randomTrailers) appendLine("${indent}random_trailers: true")
         if (config.disableCookies) appendLine("${indent}disable_cookies: true")
@@ -391,10 +391,10 @@ object ShoesConfigGenerator {
         addresses: List<String>,
     ) {
         if (addresses.size == 1) {
-            appendLine("$indent$key: \"${addresses.first()}\"")
+            appendLine("$indent$key: ${yamlString(addresses.first())}")
         } else {
             appendLine("$indent$key:")
-            addresses.forEach { appendLine("$indent  - \"$it\"") }
+            addresses.forEach { appendLine("$indent  - ${yamlString(it)}") }
         }
     }
 
@@ -408,14 +408,57 @@ object ShoesConfigGenerator {
             }
         appendLine("  dns:")
         appendLine("    servers:")
-        appendLine("      - url: \"$url\"")
+        appendLine("      - url: ${yamlString(url)}")
         // server_name: TLS SNI when the certificate is not issued to the IP.
         // Documented DnsServerSpec field; presets never need it (their certs
         // cover their IPs).
         if (dns is DnsChoice.Custom) {
-            dns.tlsName?.let { appendLine("        server_name: \"$it\"") }
+            dns.tlsName?.let { appendLine("        server_name: ${yamlString(it)}") }
         }
         appendLine("        ip_strategy: ipv4_then_ipv6")
         appendLine("        timeout_secs: 5")
     }
 }
+
+/**
+ * [value] as a YAML double-quoted scalar, escaped.
+ *
+ * Every value in the engine config comes from a share link or a pasted
+ * config — a password, a user name, a host, an AmneziaWG signature — and was
+ * once written between quotes as is. A `"` closed the scalar and a line break
+ * started a new entry, so a value could write config of its own: a
+ * percent-encoded `%22%0A` in a `naive+https://` or `mierus://` password, an
+ * escaped `\n` in a JSON export, enough to add a top-level entry such as an
+ * inbound listener, which KVN must never emit. Escaped here, at the one place
+ * values meet YAML, rather than validated at each of the parsers that feed it.
+ *
+ * The escapes are YAML's own and JSON-compatible: backslash, quote, the C0
+ * controls and DEL, and the three code points YAML 1.1 reads as line breaks
+ * (U+0085, U+2028, U+2029).
+ */
+internal fun yamlString(value: String): String =
+    buildString(value.length + 2) {
+        append('"')
+        for (c in value) {
+            when (c) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else ->
+                    if (c < ' ' || c in ESCAPED_CODE_POINTS) {
+                        append("\\u").append(c.code.toString(HEX_RADIX).padStart(UNICODE_ESCAPE_WIDTH, '0'))
+                    } else {
+                        append(c)
+                    }
+            }
+        }
+        append('"')
+    }
+
+/** DEL, and the three code points YAML 1.1 reads as line breaks; the C0 controls are a range check. */
+private val ESCAPED_CODE_POINTS = setOf('\u007f', '\u0085', '\u2028', '\u2029')
+
+private const val HEX_RADIX = 16
+private const val UNICODE_ESCAPE_WIDTH = 4
