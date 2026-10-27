@@ -2,8 +2,8 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
-Each section carries its own status note; **KVN pins shoes 0.8.1** as of
-2026-10-24, and no measurement in this file has been repeated against it.
+Each section carries its own status note; **KVN pins shoes 0.8.2** as of
+2026-10-27, and only §8 has been measured against it.
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
 > fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
@@ -19,16 +19,37 @@ client on a Pixel 10 over WiFi.
 
 ---
 
+## 9. macOS: upgrading the daemon in place can leave none running
+
+> **Open.** Found 2026-10-27 upgrading `shoesd` 0.8.1 to 0.8.2 with
+> `sudo shoesd install`.
+
+**Severity: medium** — an upgrade over a running daemon can end with the new
+binary installed and no daemon at all, and the app then offers a fresh
+install as though none existed.
+
+`install.rs` (macOS) runs `launchctl bootout system/com.shoesproxy.daemon`,
+ignoring its result, and then `launchctl bootstrap system <plist>` straight
+away. Observed: the first run failed with `Bootstrap failed: 5: Input/output
+error` after the bootout had removed the old job; the second failed the same
+way with `launchctl print` already reporting no such service; the third
+succeeded. So the job disappearing is not the condition launchd waits on, and
+polling for it alone would not have helped the second attempt.
+
+**Fix:** retry `bootstrap` on exit status 5 for a few seconds with a short
+backoff, and report the last error only if it never succeeds. Worth a
+`launchctl print` afterwards so a failed install says "installed, not
+running" rather than leaving it to be discovered.
+
+---
+
 ## 8. macOS: DNS revert loses everything but the resolvers, and pins `Setup:`
 
-> **Open — fix written, not released, not yet run live.** Found 2026-10-26
-> on the first live macOS desktop run, against **shoes 0.8.1**
-> (`shoesd-macos-arm64`). Record:
-> `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`. Fix:
-> shoes branch `fix/macos-dns-revert` (`d4e9d136`) — both keys snapshotted
-> whole into `DnsState::store_keys` and restored exactly; daemon tests and
-> gate green, the revert itself unverified until a build of it is installed
-> and `LiveTunnelTest` passes on macOS.
+> **Resolved upstream in shoes 0.8.2** (2026-10-26, AYastrebov/shoes#110).
+> Found 2026-10-26 on the first live macOS desktop run, against 0.8.1.
+> Verified 2026-10-27: `LiveTunnelTest` passes on macOS with every DNS key
+> back exactly. Record:
+> `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`.
 
 **Severity: high** — every session on macOS leaves the host's DNS
 configuration changed after a clean stop, and the change outlives the network
@@ -109,7 +130,7 @@ Two facts of `src/address.rs` / `src/client_proxy_selector.rs` combined:
 
 > **Landed in shoes 0.5.2** (2026-10-10, PR 47), and none of the three
 > accommodations below were taken: rotation is unconditional, the cap is
-> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.8.1
+> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.8.2
 > and still rotates at 1 MiB on both platforms, so the host's rotation fires
 > first and the engine's almost never does. The cost of the rare case where it
 > does is one lost previous segment; nothing corrupts, because a rename does

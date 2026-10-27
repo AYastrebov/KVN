@@ -7,12 +7,13 @@ other, and the first packet either carried.
 
 **Verdict:** the macOS desktop client installs its daemon through the app's
 own dialog and the administrator prompt, connects through an AmneziaWG
-server, carries IPv4 and IPv6, and reverts its routes exactly. **DNS is not
-reverted exactly** — a defect in `shoesd` 0.8.1's macOS DNS backend, recorded
-as `docs/shoes-upstream-issues.md` §8 and left open here: `LiveTunnelTest`
-stays red on this host until shoes fixes it. The connect / revert checks are
-repeatable as `desktopApp`'s opt-in `LiveTunnelTest`, which now snapshots a
-macOS host as well as Linux and Windows ones.
+server, carries IPv4 and IPv6, and reverts its routes exactly. On 0.8.1
+**DNS was not reverted exactly** — a defect in `shoesd`'s macOS DNS backend,
+`docs/shoes-upstream-issues.md` §8. shoes 0.8.2 fixes it, and the re-run on
+2026-10-27 (below) passes `LiveTunnelTest` with routes *and* every DNS key
+back exactly. The connect / revert checks are repeatable as `desktopApp`'s
+opt-in `LiveTunnelTest`, which now snapshots a macOS host as well as Linux and
+Windows ones.
 
 ## Host
 
@@ -91,13 +92,51 @@ reboot), and a second `apply` with no changes did not end it. Turning Wi-Fi
 off and on did not either. Use the `apply` alone, then rejoin the network or
 reboot, rather than `ipconfig set`.
 
+## Re-run on shoes 0.8.2 (2026-10-27)
+
+shoes 0.8.2 carries each DNS key whole in the revert record and restores
+exactly that (AYastrebov/shoes#110). KVN pins it; the daemon was upgraded
+in place with `sudo shoesd install` from the rebuilt app image.
+
+**`LiveTunnelTest` passes.** Exit addresses changed (v4 and v6, the v6 one
+in 511 ms), counters moved (up 96 915 B, down 191 788 B), `utun13` again,
+and after stop the routes and every DNS key equal the snapshot taken before.
+Read by hand afterwards: `State:` still carries `DomainName`; `Setup:` is
+absent, as it was — the session wrote it and the revert removed it rather
+than leaving the lease's resolvers there; the global DNS has its
+`SearchDomains` and `__IF_INDEX__` back. Those are exactly the three fields
+0.8.1 lost.
+
+The first attempt failed at `Start` with "no primary IPv4 service": the
+interface was at that moment leaving the temporary `DHCP-en0` service the
+hand restore above had put it on, and `State:/Network/Global/IPv4` was
+briefly absent. Nothing was applied, the host was untouched, and the next
+attempt ran on the Wi-Fi service proper. A start during a network change is
+refused rather than half-applied, which is the right failure.
+
+Two defects found on the way, neither in the tunnel:
+
+- **A shoes bump left the old daemon in the app image.** Compose does not
+  fingerprint `prepareAppResources`' output on the jpackage tasks, so with
+  0.8.2 staged, `createDistributable` stayed up to date with 0.8.1 inside
+  `KVN.app` — and a dmg built from it would have shipped the defect 0.8.2
+  fixes. Fixed in the packaging plugin (`AppResourcesInput.kt`): every task
+  that runs jpackage over the staging declares it as an input. Verified by
+  swapping the daemon both ways.
+- **Upgrading the daemon in place can leave none running.** `shoesd install`
+  over a running daemon failed twice with `launchctl bootstrap … Bootstrap
+  failed: 5: Input/output error`, after its `bootout` had already removed the
+  old job: the new binary was in place and nothing ran. The third attempt
+  succeeded. The second failure came with `launchctl print` already reporting
+  no job, so waiting for the job to disappear is not enough; the bootstrap
+  needs a retry. `docs/shoes-upstream-issues.md` §9.
+
 ## Not run
 
 Everything the Windows run covered beyond connect / carry / revert: crash
 recovery under launchd, adoption on relaunch, the tray indicator, and a
-connect from the app's own UI. Each is another session through the same DNS
-backend, so each would leave the host's DNS altered the same way; they wait
-for the shoes fix.
+connect from the app's own UI. They no longer wait on DNS; they are simply
+the next run.
 
 Also not measured: a packet capture to prove nothing leaks on port 53 outside
 the tunnel while connected.
