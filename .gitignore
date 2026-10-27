@@ -10,6 +10,10 @@ captures
 .externalNativeBuild
 .cxx
 local.properties
+# A 1Password Environment mounted as a local .env (the release signing
+# secrets, see docs/architecture/android.md). A pipe the desktop app serves,
+# not a file, but never something to commit.
+.env
 xcuserdata/
 Pods/
 *.jks
