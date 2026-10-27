@@ -19,6 +19,19 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   default too), hands the descriptor to `ShoesSession` — which holds the
   shoes handle and the TUN `ParcelFileDescriptor` — and emits `Running` once
   `ShoesNative.start` has returned a handle, `Traffic` from its callback.
+  Engine death is polled, not pushed: shoes' JNI start takes no stopped
+  callback, so `LivenessWatch` asks `ShoesNative.isRunning()` every 2 s
+  while a session is registered. When shoes has stopped on its own, the
+  engine releases that session as a stop would and only then emits `Died`
+  with `getLastError()`. The controller forgets a dead session without
+  stopping it, and a service whose TUN is still established cannot end.
+  `SessionRegistry` keeps the session and its watch: a requested stop ends
+  the watch before it stops shoes, so a check landing mid-stop never
+  reports a death, and waits for a death already being reported, so it is
+  emitted before the controller can start a newer session. The controller
+  still consumes events asynchronously, so a collector lagging behind a
+  whole reconnect could take that death for the newer session; that gap is
+  the controller's, the same one every engine event has.
   `resolvesProxy` is true: the controller pre-resolves the proxy before the
   TUN is installed (a DNS lookup through a tunnel that does not exist yet
   would loop) and the engine's config carries that literal, hostname kept as
