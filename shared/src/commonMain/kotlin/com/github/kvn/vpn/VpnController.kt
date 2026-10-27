@@ -2,7 +2,7 @@ package com.github.kvn.vpn
 
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.VpnState
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -17,6 +17,17 @@ sealed class VpnWarning {
      * action, and any Error reason from outside the app.
      */
     data object NotificationPermissionDenied : VpnWarning()
+
+    /**
+     * A stop the engine answered without confirming it released the tunnel
+     * device — shoes' `StopOutcome::TimedOut`. The host's routes and DNS
+     * were still put back, so Disconnected is the truth for traffic; the
+     * device is what is unconfirmed, and the next start finishes the
+     * cleanup before it applies anything. Said rather than swallowed, so a
+     * connection that then misbehaves has its explanation on screen and in
+     * the log.
+     */
+    data object DeviceReleaseUnconfirmed : VpnWarning()
 }
 
 /**
@@ -39,8 +50,13 @@ interface VpnController {
      * Non-fatal warnings meant for transient UI display (Snackbar). Carries
      * identity only — the UI translates each variant to a localized string.
      * Platforms with nothing to warn about expose a never-emitting flow.
+     *
+     * A `Flow` rather than a `SharedFlow`, so an implementation may hold a
+     * warning until a screen takes it: the one that shows these leaves
+     * composition whenever Settings or Logs is open, and a hot flow with no
+     * subscriber drops what it is given.
      */
-    val warnings: SharedFlow<VpnWarning>
+    val warnings: Flow<VpnWarning>
 
     /** Start (or re-start) the tunnel using the given VLESS URL. */
     fun start(

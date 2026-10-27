@@ -5,9 +5,11 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.TunnelPlan
+import com.github.kvn.vpn.VpnWarning
 import io.grpc.StatusException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -40,6 +42,7 @@ import shoes.daemon.v1.Status
 import shoes.daemon.v1.StatusRequest
 import shoes.daemon.v1.StatusState
 import shoes.daemon.v1.StopReply
+import shoes.daemon.v1.StopReplyOutcome
 import shoes.daemon.v1.StopRequest
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -152,6 +155,10 @@ class ShoesDaemonEngineTest {
      */
     private val activeStatsCollectors = AtomicInteger(0)
 
+    /** What the daemon answers a Stop with. */
+    @Volatile
+    private var stopOutcome: StopReplyOutcome = StopReplyOutcome.RELEASED
+
     private val name = InProcessServerBuilder.generateName()
     private val server =
         InProcessServerBuilder
@@ -169,7 +176,8 @@ class ShoesDaemonEngineTest {
                         return StartReply.getDefaultInstance()
                     }
 
-                    override suspend fun stop(request: StopRequest): StopReply = StopReply.getDefaultInstance()
+                    override suspend fun stop(request: StopRequest): StopReply =
+                        StopReply.newBuilder().setOutcome(stopOutcome).build()
 
                     override fun watchStatus(request: StatusRequest): Flow<Status> {
                         watchStatusAttempts.incrementAndGet()
@@ -544,6 +552,40 @@ class ShoesDaemonEngineTest {
                 testScheduler.currentTime > SHORT_BACKOFF_MS * rounds * 2,
                 "$rounds resubscribe attempts in ${testScheduler.currentTime} ms of virtual time is not backing off",
             )
+        }
+
+    /**
+     * shoes' TIMED_OUT: the daemon reverted routes and DNS but the engine
+     * did not confirm it released the device. A successful stop, so no
+     * throw — but said, not swallowed, which it was until this test.
+     */
+    @Test
+    fun aStopTheDaemonCouldNotConfirmIsAWarningNotAFailure() =
+        runTest {
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
+            val warnings = mutableListOf<VpnWarning>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { engine.warnings.toList(warnings) }
+            stopOutcome = StopReplyOutcome.TIMED_OUT
+
+            engine.start(session())
+            engine.stop()
+            awaitCondition { warnings.isNotEmpty() }
+
+            assertEquals(listOf<VpnWarning>(VpnWarning.DeviceReleaseUnconfirmed), warnings)
+        }
+
+    @Test
+    fun aReleasedStopWarnsOfNothing() =
+        runTest {
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
+            val warnings = mutableListOf<VpnWarning>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { engine.warnings.toList(warnings) }
+
+            engine.start(session())
+            engine.stop()
+            runCurrent()
+
+            assertTrue(warnings.isEmpty())
         }
 
     @Test
