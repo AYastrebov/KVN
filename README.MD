@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="desktopApp/appIcons/LinuxIcon.png" alt="KVN" width="120" />
-
-# KVN
+<img src="docs/images/kvn-logo.svg" alt="KVN" width="380" />
 
 **A privacy-first proxy client for Android, iOS, macOS, Linux and Windows.**
 
