@@ -25,8 +25,11 @@ engine, so another app on the device has nothing to connect to.
 ### Private by default
 
 - KVN opens no SOCKS or HTTP listener on any platform.
-- DNS lookups travel inside the tunnel to the resolver you pick: Cloudflare,
-  Google or Quad9, or your own over plain DNS, DoT or DoH.
+- App DNS queries travel through the tunnel to the resolver you pick:
+  Cloudflare, Google, Quad9 or your own. These queries use plain DNS inside
+  the tunnel; DoT and DoH settings apply to the engine's own lookups.
+  On Android and desktop, the proxy hostname is resolved by the system
+  before tunnel startup, which can happen in plaintext.
 - Private and loopback addresses are never sent to the proxy server.
 - IPv6 goes through the tunnel where the platform can carry it. Where it
   can't, KVN blocks it.
