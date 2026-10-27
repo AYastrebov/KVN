@@ -5,10 +5,15 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ArchiveOperations
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import java.io.File
 import java.io.InputStream
@@ -66,8 +71,28 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
     @get:OutputDirectory
     abstract val installDir: DirectoryProperty
 
+    /**
+     * A file to install in place of the release asset — a locally built
+     * daemon, from [LOCAL_DAEMON_PROPERTY]. An input by content, so rebuilding
+     * it re-runs the install.
+     */
+    @get:Optional
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val localFile: RegularFileProperty
+
+    /** The name [localFile] is installed under, whatever it is called where it was built. */
+    @get:Optional
+    @get:Input
+    abstract val localFileName: Property<String>
+
     @TaskAction
     fun download() {
+        localFile.orNull?.asFile?.let { local ->
+            val installed = installLocalFile(local, installDir.get().asFile, localFileName.get())
+            logger.warn("shoes: bundling the local build $local as $installed, not release ${releaseTag()}")
+            return
+        }
         val tag = releaseTag()
         val asset = assetName.get()
         val cached =
@@ -273,6 +298,27 @@ private fun ByteArray.toHex(): String =
 internal fun payloadOf(staging: File): File =
     staging.listFiles()?.singleOrNull()
         ?: error("Expected exactly one entry at the root of the archive, found ${staging.listFiles()?.size ?: 0}")
+
+/**
+ * Installs [source] as the only file in [targetDir], named [name], executable.
+ *
+ * The local-daemon counterpart of unpacking the release tarball: the same
+ * single executable in the same place, so nothing downstream can tell which
+ * one it got except by asking it its version.
+ */
+internal fun installLocalFile(
+    source: File,
+    targetDir: File,
+    name: String,
+): File {
+    check(source.isFile) { "-P$LOCAL_DAEMON_PROPERTY names $source, which is not a file" }
+    targetDir.deleteRecursively()
+    targetDir.mkdirs()
+    val installed = targetDir.resolve(name)
+    source.copyTo(installed, overwrite = true)
+    check(installed.setExecutable(true, false)) { "could not make ${installed.absolutePath} executable" }
+    return installed
+}
 
 /**
  * Whether [name] is a gzip tarball rather than a zip.

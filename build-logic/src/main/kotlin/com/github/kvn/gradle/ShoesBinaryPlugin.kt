@@ -3,6 +3,7 @@ package com.github.kvn.gradle
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import java.io.File
 
 /**
  * Downloads prebuilt shoes native artifacts from GitHub releases.
@@ -29,6 +30,11 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
  *
  * The version comes from the `shoes` entry in `gradle/libs.versions.toml`.
  *
+ * `-Pkvn.shoes.localDaemon=<path>` ([LOCAL_DAEMON_PROPERTY]) installs a locally
+ * built `shoesd` in place of the release asset, for testing a shoes change
+ * before it is released; the packaging checks then warn rather than fail on
+ * its version.
+ *
  * Override the release source via the `shoesBinary` extension:
  * ```
  * shoesBinary {
@@ -42,15 +48,7 @@ class ShoesBinaryPlugin : Plugin<Project> {
         val ext = project.extensions.create("shoesBinary", ShoesBinaryExtension::class.java)
         val rootDir = project.rootDir
 
-        val catalogVersion =
-            project.extensions
-                .getByType(VersionCatalogsExtension::class.java)
-                .named("libs")
-                .findVersion("shoes")
-                .orElseThrow {
-                    IllegalStateException("Missing `shoes = \"<version>\"` in gradle/libs.versions.toml")
-                }.requiredVersion
-        ext.shoesVersion.convention(catalogVersion)
+        ext.shoesVersion.convention(catalogShoesVersion(project))
 
         // Cached outside the project tree so `clean` does not force a re-download.
         val downloadCache = project.gradle.gradleUserHomeDir.resolve("caches/kvn-shoes")
@@ -101,6 +99,12 @@ class ShoesBinaryPlugin : Plugin<Project> {
                 unpack.set(true)
                 cacheDir.set(downloadCache)
                 installDir.set(rootDir.resolve("desktopApp/daemon/$subdir"))
+                localFile.fileProvider(
+                    project.providers.gradleProperty(LOCAL_DAEMON_PROPERTY).map { path ->
+                        File(path).takeIf { it.isAbsolute } ?: rootDir.resolve(path)
+                    },
+                )
+                localFileName.set(daemonBinaryFileName(System.getProperty("os.name").orEmpty()))
             }
         }
 
@@ -132,6 +136,20 @@ class ShoesBinaryPlugin : Plugin<Project> {
         }
     }
 }
+
+/**
+ * The `shoes` entry in `gradle/libs.versions.toml`: the release every shoes
+ * artifact is downloaded at, and the one the packaged daemon is checked
+ * against ([daemonVersionProblem]).
+ */
+internal fun catalogShoesVersion(project: Project): String =
+    project.extensions
+        .getByType(VersionCatalogsExtension::class.java)
+        .named("libs")
+        .findVersion("shoes")
+        .orElseThrow {
+            IllegalStateException("Missing `shoes = \"<version>\"` in gradle/libs.versions.toml")
+        }.requiredVersion
 
 /** Registered on Windows hosts only; see [wintunArch]. */
 internal const val WINTUN_DOWNLOAD_TASK = "downloadWintun"
