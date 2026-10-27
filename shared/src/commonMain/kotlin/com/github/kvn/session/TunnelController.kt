@@ -31,6 +31,24 @@ private val log = Logger.withTag("KVN/Tunnel")
 private const val WARNING_BUFFER = 8
 
 /**
+ * [TunnelController]'s generation and the state it belongs to, as one value,
+ * so "bump and publish" and "publish only if still current" are single
+ * compare-and-set steps on the flow itself — no lock. The desktop original
+ * used a JVM monitor; a spin lock in common code was tried and is not
+ * reentrant, and a `state` collector resuming inline (Unconfined,
+ * `Main.immediate`) that reacts by calling `start` or `stop` would have
+ * spun forever on its own thread.
+ */
+private data class Current(
+    val generation: Long,
+    val state: VpnState,
+)
+
+/** Publishes [state] and mints the generation that owns it, as one compare-and-set. */
+private fun MutableStateFlow<Current>.newRequest(state: VpnState): Long =
+    updateAndGet { Current(generation = it.generation + 1, state = state) }.generation
+
+/**
  * The one [VpnController]: share link → [TunnelPlan] → [TunnelEngine], and
  * the state machine around it, for every platform.
  *
@@ -55,20 +73,6 @@ class TunnelController(
     private val sessionLog: SessionLog,
     private val scope: CoroutineScope,
 ) : VpnController {
-    /**
-     * The generation and the state it belongs to, as one value, so "bump
-     * and publish" and "publish only if still current" are single
-     * compare-and-set steps on the flow itself — no lock. The desktop
-     * original used a JVM monitor; a spin lock in common code was tried and
-     * is not reentrant, and a `state` collector resuming inline (Unconfined,
-     * `Main.immediate`) that reacts by calling [start] or [stop] would have
-     * spun forever on its own thread.
-     */
-    private data class Current(
-        val generation: Long,
-        val state: VpnState,
-    )
-
     private val current = MutableStateFlow(Current(generation = 0, state = VpnState.Disconnected))
 
     /** [current]'s state alone; equal consecutive states are not re-emitted, as a `StateFlow` promises. */
@@ -216,13 +220,44 @@ class TunnelController(
     override fun start(
         shareLink: String,
         dns: DnsChoice,
-    ) {
+    ) = start { StartTarget.Session(shareLink, dns) }
+
+    /**
+     * A start whose target is found when it runs: [load] reads it — the
+     * Android service's start from the system reads the saved server —
+     * inside this request, so a start or a stop issued while it loads
+     * supersedes it like any later request. A [StartTarget.Refused], or a
+     * load that throws, ends the request in Error.
+     */
+    fun start(load: suspend () -> StartTarget) {
         _adopted.value = false
         // Published and minted as one step, synchronously, before this
         // request's coroutine is even launched — see the note on the request
         // generation above and the interleaving analysis in connect().
-        val myGeneration = newRequest(VpnState.Connecting)
-        scope.launch { connect(myGeneration, shareLink, dns, "Failed to start") }
+        val myGeneration = current.newRequest(VpnState.Connecting)
+
+        // Like prepare()'s failures: only while this is still the current request.
+        fun fail(error: VpnState.Error) {
+            if (!publishIfCurrent(myGeneration, error)) {
+                sessionLog.append("start failure dropped — superseded by a later request: ${error.reason}")
+            }
+        }
+        scope.launch {
+            val target =
+                runCatching { load() }.getOrElse { failure ->
+                    if (failure is CancellationException) throw failure
+                    log.e(failure) { "Failed to find what to start" }
+                    fail(VpnState.Error("Failed to start: ${failure.message}", failure))
+                    return@launch
+                }
+            when (target) {
+                is StartTarget.Session -> connect(myGeneration, target.shareLink, target.dns, "Failed to start")
+                is StartTarget.Refused -> {
+                    sessionLog.append("start refused: ${target.failure.message()}")
+                    fail(VpnState.Error(target.failure.message(), startFailure = target.failure))
+                }
+            }
+        }
     }
 
     /**
@@ -306,7 +341,7 @@ class TunnelController(
         // generation. A stop that completes slowly must not clobber a start
         // that was requested (and so bumped the generation) while it was in
         // flight.
-        val myGeneration = newRequest(VpnState.Disconnecting)
+        val myGeneration = current.newRequest(VpnState.Disconnecting)
         sessionLog.append("stop requested")
         scope.launch {
             engineLock.withLock {
@@ -473,10 +508,6 @@ class TunnelController(
             }
         }
     }
-
-    /** Publishes [state] and mints the generation that owns it, as one compare-and-set. */
-    private fun newRequest(state: VpnState): Long =
-        current.updateAndGet { Current(generation = it.generation + 1, state = state) }.generation
 
     /**
      * Publishes [state] only while [generation] is still the current one, as

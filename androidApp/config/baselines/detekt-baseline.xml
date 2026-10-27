@@ -4,9 +4,5 @@
   <CurrentIssues>
     <ID>CyclomaticComplexMethod:DebugPanel.kt$@Suppress("unused") @Composable fun DebugPanel()</ID>
     <ID>LongMethod:DebugPanel.kt$@Suppress("unused") @Composable fun DebugPanel()</ID>
-    <ID>LongMethod:KVNVpnService.kt$KVNVpnService$private suspend fun runConnect(url: String)</ID>
-    <ID>ReturnCount:KVNVpnService.kt$KVNVpnService$override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int</ID>
-    <ID>ReturnCount:KVNVpnService.kt$KVNVpnService$private suspend fun runConnect(url: String)</ID>
-    <ID>TooGenericExceptionCaught:KVNVpnService.kt$KVNVpnService$t: Throwable</ID>
   </CurrentIssues>
 </SmellBaseline>

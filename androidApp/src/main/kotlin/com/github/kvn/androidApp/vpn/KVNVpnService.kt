@@ -1,21 +1,28 @@
 package com.github.kvn.androidApp.vpn
 
+import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import co.touchlab.kermit.Logger
+import com.github.kvn.androidApp.KvnApplication
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.StartFailure
 import com.github.kvn.engine.TrafficRateTracker
 import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.decodeDnsChoice
-import com.github.kvn.notification.loadNotificationStrings
+import com.github.kvn.engine.customJson
+import com.github.kvn.engine.providerName
 import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.SessionLog
+import com.github.kvn.session.StartTarget
 import com.github.kvn.session.TunnelController
+import com.github.kvn.storage.KSafeConfigStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 
@@ -30,10 +37,13 @@ import kotlinx.coroutines.launch
  * notification, and the mirror of the controller's state into
  * [VpnStateHolder], which the UI in this process reads.
  *
- * Lifecycle:
+ * Lifecycle — the app flags its own intents, and anything else is a start
+ * from the system ([StartKind.System]):
  *   onStartCommand(ACTION_START, EXTRA_SHARE_LINK=…)
  *     → startForeground(NOTIFICATION_ID, Connecting-notification, SPECIAL_USE)
  *     → controller.start(link, dns); the state mirror begins
+ *   onStartCommand(a system start) → the same, with the saved server
+ *     read inside the controller's request — see [systemStart]
  *   onStartCommand(ACTION_STOP) → controller.stop()
  *   the mirror sees Disconnected or Error → the engine is confirmed down,
  *     then stopForeground (REMOVE or DETACH), stopSelf()
@@ -75,15 +85,32 @@ class KVNVpnService : VpnService() {
     /** The most recent `onStartCommand`, for [endSession]: a stop that a newer start has overtaken must not take. */
     private var lastStartId = 0
 
+    private val configStore by lazy { KSafeConfigStore(KvnApplication.from(this).kSafe) }
+
     override fun onStartCommand(
         intent: Intent?,
         flags: Int,
         startId: Int,
     ): Int {
         lastStartId = startId
-        return when (intent?.action) {
-            ACTION_START -> start(intent)
-            ACTION_STOP -> {
+        val kind =
+            startKind(
+                action = intent?.action,
+                fromApp = intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true,
+                link = intent?.getStringExtra(EXTRA_SHARE_LINK),
+                dnsProvider = intent?.getStringExtra(EXTRA_DNS_PROVIDER),
+                dnsCustom = intent?.getStringExtra(EXTRA_DNS_CUSTOM),
+            )
+        return when (kind) {
+            is StartKind.User -> start(kind.session)
+            StartKind.System ->
+                if (mirror == null) {
+                    systemStart(intent?.action)
+                } else {
+                    log.i { "system start (${intent?.action}) while a session is in progress — ignored" }
+                    START_STICKY
+                }
+            StartKind.Stop -> {
                 log.i { "ACTION_STOP received" }
                 // VpnService holds an implicit system binding while the TUN is
                 // established, so stopSelf() alone would not reach onDestroy()
@@ -94,10 +121,6 @@ class KVNVpnService : VpnService() {
                 // whose sticky state the controller would otherwise be asked
                 // to leave — there is nothing to stop but the service.
                 if (mirror == null) stopSelf() else controller.stop()
-                START_NOT_STICKY
-            }
-            else -> {
-                log.w { "Unknown action: ${intent?.action}" }
                 START_NOT_STICKY
             }
         }
@@ -111,21 +134,52 @@ class KVNVpnService : VpnService() {
      * its TUN established — so `stopSelf()` could not take effect — and its
      * next traffic tick overwrote the Error.
      */
-    private fun start(intent: Intent): Int {
-        val url = intent.getStringExtra(EXTRA_SHARE_LINK).orEmpty()
-        val dns =
-            decodeDnsChoice(
-                intent.getStringExtra(EXTRA_DNS_PROVIDER),
-                intent.getStringExtra(EXTRA_DNS_CUSTOM),
-            )
+    private fun start(session: StartTarget.Session): Int {
         foreground.enter()
-        scope.launch {
-            // Localized notification strings (suspend, CMP resources); the
-            // next state change re-posts with them.
-            foreground.strings = loadNotificationStrings()
-            VpnNotification.ensureChannel(this@KVNVpnService, foreground.strings)
+        scope.launch { foreground.loadStrings() }
+        controller.start(session.shareLink, session.dns)
+        mirrorState()
+        trackRates()
+        return START_STICKY
+    }
+
+    /**
+     * Android's start without the app ([StartKind.System]). It connects what
+     * the app would: the saved server with the saved DNS choice, read inside
+     * the controller's request, so a Connect or a Stop from the app while it
+     * loads supersedes it as it would any request. Withdrawn VPN consent and
+     * an empty list end that request in an Error that says so; the strings
+     * are read alongside, so the Error's notification is in the user's
+     * language.
+     *
+     * The foreground comes first, as for a user start. On API 31+ Android
+     * can refuse it to a start from the background; the start then ends
+     * not-sticky, so a refusal cannot become a crash-and-restart loop.
+     */
+    private fun systemStart(action: String?): Int {
+        log.i { "system start ($action): always-on, or a restart after the process died" }
+        val before = VpnStateHolder.state.value
+        // What the app publishes before its own start; the mirror takes over.
+        VpnStateHolder.update(VpnState.Connecting)
+        try {
+            foreground.enter()
+        } catch (refused: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException, API 31+.
+            log.e(refused) { "Android refused the foreground to a system start" }
+            VpnStateHolder.update(before)
+            stopSelfResult(lastStartId)
+            return START_NOT_STICKY
         }
-        controller.start(url, dns)
+        controller.start {
+            coroutineScope {
+                launch { foreground.loadStrings() }
+                if (VpnService.prepare(this@KVNVpnService) != null) {
+                    StartTarget.Refused(StartFailure.NO_VPN_CONSENT)
+                } else {
+                    configStore.load().systemStartTarget()
+                }
+            }
+        }
         mirrorState()
         trackRates()
         return START_STICKY
@@ -267,5 +321,28 @@ class KVNVpnService : VpnService() {
         const val EXTRA_SHARE_LINK = "com.github.kvn.extra.VLESS_URL"
         const val EXTRA_DNS_PROVIDER = "com.github.kvn.extra.DNS_PROVIDER"
         const val EXTRA_DNS_CUSTOM = "com.github.kvn.extra.DNS_CUSTOM"
+
+        /** Marks the app's own intents; a start without it is the system's — see [startKind]. */
+        const val EXTRA_FROM_APP = "com.github.kvn.extra.FROM_APP"
+
+        fun startIntent(
+            context: Context,
+            shareLink: String,
+            dns: DnsChoice = DnsChoice.Default,
+        ): Intent =
+            appIntent(context, ACTION_START)
+                .putExtra(EXTRA_SHARE_LINK, shareLink)
+                .putExtra(EXTRA_DNS_PROVIDER, dns.providerName())
+                .putExtra(EXTRA_DNS_CUSTOM, dns.customJson())
+
+        fun stopIntent(context: Context): Intent = appIntent(context, ACTION_STOP)
+
+        private fun appIntent(
+            context: Context,
+            action: String,
+        ): Intent =
+            Intent(context, KVNVpnService::class.java)
+                .setAction(action)
+                .putExtra(EXTRA_FROM_APP, true)
     }
 }

@@ -2,10 +2,13 @@ package com.github.kvn.vpn
 
 import androidx.compose.runtime.Composable
 import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.StartFailure
 import com.github.kvn.engine.VpnState
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.resolver_refused_peer
 import kvn.sharedui.generated.resources.resolver_refused_platform
+import kvn.sharedui.generated.resources.start_failure_no_server
+import kvn.sharedui.generated.resources.start_failure_no_vpn_consent
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -17,9 +20,19 @@ fun ResolverRefusal.resource(): StringResource =
         ResolverRefusal.Reason.PEER_HAS_NO_IPV6 -> Res.string.resolver_refused_peer
     }
 
-/** The error as the user should read it: a refusal in their language, else the controller's reason. */
+/** The four-language resource for this start failure. */
+fun StartFailure.resource(): StringResource =
+    when (this) {
+        StartFailure.NO_SERVER -> Res.string.start_failure_no_server
+        StartFailure.NO_VPN_CONSENT -> Res.string.start_failure_no_vpn_consent
+    }
+
+/** The error as the user should read it: a refusal or a start failure in their language, else the reason. */
 @Composable
-fun VpnState.Error.localizedReason(): String = refusal?.let { stringResource(it.resource(), it.resolver) } ?: reason
+fun VpnState.Error.localizedReason(): String =
+    refusal?.let { stringResource(it.resource(), it.resolver) }
+        ?: startFailure?.let { stringResource(it.resource()) }
+        ?: reason
 
 /** The same, for a surface outside composition — a notification or a tray — that loads its strings once. */
 suspend fun ResolverRefusal.localizedMessage(): String = getString(resource(), resolver)
