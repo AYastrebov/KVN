@@ -41,9 +41,9 @@ private const val EVENT_BUFFER = 16
  *    socket in place on every change; for everything else a real handover
  *    is reported as [EngineEvent.NetworkChanged], and the controller
  *    rebuilds the session — a stop and a start on the same plan, ordered
- *    with every other request under its lock. The engine never restarts a session on
- *    its own, so every event it emits is about the session the controller
- *    last started.
+ *    with every other request under its lock. The engine never restarts a
+ *    session on its own, so every event it emits is about the session the
+ *    controller last started.
  *
  * The controller serialises [start] and [stop] and never starts over a live
  * session (it stops first), so there is no lock here; [shutdown] is the one
