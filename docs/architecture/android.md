@@ -90,23 +90,31 @@ To sign on another machine, the same material lives in the 1Password
 Environment **KVN Android release signing**: `KVN_RELEASE_KEYSTORE_BASE64`,
 `KVN_RELEASE_STORE_PASSWORD`, `KVN_RELEASE_KEY_ALIAS`,
 `KVN_RELEASE_KEY_PASSWORD`. It is also the keystore's backup — lose both and
-no later build can update an installed KVN. On a machine with the 1Password
-desktop app (macOS or Linux), mount the Environment as a local `.env` file at
-the repository root (Settings → Developer → Environments, or the 1Password
-MCP tools), then:
+no later build can update an installed KVN. With the 1Password CLI 2.41 or
+later, signed in to the account:
+
+```bash
+op run --environment=e7zfbros46lya532eua3bdjns4 -- ./gradlew :androidApp:assembleRelease
+```
+
+The ID is the Environment's (Developer → View Environments → Manage
+environment → Copy environment ID); it names the Environment, it does not
+open it. Without the CLI, mount the Environment as a local `.env` at the
+repository root from the desktop app (macOS or Linux) and load it into the
+shell instead:
 
 ```bash
 (set -a; . ./.env; set +a; ./gradlew :androidApp:assembleRelease)
 ```
 
 `.env` is gitignored; it is a pipe the desktop app serves, not a file with
-the secrets in it. The build decodes the keystore to
+the secrets in it. Gradle reads neither: the variables arrive in its
+environment. The build decodes the keystore to
 `.gradle/kvn-signing/release.jks`, owner-only, and signs with it; a keystore
-in `local.properties` still wins where there is one. The 1Password CLI's
-`op run` (2.40) reads vault items, not Environments, so it is not the way in.
-Check the result with `apksigner verify --print-certs`: the certificate's
-SHA-256 is `47f8e30f1521c12f7d88273b964f3c314436ec7dbfbb6d2371c96a22c82379c7`
-on every build testers can upgrade. R8 is off: the engine binds
+in `local.properties` still wins where there is one. Check the result with
+`apksigner verify --print-certs`: the certificate's SHA-256 is
+`47f8e30f1521c12f7d88273b964f3c314436ec7dbfbb6d2371c96a22c82379c7` on every
+build testers can upgrade. R8 is off: the engine binds
 through JNI by name and configs go through kotlinx.serialization, so shrinking
 needs keep rules that have never been written or tested. Every build handed to
 a tester must raise `versionCode`, or Android treats it as a downgrade and
