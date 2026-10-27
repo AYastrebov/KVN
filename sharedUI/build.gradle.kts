@@ -218,9 +218,11 @@ buildConfig {
 // The second trigger for the iOS version file, after the shared schemes'
 // pre-action: an Xcode build that bypasses the schemes still refreshes it,
 // one build late, since Xcode has read its settings by the time this runs.
-tasks.matching { it.name == "embedAndSignAppleFrameworkForXcode" }.configureEach {
-    dependsOn(":syncIosVersion")
-}
+// The Xcode build phase calls embedSwiftExportForXcode (Swift Export); the
+// framework task is covered too, in case the project goes back to it.
+tasks
+    .matching { it.name == "embedSwiftExportForXcode" || it.name == "embedAndSignAppleFrameworkForXcode" }
+    .configureEach { dependsOn(":syncIosVersion") }
 
 compose.resources {
     // desktopApp reads the tray and notification strings from the same four

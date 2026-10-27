@@ -5,12 +5,19 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.api.reflect.TypeOf
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+import java.io.ByteArrayOutputStream
+import java.io.File
+import javax.inject.Inject
 
 /**
  * Gives a project `kvnVersion`, a [Provider] of the [KvnVersion] for this
@@ -34,13 +41,10 @@ class KvnVersionPlugin : Plugin<Project> {
         val root = project.rootDir
 
         fun git(vararg args: String): Provider<String> =
-            project.providers
-                .exec {
-                    workingDir = root
-                    commandLine("git", *args)
-                    isIgnoreExitValue = true
-                }.standardOutput.asText
-                .orElse("")
+            project.providers.of(GitOutput::class.java) {
+                parameters.workingDir.set(root)
+                parameters.args.set(args.toList())
+            }
 
         val count = git("rev-list", "--count", "HEAD")
         val commit = git("rev-parse", "--short", "HEAD")
@@ -63,6 +67,37 @@ class KvnVersionPlugin : Plugin<Project> {
         const val KVN_VERSION_EXTENSION = "kvnVersion"
     }
 }
+
+/**
+ * What `git <args>` printed, or `""` when it failed — including when git
+ * could not even be started (not installed, not on PATH), which
+ * `providers.exec` reports by throwing rather than with an exit value. A
+ * [ValueSource], so the configuration cache still re-runs it each build.
+ */
+abstract class GitOutput
+    @Inject
+    constructor(
+        private val execOperations: ExecOperations,
+    ) : ValueSource<String, GitOutput.Parameters> {
+        interface Parameters : ValueSourceParameters {
+            val workingDir: Property<File>
+            val args: ListProperty<String>
+        }
+
+        override fun obtain(): String =
+            runCatching {
+                val out = ByteArrayOutputStream()
+                val result =
+                    execOperations.exec {
+                        workingDir = parameters.workingDir.get()
+                        commandLine(listOf("git") + parameters.args.get())
+                        standardOutput = out
+                        errorOutput = ByteArrayOutputStream()
+                        isIgnoreExitValue = true
+                    }
+                if (result.exitValue == 0) out.toString() else ""
+            }.getOrDefault("")
+    }
 
 /** Writes [xcconfig] to [output] when it changed; Xcode reads it through `Version.xcconfig`. */
 abstract class SyncIosVersion : DefaultTask() {

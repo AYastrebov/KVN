@@ -149,7 +149,23 @@ pre-action of both shared schemes, so Xcode reads current values on every
 build. Before it has ever run, the app shows `0.0.0 (0)`.
 
 To release: tag the commit `v<kvn>` on master, build from the tag, then raise
-`kvn` for the next one.
+`kvn` for the next one. Tag a commit that has not been handed out as a dev
+build. Tagging changes the label but not the build number, so a tester holding
+a dev build of that very commit would see the release as the same package —
+`dnf`, `apt` and the MSI would not upgrade them, and no field common to every
+platform can tell the two apart. A release commit of its own (notes, a
+changelog line) avoids it.
+
+**Moving from 1.0.0.** Desktop builds before this scheme were `1.0.0`, and
+`0.4.0` is lower whatever its build number, so an installed `1.0.0` is not
+upgraded to it — this once. Saved servers are kept: the app stores them in the
+user's own directory (`~/.config/kvn`, `%APPDATA%\KVN`,
+`~/Library/Application Support/KVN`), not in the install. Uninstall `1.0.0`
+first (Windows: Settings → Apps; Fedora: `sudo dnf remove kvn`; Debian and
+Ubuntu: `sudo apt remove kvn`; macOS: drag KVN to the Trash), or on Linux
+install over it as a downgrade: `sudo dnf downgrade ./kvn-0.4.0-*.rpm`,
+`sudo apt install --allow-downgrades ./kvn_0.4.0-*.deb`. Android needs nothing:
+its `versionCode` rises from 4 to the commit count. iOS has not shipped.
 
 The MSI's upgrade code is jpackage's default,
 which is derived from the vendor and app name if memory of the jpackage source
