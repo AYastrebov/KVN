@@ -26,6 +26,7 @@ import kotlin.io.path.deleteIfExists
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** What the assertion says when no native transport loaded on a host that should have one. */
@@ -164,5 +165,20 @@ class DaemonChannelTest {
         } finally {
             channel.shutdownNow()
         }
+    }
+
+    /**
+     * Review on #31: the update check opens a channel per probe, and through
+     * `open` each left an event loop group's threads behind. An owned
+     * channel takes its group down with it. Nothing connects here — a
+     * channel is lazy — so no server is needed.
+     */
+    @Test
+    fun closingAnOwnedChannelShutsItsEventLoopGroupDown() {
+        val owned = DaemonChannel.openOwned(socketPath)
+        assertFalse(owned.group.isShuttingDown)
+        owned.close()
+        assertTrue(owned.channel.isShutdown)
+        assertTrue(owned.group.isShuttingDown)
     }
 }

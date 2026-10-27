@@ -35,6 +35,9 @@ private val announcementStrings =
 
 private val quitStrings = QuitStrings("Quit", "body", "body uncertain", "Disconnect and quit", "Keep", "Cancel")
 
+private val uninstallStrings =
+    UninstallStrings("Remove", "body", "body connected", "Remove and quit", "Cancel", "done", "failed")
+
 private val server = SavedConfig(id = "one", displayName = "Berlin", shareLink = "vless://u@h:443#Berlin")
 
 class IndicatorControllerTest {
@@ -97,11 +100,24 @@ class IndicatorControllerTest {
     private var quitChoice = QuitChoice.CANCEL
     private val prompts = mutableListOf<Boolean>()
     private var exits = 0
+    private var uninstallAnswer = false
+    private val uninstallPrompts = mutableListOf<Boolean>()
+    private var removal: Result<Unit> = Result.success(Unit)
+
+    /** When set, the removal waits on it — an administrator prompt still open. */
+    private var removalGate: CompletableDeferred<Unit>? = null
+
+    /** Runs while the confirmation is up, before it answers — what the user does with the dialog open. */
+    private var whileConfirming: () -> Unit = {}
+    private var removals = 0
+    private var removedNotices = 0
+    private val removalFailures = mutableListOf<String>()
 
     private fun controller(
         kind: IndicatorKind = IndicatorKind.SNI,
         notifier: Notifier = this.notifier,
         scope: CoroutineScope = testScope,
+        helperRemovable: Boolean = false,
     ): IndicatorController =
         IndicatorController(
             vpn = vpn,
@@ -109,14 +125,27 @@ class IndicatorControllerTest {
             adopted = adopted,
             notifier = notifier,
             kind = kind,
-            words = TrayStrings(testStrings, announcementStrings, quitStrings),
+            words = TrayStrings(testStrings, announcementStrings, quitStrings, uninstallStrings),
             scope = scope,
+            helperRemovable = helperRemovable,
         ).also {
             it.exit = { exits += 1 }
             it.quitPrompt = { confirmedLive ->
                 prompts += confirmedLive
                 quitChoice
             }
+            it.uninstallPrompt = { tunnelUp ->
+                uninstallPrompts += tunnelUp
+                whileConfirming()
+                uninstallAnswer
+            }
+            it.removeHelper = {
+                removals += 1
+                removalGate?.await()
+                removal
+            }
+            it.helperRemoved = { removedNotices += 1 }
+            it.helperRemovalFailed = { removalFailures += it }
         }
 
     @Test
@@ -261,6 +290,119 @@ class IndicatorControllerTest {
         assertEquals(1, vpn.stops)
         assertEquals(0, exits)
         assertTrue(c.windowVisible.value)
+    }
+
+    @Test
+    fun theRemoveEntryIsOfferedOnlyWhenTheHelperIsRemovable() {
+        val offered = { c: IndicatorController ->
+            val menu = c.state.value.menu
+            menu.any { it.id == MENU_UNINSTALL }
+        }
+        assertFalse(offered(controller()))
+        assertTrue(offered(controller(helperRemovable = true)))
+    }
+
+    @Test
+    fun removingTheHelperAsksFirstAndDoesNothingOnCancel() {
+        uninstallAnswer = false
+        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(false), uninstallPrompts)
+        assertEquals(0, removals)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    fun removingTheHelperWhileDisconnectedRemovesItTellsTheUserAndQuits() {
+        uninstallAnswer = true
+        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(0, vpn.stops)
+        assertEquals(1, removals)
+        assertEquals(1, removedNotices)
+        assertEquals(1, exits)
+    }
+
+    /** The tunnel goes down through the controller first, so the UI follows it as it would any stop. */
+    @Test
+    fun removingTheHelperWhileConnectedStopsTheTunnelFirst() {
+        vpn.state.value = VpnState.Connected()
+        uninstallAnswer = true
+        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(true), uninstallPrompts)
+        assertEquals(1, vpn.stops)
+        assertEquals(1, removals)
+        assertEquals(1, exits)
+    }
+
+    /** A tunnel that may still be up must not lose the helper that runs it, nor the app that shows it. */
+    @Test
+    fun aStopThatDoesNotConfirmLeavesTheHelperAndShowsTheWindow() {
+        vpn.state.value = VpnState.Connected()
+        vpn.stopResult = VpnState.Error("the daemon refused")
+        uninstallAnswer = true
+        val c = controller(helperRemovable = true)
+        c.windowVisible.value = false
+        c.onAction(IndicatorAction.UNINSTALL)
+        assertEquals(0, removals)
+        assertEquals(0, exits)
+        assertTrue(c.windowVisible.value)
+    }
+
+    /**
+     * Review on #31: the dialog is modal and can stay open while a session
+     * starts. The stop decision is read after the answer, not before the
+     * question, so that session is stopped through the controller first.
+     */
+    @Test
+    fun aTunnelThatCameUpWhileConfirmingIsStoppedBeforeRemoval() {
+        uninstallAnswer = true
+        whileConfirming = { vpn.state.value = VpnState.Connected() }
+        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(false), uninstallPrompts)
+        assertEquals(1, vpn.stops)
+        assertEquals(1, removals)
+    }
+
+    /**
+     * Review on #31: while the elevated uninstall waits on a password, a
+     * second Remove would raise a second prompt and a Connect would start a
+     * tunnel the uninstall then tears down. Both are refused until it ends.
+     */
+    @Test
+    fun aRemovalInProgressRefusesAnotherRemoveAndAConnect() {
+        uninstallAnswer = true
+        removalGate = CompletableDeferred()
+        val c = controller(helperRemovable = true)
+        c.onAction(IndicatorAction.UNINSTALL)
+        c.onAction(IndicatorAction.UNINSTALL)
+        c.onAction(IndicatorAction.CONNECT)
+        assertEquals(1, uninstallPrompts.size)
+        assertTrue(vpn.starts.isEmpty())
+
+        removalGate?.complete(Unit)
+        assertEquals(1, exits)
+    }
+
+    /** A removal that failed lets the user try again, and connect. */
+    @Test
+    fun aFailedRemovalCanBeRetried() {
+        uninstallAnswer = true
+        removal = Result.failure(IllegalStateException("Removal was cancelled."))
+        val c = controller(helperRemovable = true)
+        c.onAction(IndicatorAction.UNINSTALL)
+        c.onAction(IndicatorAction.UNINSTALL)
+        assertEquals(2, uninstallPrompts.size)
+        c.onAction(IndicatorAction.CONNECT)
+        assertEquals(1, vpn.starts.size)
+    }
+
+    @Test
+    fun aFailedRemovalIsShownAndTheAppStays() {
+        uninstallAnswer = true
+        removal = Result.failure(IllegalStateException("Removal was cancelled."))
+        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf("Removal was cancelled."), removalFailures)
+        assertEquals(0, removedNotices)
+        assertEquals(0, exits)
     }
 
     @Test

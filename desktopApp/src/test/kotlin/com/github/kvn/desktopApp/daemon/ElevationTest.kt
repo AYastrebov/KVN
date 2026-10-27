@@ -229,4 +229,35 @@ class ElevationTest {
         assertTrue("'KVN-ELEVATION-FAILED: '" in script, script)
         assertFalse("__BINARY__" in script, script)
     }
+
+    /** Uninstall goes through the same prompt as install, with only the verb changed. */
+    @Test
+    fun everyArmRunsTheUninstallVerbThroughTheSamePrompt() {
+        assertEquals(listOf("pkexec", binary, "uninstall"), PkexecElevation.command(binary, DaemonAction.UNINSTALL))
+        val osascript = OsascriptElevation.command(binary, DaemonAction.UNINSTALL)
+        assertTrue("'$binary' uninstall" in osascript.last(), osascript.last())
+        assertTrue("with administrator privileges" in osascript.last(), osascript.last())
+        assertEquals("sudo $binary uninstall", OsascriptElevation.manualCommand(binary, DaemonAction.UNINSTALL))
+    }
+
+    /** Both placeholders replaced, and the verb a PowerShell literal like the path. */
+    @Test
+    fun theUacScriptCarriesTheVerbItWasAskedFor() {
+        val install = UacElevation.script(windowsBinary)
+        val uninstall = UacElevation.script(windowsBinary, DaemonAction.UNINSTALL)
+        assertTrue("ArgumentList = 'install'" in install, install)
+        assertTrue("ArgumentList = 'uninstall'" in uninstall, uninstall)
+        assertFalse("__VERB__" in install || "__VERB__" in uninstall)
+        assertEquals(uninstall, decodedScript(UacElevation.command(windowsBinary, DaemonAction.UNINSTALL)))
+    }
+
+    /** A cancelled removal is not described as a cancelled installation. */
+    @Test
+    fun failuresNameTheActionTheyInterrupted() {
+        val cancelled = RunOutcome.Exited(1, "execution error: User canceled. (-128)")
+        assertEquals("Removal was cancelled.", OsascriptElevation.describe(cancelled, DaemonAction.UNINSTALL))
+        assertEquals("Installation was cancelled.", OsascriptElevation.describe(cancelled))
+        val message = assertNotNull(UacElevation.describe(RunOutcome.Exited(5), DaemonAction.UNINSTALL))
+        assertTrue("shoesd uninstall" in message, message)
+    }
 }

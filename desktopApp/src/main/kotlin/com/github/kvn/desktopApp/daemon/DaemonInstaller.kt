@@ -37,6 +37,19 @@ internal class DaemonInstaller(
     fun isInstalled(): Boolean = Files.exists(DaemonPaths.socket)
 
     /**
+     * Installs the bundled daemon, or updates an older one: `shoesd install`
+     * over an installed daemon replaces it.
+     */
+    suspend fun install(): Result<Unit> = run(DaemonAction.INSTALL)
+
+    /**
+     * `shoesd uninstall` through the same prompt. Run from the bundled copy:
+     * the verb removes the *installed* daemon, its job and its files, and any
+     * copy of the binary can ask for that.
+     */
+    suspend fun uninstall(): Result<Unit> = run(DaemonAction.UNINSTALL)
+
+    /**
      * `RedundantSuspendModifier` is a false positive here: the body's only
      * statement is a call to `withContext`, which is itself `suspend` — the
      * rule does not use full type resolution and does not credit calls
@@ -45,28 +58,28 @@ internal class DaemonInstaller(
      * to [INSTALL_TIMEOUT_MINUTES] while a human types a password.
      */
     @Suppress("RedundantSuspendModifier")
-    suspend fun install(): Result<Unit> =
+    private suspend fun run(action: DaemonAction): Result<Unit> =
         withContext(dispatcher) {
             val bundled =
                 binary()
                     ?: return@withContext Result.failure(
                         IllegalStateException(
-                            "No bundled daemon: run a packaged build, or install shoesd by hand.",
+                            "No bundled daemon: run a packaged build, or run shoesd ${action.verb} by hand.",
                         ),
                     )
 
             runCatching {
                 val absolute = bundled.toAbsolutePath().toString()
-                val outcome = runner(elevation.command(absolute))
-                val failure = elevation.describe(outcome)
+                val outcome = runner(elevation.command(absolute, action))
+                val failure = elevation.describe(outcome, action)
                 if (failure != null) {
                     // The manual command travels with every failure. A user
                     // whose desktop runs no authentication agent has no other
                     // way in, and one who cancelled may simply want to read
                     // what they are about to run first.
-                    error("$failure\n\nYou can install it yourself with:\n    ${elevation.manualCommand(absolute)}")
+                    error("$failure\n\nYou can do it yourself with:\n    ${elevation.manualCommand(absolute, action)}")
                 }
-            }.onFailure { log.w(it) { "shoesd install failed" } }
+            }.onFailure { log.w(it) { "shoesd ${action.verb} failed" } }
         }
 }
 

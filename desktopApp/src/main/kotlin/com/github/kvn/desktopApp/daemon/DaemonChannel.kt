@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.daemon
 
 import io.grpc.ManagedChannel
 import io.grpc.netty.NettyChannelBuilder
+import io.netty.channel.EventLoopGroup
 import io.netty.channel.MultiThreadIoEventLoopGroup
 import io.netty.channel.epoll.Epoll
 import io.netty.channel.epoll.EpollDomainSocketChannel
@@ -14,6 +15,7 @@ import io.netty.channel.socket.nio.NioDomainSocketChannel
 import io.netty.channel.unix.DomainSocketAddress
 import java.net.UnixDomainSocketAddress
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 /**
  * Builds a gRPC channel over a Unix domain socket.
@@ -60,26 +62,38 @@ import java.nio.file.Path
  * caller-supplied as far as grpc-java is concerned, so `shutdownNow` on the
  * channel never stops it — its threads die with the process, which is fine
  * for the one channel the composition root opens and a leak for anything
- * that opens more. A reconnect path must reuse the channel (gRPC reconnects
- * a broken transport itself), not call this again.
+ * that opens more — which [openOwned] is for. A reconnect path must reuse the
+ * channel (gRPC reconnects a broken transport itself), not call this again.
  */
 object DaemonChannel {
-    fun open(socketPath: Path): ManagedChannel {
+    fun open(socketPath: Path): ManagedChannel = openOwned(socketPath).channel
+
+    /**
+     * A channel together with the event loop group it runs on, for a caller
+     * that opens more than one: [OwnedChannel.close] shuts down both. The
+     * startup update check probes the daemon once, and again every half
+     * second while an updated one restarts; through [open] each probe would
+     * leave a group's threads behind for the rest of the session.
+     */
+    fun openOwned(socketPath: Path): OwnedChannel {
         val address = DomainSocketAddress(socketPath.toFile())
         val builder = NettyChannelBuilder.forAddress(address)
-        return when {
-            Epoll.isAvailable() ->
-                builder
-                    .eventLoopGroup(MultiThreadIoEventLoopGroup(EpollIoHandler.newFactory()))
-                    .channelType(EpollDomainSocketChannel::class.java)
+        val group: EventLoopGroup
+        val configured =
+            when {
+                Epoll.isAvailable() -> {
+                    group = MultiThreadIoEventLoopGroup(EpollIoHandler.newFactory())
+                    builder.eventLoopGroup(group).channelType(EpollDomainSocketChannel::class.java)
+                }
 
-            KQueue.isAvailable() ->
-                builder
-                    .eventLoopGroup(MultiThreadIoEventLoopGroup(KQueueIoHandler.newFactory()))
-                    .channelType(KQueueDomainSocketChannel::class.java)
+                KQueue.isAvailable() -> {
+                    group = MultiThreadIoEventLoopGroup(KQueueIoHandler.newFactory())
+                    builder.eventLoopGroup(group).channelType(KQueueDomainSocketChannel::class.java)
+                }
 
-            else -> return openNio(socketPath)
-        }.overrideAuthority(AUTHORITY).usePlaintext().build()
+                else -> return openNio(socketPath)
+            }
+        return OwnedChannel(configured.overrideAuthority(AUTHORITY).usePlaintext().build(), group)
     }
 
     /**
@@ -100,14 +114,29 @@ object DaemonChannel {
      * older than 1803 — which `selectEngine` already turns into the simulated
      * engine rather than a dead app.
      */
-    private fun openNio(socketPath: Path): ManagedChannel =
-        NettyChannelBuilder
-            .forAddress(UnixDomainSocketAddress.of(socketPath))
-            .eventLoopGroup(MultiThreadIoEventLoopGroup(NioIoHandler.newFactory()))
-            .channelType(NioDomainSocketChannel::class.java)
-            .overrideAuthority(AUTHORITY)
-            .usePlaintext()
-            .build()
+    private fun openNio(socketPath: Path): OwnedChannel {
+        val group = MultiThreadIoEventLoopGroup(NioIoHandler.newFactory())
+        val channel =
+            NettyChannelBuilder
+                .forAddress(UnixDomainSocketAddress.of(socketPath))
+                .eventLoopGroup(group)
+                .channelType(NioDomainSocketChannel::class.java)
+                .overrideAuthority(AUTHORITY)
+                .usePlaintext()
+                .build()
+        return OwnedChannel(channel, group)
+    }
 
     private const val AUTHORITY = "localhost"
+}
+
+/** A channel and the event loop group only it uses; see [DaemonChannel.openOwned]. */
+class OwnedChannel(
+    val channel: ManagedChannel,
+    internal val group: EventLoopGroup,
+) : AutoCloseable {
+    override fun close() {
+        channel.shutdownNow()
+        group.shutdownGracefully(0, 0, TimeUnit.MILLISECONDS)
+    }
 }

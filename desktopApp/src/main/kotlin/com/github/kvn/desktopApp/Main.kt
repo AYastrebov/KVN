@@ -12,14 +12,23 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import co.touchlab.kermit.Logger
 import com.github.kvn.App
+import com.github.kvn.desktopApp.daemon.BundledDaemon
 import com.github.kvn.desktopApp.daemon.DaemonChannel
 import com.github.kvn.desktopApp.daemon.DaemonClient
 import com.github.kvn.desktopApp.daemon.DaemonInstaller
 import com.github.kvn.desktopApp.daemon.DaemonPaths
+import com.github.kvn.desktopApp.daemon.DaemonUpdateOffer
+import com.github.kvn.desktopApp.daemon.RunningDaemon
 import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
+import com.github.kvn.desktopApp.daemon.UpdateDialogs
 import com.github.kvn.desktopApp.daemon.askToInstall
+import com.github.kvn.desktopApp.daemon.askToUpdate
 import com.github.kvn.desktopApp.daemon.hasDaemon
+import com.github.kvn.desktopApp.daemon.loadHelperUpdateStrings
+import com.github.kvn.desktopApp.daemon.probeRunningDaemon
+import com.github.kvn.desktopApp.daemon.reportHelperProblem
 import com.github.kvn.desktopApp.daemon.reportInstallFailure
+import com.github.kvn.desktopApp.daemon.shouldLookForUpdate
 import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
 import com.github.kvn.desktopApp.tray.StatusIndicatorHost
@@ -65,6 +74,16 @@ private const val APP_ICON_RESOURCE = "/app-icon.png"
 private const val DAEMON_START_TIMEOUT_MS = 10_000L
 private const val DAEMON_POLL_INTERVAL_MS = 100L
 private const val NANOS_PER_MILLI = 1_000_000L
+
+/**
+ * How long an updated daemon gets to answer with its new version: launchd or
+ * the service manager restarting it, plus shoes 0.8.3's own bootstrap retry,
+ * which alone can take eight seconds.
+ */
+private const val DAEMON_UPDATE_TIMEOUT_MS = 20_000L
+
+/** Each poll opens a channel and asks; twice a second is plenty. */
+private const val DAEMON_UPDATE_POLL_MS = 500L
 private val log = Logger.withTag("KVN/Desktop/Main")
 
 /**
@@ -160,13 +179,76 @@ internal fun awaitDaemonSocket(
     elapsedMs: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
     sleep: (Long) -> Unit = { Thread.sleep(it) },
     socketExists: () -> Boolean = { Files.exists(DaemonPaths.socket) },
+): Boolean = awaitUntil(timeoutMs, intervalMs, elapsedMs, sleep, socketExists)
+
+/** [ready] polled every [intervalMs] until it holds or [timeoutMs] runs out. */
+internal fun awaitUntil(
+    timeoutMs: Long,
+    intervalMs: Long,
+    elapsedMs: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
+    sleep: (Long) -> Unit = { Thread.sleep(it) },
+    ready: () -> Boolean,
 ): Boolean {
     val deadline = elapsedMs() + timeoutMs
     while (true) {
-        if (socketExists()) return true
+        if (ready()) return true
         if (elapsedMs() >= deadline) return false
         sleep(intervalMs)
     }
+}
+
+/**
+ * Asks the daemon on the socket what it is, on a channel of its own that is
+ * closed again before returning: the engine opens its own afterwards, and an
+ * update restarts the daemon underneath any channel opened before it.
+ */
+private fun probeDaemon(): RunningDaemon? =
+    runCatching {
+        // Owned: this runs once at startup and every half second while an
+        // updated daemon restarts, and each channel's event loop group has to
+        // go with it.
+        DaemonChannel.openOwned(DaemonPaths.socket).use { owned ->
+            runBlocking { probeRunningDaemon(DaemonClient(owned.channel)) }
+        }
+    }.onFailure { log.w(it) { "Could not open the daemon socket to ask its version" } }
+        .getOrNull()
+
+/**
+ * Offers to update an older installed daemon to the bundled one, and blocks on
+ * it, for the reason [offerDaemonInstall] blocks: the engine is chosen from
+ * what is listening afterwards. Only where a daemon is listening and this is a
+ * packaged build with one to offer — a development run has none.
+ */
+private fun offerDaemonUpdate(osName: String) {
+    val look =
+        shouldLookForUpdate(
+            osName = osName,
+            socketExists = Files.exists(DaemonPaths.socket),
+            bundledBinaryPresent = DaemonPaths.bundledBinary() != null,
+            localBuild = BundledDaemon.LOCAL_BUILD,
+        )
+    if (!look) {
+        if (BundledDaemon.LOCAL_BUILD) log.i { "this build bundles a local shoesd; not offering a daemon update" }
+        return
+    }
+    val strings = runBlocking { loadHelperUpdateStrings() }
+    val outcome =
+        DaemonUpdateOffer(
+            bundledVersion = BundledDaemon.VERSION,
+            probe = ::probeDaemon,
+            install = { runBlocking { DaemonInstaller().install() } },
+            awaitVersion = { expected ->
+                awaitUntil(DAEMON_UPDATE_TIMEOUT_MS, DAEMON_UPDATE_POLL_MS) { probeDaemon()?.version == expected }
+            },
+            dialogs =
+                object : UpdateDialogs {
+                    override fun ask(running: RunningDaemon) = askToUpdate(strings, running, BundledDaemon.VERSION)
+
+                    override fun report(message: String) = reportHelperProblem(strings.title, message)
+                },
+            strings = strings,
+        ).run()
+    log.i { "daemon update offer: $outcome" }
 }
 
 /**
@@ -228,6 +310,7 @@ fun main() {
     val scope = appScope()
     val osName = System.getProperty("os.name").orEmpty()
     offerDaemonInstall(osName)
+    offerDaemonUpdate(osName)
     val engine =
         selectEngine(
             osName = osName,
@@ -242,7 +325,15 @@ fun main() {
     val appIcon = loadAppIcon()
 
     // The status indicator — see setUpIndicator for the choice it makes.
-    val indicator = setUpIndicator(controller, controller.adopted, configStore, engineLog, scope)
+    val indicator =
+        setUpIndicator(
+            controller,
+            controller.adopted,
+            configStore,
+            engineLog,
+            scope,
+            helperRemovable = engine is ShoesDaemonEngine && DaemonPaths.bundledBinary() != null,
+        )
 
     application {
         indicator.controller.exit = ::exitApplication

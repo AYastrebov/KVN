@@ -142,4 +142,18 @@
     <string name="quit_disconnect_and_quit">Verbreken en afsluiten</string>
     <string name="quit_keep_tunnel">Afsluiten, tunnel behouden</string>
     <string name="quit_cancel">Annuleren</string>
+    <string name="tray_uninstall">Systeemhelper verwijderen…</string>
+    <string name="helper_update_title">KVN-systeemhelper bijwerken</string>
+    <string name="helper_update_body">Deze KVN bevat een nieuwere systeemhelper (%2$s) dan de geïnstalleerde (%1$s). Bijwerken vraagt om toestemming van een beheerder.</string>
+    <string name="helper_update_body_connected">Deze KVN bevat een nieuwere systeemhelper (%2$s) dan de geïnstalleerde (%1$s). Bijwerken vraagt om toestemming van een beheerder, en de VPN wordt verbroken terwijl de helper herstart.</string>
+    <string name="helper_update_now">Nu bijwerken</string>
+    <string name="helper_update_later">Later</string>
+    <string name="helper_update_failed">De systeemhelper kon niet worden bijgewerkt.</string>
+    <string name="helper_update_not_running">De systeemhelper is bijgewerkt, maar de nieuwe versie is niet gestart. KVN draait voorlopig zonder; start KVN opnieuw om het nog eens te proberen.</string>
+    <string name="uninstall_title">KVN-systeemhelper verwijderen</string>
+    <string name="uninstall_body">KVN verwijdert zijn systeemhelper en sluit af. Zonder de helper kan KVN geen verbinding maken; als je KVN opnieuw opent, biedt het aan hem te installeren. Verwijderen vraagt om toestemming van een beheerder.</string>
+    <string name="uninstall_body_connected">De VPN wordt eerst verbroken. Daarna verwijdert KVN zijn systeemhelper en sluit af. Zonder de helper kan KVN geen verbinding maken; als je KVN opnieuw opent, biedt het aan hem te installeren. Verwijderen vraagt om toestemming van een beheerder.</string>
+    <string name="uninstall_confirm">Verwijderen en afsluiten</string>
+    <string name="uninstall_done">De KVN-systeemhelper is verwijderd. Open KVN opnieuw om hem opnieuw te installeren.</string>
+    <string name="uninstall_failed">De systeemhelper kon niet worden verwijderd.</string>
 </resources>
