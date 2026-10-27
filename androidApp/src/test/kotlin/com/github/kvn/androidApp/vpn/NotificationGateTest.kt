@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class NotificationGateTest {
-    /** The notification shade as the gate sees it: posts, removals and detaches, in order. */
+    /** The notification shade as the gate sees it: posts, foreground frames, removals and detaches, in order. */
     private class FakeShade {
         val events: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
@@ -19,11 +19,8 @@ class NotificationGateTest {
         val postEntered = CountDownLatch(1)
         val release = CountDownLatch(1)
 
-        fun post(
-            state: VpnState,
-            ongoing: Boolean,
-        ) {
-            events += "post ${state::class.simpleName} ongoing=$ongoing"
+        fun post(state: VpnState) {
+            events += "post ${state::class.simpleName}"
             if (holdPosts) {
                 postEntered.countDown()
                 release.await(5, TimeUnit.SECONDS)
@@ -31,12 +28,17 @@ class NotificationGateTest {
             events += "posted"
         }
 
+        fun foreground(state: VpnState) {
+            events += "foreground ${state::class.simpleName}"
+        }
+
         fun stopForeground(keepNotification: Boolean) {
             events += if (keepNotification) "detach" else "remove"
         }
     }
 
-    private fun gate(shade: FakeShade) = NotificationGate(post = shade::post, stopForeground = shade::stopForeground)
+    private fun gate(shade: FakeShade) =
+        NotificationGate(post = shade::post, foreground = shade::foreground, stopForeground = shade::stopForeground)
 
     @Test
     fun `an exit waits for a post in flight before it removes the notification`() {
@@ -54,7 +56,7 @@ class NotificationGateTest {
         shade.release.countDown()
         poster.join()
         exit.join()
-        assertEquals(listOf("post Disconnected ongoing=true", "posted", "remove"), shade.events)
+        assertEquals(listOf("post Disconnected", "posted", "remove"), shade.events)
     }
 
     @Test
@@ -78,7 +80,7 @@ class NotificationGateTest {
 
         shade.release.countDown()
         listOf(inFlight, before, exit, after).forEach { it.join() }
-        assertEquals(listOf("post Disconnecting ongoing=true", "posted", "remove"), shade.events)
+        assertEquals(listOf("post Disconnecting", "posted", "remove"), shade.events)
     }
 
     @Test
@@ -104,11 +106,11 @@ class NotificationGateTest {
         gate.refresh(VpnState.Connecting, next)
         gate.refresh(VpnState.Disconnected, previous)
 
-        assertEquals(listOf("remove", "post Connecting ongoing=true", "posted"), shade.events)
+        assertEquals(listOf("remove", "post Connecting", "posted"), shade.events)
     }
 
     @Test
-    fun `an Error is detached and then posted as a dismissible notification`() {
+    fun `an Error becomes the foreground notification before it is detached`() {
         val shade = FakeShade()
         val gate = gate(shade)
         val session = gate.open()
@@ -116,7 +118,7 @@ class NotificationGateTest {
         gate.close(VpnState.Error("refused"), keepNotification = true)
         gate.refresh(VpnState.Error("refused"), session)
 
-        assertEquals(listOf("detach", "post Error ongoing=false", "posted"), shade.events)
+        assertEquals(listOf("foreground Error", "detach"), shade.events)
     }
 
     /** Waits until [thread] is parked on the gate's lock. */
