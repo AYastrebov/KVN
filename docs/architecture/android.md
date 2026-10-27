@@ -84,7 +84,29 @@ repository: `*.jks` is gitignored and the password lives in
 `local.properties`, so a checkout alone cannot sign anything claiming to be
 KVN. A machine without the keystore still builds — `release` comes out
 unsigned rather than failing configuration, which keeps `assembleDebug`, the
-tests and the gate working on CI and fresh clones. R8 is off: the engine binds
+tests and the gate working on CI and fresh clones.
+
+To sign on another machine, the same material lives in the 1Password
+Environment **KVN Android release signing**: `KVN_RELEASE_KEYSTORE_BASE64`,
+`KVN_RELEASE_STORE_PASSWORD`, `KVN_RELEASE_KEY_ALIAS`,
+`KVN_RELEASE_KEY_PASSWORD`. It is also the keystore's backup — lose both and
+no later build can update an installed KVN. On a machine with the 1Password
+desktop app (macOS or Linux), mount the Environment as a local `.env` file at
+the repository root (Settings → Developer → Environments, or the 1Password
+MCP tools), then:
+
+```bash
+(set -a; . ./.env; set +a; ./gradlew :androidApp:assembleRelease)
+```
+
+`.env` is gitignored; it is a pipe the desktop app serves, not a file with
+the secrets in it. The build decodes the keystore to
+`.gradle/kvn-signing/release.jks`, owner-only, and signs with it; a keystore
+in `local.properties` still wins where there is one. The 1Password CLI's
+`op run` (2.40) reads vault items, not Environments, so it is not the way in.
+Check the result with `apksigner verify --print-certs`: the certificate's
+SHA-256 is `47f8e30f1521c12f7d88273b964f3c314436ec7dbfbb6d2371c96a22c82379c7`
+on every build testers can upgrade. R8 is off: the engine binds
 through JNI by name and configs go through kotlinx.serialization, so shrinking
 needs keep rules that have never been written or tested. Every build handed to
 a tester must raise `versionCode`, or Android treats it as a downgrade and
