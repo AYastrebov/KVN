@@ -13,7 +13,10 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   the same state machine the desktop runs, with its tests.
 - `AndroidTunnelEngine` is the `TunnelEngine` behind it: it builds the TUN
   from `TunInterface` (both families) and the plan's `dnsServers`
-  (`addDnsServer`), hands the descriptor to `ShoesSession` — which holds the
+  (`addDnsServer`), marks it unmetered on API 29+ and declares no underlying
+  network, so apps behind it see the system default network and its metered
+  state (shoes binds no socket to a `Network`, so its traffic follows that
+  default too), hands the descriptor to `ShoesSession` — which holds the
   shoes handle and the TUN `ParcelFileDescriptor` — and emits `Running` once
   `ShoesNative.start` has returned a handle, `Traffic` from its callback.
   `resolvesProxy` is true: the controller pre-resolves the proxy before the
