@@ -11,6 +11,24 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   2026-10-25, phase 3b of the shared-core refactor): parse, judge the
   resolver, resolve the proxy, generate, order the engine's start and stop —
   the same state machine the desktop runs, with its tests.
+- Android starts the service without the app too: the always-on VPN (at
+  boot, and whenever the system decides to) arrives with the action
+  `android.net.VpnService`, and the restart of the sticky service after its
+  process died mid-session arrives with no intent at all. Neither carries a
+  mark of its own, so the app marks its own intents with `EXTRA_FROM_APP`
+  (`KVNVpnService.startIntent` and `stopIntent`; every sender goes through
+  them) and `startKind` takes anything unmarked as the system's (since
+  2026-10-27). A system start enters the foreground and hands the
+  controller a loader, `TunnelController.start(load)`: the saved snapshot
+  is read inside the controller's request (`systemStartTarget`, on the same
+  readers as the view model and the desktop tray), so a Connect or a Stop
+  from the app while it loads supersedes it by generation like any other
+  request. It is ignored while a session is in progress. No server and
+  withdrawn VPN consent end the request in an Error carrying a
+  `StartFailure`, which the notification and the screen show in the user's
+  language. On API 31+ Android may refuse the foreground to a start from
+  the background; the start then ends not-sticky, so the refusal cannot
+  become a restart loop.
 - `AndroidTunnelEngine` is the `TunnelEngine` behind it: it builds the TUN
   from `TunInterface` (both families) and the plan's `dnsServers`
   (`addDnsServer`), marks it unmetered on API 29+ and declares no underlying

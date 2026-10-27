@@ -3,7 +3,6 @@ package com.github.kvn.androidApp.vpn
 import android.Manifest
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
@@ -236,11 +235,7 @@ fun DebugPanel() {
 
 private fun startVpn(ctx: Context) {
     VpnStateHolder.update(VpnState.Connecting)
-    ctx.startService(
-        Intent(ctx, KVNVpnService::class.java)
-            .setAction(KVNVpnService.ACTION_START)
-            .putExtra(KVNVpnService.EXTRA_SHARE_LINK, BuildConfig.DEBUG_VLESS_URL)
-    )
+    ctx.startService(KVNVpnService.startIntent(ctx, BuildConfig.DEBUG_VLESS_URL))
 }
 
 private fun stopVpn(ctx: Context) {
@@ -249,10 +244,7 @@ private fun stopVpn(ctx: Context) {
     // onDestroy() being called, which doesn't happen on a VpnService until
     // its TUN is released — and that release is what teardown() does. Same
     // path the notification's Disconnect action uses.
-    ctx.startService(
-        Intent(ctx, KVNVpnService::class.java)
-            .setAction(KVNVpnService.ACTION_STOP)
-    )
+    ctx.startService(KVNVpnService.stopIntent(ctx))
 }
 
 /** Levels the debug panel cycles through, in the order shoes ranks them. */
