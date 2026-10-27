@@ -79,6 +79,7 @@ class DesktopPackagingPlugin : Plugin<Project> {
         }
 
         wireAppImageConsumers(project, fixTasks, osName)
+        project.wireAppResourcesInput(osName)
         wireStagedDaemonCheck(project, ext, osName, requireDaemon)
         wireDaemonDownload(project)
     }
