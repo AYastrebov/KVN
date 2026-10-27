@@ -2,8 +2,8 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
-Each section carries its own status note; **KVN pins shoes 0.8.2** as of
-2026-10-27, and only §8 has been measured against it.
+Each section carries its own status note; **KVN pins shoes 0.8.3** as of
+2026-10-27, and only §8 and §9 have been measured against it.
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
 > fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
@@ -21,8 +21,10 @@ client on a Pixel 10 over WiFi.
 
 ## 9. macOS: upgrading the daemon in place can leave none running
 
-> **Open.** Found 2026-10-27 upgrading `shoesd` 0.8.1 to 0.8.2 with
-> `sudo shoesd install`.
+> **Resolved upstream in shoes 0.8.3** (2026-10-27, AYastrebov/shoes#112):
+> `install` retries `launchctl bootstrap` while it answers status 5, six
+> attempts with the wait doubling from 250 ms. Found 2026-10-27 upgrading
+> `shoesd` 0.8.1 to 0.8.2 with `sudo shoesd install`.
 
 **Severity: medium** — an upgrade over a running daemon can end with the new
 binary installed and no daemon at all, and the app then offers a fresh
@@ -130,7 +132,7 @@ Two facts of `src/address.rs` / `src/client_proxy_selector.rs` combined:
 
 > **Landed in shoes 0.5.2** (2026-10-10, PR 47), and none of the three
 > accommodations below were taken: rotation is unconditional, the cap is
-> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.8.2
+> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.8.3
 > and still rotates at 1 MiB on both platforms, so the host's rotation fires
 > first and the engine's almost never does. The cost of the rare case where it
 > does is one lost previous segment; nothing corrupts, because a rename does

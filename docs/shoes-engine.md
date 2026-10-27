@@ -177,6 +177,9 @@ YAML *accepted*:
 - shoes 0.8.2 is one `shoesd` fix: on macOS the revert record carries the service's
   `State:` and `Setup:` DNS keys whole and restores exactly them (a 0.8.1 record still
   loads). No protocol, config, FFI or AAR change.
+- shoes 0.8.3 is one `shoesd` fix: on macOS `shoesd install` over a running daemon
+  retries `launchctl bootstrap` while it answers status 5, which had left the new binary
+  installed and no daemon running. No protocol, config, FFI or AAR change.
 
 ## The FFI surface
 

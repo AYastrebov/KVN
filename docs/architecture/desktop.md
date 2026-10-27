@@ -95,8 +95,8 @@ the resolvers and wrote them back to both the `State:` and `Setup:` keys,
 dropping `DomainName` and pinning `Setup:` (`docs/shoes-upstream-issues.md`
 §8; `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`). The
 macOS launchd label is `com.shoesproxy.daemon`; upgrading it in place with
-`shoesd install` can fail at `launchctl bootstrap` with status 5 and leave no
-daemon running, and running the install again recovers (§9).
+`shoesd install` could fail at `launchctl bootstrap` with status 5 and leave
+no daemon running until shoes 0.8.3, which retries (§9).
 
 The app image must be rebuilt whenever the daemon changes, and is: Compose
 does not fingerprint `prepareAppResources`' output on its jpackage tasks, so

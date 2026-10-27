@@ -78,8 +78,8 @@ first run, on shoes 0.8.1, found DNS not reverted exactly (§8 of
 `docs/shoes-upstream-issues.md`); 0.8.2 fixed it and `LiveTunnelTest` passes.
 The re-run found two more, neither in the tunnel: a shoes bump left the old
 daemon in the app image (fixed in the packaging plugin), and `shoesd install`
-over a running daemon can leave none running (§9, open). Crash recovery,
-adoption and the tray are the next run.
+over a running daemon could leave none running (§9, fixed in shoes 0.8.3).
+Crash recovery, adoption and the tray are the next run.
 
 Windows has the same set, plus what Linux still lacks: the install through the
 app's own dialog and UAC, crash recovery by the SCM, adoption on relaunch and
@@ -266,9 +266,9 @@ daemon that owns a real tunnel device instead.
 - [x] **macOS DNS reverted exactly (2026-10-27):** shoes 0.8.2 restores
       each DNS key whole; `LiveTunnelTest` passes on macOS
       (`docs/shoes-upstream-issues.md` §8)
-- [ ] **Upgrading the daemon in place on macOS can leave none running** —
-      `launchctl bootstrap` fails with status 5 right after the `bootout`;
-      needs a retry in shoes (`docs/shoes-upstream-issues.md` §9)
+- [x] **Upgrading the daemon in place on macOS can leave none running** —
+      `launchctl bootstrap` failed with status 5 right after the `bootout`;
+      shoes 0.8.3 retries it (`docs/shoes-upstream-issues.md` §9)
 - [ ] macOS crash recovery under launchd, adoption on relaunch and the tray
 - [ ] Install through the app's own dialog (`pkexec` / the administrator
       prompt) watched end to end, and adoption of a running session on
