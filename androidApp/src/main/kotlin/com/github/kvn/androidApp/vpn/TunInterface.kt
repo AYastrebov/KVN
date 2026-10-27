@@ -68,6 +68,14 @@ object TunInterface {
 
     const val MTU: Int = 9000
 
+    /**
+     * Unmetered, so the tunnel inherits meteredness from the network under it.
+     * A VPN of an app targeting Q or later is metered by default, which made
+     * every app behind it hold back backups and downloads even on Wi-Fi.
+     * Which network is under it: see `AndroidTunnelEngine`.
+     */
+    const val METERED: Boolean = false
+
     /** Every address the interface is assigned, in the order the builder adds them. */
     val addresses: List<TunAddress> = listOf(ipv4, ipv6)
 }
