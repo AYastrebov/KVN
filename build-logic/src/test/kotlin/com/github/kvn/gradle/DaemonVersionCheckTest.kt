@@ -57,10 +57,24 @@ class DaemonVersionCheckTest {
         val target = work.resolve("daemon/macos").apply { mkdirs() }
         target.resolve("stale-shoesd").writeText("old")
 
-        val installed = installLocalFile(built, target, "shoesd")
+        val installed = installLocalFile(built, target, "shoesd", work.resolve("scratch"))
 
         assertEquals(target.resolve("shoesd"), installed)
         assertEquals(listOf("shoesd"), target.list()?.toList())
+        assertTrue(installed.canExecute())
+        work.deleteRecursively()
+    }
+
+    /** Pointed at the daemon already installed — the obvious way to "bundle what is there" — it survives. */
+    @Test
+    fun aLocalDaemonAlreadyInTheInstallDirectoryIsNotDeletedFirst() {
+        val work = Files.createTempDirectory("local-daemon").toFile()
+        val target = work.resolve("daemon/macos").apply { mkdirs() }
+        val inPlace = target.resolve("shoesd").apply { writeText("local build") }
+
+        val installed = installLocalFile(inPlace, target, "shoesd", work.resolve("scratch"))
+
+        assertEquals("local build", installed.readText())
         assertTrue(installed.canExecute())
         work.deleteRecursively()
     }
@@ -70,7 +84,7 @@ class DaemonVersionCheckTest {
         val work = Files.createTempDirectory("local-daemon").toFile()
         val error =
             assertFailsWith<IllegalStateException> {
-                installLocalFile(work.resolve("missing"), work.resolve("daemon"), "shoesd")
+                installLocalFile(work.resolve("missing"), work.resolve("daemon"), "shoesd", work.resolve("scratch"))
             }
         assertTrue(LOCAL_DAEMON_PROPERTY in error.message.orEmpty(), error.message)
         work.deleteRecursively()

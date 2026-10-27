@@ -89,7 +89,8 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
     @TaskAction
     fun download() {
         localFile.orNull?.asFile?.let { local ->
-            val installed = installLocalFile(local, installDir.get().asFile, localFileName.get())
+            val installed =
+                installLocalFile(local, installDir.get().asFile, localFileName.get(), temporaryDir.resolve("local"))
             logger.warn("shoes: bundling the local build $local as $installed, not release ${releaseTag()}")
             return
         }
@@ -305,17 +306,25 @@ internal fun payloadOf(staging: File): File =
  * The local-daemon counterpart of unpacking the release tarball: the same
  * single executable in the same place, so nothing downstream can tell which
  * one it got except by asking it its version.
+ *
+ * [source] is copied aside into [scratch] before [targetDir] is cleared: it
+ * may live there already — `-Pkvn.shoes.localDaemon=desktopApp/daemon/macos/shoesd`,
+ * or a link into it — and clearing first would delete the file being
+ * installed.
  */
 internal fun installLocalFile(
     source: File,
     targetDir: File,
     name: String,
+    scratch: File,
 ): File {
     check(source.isFile) { "-P$LOCAL_DAEMON_PROPERTY names $source, which is not a file" }
+    scratch.mkdirs()
+    val staged = source.copyTo(scratch.resolve(name), overwrite = true)
     targetDir.deleteRecursively()
     targetDir.mkdirs()
     val installed = targetDir.resolve(name)
-    source.copyTo(installed, overwrite = true)
+    staged.copyTo(installed, overwrite = true)
     check(installed.setExecutable(true, false)) { "could not make ${installed.absolutePath} executable" }
     return installed
 }
