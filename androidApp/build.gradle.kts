@@ -51,8 +51,8 @@ android {
         // Every build handed to a tester must raise versionCode, or Android
         // refuses it as a downgrade and the tester has to uninstall first --
         // which on this app means losing their saved servers.
-        versionCode = 2
-        versionName = "1.0.0-beta2"
+        versionCode = 3
+        versionName = "1.0.0-beta3"
 
         // Debug-only VLESS URL pulled from local.properties so it stays out of git.
         // The Activity reads BuildConfig.DEBUG_VLESS_URL and disables Start when blank.
