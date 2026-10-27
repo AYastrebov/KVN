@@ -8,22 +8,22 @@ import com.github.kvn.engine.VpnState
  * the adapter.
  *
  * - [open] starts a session and returns its number.
- * - [refresh] posts the state as an ongoing notification while its session
- *   is the open one, and drops it otherwise: after the exit, and when a
- *   later session has opened since.
+ * - [refresh] posts the state while its session is the open one, and drops
+ *   it otherwise: after the exit, and when a later session has opened since.
  * - [close] ends the session before it waits for a post in flight, so a
  *   refresh already waiting for the lock finds it closed, then calls
- *   [stopForeground]. When the notification is kept (Error), it then posts
- *   [close]'s final state itself, dismissible: no refresh can be relied on
- *   to carry the reason, because the session ends in the same main-thread
- *   step that publishes it.
+ *   [stopForeground]. When the notification is kept (Error), it first makes
+ *   [close]'s final state the [foreground] notification: on a detach Android
+ *   keeps the notification registered as the foreground one, so a frame
+ *   posted after the detach loses to the one the service started with.
  *
  * The refresh posts come from an IO thread and the exit runs on the main
  * thread; a post that finished after the removal used to leave an ongoing
  * notification with no service behind it.
  */
 internal class NotificationGate(
-    private val post: (state: VpnState, ongoing: Boolean) -> Unit,
+    private val post: (state: VpnState) -> Unit,
+    private val foreground: (state: VpnState) -> Unit,
     private val stopForeground: (keepNotification: Boolean) -> Unit,
 ) {
     private val lock = Any()
@@ -42,7 +42,7 @@ internal class NotificationGate(
         state: VpnState,
         session: Int,
     ) {
-        synchronized(lock) { if (session == current) post(state, true) }
+        synchronized(lock) { if (session == current) post(state) }
     }
 
     fun close(
@@ -51,8 +51,8 @@ internal class NotificationGate(
     ) {
         current = null
         synchronized(lock) {
+            if (keepNotification) foreground(finalState)
             stopForeground(keepNotification)
-            if (keepNotification) post(finalState, false)
         }
     }
 }

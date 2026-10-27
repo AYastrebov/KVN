@@ -23,9 +23,9 @@ import kotlinx.coroutines.launch
  * - [enter] promotes the service to foreground and starts a coroutine that
  *   re-posts the notification on every state change. Idempotent.
  * - [exit] cancels the refresh job and demotes the service from foreground.
- *   When [keepNotification] is true, uses `STOP_FOREGROUND_DETACH` and posts
- *   the final state over it, dismissible, so the failure reason stays visible
- *   (Error path); otherwise removes it.
+ *   When [keepNotification] is true, makes the final state the foreground
+ *   notification, dismissible, and uses `STOP_FOREGROUND_DETACH`, so the
+ *   failure reason stays visible (Error path); otherwise removes it.
  * - [refreshNotification] is called by the service whenever traffic ticks, to
  *   re-post the notification with fresh rates. Doesn't depend on a state
  *   change, only on having a current connection.
@@ -52,7 +52,8 @@ class ForegroundController(
 
     private val gate =
         NotificationGate(
-            post = { s, ongoing -> postNotification(build(s, ongoing)) },
+            post = { s -> postNotification(build(s)) },
+            foreground = { s -> startForeground(build(s, ongoing = false)) },
             stopForeground = { keepNotification ->
                 // No SDK_INT guard: minSdk is 24, which is N itself, so the int
                 // overload is always available and the boolean one it replaced --
@@ -68,17 +69,7 @@ class ForegroundController(
         )
 
     fun enter() {
-        val notification = build(state.value)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            service.startForeground(
-                VpnNotification.NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            service.startForeground(VpnNotification.NOTIFICATION_ID, notification)
-        }
+        startForeground(build(state.value))
         // A second ACTION_START while the service runs keeps the session the
         // refresh job posts for
         if (refreshJob == null) {
@@ -103,6 +94,19 @@ class ForegroundController(
         gate.refresh(state.value, session)
     }
 
+    private fun startForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            service.startForeground(
+                VpnNotification.NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            service.startForeground(VpnNotification.NOTIFICATION_ID, notification)
+        }
+    }
+
     private fun build(
         s: VpnState,
         ongoing: Boolean = true,
@@ -114,8 +118,8 @@ class ForegroundController(
      * deny; if it's not granted we skip the update rather than risk a
      * `SecurityException`. (The foreground-service notification from
      * `startForeground` is exempt from this permission, so the tunnel stays
-     * visible regardless — this only gates the live-throughput refreshes
-     * and the dismissible final frame of an Error.)
+     * visible regardless, the final frame of an Error included — this only
+     * gates the refreshes.)
      */
     private fun postNotification(notification: Notification) {
         // Inline guard (not a helper) so Lint's data-flow recognises it and
