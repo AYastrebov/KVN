@@ -1,7 +1,8 @@
-# Raises the UAC consent prompt for `shoesd install` and reports how it went
-# through the exit code. Run by UacElevation (Elevation.kt), which substitutes
-# __BINARY__ with the bundled shoesd.exe's absolute path as a single-quoted
-# PowerShell literal, and passes the result as -EncodedCommand.
+# Raises the UAC consent prompt for `shoesd install` (or `uninstall`) and
+# reports how it went through the exit code. Run by UacElevation
+# (Elevation.kt), which substitutes __BINARY__ with the bundled shoesd.exe's
+# absolute path and __VERB__ with `install` or `uninstall`, each as a
+# single-quoted PowerShell literal, and passes the result as -EncodedCommand.
 #
 # Exit codes:
 #   1223  ERROR_CANCELLED: the user answered No or closed the prompt
@@ -16,7 +17,7 @@ $ProgressPreference = 'SilentlyContinue'
 # Hidden because shoesd.exe is a console program and would flash a window.
 $launch = @{
     FilePath     = __BINARY__
-    ArgumentList = 'install'
+    ArgumentList = __VERB__
     Verb         = 'RunAs'
     Wait         = $true
     PassThru     = $true

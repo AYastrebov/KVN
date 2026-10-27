@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.TrayState
 import androidx.compose.ui.window.isTraySupported
+import com.github.kvn.desktopApp.daemon.DaemonInstaller
 import com.github.kvn.desktopApp.vpn.EngineLog
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.vpn.VpnController
@@ -64,6 +65,8 @@ fun setUpIndicator(
     configStore: ConfigStore,
     engineLog: EngineLog,
     scope: CoroutineScope,
+    /** The app runs on the real daemon and has a bundled one to run `uninstall` with. */
+    helperRemovable: Boolean = false,
 ): IndicatorSetup {
     val bus = SessionBus.connectOrNull()
     val kind =
@@ -83,8 +86,13 @@ fun setUpIndicator(
             kind = kind,
             words = words,
             scope = scope,
+            helperRemovable = helperRemovable,
         )
     controller.quitPrompt = { confirmedLive -> QuitPrompt.ask(words.quit, confirmedLive) }
+    controller.uninstallPrompt = { tunnelUp -> UninstallPrompt.ask(words.uninstall, tunnelUp) }
+    controller.removeHelper = { DaemonInstaller().uninstall() }
+    controller.helperRemoved = { UninstallPrompt.removed(words.uninstall) }
+    controller.helperRemovalFailed = { detail -> UninstallPrompt.failed(words.uninstall, detail) }
     registerReopenHandler { controller.onAction(IndicatorAction.OPEN) }
     return IndicatorSetup(kind, bus, trayState, controller)
 }

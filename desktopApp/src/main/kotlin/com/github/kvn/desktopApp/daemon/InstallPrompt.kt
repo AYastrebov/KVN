@@ -1,5 +1,14 @@
 package com.github.kvn.desktopApp.daemon
 
+import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.helper_update_body
+import kvn.sharedui.generated.resources.helper_update_body_connected
+import kvn.sharedui.generated.resources.helper_update_failed
+import kvn.sharedui.generated.resources.helper_update_later
+import kvn.sharedui.generated.resources.helper_update_not_running
+import kvn.sharedui.generated.resources.helper_update_now
+import kvn.sharedui.generated.resources.helper_update_title
+import org.jetbrains.compose.resources.getString
 import javax.swing.JOptionPane
 import javax.swing.SwingUtilities
 
@@ -70,5 +79,69 @@ fun askToInstall(): Boolean {
 fun reportInstallFailure(reason: String) {
     onEventThread {
         JOptionPane.showMessageDialog(null, reason, TITLE, JOptionPane.WARNING_MESSAGE)
+    }
+}
+
+/** The update question's words, resolved once at startup from the shared four-locale resources. */
+internal data class HelperUpdateStrings(
+    val title: String,
+    /** `%1$s` installed, `%2$s` bundled. */
+    val body: String,
+    /** The same, saying the running tunnel will drop. */
+    val bodyConnected: String,
+    val updateNow: String,
+    val later: String,
+    val failed: String,
+    val notRunning: String,
+)
+
+@Suppress("RedundantSuspendModifier") // false positive: getString suspends; the rule does not credit it
+internal suspend fun loadHelperUpdateStrings(): HelperUpdateStrings =
+    HelperUpdateStrings(
+        title = getString(Res.string.helper_update_title),
+        body = getString(Res.string.helper_update_body),
+        bodyConnected = getString(Res.string.helper_update_body_connected),
+        updateNow = getString(Res.string.helper_update_now),
+        later = getString(Res.string.helper_update_later),
+        failed = getString(Res.string.helper_update_failed),
+        notRunning = getString(Res.string.helper_update_not_running),
+    )
+
+/**
+ * Asks whether to update the installed daemon to the bundled one; true to
+ * update. "Later" is the default button: an update restarts the daemon, and
+ * a stray Enter must not drop a running tunnel.
+ */
+internal fun askToUpdate(
+    strings: HelperUpdateStrings,
+    running: RunningDaemon,
+    bundledVersion: String,
+): Boolean {
+    var agreed = false
+    onEventThread {
+        val body = if (running.sessionRunning) strings.bodyConnected else strings.body
+        val options = arrayOf(strings.updateNow, strings.later)
+        agreed =
+            JOptionPane.showOptionDialog(
+                null,
+                body.format(running.version, bundledVersion),
+                strings.title,
+                JOptionPane.YES_NO_OPTION,
+                if (running.sessionRunning) JOptionPane.WARNING_MESSAGE else JOptionPane.INFORMATION_MESSAGE,
+                null,
+                options,
+                strings.later,
+            ) == 0
+    }
+    return agreed
+}
+
+/** Shows a daemon problem under [title], on the event thread. */
+internal fun reportHelperProblem(
+    title: String,
+    message: String,
+) {
+    onEventThread {
+        JOptionPane.showMessageDialog(null, message, title, JOptionPane.WARNING_MESSAGE)
     }
 }

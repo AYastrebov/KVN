@@ -9,6 +9,19 @@ import java.util.Base64
  */
 private const val OUTPUT_TAIL_LINES = 8
 
+/**
+ * What the elevated `shoesd` is asked to do: install — first time, or over an
+ * older daemon, which is how an update happens — or uninstall. [noun] is what
+ * the failure messages call it.
+ */
+internal enum class DaemonAction(
+    val verb: String,
+    val noun: String,
+) {
+    INSTALL("install", "Installation"),
+    UNINSTALL("uninstall", "Removal"),
+}
+
 /** What running the elevated command did. */
 internal sealed interface RunOutcome {
     /**
@@ -51,11 +64,17 @@ internal sealed interface RunOutcome {
  * holding a `"` cannot be constructed there at all.
  */
 internal interface Elevation {
-    /** The argv to run for the absolute path `binary`. Never a shell string. */
-    fun command(binary: String): List<String>
+    /** The argv to run `binary` (absolute) with [action]'s verb. Never a shell string. */
+    fun command(
+        binary: String,
+        action: DaemonAction = DaemonAction.INSTALL,
+    ): List<String>
 
     /** What to tell a user who has to do it themselves. */
-    fun manualCommand(binary: String): String
+    fun manualCommand(
+        binary: String,
+        action: DaemonAction = DaemonAction.INSTALL,
+    ): String
 
     /**
      * A message for a failed [outcome], or null when it succeeded.
@@ -64,7 +83,10 @@ internal interface Elevation {
      * second parameter: the outcome already carries it, and two sources for
      * one string is two things that can disagree.
      */
-    fun describe(outcome: RunOutcome): String?
+    fun describe(
+        outcome: RunOutcome,
+        action: DaemonAction = DaemonAction.INSTALL,
+    ): String?
 
     companion object {
         fun forOs(osName: String): Elevation =
@@ -108,16 +130,25 @@ internal object PkexecElevation : Elevation {
     /** `pkexec(1)`: authorization failed with an error, or the program could not be executed. */
     private const val AUTHORIZATION_FAILED = 127
 
-    override fun command(binary: String): List<String> = listOf("pkexec", binary, "install")
+    override fun command(
+        binary: String,
+        action: DaemonAction,
+    ): List<String> = listOf("pkexec", binary, action.verb)
 
-    override fun manualCommand(binary: String): String = "sudo $binary install"
+    override fun manualCommand(
+        binary: String,
+        action: DaemonAction,
+    ): String = "sudo $binary ${action.verb}"
 
-    override fun describe(outcome: RunOutcome): String? =
+    override fun describe(
+        outcome: RunOutcome,
+        action: DaemonAction,
+    ): String? =
         when (outcome) {
             is RunOutcome.Exited ->
                 when (outcome.code) {
                     0 -> null
-                    NOT_AUTHORIZED -> "Installation was not authorised — the password prompt was cancelled."
+                    NOT_AUTHORIZED -> "${action.noun} was not authorised — the password prompt was cancelled."
                     AUTHORIZATION_FAILED -> "The password prompt could not be shown, or the helper could not be run."
                     // Any other code came from `shoesd install` itself rather
                     // than from pkexec, so whatever it printed on its way out
@@ -126,7 +157,7 @@ internal object PkexecElevation : Elevation {
                     // so there is nothing of the installer's to prefer.
                     else ->
                         installerSaid(outcome.output)
-                            ?: "The installer exited with code ${outcome.code}."
+                            ?: "shoesd ${action.verb} exited with code ${outcome.code}."
                 }
 
             RunOutcome.TimedOut ->
@@ -161,8 +192,11 @@ internal object OsascriptElevation : Elevation {
      */
     private val CANCEL_MARKERS = listOf("-128", "user canceled", "user cancelled")
 
-    override fun command(binary: String): List<String> {
-        val inner = "${shellQuote(binary)} install"
+    override fun command(
+        binary: String,
+        action: DaemonAction,
+    ): List<String> {
+        val inner = "${shellQuote(binary)} ${action.verb}"
         return listOf(
             "osascript",
             "-e",
@@ -170,17 +204,23 @@ internal object OsascriptElevation : Elevation {
         )
     }
 
-    override fun manualCommand(binary: String): String = "sudo $binary install"
+    override fun manualCommand(
+        binary: String,
+        action: DaemonAction,
+    ): String = "sudo $binary ${action.verb}"
 
-    override fun describe(outcome: RunOutcome): String? =
+    override fun describe(
+        outcome: RunOutcome,
+        action: DaemonAction,
+    ): String? =
         when (outcome) {
             is RunOutcome.Exited ->
                 when {
                     outcome.code == 0 -> null
-                    outcome.code == USER_CANCELLED && wasCancelled(outcome.output) -> "Installation was cancelled."
+                    outcome.code == USER_CANCELLED && wasCancelled(outcome.output) -> "${action.noun} was cancelled."
                     else ->
                         installerSaid(outcome.output)
-                            ?: "The installer exited with code ${outcome.code}."
+                            ?: "shoesd ${action.verb} exited with code ${outcome.code}."
                 }
 
             RunOutcome.TimedOut -> "The administrator dialog did not complete in time."
@@ -234,7 +274,10 @@ internal object UacElevation : Elevation {
      */
     private const val LAUNCH_FAILED_MARKER = "KVN-ELEVATION-FAILED:"
 
-    override fun command(binary: String): List<String> =
+    override fun command(
+        binary: String,
+        action: DaemonAction,
+    ): List<String> =
         listOf(
             "powershell.exe",
             "-NoProfile",
@@ -242,7 +285,7 @@ internal object UacElevation : Elevation {
             "-ExecutionPolicy",
             "Bypass",
             "-EncodedCommand",
-            encode(script(binary)),
+            encode(script(binary, action)),
         )
 
     /**
@@ -256,9 +299,16 @@ internal object UacElevation : Elevation {
      * Its exit codes are [CANCELLED] and [LAUNCH_FAILED_MARKER]'s, and must
      * stay in step with them.
      */
-    internal fun script(binary: String): String = scriptTemplate.replace(BINARY_PLACEHOLDER, powerShellQuote(binary))
+    internal fun script(
+        binary: String,
+        action: DaemonAction = DaemonAction.INSTALL,
+    ): String =
+        scriptTemplate
+            .replace(BINARY_PLACEHOLDER, powerShellQuote(binary))
+            .replace(VERB_PLACEHOLDER, powerShellQuote(action.verb))
 
     private const val BINARY_PLACEHOLDER = "__BINARY__"
+    private const val VERB_PLACEHOLDER = "__VERB__"
 
     private val scriptTemplate: String by lazy {
         val resource = "/daemon/uac-install.ps1"
@@ -266,15 +316,20 @@ internal object UacElevation : Elevation {
             .use { it.readBytes().toString(Charsets.UTF_8) }
     }
 
-    override fun manualCommand(binary: String): String =
-        "Open PowerShell as Administrator and run:  & ${powerShellQuote(binary)} install"
+    override fun manualCommand(
+        binary: String,
+        action: DaemonAction,
+    ): String = "Open PowerShell as Administrator and run:  & ${powerShellQuote(binary)} ${action.verb}"
 
-    override fun describe(outcome: RunOutcome): String? =
+    override fun describe(
+        outcome: RunOutcome,
+        action: DaemonAction,
+    ): String? =
         when (outcome) {
             is RunOutcome.Exited ->
                 when {
                     outcome.code == 0 -> null
-                    outcome.code == CANCELLED -> "Installation was cancelled."
+                    outcome.code == CANCELLED -> "${action.noun} was cancelled."
                     // The marker's own line only: PowerShell can put serialised
                     // progress records on the same merged stream around it.
                     LAUNCH_FAILED_MARKER in outcome.output ->
@@ -284,7 +339,7 @@ internal object UacElevation : Elevation {
                                 .lineSequence()
                                 .first()
                                 .trim()
-                    else -> "The installer exited with code ${outcome.code}."
+                    else -> "shoesd ${action.verb} exited with code ${outcome.code}."
                 }
 
             RunOutcome.TimedOut -> "The administrator prompt was not answered in time."
