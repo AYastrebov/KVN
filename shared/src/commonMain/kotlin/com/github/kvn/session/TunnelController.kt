@@ -10,13 +10,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -25,6 +26,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
 
 private val log = Logger.withTag("KVN/Tunnel")
+
+/** Warnings held for a screen that is not collecting yet; one stop produces at most one. */
+private const val WARNING_BUFFER = 8
 
 /**
  * The one [VpnController]: share link → [TunnelPlan] → [TunnelEngine], and
@@ -70,8 +74,19 @@ class TunnelController(
     /** [current]'s state alone; equal consecutive states are not re-emitted, as a `StateFlow` promises. */
     override val state: StateFlow<VpnState> = MappedStateFlow(current) { it.state }
 
-    /** Nothing here asks for a runtime permission — the platform's adapter around this does, if it must. */
-    override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow<VpnWarning>().asSharedFlow()
+    /**
+     * The engine's warnings, passed on (see [TunnelEngine.warnings]).
+     * Nothing here asks for a runtime permission — the platform's adapter
+     * around this does, if it must.
+     *
+     * A channel, not a shared flow: a warning waits here until a screen takes
+     * it. The main screen, which shows these, is out of composition while
+     * Settings or Logs is open, and a shared flow with no subscriber drops
+     * what it is given — a stop from the tray then would be logged and never
+     * shown. Each warning is shown once; a full buffer drops the oldest.
+     */
+    private val _warnings = Channel<VpnWarning>(WARNING_BUFFER, BufferOverflow.DROP_OLDEST)
+    override val warnings: Flow<VpnWarning> = _warnings.receiveAsFlow()
 
     private val _adopted = MutableStateFlow(false)
 
@@ -166,6 +181,12 @@ class TunnelController(
         // race a collector that has not subscribed yet.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             engine.events.collect(::onEvent)
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            engine.warnings.collect { warning ->
+                sessionLog.append("engine warning: $warning")
+                _warnings.trySend(warning)
+            }
         }
 
         // Ask the engine what it already has. A real engine's session can

@@ -95,6 +95,7 @@ import kvn.sharedui.generated.resources.delete
 import kvn.sharedui.generated.resources.delete_config_message
 import kvn.sharedui.generated.resources.delete_config_message_connected
 import kvn.sharedui.generated.resources.delete_config_title
+import kvn.sharedui.generated.resources.device_release_unconfirmed
 import kvn.sharedui.generated.resources.notification_permission_denied
 import kvn.sharedui.generated.resources.select_server_first
 import kvn.sharedui.generated.resources.switch_action
@@ -683,6 +684,7 @@ private fun MainScreenSnackbars(
     snackbarHostState: SnackbarHostState,
 ) {
     val notificationDeniedMessage = stringResource(Res.string.notification_permission_denied)
+    val deviceReleaseUnconfirmedMessage = stringResource(Res.string.device_release_unconfirmed)
 
     val errorMessage =
         (vpnState as? VpnState.Error)?.let {
@@ -718,13 +720,15 @@ private fun MainScreenSnackbars(
         }
     }
 
-    // Non-fatal warnings from the controller — currently just the
-    // POST_NOTIFICATIONS-denied message on Android (iOS never emits).
+    // Non-fatal warnings from the controller: the POST_NOTIFICATIONS-denied
+    // message on Android, and on desktop a stop the daemon could not confirm
+    // released the tunnel device. iOS never emits.
     LaunchedEffect(vpnController) {
         vpnController.warnings.collect { warning ->
             val message =
                 when (warning) {
                     VpnWarning.NotificationPermissionDenied -> notificationDeniedMessage
+                    VpnWarning.DeviceReleaseUnconfirmed -> deviceReleaseUnconfirmedMessage
                 }
             snackbarHostState.showSnackbar(message)
         }

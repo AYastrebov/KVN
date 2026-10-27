@@ -1,6 +1,9 @@
 package com.github.kvn.session
 
+import com.github.kvn.vpn.VpnController
+import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * What [TunnelController] needs from a platform's engine, and nothing else.
@@ -20,6 +23,14 @@ import kotlinx.coroutines.flow.Flow
 interface TunnelEngine {
     /** Hot; emits until [stop] or an unrequested exit. */
     val events: Flow<EngineEvent>
+
+    /**
+     * Non-fatal facts the engine wants the user told, which the controller
+     * passes on as its own [VpnController.warnings]. Empty for an engine
+     * with nothing to say, which is every engine but the desktop daemon's
+     * today.
+     */
+    val warnings: Flow<VpnWarning> get() = emptyFlow()
 
     /**
      * Whether the controller resolves the proxy to a literal before handing
