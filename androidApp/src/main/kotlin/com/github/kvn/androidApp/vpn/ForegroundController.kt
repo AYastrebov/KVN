@@ -45,6 +45,9 @@ class ForegroundController(
 ) {
     @Volatile private var refreshJob: Job? = null
 
+    /** The gate session of the current [enter]; main thread only. */
+    private var session = 0
+
     @Volatile var strings: NotificationStrings? = null
 
     private val gate =
@@ -76,9 +79,12 @@ class ForegroundController(
             @Suppress("DEPRECATION")
             service.startForeground(VpnNotification.NOTIFICATION_ID, notification)
         }
-        gate.open()
+        // A second ACTION_START while the service runs keeps the session the
+        // refresh job posts for
         if (refreshJob == null) {
-            refreshJob = scope.launch { state.collect(gate::refresh) }
+            val opened = gate.open()
+            session = opened
+            refreshJob = scope.launch { state.collect { gate.refresh(it, opened) } }
         }
     }
 
@@ -94,7 +100,7 @@ class ForegroundController(
      * state changes.
      */
     fun refreshNotification() {
-        gate.refresh(state.value)
+        gate.refresh(state.value, session)
     }
 
     private fun build(
