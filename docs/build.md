@@ -83,6 +83,41 @@ JNI surface (`javap` on the AAR's `classes.jar`), the vendored
 every key the generator emits against the config structs
 (`docs/shoes-engine.md`).
 
+Every desktop packaging build checks the daemon it ships against that pin:
+`verifyStagedDaemon` runs the staged `shoesd --version` before any jpackage
+task, and the app-image fix-up runs the one inside the finished image. A
+mismatch fails the build. It exists because the 0.8.1 → 0.8.2 bump left the
+previous daemon inside `KVN.app` while the staging held the new one: Compose
+does not treat the staging as an input of its jpackage tasks, so the image
+stayed up to date (fixed in `AppResourcesInput.kt`, and now caught here if
+it ever comes back). The app's `BundledDaemon.VERSION` is generated from the
+same pin, so the app knows which release it carries.
+
+## Testing an unreleased shoes daemon
+
+```bash
+./gradlew :desktopApp:createDistributable -Pkvn.shoes.localDaemon=/path/to/shoes/target/release/shoesd
+```
+
+installs that file in place of the release asset (relative paths resolve
+against the repository root). The version checks then warn instead of failing,
+since a local build is deliberately not the pinned release, and
+`BundledDaemon.VERSION` still names the pin. The next build without the
+property goes back to the release. The daemon still has to be installed as
+root to be used — `sudo <app>/Contents/app/resources/shoesd install` on macOS.
+
+## The desktop app's version
+
+`desktopVersion` in `gradle/libs.versions.toml` is the dmg's bundle version
+and the MSI's and Linux packages' version. Numeric `MAJOR.MINOR.PATCH` only
+— the MSI refuses a suffix — and raised for every build handed to a tester,
+since an MSI upgrade only replaces an install with a lower version. Android
+keeps its own `versionName`. The MSI's upgrade code is jpackage's default,
+which is derived from the vendor and app name if memory of the jpackage source
+serves; nobody has compared two MSIs' `UpgradeCode` yet, so pin
+`windows { upgradeUuid }` only after doing that, or an installed MSI will
+stop being upgradeable.
+
 ## Dependency notes the catalog cannot say
 
 Versions live in `gradle/libs.versions.toml` and nowhere else; ask before

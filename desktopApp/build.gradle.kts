@@ -9,6 +9,9 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.composeHotReload)
     alias(libs.plugins.protobuf)
+    // `BundledDaemon.VERSION` below: the shoesd release this build bundles,
+    // which the app compares with the running daemon's to offer an update.
+    alias(libs.plugins.buildConfig)
     // Repairs the bundled daemon's execute bit in every packaging task's
     // finished output, and makes packaging wait for `downloadShoesDaemon`.
     // See DesktopPackagingPlugin in build-logic for why neither is expressible
@@ -129,6 +132,20 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
+// The release the packaging checks hold every artifact to (the
+// desktop-packaging plugin runs the bundled `shoesd --version`), so VERSION
+// and the binary beside the app agree by construction -- except in a build
+// with `-Pkvn.shoes.localDaemon`, which bundles something else on purpose.
+// LOCAL_BUILD says so, and anything that would act on VERSION (the update
+// offer) stands down rather than offer one version and install another.
+buildConfig {
+    packageName("com.github.kvn.desktopApp.daemon")
+    className("BundledDaemon")
+    useKotlinOutput { internalVisibility = true }
+    buildConfigField("VERSION", libs.versions.shoes.get())
+    buildConfigField("LOCAL_BUILD", providers.gradleProperty("kvn.shoes.localDaemon").isPresent)
+}
+
 compose.desktop {
     application {
         mainClass = "com.github.kvn.desktopApp.MainKt"
@@ -141,7 +158,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "KVN"
-            packageVersion = "1.0.0"
+            packageVersion = libs.versions.desktopVersion.get()
 
             // KSafe (credential storage; see Main.kt's KSafe()) falls back to
             // unencrypted JSON-file storage without sun.misc.Unsafe
