@@ -124,6 +124,10 @@ internal class DaemonUpdateOffer(
  * Asks the daemon at [client] for its version and whether a session is up,
  * bounded so a daemon that accepts and never answers cannot hold the app's
  * startup. Null on any failure: no answer is not a reason to update.
+ *
+ * Logged at debug: after an update this is polled while the daemon restarts,
+ * and a refused poll there is the expected answer, not a warning. A daemon
+ * that never answers at all is reported by the engine that connects next.
  */
 internal suspend fun probeRunningDaemon(client: DaemonClient): RunningDaemon? =
     runCatching {
@@ -132,5 +136,5 @@ internal suspend fun probeRunningDaemon(client: DaemonClient): RunningDaemon? =
             val status = client.status()
             RunningDaemon(hello.daemonVersion, status.state == StatusState.RUNNING)
         }
-    }.onFailure { log.w(it) { "Could not ask the running daemon its version" } }
+    }.onFailure { log.d(it) { "The daemon did not answer Hello and Status" } }
         .getOrNull()
