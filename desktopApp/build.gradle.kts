@@ -1,4 +1,5 @@
 import com.google.protobuf.gradle.id
+import org.gradle.api.provider.Provider
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.reload.gradle.AbstractComposeHotRun
@@ -146,6 +147,20 @@ buildConfig {
     buildConfigField("LOCAL_BUILD", providers.gradleProperty("kvn.shoes.localDaemon").isPresent)
 }
 
+/**
+ * The commit count, as the Linux packages' release number — see
+ * `appRelease` below. A shallow clone counts low, which only matters for
+ * upgrading across clones; without git at all it is `1`, as before.
+ */
+val linuxPackageRelease: Provider<String> =
+    providers
+        .exec {
+            commandLine("git", "rev-list", "--count", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText
+        .map { it.trim().ifEmpty { "1" } }
+        .orElse("1")
+
 compose.desktop {
     application {
         mainClass = "com.github.kvn.desktopApp.MainKt"
@@ -179,6 +194,14 @@ compose.desktop {
 
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))
+                // The .rpm's release and the .deb's revision: the commit count,
+                // so every build from a later commit upgrades the one before
+                // it. Without it both were `1` and two builds of one
+                // `desktopVersion` were the same package to dnf and apt, so
+                // `dnf upgrade` saw nothing new and only a reinstall got a new
+                // build in. `desktopVersion` stays the version users see and
+                // still has to be raised for a release, as its comment says.
+                appRelease = linuxPackageRelease.get()
                 // jpackage passes this to --linux-rpm-license-type and refuses
                 // to build an RPM without it. MIT is the project's licence.
                 rpmLicenseType = "MIT"
