@@ -75,12 +75,17 @@ object VpnNotification {
         mgr.createNotificationChannel(channel)
     }
 
+    /**
+     * [ongoing] is false only for the frame left behind once the service has
+     * stopped, which the user can swipe away.
+     */
     fun build(
         context: Context,
         state: VpnState,
         serverTag: String? = null,
         rates: TrafficRates = TrafficRates(0L, 0L),
         strings: NotificationStrings? = null,
+        ongoing: Boolean = true,
     ): Notification {
         val tapIntent =
             Intent(context, AppActivity::class.java)
@@ -94,12 +99,13 @@ object VpnNotification {
             )
 
         val builder =
-            NotificationCompat.Builder(context, CHANNEL_ID)
+            NotificationCompat
+                .Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher_monochrome)
                 .setContentTitle(notificationTitle(state, serverTag, strings))
                 .setContentText(notificationText(state, rates, strings))
                 .setContentIntent(tapPi)
-                .setOngoing(true)
+                .setOngoing(ongoing)
                 .setShowWhen(false)
                 .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
