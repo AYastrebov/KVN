@@ -58,6 +58,11 @@ fun DeepLinkImportDialog(
         if (!isLoaded) return@LaunchedEffect
         val url = pendingLink ?: return@LaunchedEffect
         DeepLinkHandler.consume()
+        // The newest link replaces whatever the last one left open: a failed
+        // parse must not leave an older server's prompt up, nor a good one an
+        // older error.
+        pendingImport = null
+        failure = null
         val parsed =
             runCatching { parseShareLink(url) }
                 .onFailure { failure = it.message.orEmpty() }
