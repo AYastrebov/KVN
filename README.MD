@@ -15,10 +15,9 @@
 
 ## Why KVN
 
-Most VLESS clients open a SOCKS5 proxy on `localhost` with no password. Any
-other app on the same device can connect to it and find out where your
-traffic exits, including your VPN server's address
-([write-up, in Russian](https://habr.com/ru/articles/1020080/)).
+Many proxy clients open a SOCKS5 or HTTP proxy on `localhost` with no
+password. Any other app on the same device can connect to it and find out
+where your traffic exits, including your VPN server's address.
 
 KVN never opens one. Traffic goes into the system VPN interface and on to the
 engine, so another app on the device has nothing to connect to.
