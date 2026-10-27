@@ -41,10 +41,11 @@ class NotificationGateTest {
     @Test
     fun `an exit waits for a post in flight before it removes the notification`() {
         val shade = FakeShade()
-        val gate = gate(shade).apply { open() }
+        val gate = gate(shade)
+        val session = gate.open()
         shade.holdPosts = true
 
-        val poster = thread { gate.refresh(VpnState.Disconnected) }
+        val poster = thread { gate.refresh(VpnState.Disconnected, session) }
         assertTrue(shade.postEntered.await(5, TimeUnit.SECONDS))
         val exit = thread { gate.close(VpnState.Disconnected, keepNotification = false) }
         exit.join(200)
@@ -57,24 +58,51 @@ class NotificationGateTest {
     }
 
     @Test
+    fun `posts waiting for the lock while the exit waits are dropped`() {
+        val shade = FakeShade()
+        val gate = gate(shade)
+        val session = gate.open()
+        shade.holdPosts = true
+
+        val inFlight = thread { gate.refresh(VpnState.Disconnecting, session) }
+        assertTrue(shade.postEntered.await(5, TimeUnit.SECONDS))
+        // One post queued before the exit and one after it, so whichever
+        // order the lock hands them out in, a post that wins it over the
+        // exit is among them
+        val before = thread { gate.refresh(VpnState.Disconnected, session) }
+        awaitBlocked(before)
+        val exit = thread { gate.close(VpnState.Disconnected, keepNotification = false) }
+        awaitBlocked(exit)
+        val after = thread { gate.refresh(VpnState.Disconnected, session) }
+        awaitBlocked(after)
+
+        shade.release.countDown()
+        listOf(inFlight, before, exit, after).forEach { it.join() }
+        assertEquals(listOf("post Disconnecting ongoing=true", "posted", "remove"), shade.events)
+    }
+
+    @Test
     fun `a stop removes the notification and nothing is posted after it`() {
         val shade = FakeShade()
-        val gate = gate(shade).apply { open() }
+        val gate = gate(shade)
+        val session = gate.open()
 
         gate.close(VpnState.Disconnected, keepNotification = false)
-        gate.refresh(VpnState.Disconnected)
+        gate.refresh(VpnState.Disconnected, session)
 
         assertEquals(listOf("remove"), shade.events)
     }
 
     @Test
-    fun `the next session posts again after the previous one exited`() {
+    fun `the next session posts and the previous session's late refresh does not`() {
         val shade = FakeShade()
-        val gate = gate(shade).apply { open() }
+        val gate = gate(shade)
+        val previous = gate.open()
 
         gate.close(VpnState.Disconnected, keepNotification = false)
-        gate.open()
-        gate.refresh(VpnState.Connecting)
+        val next = gate.open()
+        gate.refresh(VpnState.Connecting, next)
+        gate.refresh(VpnState.Disconnected, previous)
 
         assertEquals(listOf("remove", "post Connecting ongoing=true", "posted"), shade.events)
     }
@@ -82,11 +110,21 @@ class NotificationGateTest {
     @Test
     fun `an Error is detached and then posted as a dismissible notification`() {
         val shade = FakeShade()
-        val gate = gate(shade).apply { open() }
+        val gate = gate(shade)
+        val session = gate.open()
 
         gate.close(VpnState.Error("refused"), keepNotification = true)
-        gate.refresh(VpnState.Error("refused"))
+        gate.refresh(VpnState.Error("refused"), session)
 
         assertEquals(listOf("detach", "post Error ongoing=false", "posted"), shade.events)
+    }
+
+    /** Waits until [thread] is parked on the gate's lock. */
+    private fun awaitBlocked(thread: Thread) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (thread.state != Thread.State.BLOCKED) {
+            check(System.nanoTime() < deadline) { "${thread.name} never blocked on the gate" }
+            Thread.yield()
+        }
     }
 }
