@@ -26,6 +26,9 @@ import kotlin.concurrent.Volatile
 
 private val log = Logger.withTag("KVN/Tunnel")
 
+/** Warnings held for a screen that is not collecting yet; one stop produces at most one. */
+private const val WARNING_BUFFER = 8
+
 /**
  * The one [VpnController]: share link → [TunnelPlan] → [TunnelEngine], and
  * the state machine around it, for every platform.
@@ -70,8 +73,14 @@ class TunnelController(
     /** [current]'s state alone; equal consecutive states are not re-emitted, as a `StateFlow` promises. */
     override val state: StateFlow<VpnState> = MappedStateFlow(current) { it.state }
 
-    /** Nothing here asks for a runtime permission — the platform's adapter around this does, if it must. */
-    override val warnings: SharedFlow<VpnWarning> = MutableSharedFlow<VpnWarning>().asSharedFlow()
+    /**
+     * The engine's warnings, passed on (see [TunnelEngine.warnings]).
+     * Nothing here asks for a runtime permission — the platform's adapter
+     * around this does, if it must. Buffered, so an engine that warns while
+     * no screen is collecting does not suspend on it.
+     */
+    private val _warnings = MutableSharedFlow<VpnWarning>(extraBufferCapacity = WARNING_BUFFER)
+    override val warnings: SharedFlow<VpnWarning> = _warnings.asSharedFlow()
 
     private val _adopted = MutableStateFlow(false)
 
@@ -166,6 +175,12 @@ class TunnelController(
         // race a collector that has not subscribed yet.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             engine.events.collect(::onEvent)
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            engine.warnings.collect { warning ->
+                sessionLog.append("engine warning: $warning")
+                _warnings.tryEmit(warning)
+            }
         }
 
         // Ask the engine what it already has. A real engine's session can

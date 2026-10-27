@@ -5,12 +5,15 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
+import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -79,6 +82,25 @@ class TunnelControllerTest {
         scope: CoroutineScope,
         log: SessionLog = this.log,
     ) = TunnelController(engine, log, scope)
+
+    /**
+     * The engine's warnings reach the screen through the controller, and the
+     * session log keeps a line of each: a stop the daemon could not confirm
+     * released the device was, until this, said nowhere at all.
+     */
+    @Test
+    fun theEnginesWarningsArePassedOnAndLogged() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            val seen = CopyOnWriteArrayList<VpnWarning>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { c.warnings.toList(seen) }
+
+            engine.warningsOut.emit(VpnWarning.DeviceReleaseUnconfirmed)
+            awaitCondition { seen.isNotEmpty() }
+
+            assertEquals(listOf<VpnWarning>(VpnWarning.DeviceReleaseUnconfirmed), seen.toList())
+            assertTrue(log.lines.any { "DeviceReleaseUnconfirmed" in it }, "${log.lines}")
+        }
 
     @Test
     fun aCustomIpv6ResolverIsRefusedBeforeTheEngineSeesIt() =

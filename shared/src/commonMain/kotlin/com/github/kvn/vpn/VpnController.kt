@@ -17,6 +17,17 @@ sealed class VpnWarning {
      * action, and any Error reason from outside the app.
      */
     data object NotificationPermissionDenied : VpnWarning()
+
+    /**
+     * A stop the engine answered without confirming it released the tunnel
+     * device — shoes' `StopOutcome::TimedOut`. The host's routes and DNS
+     * were still put back, so Disconnected is the truth for traffic; the
+     * device is what is unconfirmed, and the next start finishes the
+     * cleanup before it applies anything. Said rather than swallowed, so a
+     * connection that then misbehaves has its explanation on screen and in
+     * the log.
+     */
+    data object DeviceReleaseUnconfirmed : VpnWarning()
 }
 
 /**

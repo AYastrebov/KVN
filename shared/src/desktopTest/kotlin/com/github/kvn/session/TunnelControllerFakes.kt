@@ -1,5 +1,6 @@
 package com.github.kvn.session
 
+import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -83,6 +84,10 @@ internal class ThrowingStopEngine : TunnelEngine {
 internal class FakeEngine : TunnelEngine {
     private val flow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
     override val events: Flow<EngineEvent> = flow
+
+    /** What the engine warns; emit on it to play a daemon's non-fatal answer. */
+    val warningsOut = MutableSharedFlow<VpnWarning>(extraBufferCapacity = 16)
+    override val warnings: Flow<VpnWarning> = warningsOut
     override var resolvesProxy: Boolean = true
     var starts = 0
     var stops = 0

@@ -156,4 +156,5 @@
     <string name="uninstall_confirm">Удалить и выйти</string>
     <string name="uninstall_done">Системный помощник KVN удалён. Откройте KVN снова, чтобы установить его заново.</string>
     <string name="uninstall_failed">Не удалось удалить системного помощника.</string>
+    <string name="device_release_unconfirmed">VPN отключён, но системный помощник не смог подтвердить, что освободил сетевое устройство. Следующее подключение завершит очистку.</string>
 </resources>

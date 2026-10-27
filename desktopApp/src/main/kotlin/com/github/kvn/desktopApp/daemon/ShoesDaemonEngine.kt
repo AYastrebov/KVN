@@ -7,6 +7,7 @@ import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.EngineState
 import com.github.kvn.session.TunnelEngine
 import com.github.kvn.session.TunnelPlan
+import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,6 +24,7 @@ import kotlinx.io.writeString
 import shoes.daemon.v1.HelloReply
 import shoes.daemon.v1.Status
 import shoes.daemon.v1.StatusState
+import shoes.daemon.v1.StopReplyOutcome
 
 private const val EVENT_BUFFER = 16
 private const val REQUESTED = "requested"
@@ -85,6 +87,10 @@ class ShoesDaemonEngine(
 ) : TunnelEngine {
     private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = EVENT_BUFFER)
     override val events: Flow<EngineEvent> = _events.asSharedFlow()
+
+    /** The daemon's non-fatal answers; today only a stop that did not confirm the device's release. */
+    private val _warnings = MutableSharedFlow<VpnWarning>(extraBufferCapacity = EVENT_BUFFER)
+    override val warnings: Flow<VpnWarning> = _warnings.asSharedFlow()
 
     /**
      * The daemon excludes the literal the controller resolved from the
@@ -209,7 +215,16 @@ class ShoesDaemonEngine(
         sawRunning = false
         sessionJob?.cancelAndJoin()
         sessionJob = null
-        client.stop()
+        // TIMED_OUT is a successful stop: the daemon put routes and DNS back
+        // and keeps its revert record for the next start to finish with
+        // (shoes' supervisor, `revert`). Only the device's release is
+        // unconfirmed, so this is Disconnected with a warning, not a throw —
+        // a throw reads as "the tunnel may still be up", which for traffic
+        // it is not, and would hold Quit and Remove behind an Error.
+        if (client.stop() == StopReplyOutcome.TIMED_OUT) {
+            log.w { "The daemon stopped the session but did not confirm it released the tunnel device" }
+            _warnings.tryEmit(VpnWarning.DeviceReleaseUnconfirmed)
+        }
     }
 
     /**
