@@ -19,9 +19,14 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>vless</string>
+				<string>ss</string>
+				<string>hy2</string>
+				<string>hysteria2</string>
+				<string>naive+https</string>
+				<string>mierus</string>
+				<string>mieru</string>
 				<string>vmess</string>
 				<string>trojan</string>
-				<string>ss</string>
 			</array>
 		</dict>
 	</array>

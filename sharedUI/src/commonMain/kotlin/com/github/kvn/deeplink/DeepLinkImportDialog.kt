@@ -18,6 +18,9 @@ import kvn.sharedui.generated.resources.cancel
 import kvn.sharedui.generated.resources.deeplink_import_confirm
 import kvn.sharedui.generated.resources.deeplink_import_message
 import kvn.sharedui.generated.resources.deeplink_import_title
+import kvn.sharedui.generated.resources.invalid_share_link
+import kvn.sharedui.generated.resources.invalid_share_link_reason
+import kvn.sharedui.generated.resources.ok
 import org.jetbrains.compose.resources.stringResource
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -45,13 +48,25 @@ fun DeepLinkImportDialog(
     val isLoaded by viewModel.isLoaded.collectAsState()
     var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
 
+    // Why a tapped link could not be imported -- a removed protocol (vmess,
+    // trojan) or a malformed link. Said, rather than opening the app to nothing.
+    var failure by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(pendingLink, isLoaded) {
         // Wait until the persisted snapshot has loaded — otherwise the async load
         // in VpnViewModel.init will clobber the deeplink-added config when it lands.
         if (!isLoaded) return@LaunchedEffect
         val url = pendingLink ?: return@LaunchedEffect
         DeepLinkHandler.consume()
-        val parsed = runCatching { parseShareLink(url) }.getOrNull() ?: return@LaunchedEffect
+        // The newest link replaces whatever the last one left open: a failed
+        // parse must not leave an older server's prompt up, nor a good one an
+        // older error.
+        pendingImport = null
+        failure = null
+        val parsed =
+            runCatching { parseShareLink(url) }
+                .onFailure { failure = it.message.orEmpty() }
+                .getOrNull() ?: return@LaunchedEffect
         pendingImport =
             PendingImport(
                 displayName =
@@ -61,6 +76,27 @@ fun DeepLinkImportDialog(
                 port = parsed.port,
                 url = url.trim(),
             )
+    }
+
+    failure?.let { reason ->
+        AlertDialog(
+            onDismissRequest = { failure = null },
+            title = { Text(stringResource(Res.string.deeplink_import_title)) },
+            text = {
+                Text(
+                    if (reason.isBlank()) {
+                        stringResource(Res.string.invalid_share_link)
+                    } else {
+                        stringResource(Res.string.invalid_share_link_reason, reason)
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { failure = null }) {
+                    Text(stringResource(Res.string.ok))
+                }
+            },
+        )
     }
 
     pendingImport?.let { import ->
@@ -80,11 +116,12 @@ fun DeepLinkImportDialog(
             confirmButton = {
                 TextButton(onClick = {
                     val id = Uuid.random().toString()
-                    val candidate = SavedConfig(
-                        id = id,
-                        displayName = import.displayName,
-                        shareLink = import.url,
-                    )
+                    val candidate =
+                        SavedConfig(
+                            id = id,
+                            displayName = import.displayName,
+                            shareLink = import.url,
+                        )
                     // If this server is already saved, jump to the existing entry
                     // instead of stacking a duplicate.
                     val targetId =
