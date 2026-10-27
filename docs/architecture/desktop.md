@@ -83,7 +83,25 @@ reject routes hang off `lo`, not the tunnel device, and outlive it too, so
 the recovery record has to cover them (it does); and shoes logs a rule-level
 drop at debug, which `release_max_level_info` compiles out, so a tunnel that
 "reports Connected, carries nothing" leaves the daemon's log silent and a
-packet capture is the tool. macOS and Windows have still carried nothing.
+packet capture is the tool.
+
+Windows carried traffic on 2026-10-25
+(`docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`), and
+macOS on 2026-10-26 — `shoesd 0.8.1` on Apple silicon against an AmneziaWG
+server, installed through the app's administrator prompt: connect, v4 and v6
+exit addresses changed, counters moved, routes identical after stop. DNS
+came back exactly from shoes 0.8.2 on (re-run 2026-10-27): 0.8.1 saved only
+the resolvers and wrote them back to both the `State:` and `Setup:` keys,
+dropping `DomainName` and pinning `Setup:` (`docs/shoes-upstream-issues.md`
+§8; `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`). The
+macOS launchd label is `com.shoesproxy.daemon`; upgrading it in place with
+`shoesd install` could fail at `launchctl bootstrap` with status 5 and leave
+no daemon running until shoes 0.8.3, which retries (§9).
+
+The app image must be rebuilt whenever the daemon changes, and is: Compose
+does not fingerprint `prepareAppResources`' output on its jpackage tasks, so
+the packaging plugin declares it as their input (`AppResourcesInput.kt`).
+Without that, a shoes bump left the previous `shoesd` inside `KVN.app`.
 
 ## Status indicator
 
