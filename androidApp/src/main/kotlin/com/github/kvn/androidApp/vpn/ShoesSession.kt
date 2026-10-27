@@ -161,6 +161,17 @@ class ShoesSession(
         }
 
     /**
+     * [stop], for the session started on [pfd] only: once that one is gone,
+     * this leaves the engine alone and answers what [stop] would with
+     * nothing to stop — for a release that a stop and a newer start
+     * overtook (see [LivenessWatch]).
+     */
+    fun stop(pfd: ParcelFileDescriptor): Boolean =
+        synchronized(lock) {
+            if (pfd === tunPfd) releaseLocked() else !leaked
+        }
+
+    /**
      * Terminal [stop]: releases what there is and refuses every descriptor
      * handed over afterwards — for a service being destroyed while a start
      * may still be between establishing its TUN and registering it here.
