@@ -30,17 +30,18 @@ private const val EVENT_BUFFER = 16
  *
  * What the controller does not do, this does:
  *
- *  - Builds the TUN from [TunInterface] (both families) and the plan's
- *    resolvers, excludes the proxy's literal from its routes on API 33+ so
- *    shoes' own upstream socket bypasses the tunnel it just installed, and
- *    hands the descriptor to [ShoesSession], which owns it from then on.
- *  - Tells Android which physical network the tunnel rides on, so apps
- *    behind it see metered state and the like.
- *  - Watches that network. shoes rebinds a UDP tunnel's endpoint socket in
- *    place on every change; for everything else a real handover is reported
- *    as [EngineEvent.NetworkChanged], and the controller rebuilds the
- *    session — a stop and a start on the same plan, ordered with every
- *    other request under its lock. The engine never restarts a session on
+ *  - Builds the TUN from [TunInterface] (both families, unmetered) and the
+ *    plan's resolvers, excludes the proxy's literal from its routes on
+ *    API 33+ so shoes' own upstream socket bypasses the tunnel it just
+ *    installed, and hands the descriptor to [ShoesSession], which owns it
+ *    from then on. It declares no underlying network: shoes binds no socket
+ *    to a `Network`, so its traffic follows the system default, and with
+ *    nothing declared Android reports that default under the tunnel.
+ *  - Watches the physical networks. shoes rebinds a UDP tunnel's endpoint
+ *    socket in place on every change; for everything else a real handover
+ *    is reported as [EngineEvent.NetworkChanged], and the controller
+ *    rebuilds the session — a stop and a start on the same plan, ordered
+ *    with every other request under its lock. The engine never restarts a session on
  *    its own, so every event it emits is about the session the controller
  *    last started.
  *
@@ -107,15 +108,6 @@ class AndroidTunnelEngine(
                         if (synchronized(registration) { plan } === session) _events.emit(EngineEvent.NetworkChanged)
                     }
                 }
-            },
-            // Tell Android which physical network we're routing over. Without
-            // this, downstream apps' NetworkCapabilities still report the VPN
-            // itself as the underlying network, breaking metered behavior.
-            // From the observer, which knows it first and on every switch —
-            // the observer is started after the session is registered, so
-            // this never runs without one.
-            onActiveNetwork = { network ->
-                if (synchronized(registration) { plan } != null) service.setUnderlyingNetworks(arrayOf(network))
             },
             onNetworkChanged = {
                 // Safe from any thread and when nothing is running; does no I/O
@@ -240,6 +232,7 @@ class AndroidTunnelEngine(
                 plan.dnsServers.forEach(::addDnsServer)
                 setMtu(TunInterface.MTU)
                 setBlocking(false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setMetered(TunInterface.METERED)
             }
         // Exclude the proxy server's IP from the TUN routes so shoes' own
         // upstream socket bypasses the tunnel. Otherwise shoes' proxy

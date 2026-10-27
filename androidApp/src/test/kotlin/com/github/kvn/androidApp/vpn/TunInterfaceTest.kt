@@ -2,6 +2,7 @@ package com.github.kvn.androidApp.vpn
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -51,6 +52,16 @@ class TunInterfaceTest {
         assertTrue(
             TunInterface.ipv6.address.startsWith("fd") || TunInterface.ipv6.address.startsWith("fc"),
             "Expected a ULA inside fc00::/7, got ${TunInterface.ipv6.address}",
+        )
+    }
+
+    @Test
+    fun `the tunnel is unmetered`() {
+        assertFalse(
+            TunInterface.METERED,
+            "A VPN of an app targeting Q or later is metered by default, so every app " +
+                "behind it holds back large transfers even on Wi-Fi. Unmetered makes it " +
+                "inherit meteredness from the network under it.",
         )
     }
 

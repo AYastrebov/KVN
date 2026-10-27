@@ -33,8 +33,6 @@ class NetworkObserver(
     private val scope: CoroutineScope,
     private val onRestartNeeded: () -> Unit,
     private val onNetworkChanged: () -> Unit = {},
-    /** The underlying network the tunnel should be declared to ride on: the first adopted, and each one switched to. */
-    private val onActiveNetwork: (Network) -> Unit = {},
     private val log: Logger = Logger.withTag("KVN"),
 ) {
     @Volatile private var callback: ConnectivityManager.NetworkCallback? = null
@@ -43,19 +41,13 @@ class NetworkObserver(
 
     private val selector =
         NetworkSelector<Network>(
-            onAdoptInitial = { net ->
-                log.i { "Initial underlying network: $net" }
-                onActiveNetwork(net)
-            },
+            onAdoptInitial = { net -> log.i { "First network seen: $net" } },
             onSwitch = { oldId, newId ->
                 log.i { "Switching $oldId → $newId; scheduling restart" }
-                onActiveNetwork(newId)
                 scheduleRestart()
             },
             onLost = { log.i { "No fallback available; waiting for next onAvailable" } },
         )
-
-    val activeNetwork: Network? get() = selector.activeNetwork
 
     fun start() {
         if (callback != null) return
