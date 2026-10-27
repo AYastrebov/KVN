@@ -1,6 +1,7 @@
 package com.github.kvn.androidApp.vpn
 
 import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.StartFailure
 import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
 import com.github.kvn.notification.NotificationStrings
@@ -9,6 +10,22 @@ import kotlin.test.assertEquals
 
 class VpnNotificationTextTest {
     private val zeroRates = TrafficRates(0L, 0L)
+
+    /** A bundle with every required string empty; a test sets the one it reads. */
+    private val blankStrings =
+        NotificationStrings(
+            connecting = "",
+            connected = "",
+            disconnecting = "",
+            appName = "",
+            error = "",
+            establishing = "",
+            tearingDown = "",
+            disconnected = "",
+            disconnect = "",
+            channelName = "",
+            channelDescription = "",
+        )
 
     @Test
     fun `title Connecting`() = assertEquals("Connecting…", notificationTitle(VpnState.Connecting, tag = null))
@@ -42,23 +59,17 @@ class VpnNotificationTextTest {
     fun `text Error with a refusal uses the bundle's pattern and falls back to the reason without one`() {
         val refusal = ResolverRefusal("2606:4700:4700::1111", ResolverRefusal.Reason.PEER_HAS_NO_IPV6)
         val error = VpnState.Error(refusal.message(), refusal = refusal)
-        val bundle =
-            NotificationStrings(
-                connecting = "",
-                connected = "",
-                disconnecting = "",
-                appName = "",
-                error = "",
-                establishing = "",
-                tearingDown = "",
-                disconnected = "",
-                disconnect = "",
-                channelName = "",
-                channelDescription = "",
-                refusedPeer = "kein v6: %1\$s",
-            )
+        val bundle = blankStrings.copy(refusedPeer = "kein v6: %1\$s")
         assertEquals("kein v6: 2606:4700:4700::1111", notificationText(error, zeroRates, bundle))
         assertEquals(refusal.message(), notificationText(error, zeroRates))
+    }
+
+    @Test
+    fun `text Error with a start failure uses the bundle's text and falls back to the reason without one`() {
+        val error = VpnState.Error(StartFailure.NO_SERVER.message(), startFailure = StartFailure.NO_SERVER)
+        val bundle = blankStrings.copy(noServer = "Kein Server")
+        assertEquals("Kein Server", notificationText(error, zeroRates, bundle))
+        assertEquals(StartFailure.NO_SERVER.message(), notificationText(error, zeroRates))
     }
 
     @Test

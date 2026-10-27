@@ -51,7 +51,10 @@ internal fun notificationText(
                 "↓${formatRateCompact(rates.downloadBytesPerSec)} · ${formatBytesCompact(state.downloadBytes)}"
         VpnState.Disconnecting -> strings?.tearingDown ?: "Tearing down"
         VpnState.Disconnected -> strings?.disconnected ?: "Disconnected"
-        is VpnState.Error -> state.refusal?.let { strings?.refusal(it) } ?: state.reason
+        is VpnState.Error ->
+            state.refusal?.let { strings?.refusal(it) }
+                ?: state.startFailure?.let { strings?.startFailure(it) }
+                ?: state.reason
     }
 
 object VpnNotification {
@@ -112,14 +115,11 @@ object VpnNotification {
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
 
         if (state is VpnState.Connecting || state is VpnState.Connected) {
-            val stopIntent =
-                Intent(context, KVNVpnService::class.java)
-                    .setAction(KVNVpnService.ACTION_STOP)
             val stopPi =
                 PendingIntent.getService(
                     context,
                     0,
-                    stopIntent,
+                    KVNVpnService.stopIntent(context),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
             builder.addAction(0, strings?.disconnect ?: "Disconnect", stopPi)
