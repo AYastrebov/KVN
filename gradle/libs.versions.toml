@@ -15,11 +15,13 @@ material3Adaptive = "1.3.0"
 # JetBrains Runtime 21 specifically, and why it is pinned apart from the Java 17
 # the project compiles against.
 desktopRuntimeJdk = "21"
-# The desktop app's own version: the dmg's bundle version, the MSI's and the
-# packages'. Numeric MAJOR.MINOR.PATCH only -- the MSI refuses a suffix such
-# as Android's `-beta2`, and an MSI upgrade only replaces an install whose
-# version is lower, so raise it for every build handed to a tester.
-desktopVersion = "1.0.0"
+# KVN's version, on every platform: Android's versionName, Apple's
+# CFBundleShortVersionString, the desktop packages'. MAJOR.MINOR.PATCH, numbers
+# only -- Apple, the MSI and the RPM refuse a suffix -- and 0.x while alpha.
+# Builds are told apart by the build number (the commit count) and marked dev
+# unless HEAD carries the tag `v<kvn>`; see docs/build.md, "Versions". Raise it
+# for a release, not for every build.
+kvn = "0.4.0"
 detekt = "1.23.8"
 grpc = "1.85.1"
 grpcKotlin = "1.5.0"

@@ -249,6 +249,10 @@ shells out to `rpmbuild` (`dnf install rpm-build` on Fedora, `apt install rpm`
 on Debian and Ubuntu) and to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
 Host prerequisites, not something the project can carry.
 
+The `.rpm` release and `.deb` revision are the build number (`appRelease`),
+so a build from a later commit upgrades the one before it with `dnf upgrade` or
+`apt upgrade` — see docs/build.md, "Versions".
+
 The same Linux round trip mends jpackage's menu entry (`DesktopEntry.kt`).
 jpackage writes it without `StartupWMClass`, and on X11 the JDK names every
 window after the main class with its dots turned into dashes

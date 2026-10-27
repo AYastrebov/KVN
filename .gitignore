@@ -35,3 +35,6 @@ desktopApp/resources/shoes.exe
 .claude/
 
 desktopApp/daemon/
+
+# Written by ./gradlew syncIosVersion (docs/build.md, "Versions")
+iosApp/Configuration/Version.generated.xcconfig

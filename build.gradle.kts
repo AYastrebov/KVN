@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.ktlint.gradle).apply(false)
     alias(libs.plugins.detekt).apply(false)
     id("com.github.kvn.shoes-binary")
+    id("com.github.kvn.version")
 }
 
 subprojects {

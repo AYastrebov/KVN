@@ -7,6 +7,25 @@
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES"
       buildArchitectures = "Automatic">
+      <PreActions>
+         <ExecutionAction
+            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent
+               title = "Sync KVN version"
+               scriptText = "# Writes iosApp/Configuration/Version.generated.xcconfig (docs/build.md, &quot;Versions&quot;).&#10;cd &quot;${SRCROOT}/..&quot; &amp;&amp; ./gradlew --quiet syncIosVersion&#10;"
+               shellToInvoke = "/bin/sh">
+               <EnvironmentBuildable>
+                  <BuildableReference
+                     BuildableIdentifier = "primary"
+                     BlueprintIdentifier = "BD088FC32FA0C92C002579E9"
+                     BuildableName = "KVNTunnel.appex"
+                     BlueprintName = "KVNTunnel"
+                     ReferencedContainer = "container:iosApp.xcodeproj">
+                  </BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PreActions>
       <BuildActionEntries>
          <BuildActionEntry
             buildForTesting = "YES"

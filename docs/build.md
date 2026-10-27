@@ -106,13 +106,68 @@ since a local build is deliberately not the pinned release, and
 property goes back to the release. The daemon still has to be installed as
 root to be used — `sudo <app>/Contents/app/resources/shoesd install` on macOS.
 
-## The desktop app's version
+## Versions
 
-`desktopVersion` in `gradle/libs.versions.toml` is the dmg's bundle version
-and the MSI's and Linux packages' version. Numeric `MAJOR.MINOR.PATCH` only
-— the MSI refuses a suffix — and raised for every build handed to a tester,
-since an MSI upgrade only replaces an install with a lower version. Android
-keeps its own `versionName`. The MSI's upgrade code is jpackage's default,
+One version for every platform, from one place, and every build tells you
+which commit it is.
+
+- **The version** is `kvn` in `gradle/libs.versions.toml`: `MAJOR.MINOR.PATCH`,
+  numbers only, because Apple's `CFBundleShortVersionString`, the MSI and the
+  RPM all refuse a suffix. `0.x` is how alpha is said. Raise it for a release,
+  not for every build.
+- **The build number** is the commit count, `git rev-list --count HEAD`. Every
+  platform needs one number that rises with each build, and this is the same
+  one everywhere: Android `versionCode`, Apple `CFBundleVersion` (iOS and the
+  macOS dmg), the `.rpm` release and `.deb` revision, the MSI's third field.
+  Build anything handed to a tester from master: a branch counts its own
+  commits and can number past a later master build. A CI checkout needs full
+  history (`fetch-depth: 0`) or the count comes out low.
+- **Release or dev.** A build whose HEAD carries the tag `v<kvn>` is a
+  release; anything else is a dev build, and its name says which commit it is.
+
+What each place carries, with `kvn = "0.4.0"` at commit 385:
+
+| Where | Release | Dev |
+|---|---|---|
+| In-app label (Settings, bug reports), every platform | `0.4.0 (385)` | `0.4.0-dev+933d06d (385)` |
+| Android `versionName` / `versionCode` | `0.4.0` / 385 | `0.4.0-dev+933d06d` / 385 |
+| iOS and macOS short version / build | `0.4.0` / 385 | `0.4.0` / 385 |
+| `.rpm`, `.deb` | `0.4.0-385` | `0.4.0-385` |
+| MSI | `0.4.385` | `0.4.385` |
+
+Apple's and the packages' fields take numbers only, so the dev marker lives in
+the label and in Android's `versionName`; the build number is what tells two
+builds apart there. The MSI is `MAJOR.MINOR.BUILD` and Windows upgrades only to
+a higher one, so its third field is the build number, not the patch.
+
+The values come from the `com.github.kvn.version` plugin in `build-logic`,
+applied to the root, `sharedUI`, `androidApp` and `desktopApp`; `sharedUI`
+generates the label as `KvnBuild.LABEL`. iOS reads
+`iosApp/Configuration/Version.xcconfig`, which includes
+`Version.generated.xcconfig`, written by `./gradlew syncIosVersion` — a
+pre-action of both shared schemes, so Xcode reads current values on every
+build. Before it has ever run, the app shows `0.0.0 (0)`.
+
+To release: tag the commit `v<kvn>` on master, build from the tag, then raise
+`kvn` for the next one. Tag a commit that has not been handed out as a dev
+build. Tagging changes the label but not the build number, so a tester holding
+a dev build of that very commit would see the release as the same package —
+`dnf`, `apt` and the MSI would not upgrade them, and no field common to every
+platform can tell the two apart. A release commit of its own (notes, a
+changelog line) avoids it.
+
+**Moving from 1.0.0.** Desktop builds before this scheme were `1.0.0`, and
+`0.4.0` is lower whatever its build number, so an installed `1.0.0` is not
+upgraded to it — this once. Saved servers are kept: the app stores them in the
+user's own directory (`~/.config/kvn`, `%APPDATA%\KVN`,
+`~/Library/Application Support/KVN`), not in the install. Uninstall `1.0.0`
+first (Windows: Settings → Apps; Fedora: `sudo dnf remove kvn`; Debian and
+Ubuntu: `sudo apt remove kvn`; macOS: drag KVN to the Trash), or on Linux
+install over it as a downgrade: `sudo dnf downgrade ./kvn-0.4.0-*.rpm`,
+`sudo apt install --allow-downgrades ./kvn_0.4.0-*.deb`. Android needs nothing:
+its `versionCode` rises from 4 to the commit count. iOS has not shipped.
+
+The MSI's upgrade code is jpackage's default,
 which is derived from the vendor and app name if memory of the jpackage source
 serves; nobody has compared two MSIs' `UpgradeCode` yet, so pin
 `windows { upgradeUuid }` only after doing that, or an installed MSI will
