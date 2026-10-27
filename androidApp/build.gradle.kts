@@ -41,10 +41,11 @@ class ReleaseSigning(
 
 fun env(name: String): String? = providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
 
-// The same material from the environment, for a machine without the keystore:
-// the "KVN Android release signing" 1Password Environment holds the keystore as
-// base64 and the three secrets, as KVN_RELEASE_* -- see
-// docs/architecture/android.md for loading it. The keystore is decoded under
+// The same material from environment variables, for a machine without the
+// keystore file: KVN_RELEASE_KEYSTORE_BASE64 and the three secrets, from any
+// source -- a CI secret store, a shell export, or the "KVN Android release
+// signing" 1Password Environment (docs/architecture/android.md). Nothing here
+// knows or needs 1Password. The keystore is decoded under
 // the root project's `.gradle/`, owner-only: gitignored, and kept by `clean`,
 // so a configuration-cache hit that skips this block still finds it.
 // local.properties wins when it has a keystore, so a machine that signs today

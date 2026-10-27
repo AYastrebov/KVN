@@ -86,35 +86,47 @@ KVN. A machine without the keystore still builds — `release` comes out
 unsigned rather than failing configuration, which keeps `assembleDebug`, the
 tests and the gate working on CI and fresh clones.
 
-To sign on another machine, the same material lives in the 1Password
-Environment **KVN Android release signing**: `KVN_RELEASE_KEYSTORE_BASE64`,
-`KVN_RELEASE_STORE_PASSWORD`, `KVN_RELEASE_KEY_ALIAS`,
-`KVN_RELEASE_KEY_PASSWORD`. It is also the keystore's backup — lose both and
-no later build can update an installed KVN. With the 1Password CLI 2.41 or
-later, signed in to the account:
+Signing needs the keystore and its three secrets, from either of two places,
+neither of which involves 1Password unless you choose it:
+
+- **`local.properties`** — `kvn.release.storeFile` (a path to the `.jks`),
+  `kvn.release.storePassword`, `kvn.release.keyAlias`,
+  `kvn.release.keyPassword`. The original arrangement, and it wins whenever
+  the keystore file it names exists.
+- **Environment variables** — `KVN_RELEASE_KEYSTORE_BASE64` (the `.jks`,
+  base64-encoded), `KVN_RELEASE_STORE_PASSWORD`, `KVN_RELEASE_KEY_ALIAS`,
+  `KVN_RELEASE_KEY_PASSWORD`, set by whatever you like: a CI secret store, a
+  shell `export`, a password manager. The build decodes the keystore to
+  `.gradle/kvn-signing/release.jks`, owner-only (gitignored, kept by
+  `clean`), and signs with it.
+
+With neither, `release` is unsigned, as above. Whatever the source, check the
+result with `apksigner verify --print-certs`: the certificate's SHA-256 is
+`47f8e30f1521c12f7d88273b964f3c314436ec7dbfbb6d2371c96a22c82379c7` on every
+build testers can upgrade.
+
+**One convenient source: 1Password.** The four variables are kept in the
+1Password Environment **KVN Android release signing**, which is also the
+keystore's backup — lose every copy and no later build can update an
+installed KVN. With the 1Password CLI 2.41 or later, signed in to the
+account:
 
 ```bash
 op run --environment=e7zfbros46lya532eua3bdjns4 -- ./gradlew :androidApp:assembleRelease
 ```
 
-The ID is the Environment's (Developer → View Environments → Manage
-environment → Copy environment ID); it names the Environment, it does not
-open it. Without the CLI, mount the Environment as a local `.env` at the
-repository root from the desktop app (macOS or Linux) and load it into the
-shell instead:
+The ID names the Environment (Developer → View Environments → Manage
+environment → Copy environment ID); it does not open it. Without the CLI,
+mount the Environment as a local `.env` at the repository root from the
+desktop app (macOS or Linux) and load it into the shell:
 
 ```bash
 (set -a; . ./.env; set +a; ./gradlew :androidApp:assembleRelease)
 ```
 
 `.env` is gitignored; it is a pipe the desktop app serves, not a file with
-the secrets in it. Gradle reads neither: the variables arrive in its
-environment. The build decodes the keystore to
-`.gradle/kvn-signing/release.jks`, owner-only, and signs with it; a keystore
-in `local.properties` still wins where there is one. Check the result with
-`apksigner verify --print-certs`: the certificate's SHA-256 is
-`47f8e30f1521c12f7d88273b964f3c314436ec7dbfbb6d2371c96a22c82379c7` on every
-build testers can upgrade. R8 is off: the engine binds
+the secrets in it. Gradle reads neither — the variables arrive in its
+environment, exactly as from any other source. R8 is off: the engine binds
 through JNI by name and configs go through kotlinx.serialization, so shrinking
 needs keep rules that have never been written or tested. Every build handed to
 a tester must raise `versionCode`, or Android treats it as a downgrade and
