@@ -33,6 +33,27 @@ class DaemonUpdateTest {
         assertNull(isNewerVersion("unknown", "0.8.2"))
     }
 
+    private fun look(
+        os: String = "Mac OS X",
+        socket: Boolean = true,
+        bundled: Boolean = true,
+        local: Boolean = false,
+    ) = shouldLookForUpdate(os, socketExists = socket, bundledBinaryPresent = bundled, localBuild = local)
+
+    @Test
+    fun anUpdateIsLookedForOnlyWhereThereIsADaemonToReplaceAndARealOneToOffer() {
+        assertTrue(look())
+        assertFalse(look(socket = false))
+        assertFalse(look(bundled = false))
+        assertFalse(look(os = "FreeBSD"))
+    }
+
+    /** Review on #31: a local daemon bundled under the pin's VERSION would be offered as one release and be another. */
+    @Test
+    fun aBuildBundlingALocalDaemonOffersNoUpdate() {
+        assertFalse(look(local = true))
+    }
+
     private class Script(
         var running: RunningDaemon? = RunningDaemon("0.8.2", sessionRunning = false),
         var answer: Boolean = true,

@@ -43,6 +43,21 @@ internal fun isNewerVersion(
     return (firstDifference ?: 0) > 0
 }
 
+/**
+ * Whether to look for an update at all: a platform with a daemon, one
+ * listening, and a packaged build with one to offer. Not a build that bundles
+ * a local daemon ([BundledDaemon.LOCAL_BUILD]): its [BundledDaemon.VERSION]
+ * names the pin, not the binary beside the app, so an offer would promise one
+ * version and install another — a downgrade, possibly, and then a wait for a
+ * version that never answers.
+ */
+internal fun shouldLookForUpdate(
+    osName: String,
+    socketExists: Boolean,
+    bundledBinaryPresent: Boolean,
+    localBuild: Boolean,
+): Boolean = hasDaemon(osName) && socketExists && bundledBinaryPresent && !localBuild
+
 /** What a running daemon said about itself at startup. */
 internal data class RunningDaemon(
     val version: String,

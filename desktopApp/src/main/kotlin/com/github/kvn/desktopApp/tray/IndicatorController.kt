@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** How long Disconnect-and-quit waits for the engine before leaving anyway. */
 private const val QUIT_STOP_TIMEOUT_MS = 10_000L
@@ -119,6 +120,14 @@ class IndicatorController(
     /** One Connect at a time, so two clicks cannot both reach `vpn.start`. */
     private val connectRequests = Mutex()
 
+    /**
+     * Set from a Remove the user confirmed until it fails or the app exits.
+     * While it is, a second Remove and a Connect from here are refused: the
+     * elevated uninstall can wait minutes on a password, and a tunnel started
+     * meanwhile would be torn down by it, behind the controller's back.
+     */
+    private val removing = AtomicBoolean(false)
+
     init {
         // UNDISPATCHED so the first state is reflected before the constructor
         // returns and a renderer built right after sees the real icon.
@@ -148,7 +157,7 @@ class IndicatorController(
     fun onAction(action: IndicatorAction) {
         when (action) {
             IndicatorAction.OPEN -> open()
-            IndicatorAction.CONNECT -> scope.launch { connectSelected() }
+            IndicatorAction.CONNECT -> if (!removing.get()) scope.launch { connectSelected() }
             IndicatorAction.DISCONNECT -> vpn.stop()
             IndicatorAction.UNINSTALL -> uninstall()
             IndicatorAction.QUIT -> quit()
@@ -178,7 +187,7 @@ class IndicatorController(
             // stop under way — must not get a second Start, which the daemon
             // refuses with ALREADY_EXISTS and the UI would then show as Error
             // over a live tunnel. Error itself is a state to retry from.
-            if (vpn.state.value.excludesAnotherStart()) return@withLock
+            if (vpn.state.value.excludesAnotherStart() || removing.get()) return@withLock
             serverLabel = selected.displayNameMasked(snapshot.hideAddresses)
             vpn.start(selected.shareLink, snapshot.dnsChoice())
         }
@@ -221,11 +230,18 @@ class IndicatorController(
      * the helper in place and shows the window, as Disconnect-and-quit does.
      */
     private fun uninstall() {
-        if (vpn.state.value is VpnState.Disconnecting) return
-        val tunnelUp = vpn.state.value !is VpnState.Disconnected
-        if (!uninstallPrompt(tunnelUp)) return
+        if (vpn.state.value is VpnState.Disconnecting || !removing.compareAndSet(false, true)) return
+        if (!uninstallPrompt(vpn.state.value !is VpnState.Disconnected)) {
+            removing.set(false)
+            return
+        }
         scope.launch {
+            // Read again, not the answer the prompt was worded from: the
+            // dialog is modal and can sit open while a Connect from the window
+            // or an adopted session changes the state underneath it.
+            val tunnelUp = vpn.state.value !is VpnState.Disconnected
             if (tunnelUp && !stopAndConfirm()) {
+                removing.set(false)
                 open()
                 return@launch
             }
@@ -233,7 +249,10 @@ class IndicatorController(
                 .onSuccess {
                     helperRemoved()
                     exit()
-                }.onFailure { helperRemovalFailed(it.message.orEmpty()) }
+                }.onFailure {
+                    removing.set(false)
+                    helperRemovalFailed(it.message.orEmpty())
+                }
         }
     }
 

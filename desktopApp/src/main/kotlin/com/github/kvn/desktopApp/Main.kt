@@ -28,6 +28,7 @@ import com.github.kvn.desktopApp.daemon.loadHelperUpdateStrings
 import com.github.kvn.desktopApp.daemon.probeRunningDaemon
 import com.github.kvn.desktopApp.daemon.reportHelperProblem
 import com.github.kvn.desktopApp.daemon.reportInstallFailure
+import com.github.kvn.desktopApp.daemon.shouldLookForUpdate
 import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
 import com.github.kvn.desktopApp.tray.StatusIndicatorHost
@@ -203,11 +204,11 @@ internal fun awaitUntil(
  */
 private fun probeDaemon(): RunningDaemon? =
     runCatching {
-        val client = DaemonClient(DaemonChannel.open(DaemonPaths.socket))
-        try {
-            runBlocking { probeRunningDaemon(client) }
-        } finally {
-            client.close()
+        // Owned: this runs once at startup and every half second while an
+        // updated daemon restarts, and each channel's event loop group has to
+        // go with it.
+        DaemonChannel.openOwned(DaemonPaths.socket).use { owned ->
+            runBlocking { probeRunningDaemon(DaemonClient(owned.channel)) }
         }
     }.onFailure { log.w(it) { "Could not open the daemon socket to ask its version" } }
         .getOrNull()
@@ -219,7 +220,17 @@ private fun probeDaemon(): RunningDaemon? =
  * packaged build with one to offer — a development run has none.
  */
 private fun offerDaemonUpdate(osName: String) {
-    if (!hasDaemon(osName) || !Files.exists(DaemonPaths.socket) || DaemonPaths.bundledBinary() == null) return
+    val look =
+        shouldLookForUpdate(
+            osName = osName,
+            socketExists = Files.exists(DaemonPaths.socket),
+            bundledBinaryPresent = DaemonPaths.bundledBinary() != null,
+            localBuild = BundledDaemon.LOCAL_BUILD,
+        )
+    if (!look) {
+        if (BundledDaemon.LOCAL_BUILD) log.i { "this build bundles a local shoesd; not offering a daemon update" }
+        return
+    }
     val strings = runBlocking { loadHelperUpdateStrings() }
     val outcome =
         DaemonUpdateOffer(
