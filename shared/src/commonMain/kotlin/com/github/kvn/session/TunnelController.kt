@@ -10,13 +10,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -76,11 +77,16 @@ class TunnelController(
     /**
      * The engine's warnings, passed on (see [TunnelEngine.warnings]).
      * Nothing here asks for a runtime permission — the platform's adapter
-     * around this does, if it must. Buffered, so an engine that warns while
-     * no screen is collecting does not suspend on it.
+     * around this does, if it must.
+     *
+     * A channel, not a shared flow: a warning waits here until a screen takes
+     * it. The main screen, which shows these, is out of composition while
+     * Settings or Logs is open, and a shared flow with no subscriber drops
+     * what it is given — a stop from the tray then would be logged and never
+     * shown. Each warning is shown once; a full buffer drops the oldest.
      */
-    private val _warnings = MutableSharedFlow<VpnWarning>(extraBufferCapacity = WARNING_BUFFER)
-    override val warnings: SharedFlow<VpnWarning> = _warnings.asSharedFlow()
+    private val _warnings = Channel<VpnWarning>(WARNING_BUFFER, BufferOverflow.DROP_OLDEST)
+    override val warnings: Flow<VpnWarning> = _warnings.receiveAsFlow()
 
     private val _adopted = MutableStateFlow(false)
 
@@ -179,7 +185,7 @@ class TunnelController(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             engine.warnings.collect { warning ->
                 sessionLog.append("engine warning: $warning")
-                _warnings.tryEmit(warning)
+                _warnings.trySend(warning)
             }
         }
 

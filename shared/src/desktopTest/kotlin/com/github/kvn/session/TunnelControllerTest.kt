@@ -13,10 +13,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CyclicBarrier
 import kotlin.concurrent.thread
@@ -100,6 +102,27 @@ class TunnelControllerTest {
 
             assertEquals(listOf<VpnWarning>(VpnWarning.DeviceReleaseUnconfirmed), seen.toList())
             assertTrue(log.lines.any { "DeviceReleaseUnconfirmed" in it }, "${log.lines}")
+        }
+
+    /**
+     * Review on #32: the main screen, which shows these, is out of
+     * composition while Settings or Logs is open. A warning raised then
+     * waits for it rather than being dropped — and is shown once, not again
+     * every time the main screen comes back.
+     */
+    @Test
+    fun aWarningRaisedWhileNoScreenCollectsWaitsForOneAndIsShownOnce() =
+        runTest {
+            val c = controller(scope = backgroundScope)
+            engine.warningsOut.emit(VpnWarning.DeviceReleaseUnconfirmed)
+            awaitCondition { log.lines.any { "DeviceReleaseUnconfirmed" in it } }
+
+            assertEquals(VpnWarning.DeviceReleaseUnconfirmed, withTimeout(REAL_WAIT_TIMEOUT_MS) { c.warnings.first() })
+
+            val again = CopyOnWriteArrayList<VpnWarning>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { c.warnings.toList(again) }
+            runCurrent()
+            assertTrue(again.isEmpty(), "shown again: $again")
         }
 
     @Test
