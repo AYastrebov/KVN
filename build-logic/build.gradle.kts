@@ -53,5 +53,9 @@ gradlePlugin {
             id = "com.github.kvn.desktop-packaging"
             implementationClass = "com.github.kvn.gradle.DesktopPackagingPlugin"
         }
+        register("kvnVersion") {
+            id = "com.github.kvn.version"
+            implementationClass = "com.github.kvn.gradle.KvnVersionPlugin"
+        }
     }
 }

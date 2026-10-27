@@ -128,9 +128,10 @@ desktop app (macOS or Linux) and load it into the shell:
 the secrets in it. Gradle reads neither — the variables arrive in its
 environment, exactly as from any other source. R8 is off: the engine binds
 through JNI by name and configs go through kotlinx.serialization, so shrinking
-needs keep rules that have never been written or tested. Every build handed to
-a tester must raise `versionCode`, or Android treats it as a downgrade and
-recovering means an uninstall, which costs the tester their saved servers.
+needs keep rules that have never been written or tested. `versionCode` is the
+commit count (docs/build.md, "Versions"), so every later build from master
+upgrades the one before it; a lower one would be a downgrade, and recovering
+means an uninstall, which costs the tester their saved servers.
 
 `BuildConfig.DEBUG_VLESS_URL` is read from `local.properties` into debug
 builds. It is a real credential compiled into the APK — a debug build made on

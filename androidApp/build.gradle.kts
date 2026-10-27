@@ -6,6 +6,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.android.application)
+    id("com.github.kvn.version")
 }
 
 // Read once, used for both the debug VLESS URL and the release signing material.
@@ -99,11 +100,14 @@ android {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
 
-        // Every build handed to a tester must raise versionCode, or Android
-        // refuses it as a downgrade and the tester has to uninstall first --
-        // which on this app means losing their saved servers.
-        versionCode = 4
-        versionName = "1.0.0-beta4"
+        // KVN's version and build number, the same on every platform (the
+        // `com.github.kvn.version` plugin, docs/build.md "Versions").
+        // versionCode is the commit count, so every later build upgrades the
+        // one before it — Android refuses a lower one as a downgrade, and the
+        // tester would have to uninstall and lose their saved servers. It
+        // jumped from 4 to the commit count once, upwards, when this was set up.
+        versionCode = kvnVersion.get().build
+        versionName = kvnVersion.get().name
 
         // Debug-only VLESS URL pulled from local.properties so it stays out of git.
         // The Activity reads BuildConfig.DEBUG_VLESS_URL and disables Start when blank.

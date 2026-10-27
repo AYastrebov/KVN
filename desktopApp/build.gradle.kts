@@ -1,5 +1,4 @@
 import com.google.protobuf.gradle.id
-import org.gradle.api.provider.Provider
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.reload.gradle.AbstractComposeHotRun
@@ -19,6 +18,7 @@ plugins {
     // as a `doLast` here. `packageName` below must stay equal to the plugin's
     // `desktopPackaging.appName` (default "KVN").
     id("com.github.kvn.desktop-packaging")
+    id("com.github.kvn.version")
 }
 
 kotlin {
@@ -147,20 +147,6 @@ buildConfig {
     buildConfigField("LOCAL_BUILD", providers.gradleProperty("kvn.shoes.localDaemon").isPresent)
 }
 
-/**
- * The commit count, as the Linux packages' release number — see
- * `appRelease` below. A shallow clone counts low, which only matters for
- * upgrading across clones; without git at all it is `1`, as before.
- */
-val linuxPackageRelease: Provider<String> =
-    providers
-        .exec {
-            commandLine("git", "rev-list", "--count", "HEAD")
-            isIgnoreExitValue = true
-        }.standardOutput.asText
-        .map { it.trim().ifEmpty { "1" } }
-        .orElse("1")
-
 compose.desktop {
     application {
         mainClass = "com.github.kvn.desktopApp.MainKt"
@@ -173,7 +159,9 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "KVN"
-            packageVersion = libs.versions.desktopVersion.get()
+            // KVN's version and build number, the same on every platform
+            // (the `com.github.kvn.version` plugin, docs/build.md "Versions").
+            packageVersion = kvnVersion.get().version
 
             // KSafe (credential storage; see Main.kt's KSafe()) falls back to
             // unencrypted JSON-file storage without sun.misc.Unsafe
@@ -194,14 +182,11 @@ compose.desktop {
 
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))
-                // The .rpm's release and the .deb's revision: the commit count,
-                // so every build from a later commit upgrades the one before
-                // it. Without it both were `1` and two builds of one
-                // `desktopVersion` were the same package to dnf and apt, so
-                // `dnf upgrade` saw nothing new and only a reinstall got a new
-                // build in. `desktopVersion` stays the version users see and
-                // still has to be raised for a release, as its comment says.
-                appRelease = linuxPackageRelease.get()
+                // The .rpm's release and the .deb's revision: the build number,
+                // so every later build upgrades the one before it. Without it
+                // both were `1`, two builds of one version were the same
+                // package to dnf and apt, and only a reinstall got one in.
+                appRelease = kvnVersion.get().build.toString()
                 // jpackage passes this to --linux-rpm-license-type and refuses
                 // to build an RPM without it. MIT is the project's licence.
                 rpmLicenseType = "MIT"
@@ -209,10 +194,15 @@ compose.desktop {
             }
             windows {
                 iconFile.set(project.file("appIcons/WindowsIcon.ico"))
+                // MAJOR.MINOR.BUILD: Windows compares only these and upgrades
+                // only to a higher one, so the third is the build number.
+                msiPackageVersion = kvnVersion.get().msiVersion
             }
             macOS {
                 iconFile.set(project.file("appIcons/MacosIcon.icns"))
                 bundleID = "com.github.kvn.desktopApp"
+                // CFBundleVersion: the build number, as on iOS.
+                packageBuildVersion = kvnVersion.get().build.toString()
             }
             // The daemon rides inside the app so an installed KVN is
             // self-contained. It is never executed from here — `shoesd
