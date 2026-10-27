@@ -1,160 +1,131 @@
-# KVN — Kotlin VPN Network
+<div align="center">
 
-A minimal, secure VLESS/proxy client for Android, iOS, and Desktop.
+<img src="docs/images/kvn-logo.svg" alt="KVN" width="380" />
 
-Built with **Kotlin Multiplatform** + **Compose Multiplatform**. Powered by [shoes](https://github.com/cfal/shoes) (Rust) as the VPN engine on all platforms.
+**A privacy-first proxy client for Android, iOS, macOS, Linux and Windows.**
 
-## Why
+[![Platforms](https://img.shields.io/badge/platforms-Android%20·%20iOS%20·%20macOS%20·%20Linux%20·%20Windows-4c7cf3?style=flat-square)](#platforms)
+[![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/multiplatform.html)
+[![Engine: shoes](https://img.shields.io/badge/engine-shoes%200.8.3-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
-Existing VLESS mobile clients run an unauthenticated local SOCKS5 proxy, allowing any app on the device to discover the VPN exit IP ([details](https://habr.com/ru/articles/1020080/)). KVN eliminates this by routing traffic directly through the TUN device — no localhost listener, ever.
+</div>
 
-## Architecture
+## Why KVN
 
-```
-shared (KMP)             Config models, VPN state, YAML config generation
-    │
-sharedUI (Compose MP)    Shared UI + platform VPN controllers
-    │
- ┌──┴──────┬──────────┐
- │         │          │
-Android   iOS       Desktop
-shoes AAR  Network   shoes
-(JNI)     Extension  subprocess
-           (Swift)
-```
+Many proxy clients open a SOCKS5 or HTTP proxy on `localhost` with no
+password. Any other app on the same device can connect to it and find out
+where your traffic exits, including your VPN server's address.
 
-### How each platform integrates shoes
+KVN never opens one. Traffic goes into the system VPN interface and on to the
+engine, so another app on the device has nothing to connect to.
 
-| Platform | Integration | Binary | Process model |
-|----------|-------------|--------|---------------|
-| **Android** | `ShoesNative` JNI (`libshoes.so`) | `androidApp/libs/shoes-release.aar` | In-process, inside `VpnService` |
-| **iOS** | `ShoesTunnel` Swift package (`ShoesPacketTunnelProvider` over the C FFI) | SwiftPM binary target → `Shoes.xcframework` | Separate process (`NEPacketTunnelProvider`) |
-| **Desktop** | Subprocess | `desktopApp/resources/shoes` | Child process via `ProcessBuilder` |
+## Features
 
-### iOS two-process architecture
+### Private by default
 
-iOS runs the VPN engine in a **Network Extension** (separate process) because Apple's `NEPacketTunnelProvider` is the only way to capture device traffic. The main app and extension communicate via:
+- KVN opens no SOCKS or HTTP listener on any platform.
+- App DNS queries travel through the tunnel to the resolver you pick:
+  Cloudflare, Google, Quad9 or your own. These queries use plain DNS inside
+  the tunnel; DoT and DoH settings apply to the engine's own lookups.
+  On Android and desktop, the proxy hostname is resolved by the system
+  before tunnel startup, which can happen in plaintext.
+- Private and loopback addresses are never sent to the proxy server.
+- IPv6 goes through the tunnel where the platform can carry it. Where it
+  can't, KVN blocks it.
+- One switch hides server hosts and IPs in the server list, the connection
+  status and notifications, which helps with screenshots and screen sharing.
+  The edit form, the import prompt and the logs still show them.
 
-- **App Group shared container** — config YAML (app → NE), error/traffic stats (NE → app)
-- **NEVPNManager** — start/stop control, status observation
-- **Darwin notifications** — lightweight IPC signals
+### Protocols
 
-The extension links shoes statically (device Release: 14 MB executable, ~7.5 MB mapped) and runs pure Swift — no Kotlin runtime, no Compose. This stays well within the Network Extension's ~50 MB memory limit. The app links only `ShoesTunnelHost`, which carries no engine code.
+| Protocol | Notes |
+|---|---|
+| VLESS | TLS or REALITY, with XTLS Vision |
+| Hysteria2 | Salamander obfuscation, port hopping |
+| AmneziaWG | 2.0, 3.0 and 3.1 |
+| Shadowsocks 2022 | `2022-blake3-*` ciphers |
+| NaiveProxy | |
+| mieru | TCP |
+| WireGuard | For networks that don't inspect it; prefer AmneziaWG where they do |
 
-The main app uses **Swift Export** (Kotlin 2.4) to bridge Compose UI with Swift's `NEVPNManager` via a closure-based factory pattern (`createIosVpnBridge`).
+VMess, Trojan and the legacy Shadowsocks ciphers are left out on purpose,
+because each is either superseded or easy for a censor to spot. If you open a
+saved link for one of them, KVN tells you why it won't connect.
 
-### Android architecture
+### Adding servers
 
-Android runs shoes in-process via JNI inside a foreground `VpnService`. The service:
-- Pre-resolves the proxy hostname before installing the TUN (avoids DNS loops)
-- Excludes the proxy IP from TUN routes (`excludeRoute`, API 33+)
-- Passes `VpnService.protect()` as a socket protector callback
-- Receives traffic stats via `TrafficListener` callback
-- Monitors network changes and restarts shoes on connectivity transitions
+- Paste a share link: `vless://`, `hy2://`, `ss://`, `naive+https://` or
+  `mierus://`.
+- Scan a QR code on Android and iOS.
+- Tap a `vless://` or `ss://` link in a browser or messenger on Android or
+  iOS, and KVN offers to import it. Paste or scan the other link types.
+- Paste a WireGuard or AmneziaWG config, or the JSON the Amnezia app exports.
+- Enter any protocol by hand. Editing a server keeps every setting it was
+  imported with.
 
-### Supported protocols
+### Day to day
 
-| Protocol | Security | Status |
-|----------|----------|--------|
-| VLESS | None / TLS / REALITY (+Vision) | Full support |
-| Hysteria2 | QUIC + TLS, Salamander obfs | Full support |
-| AmneziaWG 2.0 / 3.0 / 3.1 | WireGuard + obfuscation | Full support |
-| Shadowsocks 2022 | Built-in encryption | Full support |
-| NaiveProxy | TLS + HTTP/2 CONNECT | Full support |
-| mieru | XChaCha20-Poly1305, TCP transport | Client, TCP only |
-| WireGuard | None (plaintext handshake) | Full support |
+- Measure the latency of every saved server and sort the list by it.
+- See upload and download rates and round-trip time while connected.
+- Switch servers in one tap, connected or not.
+- Share logs and diagnostics when something goes wrong. KVN reminds you that
+  they include your server's address.
+- Pick a light, dark or system theme. The layout adapts to phones, tablets
+  and desktop windows.
+- Use the app in English, German, Dutch or Russian.
 
-Share link parsing (`vless://`, `hy2://` / `hysteria2://`, `ss://`,
-`naive+https://`, `mierus://`, and WireGuard/AmneziaWG `[Interface]` INI) is
-implemented in the `shared` module, and every protocol can also be entered or
-edited through the manual form — editing round-trips a saved config without
-losing fields.
+### On the desktop
 
-**Deliberately unsupported.** VMess and Trojan were removed: VLESS supersedes
-VMess outright, and Trojan is identifiable from handshake-phase packet sizes
-(TLS-in-TLS). Shadowsocks accepts only `2022-blake3-*` ciphers — the legacy
-AEAD ciphers are what the GFW's active-probing attack targets. A saved link for
-a removed protocol reports why rather than silently failing to connect.
+- A small system helper is installed once, with your administrator's
+  approval. KVN offers to update it when a new version ships, and you can
+  remove it from the tray menu.
+- Connect, disconnect and open the window from the menu bar or system tray,
+  with a notification on every change. On GNOME the icon needs the
+  AppIndicator extension.
+- Closing or quitting KVN can leave the VPN running. When you open KVN again,
+  it picks up the running session.
 
-Plain WireGuard is kept for networks that do not inspect it, but it is trivially
-DPI-identifiable; prefer AmneziaWG anywhere that matters.
+## Platforms
 
-## Project Structure
+| Platform | Requirements | Package |
+|---|---|---|
+| Android | 7.0 or later · arm64, armv7, x86_64 | APK |
+| iOS | 18.6 or later | Build with Xcode |
+| macOS | Apple silicon | DMG |
+| Linux | x86_64 | DEB, RPM |
+| Windows | x64 | MSI |
 
-```
-KVN/
-├── shared/             KMP module — config models, VPN state, YAML generation
-├── sharedUI/           Compose Multiplatform UI + platform VPN controllers
-├── androidApp/         Android app (Activity + VpnService + shoes AAR)
-├── iosApp/
-│   ├── iosApp/         Main app (SwiftUI + Compose via Swift Export)
-│   └── KVNTunnel/      Network Extension (pure Swift, subclasses ShoesPacketTunnelProvider)
-├── desktopApp/         Desktop app (Compose for Desktop, JVM)
-└── build-logic/        Gradle convention plugin for fetching the shoes AAR
-```
+There are no public releases yet. For now, builds go to testers directly.
 
-## Prerequisites
+> [!NOTE]
+> Desktop builds aren't code-signed yet. On macOS, run
+> `xattr -dr com.apple.quarantine /Applications/KVN.app` once after
+> installing. On Windows, choose **More info → Run anyway** when SmartScreen
+> asks.
 
-- JDK 17+
-- Android SDK (API 37 to compile; the app targets 36)
-- Xcode 16+ (for iOS)
+## Building from source
 
-## Quick Start
-
-### 1. Fetch shoes
-
-Prebuilt artifacts are downloaded from the
-[shoes releases](https://github.com/AYastrebov/shoes/releases) — no Rust
-toolchain needed.
-
-```bash
-./gradlew downloadShoesAndroid       # → androidApp/libs/shoes-release.aar
-```
-
-The version is pinned by `shoes` in `gradle/libs.versions.toml`. Downloads are
-cached per release tag and checksum-verified, and Android builds fetch the AAR
-automatically. iOS needs nothing from Gradle: the Xcode project depends on the
-[`ShoesTunnel` Swift package](https://github.com/AYastrebov/shoes/blob/mobile/swift/README.md)
-(`ShoesTunnel` for the extension, `ShoesTunnelHost` for the app)
-from the same repository, pinned to the same release, and SwiftPM downloads the
-XCFramework when the project is opened or built.
-
-### 2. Run
+You need JDK 17, plus the Android SDK for Android. The build downloads the
+engine itself, so you don't need a Rust toolchain.
 
 ```bash
-# Android
-./gradlew :androidApp:assembleDebug
-
-# iOS — open in Xcode
-open iosApp/iosApp.xcodeproj
-
-# Desktop — parked: :desktopApp is commented out of settings.gradle.kts,
-# so this fails until it is re-included
-./gradlew :desktopApp:run
+./gradlew :androidApp:assembleDebug   # Android APK
+./gradlew :desktopApp:run             # desktop app on this machine
+open iosApp/iosApp.xcodeproj          # iOS, in Xcode
 ```
 
-## Tech Stack
+[docs/build.md](docs/build.md) covers packaging and signing, and
+[docs/architecture](docs/architecture/overview.md) explains how the pieces
+fit together. Contributors, human or AI, should start with
+[AGENTS.md](AGENTS.md).
 
-- **Kotlin Multiplatform** + **Compose Multiplatform** — shared UI and logic across Android, iOS, Desktop
-- **[shoes](https://github.com/cfal/shoes)** (Rust) — VPN engine on all platforms
-- **Swift Export** (Kotlin 2.4) — iOS interop without ObjC bridging
+## Built with
 
-## Security Design
-
-- **No localhost proxy** — TUN-only mode, no SOCKS5/HTTP listener. This is the vulnerability KVN exists to fix.
-- **Encrypted DNS** — configurable DoH providers (Cloudflare, Google, Quad9) for shoes' internal hostname resolution. Prevents proxy hostname leaking over plaintext DNS.
-- **Private IP deny rules** — all generated configs block `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`
-- **iOS: `includeAllNetworks`** — ensures all traffic routes through the tunnel (with exclusions for local network, APNs, cellular services)
-- **Android: route exclusion** — proxy server IP excluded from TUN routes to prevent loops
-
-## Code Quality
-
-A pre-commit hook runs ktlint and detekt on every commit.
-
-| Command | Purpose |
-|---------|---------|
-| `./gradlew ktlintFormat` | Auto-fix formatting issues |
-| `./gradlew regenerateAnalysisBaselines` | Refresh baselines after fixing violations |
+KVN is one codebase in [Kotlin Multiplatform](https://kotlinlang.org/docs/multiplatform.html)
+and [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/),
+running on [shoes](https://github.com/AYastrebov/shoes), a proxy engine
+written in Rust.
 
 ## License
 
