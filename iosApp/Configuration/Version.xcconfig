@@ -1,0 +1,11 @@
+// KVN's version for every target of the Xcode project — the app and the
+// Network Extension must agree, and App Store Connect checks that they do.
+//
+// The values come from `./gradlew syncIosVersion` (the version catalog's
+// `kvn` and the commit count, docs/build.md "Versions"), which the shared
+// schemes run as a build pre-action, so Xcode reads current values on every
+// build. The defaults below are what a build gets before that has ever run:
+// 0.0.0 (0) in Settings is the sign to run it.
+MARKETING_VERSION = 0.0.0
+CURRENT_PROJECT_VERSION = 0
+#include? "Version.generated.xcconfig"

@@ -12,6 +12,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.buildConfig)
+    id("com.github.kvn.version")
 }
 
 /** True on a macOS host — the only place an Xcode toolchain can exist. */
@@ -204,9 +205,24 @@ tasks
     }
 
 buildConfig {
-    // BuildConfig configuration here.
-    // https://github.com/gmazzo/gradle-buildconfig-plugin#usage-in-kts
+    // The in-app version label, one value for every platform: what Settings
+    // shows and a bug report quotes (`0.4.0 (385)`, `0.4.0-dev+933d06d (385)`).
+    // From the `com.github.kvn.version` plugin, like the store and package
+    // versions, so they can never disagree.
+    packageName("com.github.kvn.platform")
+    className("KvnBuild")
+    useKotlinOutput { internalVisibility = true }
+    buildConfigField("LABEL", kvnVersion.map { it.label })
 }
+
+// The second trigger for the iOS version file, after the shared schemes'
+// pre-action: an Xcode build that bypasses the schemes still refreshes it,
+// one build late, since Xcode has read its settings by the time this runs.
+// The Xcode build phase calls embedSwiftExportForXcode (Swift Export); the
+// framework task is covered too, in case the project goes back to it.
+tasks
+    .matching { it.name == "embedSwiftExportForXcode" || it.name == "embedAndSignAppleFrameworkForXcode" }
+    .configureEach { dependsOn(":syncIosVersion") }
 
 compose.resources {
     // desktopApp reads the tray and notification strings from the same four
