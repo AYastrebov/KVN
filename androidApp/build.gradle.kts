@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -27,6 +30,54 @@ val releaseKeystore: File? =
         ?.takeIf { it.isNotBlank() }
         ?.let { rootProject.file(it) }
         ?.takeIf { it.exists() }
+
+/** What signs `release`: the keystore file and the three secrets that open it. */
+class ReleaseSigning(
+    val storeFile: File,
+    val storePassword: String?,
+    val keyAlias: String?,
+    val keyPassword: String?,
+)
+
+fun env(name: String): String? = providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+
+// The same material from environment variables, for a machine without the
+// keystore file: KVN_RELEASE_KEYSTORE_BASE64 and the three secrets, from any
+// source -- a CI secret store, a shell export, or the "KVN Android release
+// signing" 1Password Environment (docs/architecture/android.md). Nothing here
+// knows or needs 1Password. The keystore is decoded under
+// the root project's `.gradle/`, owner-only: gitignored, and kept by `clean`,
+// so a configuration-cache hit that skips this block still finds it.
+// local.properties wins when it has a keystore, so a machine that signs today
+// is unaffected.
+fun releaseKeystoreFromEnvironment(encoded: String): File {
+    val bytes = Base64.getMimeDecoder().decode(encoded)
+    val file = rootProject.file(".gradle/kvn-signing/release.jks")
+    if (!file.isFile || !file.readBytes().contentEquals(bytes)) {
+        file.parentFile.mkdirs()
+        file.writeBytes(bytes)
+        // POSIX only; on Windows the file inherits the profile's ACL.
+        runCatching { Files.setPosixFilePermissions(file.toPath(), PosixFilePermissions.fromString("rw-------")) }
+    }
+    return file
+}
+
+val releaseSigning: ReleaseSigning? =
+    releaseKeystore?.let {
+        ReleaseSigning(
+            storeFile = it,
+            storePassword = localProps.getProperty("kvn.release.storePassword"),
+            keyAlias = localProps.getProperty("kvn.release.keyAlias"),
+            keyPassword = localProps.getProperty("kvn.release.keyPassword"),
+        )
+    } ?: env("KVN_RELEASE_KEYSTORE_BASE64")?.let {
+        ReleaseSigning(
+            storeFile = releaseKeystoreFromEnvironment(it),
+            storePassword = env("KVN_RELEASE_STORE_PASSWORD"),
+            keyAlias = env("KVN_RELEASE_KEY_ALIAS"),
+            keyPassword = env("KVN_RELEASE_KEY_PASSWORD"),
+        )
+    }
 
 android {
     namespace = "com.github.kvn.androidApp"
@@ -71,12 +122,12 @@ android {
     }
 
     signingConfigs {
-        if (releaseKeystore != null) {
+        if (releaseSigning != null) {
             create("release") {
-                storeFile = releaseKeystore
-                storePassword = localProps.getProperty("kvn.release.storePassword")
-                keyAlias = localProps.getProperty("kvn.release.keyAlias")
-                keyPassword = localProps.getProperty("kvn.release.keyPassword")
+                storeFile = releaseSigning.storeFile
+                storePassword = releaseSigning.storePassword
+                keyAlias = releaseSigning.keyAlias
+                keyPassword = releaseSigning.keyPassword
             }
         }
     }
