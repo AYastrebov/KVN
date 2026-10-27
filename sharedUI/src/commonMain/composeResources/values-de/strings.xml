@@ -157,4 +157,5 @@
     <string name="uninstall_done">Der KVN-Systemhelfer wurde entfernt. Öffne KVN erneut, um ihn neu zu installieren.</string>
     <string name="uninstall_failed">Der Systemhelfer konnte nicht entfernt werden.</string>
     <string name="device_release_unconfirmed">Die vorherige VPN-Sitzung wurde beendet, aber der Systemhelfer konnte nicht bestätigen, dass er das Netzwerkgerät freigegeben hat. Die nächste Verbindung räumt das zuerst auf.</string>
+    <string name="ok">OK</string>
 </resources>

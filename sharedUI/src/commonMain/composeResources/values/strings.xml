@@ -177,4 +177,5 @@
     <string name="uninstall_done">The KVN system helper was removed. Open KVN again to reinstall it.</string>
     <string name="uninstall_failed">The system helper could not be removed.</string>
     <string name="device_release_unconfirmed">The previous VPN session ended, but the system helper could not confirm it released the network device. The next connection cleans this up first.</string>
+    <string name="ok">OK</string>
 </resources>

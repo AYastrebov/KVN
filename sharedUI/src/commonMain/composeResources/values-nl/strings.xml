@@ -157,4 +157,5 @@
     <string name="uninstall_done">De KVN-systeemhelper is verwijderd. Open KVN opnieuw om hem opnieuw te installeren.</string>
     <string name="uninstall_failed">De systeemhelper kon niet worden verwijderd.</string>
     <string name="device_release_unconfirmed">De vorige VPN-sessie is beëindigd, maar de systeemhelper kon niet bevestigen dat hij het netwerkapparaat heeft vrijgegeven. De volgende verbinding ruimt dit eerst op.</string>
+    <string name="ok">OK</string>
 </resources>
