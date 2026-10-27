@@ -59,7 +59,7 @@ A generated-config assertion plus a socket scan after start is small, and it
 protects the one property that must never regress. Pairs with 1: together they
 move the security story from *we are careful* to *it is verified*.
 
-### 3. Run the desktop against a live tunnel *(Linux done 2026-10-23, Windows 2026-10-25; macOS open)*
+### 3. Run the desktop against a live tunnel *(Linux done 2026-10-23, Windows 2026-10-25; macOS 2026-10-27)*
 
 Linux has: install, connect through VLESS + REALITY, exit address changed,
 counters moved, routes and resolved configuration reverted byte-for-byte,
@@ -69,8 +69,17 @@ repeatable as `desktopApp`'s opt-in `LiveTunnelTest`. It found two defects
 that no unit test could reach (the gRPC `:authority` and the rule order
 above), both fixed. Still unrun: the install through the app's own dialog
 (needs a person at the polkit prompt), adoption on relaunch, the
-`resolv.conf` DNS backend, Tailscale with an exit node, and **every packet on
-macOS** — both fixes apply there too and are untested there.
+`resolv.conf` DNS backend, and Tailscale with an exit node.
+
+macOS has: install through the app's administrator prompt, connect through
+AmneziaWG, v4 and v6 carried, counters moved, routes and DNS reverted exactly
+— `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`. The
+first run, on shoes 0.8.1, found DNS not reverted exactly (§8 of
+`docs/shoes-upstream-issues.md`); 0.8.2 fixed it and `LiveTunnelTest` passes.
+The re-run found two more, neither in the tunnel: a shoes bump left the old
+daemon in the app image (fixed in the packaging plugin), and `shoesd install`
+over a running daemon could leave none running (§9, fixed in shoes 0.8.3).
+Crash recovery, adoption and the tray are the next run.
 
 Windows has the same set, plus what Linux still lacks: the install through the
 app's own dialog and UAC, crash recovery by the SCM, adoption on relaunch and
@@ -250,9 +259,17 @@ daemon that owns a real tunnel device instead.
       connect blackholes until the client's own timeout instead of failing
       fast. Needs shoes —
       carry v6 as Linux and macOS do, or reject with WFP
-- [ ] **macOS has still never carried a packet** — install, connect, watch
-      counters, disconnect, and confirm `netstat -rn` / `scutil --dns` come
-      back unchanged. Both of the Linux run's fixes apply to it untested
+- [x] **macOS carried traffic (2026-10-26):** installed through the app's
+      administrator prompt, connected through AmneziaWG, v4 and v6 exit
+      addresses changed, counters moved, routes identical after stop
+      (`docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`)
+- [x] **macOS DNS reverted exactly (2026-10-27):** shoes 0.8.2 restores
+      each DNS key whole; `LiveTunnelTest` passes on macOS
+      (`docs/shoes-upstream-issues.md` §8)
+- [x] **Upgrading the daemon in place on macOS can leave none running** —
+      `launchctl bootstrap` failed with status 5 right after the `bootout`;
+      shoes 0.8.3 retries it (`docs/shoes-upstream-issues.md` §9)
+- [ ] macOS crash recovery under launchd, adoption on relaunch and the tray
 - [ ] Install through the app's own dialog (`pkexec` / the administrator
       prompt) watched end to end, and adoption of a running session on
       relaunch, on Linux and macOS — both observed on Windows only; the Linux
@@ -374,7 +391,7 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 |----------|--------|
 | Android | Done (MVP) |
 | iOS | Done (MVP) |
-| Desktop (macOS) | Built and packaged; never run against a live tunnel |
+| Desktop (macOS) | Carries traffic: verified against a live AmneziaWG tunnel on macOS 27, 2026-10-26 (`LiveTunnelTest`); installed through the app's administrator prompt; routes and DNS reverted exactly on shoes 0.8.2, 2026-10-27 |
 | Desktop (Linux) | Carries traffic: verified against a live VLESS + REALITY tunnel on Fedora 44, 2026-10-23 (`LiveTunnelTest`); install via the app's dialog and adoption on relaunch not yet watched |
 | Desktop (Windows) | Carries traffic: verified against a live AmneziaWG tunnel on Windows 11, 2026-10-25 (`LiveTunnelTest`); installed through the app's UAC dialog, adoption and crash recovery observed; IPv6 dropped as a blackhole, not a refusal |
 
