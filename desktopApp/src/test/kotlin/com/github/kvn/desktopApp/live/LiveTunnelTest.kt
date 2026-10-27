@@ -786,10 +786,19 @@ private data class MacHostSnapshot(
         private fun keys(pattern: String): List<String> =
             Regex("""subKey \[\d+] = (\S+)""").findAll(scutil("list $pattern")).map { it.groupValues[1] }.toList()
 
+        private val PRIMARY_SERVICE = Regex("""PrimaryService : (\S+)""")
+
+        /**
+         * Whether this Mac has a primary IPv4 service -- a network connection
+         * carrying the default route. None with Wi-Fi and Ethernet down, or on
+         * an IPv6-only network, and then there is nothing to snapshot DNS on.
+         */
+        fun hasPrimaryService(): Boolean = PRIMARY_SERVICE.containsMatchIn(scutil("show State:/Network/Global/IPv4"))
+
         fun take(): MacHostSnapshot {
             val global = scutil("show State:/Network/Global/IPv4")
             val primary =
-                Regex("""PrimaryService : (\S+)""").find(global)?.groupValues?.get(1)
+                PRIMARY_SERVICE.find(global)?.groupValues?.get(1)
                     ?: error("no primary IPv4 service:\n$global")
             val dnsKeys =
                 keys("State:/Network/Service/[^/]+/DNS") + keys("Setup:/Network/Service/[^/]+/DNS") + GLOBAL_DNS
@@ -895,11 +904,17 @@ class WindowsHostSnapshotTest {
  * snapshots of an idle host agree -- so a broken parser or a row that drifts
  * on its own fails here rather than half-way through a live run that has
  * already rerouted the host.
+ *
+ * Skipped, not failed, on a Mac with no network connection carrying the
+ * default route (disconnected, or IPv6-only): that is the host's state, not
+ * a regression. The skip asks for the primary service directly, so a parser
+ * that broke still fails here.
  */
 class MacHostSnapshotTest {
     @Test
     fun aSnapshotOfThisHostReadsRoutesAndDns() {
         assumeTrue(System.getProperty("os.name").orEmpty().startsWith("Mac"))
+        assumeTrue("this Mac has no primary IPv4 service (no network)", MacHostSnapshot.hasPrimaryService())
 
         val snapshot = MacHostSnapshot.take()
 
