@@ -25,6 +25,13 @@ import kvn.sharedui.generated.resources.tray_tooltip_connected
 import kvn.sharedui.generated.resources.tray_tooltip_connecting
 import kvn.sharedui.generated.resources.tray_tooltip_disconnected
 import kvn.sharedui.generated.resources.tray_tooltip_error
+import kvn.sharedui.generated.resources.tray_uninstall
+import kvn.sharedui.generated.resources.uninstall_body
+import kvn.sharedui.generated.resources.uninstall_body_connected
+import kvn.sharedui.generated.resources.uninstall_confirm
+import kvn.sharedui.generated.resources.uninstall_done
+import kvn.sharedui.generated.resources.uninstall_failed
+import kvn.sharedui.generated.resources.uninstall_title
 import org.jetbrains.compose.resources.getString
 
 /** The indicator's words, resolved once at startup from the shared four-locale resources. */
@@ -32,6 +39,7 @@ class TrayStrings(
     val indicator: IndicatorStrings,
     val announcements: AnnouncementStrings,
     val quit: QuitStrings,
+    val uninstall: UninstallStrings,
 )
 
 /**
@@ -54,6 +62,7 @@ internal suspend fun loadTrayStrings(): TrayStrings {
                 connect = getString(Res.string.tray_connect),
                 disconnect = getString(Res.string.tray_disconnect),
                 quit = getString(Res.string.tray_quit),
+                uninstall = getString(Res.string.tray_uninstall),
                 tooltipDisconnected = getString(Res.string.tray_tooltip_disconnected),
                 tooltipConnecting = { connecting.format(it) },
                 tooltipConnected = { connected.format(it) },
@@ -83,6 +92,16 @@ internal suspend fun loadTrayStrings(): TrayStrings {
                 disconnectAndQuit = getString(Res.string.quit_disconnect_and_quit),
                 keepTunnel = getString(Res.string.quit_keep_tunnel),
                 cancel = getString(Res.string.quit_cancel),
+            ),
+        uninstall =
+            UninstallStrings(
+                title = getString(Res.string.uninstall_title),
+                body = getString(Res.string.uninstall_body),
+                bodyConnected = getString(Res.string.uninstall_body_connected),
+                confirm = getString(Res.string.uninstall_confirm),
+                cancel = getString(Res.string.quit_cancel),
+                done = getString(Res.string.uninstall_done),
+                failed = getString(Res.string.uninstall_failed),
             ),
     )
 }

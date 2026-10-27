@@ -25,7 +25,8 @@ private const val QUIT_STOP_TIMEOUT_MS = 10_000L
 /**
  * Ties the VPN controller's state to whatever shows it, and owns what the
  * indicator can do: open the window, connect the selected server, disconnect,
- * quit. Platform-free — both renderers collect [state] and call [onAction].
+ * remove the system helper, quit. Platform-free — both renderers collect
+ * [state] and call [onAction].
  *
  * Close hides the window when an indicator is live and quits when none is,
  * because a hidden window with no icon is an app the user cannot find.
@@ -46,10 +47,12 @@ class IndicatorController(
     private val kind: IndicatorKind,
     words: TrayStrings,
     private val scope: CoroutineScope,
+    /** Whether Remove system helper is offered; see [indicatorStateFor]. */
+    private val helperRemovable: Boolean = false,
 ) {
     private val strings = words.indicator
     private val announcements = words.announcements
-    private val _state = MutableStateFlow(indicatorStateFor(vpn.state.value, null, strings))
+    private val _state = MutableStateFlow(indicatorStateFor(vpn.state.value, null, strings, helperRemovable))
     val state: StateFlow<IndicatorState> = _state.asStateFlow()
 
     val windowVisible = MutableStateFlow(true)
@@ -70,6 +73,26 @@ class IndicatorController(
      */
     @Volatile
     var quitPrompt: (confirmedLive: Boolean) -> QuitChoice = { QuitChoice.CANCEL }
+
+    /**
+     * Asks before removing the system helper; true to go ahead. The argument
+     * says a tunnel is, or may be, up and will be stopped first. No until
+     * something real is installed.
+     */
+    @Volatile
+    var uninstallPrompt: (tunnelUp: Boolean) -> Boolean = { false }
+
+    /** Runs the elevated `shoesd uninstall`. */
+    @Volatile
+    var removeHelper: suspend () -> Result<Unit> = { Result.failure(IllegalStateException("no helper to remove")) }
+
+    /** Tells the user the helper is gone, before the app quits. */
+    @Volatile
+    var helperRemoved: () -> Unit = {}
+
+    /** Tells the user why the helper is still there. */
+    @Volatile
+    var helperRemovalFailed: (detail: String) -> Unit = {}
 
     /**
      * Whether an indicator is on screen *now*, not whether one was chosen at
@@ -109,7 +132,7 @@ class IndicatorController(
             if (current is VpnState.Connecting || (current is VpnState.Connected && previous !is VpnState.Connected)) {
                 serverLabel = selectedLabel()
             }
-            _state.value = indicatorStateFor(current, serverLabel, strings)
+            _state.value = indicatorStateFor(current, serverLabel, strings, helperRemovable)
             announcementFor(previous, current, serverLabel, announcements, adopted.value)?.let { outbox.trySend(it) }
             previous = current
         }
@@ -127,6 +150,7 @@ class IndicatorController(
             IndicatorAction.OPEN -> open()
             IndicatorAction.CONNECT -> scope.launch { connectSelected() }
             IndicatorAction.DISCONNECT -> vpn.stop()
+            IndicatorAction.UNINSTALL -> uninstall()
             IndicatorAction.QUIT -> quit()
         }
     }
@@ -174,25 +198,53 @@ class IndicatorController(
         }
         val confirmedLive = current is VpnState.Connecting || current is VpnState.Connected
         when (quitPrompt(confirmedLive)) {
-            QuitChoice.DISCONNECT_AND_QUIT -> scope.launch { stopThenExit() }
+            // Leaves only on a confirmed Disconnected. A stop that fails or
+            // times out means the tunnel may still be up, and exiting then
+            // would take the one indicator of it away; the window is shown
+            // instead so the failure stays visible and leaving is an explicit
+            // choice again.
+            QuitChoice.DISCONNECT_AND_QUIT -> scope.launch { if (stopAndConfirm()) exit() else open() }
             QuitChoice.KEEP_TUNNEL -> exit()
             QuitChoice.CANCEL -> Unit
         }
     }
 
     /**
-     * Leaves only on a confirmed Disconnected. A stop that fails or times out
-     * means the tunnel may still be up, and exiting then would take the one
-     * indicator of it away; the window is shown instead so the failure stays
-     * visible and leaving is an explicit choice again.
+     * Removes the system helper and quits: the app cannot connect without it,
+     * and staying open on the simulation — a switch that reports Connected and
+     * carries nothing — is the one outcome worse than quitting. Opening KVN
+     * again offers the install.
+     *
+     * A tunnel is stopped through the controller first, so the UI follows the
+     * stop as it would any other; `shoesd uninstall` would revert it anyway,
+     * but behind the controller's back. A stop that does not confirm leaves
+     * the helper in place and shows the window, as Disconnect-and-quit does.
      */
+    private fun uninstall() {
+        if (vpn.state.value is VpnState.Disconnecting) return
+        val tunnelUp = vpn.state.value !is VpnState.Disconnected
+        if (!uninstallPrompt(tunnelUp)) return
+        scope.launch {
+            if (tunnelUp && !stopAndConfirm()) {
+                open()
+                return@launch
+            }
+            removeHelper()
+                .onSuccess {
+                    helperRemoved()
+                    exit()
+                }.onFailure { helperRemovalFailed(it.message.orEmpty()) }
+        }
+    }
+
+    /** Stops the tunnel; true once Disconnected is confirmed within [QUIT_STOP_TIMEOUT_MS]. */
     @Suppress("RedundantSuspendModifier") // false positive: the body suspends inside withTimeoutOrNull
-    private suspend fun stopThenExit() {
+    private suspend fun stopAndConfirm(): Boolean {
         vpn.stop()
         val settled =
             withTimeoutOrNull(QUIT_STOP_TIMEOUT_MS) {
                 vpn.state.first { it is VpnState.Disconnected || it is VpnState.Error }
             }
-        if (settled is VpnState.Disconnected) exit() else open()
+        return settled is VpnState.Disconnected
     }
 }

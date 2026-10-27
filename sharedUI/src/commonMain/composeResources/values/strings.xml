@@ -162,4 +162,18 @@
     <string name="quit_disconnect_and_quit">Disconnect and quit</string>
     <string name="quit_keep_tunnel">Quit, keep the tunnel</string>
     <string name="quit_cancel">Cancel</string>
+    <string name="tray_uninstall">Remove system helper…</string>
+    <string name="helper_update_title">Update the KVN system helper</string>
+    <string name="helper_update_body">This KVN brings a newer system helper (%2$s) than the one installed (%1$s). Updating it needs administrator approval.</string>
+    <string name="helper_update_body_connected">This KVN brings a newer system helper (%2$s) than the one installed (%1$s). Updating it needs administrator approval, and the VPN is disconnected while the helper restarts.</string>
+    <string name="helper_update_now">Update now</string>
+    <string name="helper_update_later">Later</string>
+    <string name="helper_update_failed">The system helper could not be updated.</string>
+    <string name="helper_update_not_running">The system helper was updated, but the new version did not start. KVN will run without it for now; restart KVN to try again.</string>
+    <string name="uninstall_title">Remove the KVN system helper</string>
+    <string name="uninstall_body">KVN will remove its system helper and quit. Without the helper KVN cannot connect; opening KVN again offers to install it. Removing it needs administrator approval.</string>
+    <string name="uninstall_body_connected">The VPN will be disconnected first. KVN will then remove its system helper and quit. Without the helper KVN cannot connect; opening KVN again offers to install it. Removing it needs administrator approval.</string>
+    <string name="uninstall_confirm">Remove and quit</string>
+    <string name="uninstall_done">The KVN system helper was removed. Open KVN again to reinstall it.</string>
+    <string name="uninstall_failed">The system helper could not be removed.</string>
 </resources>
