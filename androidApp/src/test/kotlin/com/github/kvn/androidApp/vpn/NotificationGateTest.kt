@@ -1,0 +1,92 @@
+package com.github.kvn.androidApp.vpn
+
+import com.github.kvn.engine.VpnState
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class NotificationGateTest {
+    /** The notification shade as the gate sees it: posts, removals and detaches, in order. */
+    private class FakeShade {
+        val events: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+        /** Set to hold every post inside the poster until [release]. */
+        @Volatile var holdPosts = false
+        val postEntered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        fun post(
+            state: VpnState,
+            ongoing: Boolean,
+        ) {
+            events += "post ${state::class.simpleName} ongoing=$ongoing"
+            if (holdPosts) {
+                postEntered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            events += "posted"
+        }
+
+        fun stopForeground(keepNotification: Boolean) {
+            events += if (keepNotification) "detach" else "remove"
+        }
+    }
+
+    private fun gate(shade: FakeShade) = NotificationGate(post = shade::post, stopForeground = shade::stopForeground)
+
+    @Test
+    fun `an exit waits for a post in flight before it removes the notification`() {
+        val shade = FakeShade()
+        val gate = gate(shade).apply { open() }
+        shade.holdPosts = true
+
+        val poster = thread { gate.refresh(VpnState.Disconnected) }
+        assertTrue(shade.postEntered.await(5, TimeUnit.SECONDS))
+        val exit = thread { gate.close(VpnState.Disconnected, keepNotification = false) }
+        exit.join(200)
+        assertTrue(exit.isAlive, "the exit went ahead while a post was still in flight: ${shade.events}")
+
+        shade.release.countDown()
+        poster.join()
+        exit.join()
+        assertEquals(listOf("post Disconnected ongoing=true", "posted", "remove"), shade.events)
+    }
+
+    @Test
+    fun `a stop removes the notification and nothing is posted after it`() {
+        val shade = FakeShade()
+        val gate = gate(shade).apply { open() }
+
+        gate.close(VpnState.Disconnected, keepNotification = false)
+        gate.refresh(VpnState.Disconnected)
+
+        assertEquals(listOf("remove"), shade.events)
+    }
+
+    @Test
+    fun `the next session posts again after the previous one exited`() {
+        val shade = FakeShade()
+        val gate = gate(shade).apply { open() }
+
+        gate.close(VpnState.Disconnected, keepNotification = false)
+        gate.open()
+        gate.refresh(VpnState.Connecting)
+
+        assertEquals(listOf("remove", "post Connecting ongoing=true", "posted"), shade.events)
+    }
+
+    @Test
+    fun `an Error is detached and then posted as a dismissible notification`() {
+        val shade = FakeShade()
+        val gate = gate(shade).apply { open() }
+
+        gate.close(VpnState.Error("refused"), keepNotification = true)
+        gate.refresh(VpnState.Error("refused"))
+
+        assertEquals(listOf("detach", "post Error ongoing=false", "posted"), shade.events)
+    }
+}

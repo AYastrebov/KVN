@@ -23,11 +23,14 @@ import kotlinx.coroutines.launch
  * - [enter] promotes the service to foreground and starts a coroutine that
  *   re-posts the notification on every state change. Idempotent.
  * - [exit] cancels the refresh job and demotes the service from foreground.
- *   When [keepNotification] is true, uses `STOP_FOREGROUND_DETACH` so the
- *   notification stays visible (Error path); otherwise removes it.
+ *   When [keepNotification] is true, uses `STOP_FOREGROUND_DETACH` and posts
+ *   the final state over it, dismissible, so the failure reason stays visible
+ *   (Error path); otherwise removes it.
  * - [refreshNotification] is called by the service whenever traffic ticks, to
  *   re-post the notification with fresh rates. Doesn't depend on a state
  *   change, only on having a current connection.
+ *
+ * Every post and the exit are ordered by one [NotificationGate].
  *
  * The [serverTagProvider] and [ratesProvider] are called every time we build
  * a notification — both can change after the connection is established.
@@ -44,15 +47,25 @@ class ForegroundController(
 
     @Volatile var strings: NotificationStrings? = null
 
+    private val gate =
+        NotificationGate(
+            post = { s, ongoing -> postNotification(build(s, ongoing)) },
+            stopForeground = { keepNotification ->
+                // No SDK_INT guard: minSdk is 24, which is N itself, so the int
+                // overload is always available and the boolean one it replaced --
+                // deprecated since N -- was unreachable.
+                service.stopForeground(
+                    if (keepNotification) {
+                        Service.STOP_FOREGROUND_DETACH
+                    } else {
+                        Service.STOP_FOREGROUND_REMOVE
+                    },
+                )
+            },
+        )
+
     fun enter() {
-        val notification =
-            VpnNotification.build(
-                service,
-                state.value,
-                serverTagProvider(),
-                ratesProvider(),
-                strings,
-            )
+        val notification = build(state.value)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             service.startForeground(
                 VpnNotification.NOTIFICATION_ID,
@@ -63,32 +76,16 @@ class ForegroundController(
             @Suppress("DEPRECATION")
             service.startForeground(VpnNotification.NOTIFICATION_ID, notification)
         }
+        gate.open()
         if (refreshJob == null) {
-            refreshJob =
-                scope.launch {
-                    state.collect { s ->
-                        postNotification(
-                            VpnNotification.build(service, s, serverTagProvider(), ratesProvider(), strings),
-                            "Notification update failed",
-                        )
-                    }
-                }
+            refreshJob = scope.launch { state.collect(gate::refresh) }
         }
     }
 
     fun exit(keepNotification: Boolean) {
         refreshJob?.cancel()
         refreshJob = null
-        // No SDK_INT guard: minSdk is 24, which is N itself, so the int
-        // overload is always available and the boolean one it replaced --
-        // deprecated since N -- was unreachable.
-        service.stopForeground(
-            if (keepNotification) {
-                Service.STOP_FOREGROUND_DETACH
-            } else {
-                Service.STOP_FOREGROUND_REMOVE
-            },
-        )
+        gate.close(state.value, keepNotification)
     }
 
     /**
@@ -97,17 +94,13 @@ class ForegroundController(
      * state changes.
      */
     fun refreshNotification() {
-        postNotification(
-            VpnNotification.build(
-                service,
-                state.value,
-                serverTagProvider(),
-                ratesProvider(),
-                strings,
-            ),
-            "Notification refresh failed",
-        )
+        gate.refresh(state.value)
     }
+
+    private fun build(
+        s: VpnState,
+        ongoing: Boolean = true,
+    ): Notification = VpnNotification.build(service, s, serverTagProvider(), ratesProvider(), strings, ongoing)
 
     /**
      * Post/refresh the ongoing notification, but only when we're allowed to.
@@ -115,12 +108,10 @@ class ForegroundController(
      * deny; if it's not granted we skip the update rather than risk a
      * `SecurityException`. (The foreground-service notification from
      * `startForeground` is exempt from this permission, so the tunnel stays
-     * visible regardless — this only gates the live-throughput refreshes.)
+     * visible regardless — this only gates the live-throughput refreshes
+     * and the dismissible final frame of an Error.)
      */
-    private fun postNotification(
-        notification: Notification,
-        failureMessage: String,
-    ) {
+    private fun postNotification(notification: Notification) {
         // Inline guard (not a helper) so Lint's data-flow recognises it and
         // doesn't flag the notify() call as MissingPermission.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -131,6 +122,6 @@ class ForegroundController(
         }
         runCatching {
             NotificationManagerCompat.from(service).notify(VpnNotification.NOTIFICATION_ID, notification)
-        }.onFailure { log.w(it) { failureMessage } }
+        }.onFailure { log.w(it) { "Notification post failed" } }
     }
 }
