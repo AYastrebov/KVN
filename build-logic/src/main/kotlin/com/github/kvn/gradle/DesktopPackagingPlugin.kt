@@ -37,6 +37,13 @@ class DesktopPackagingPlugin : Plugin<Project> {
 
         val osName = System.getProperty("os.name").orEmpty()
         ext.daemonBinaryName.convention(daemonBinaryFileName(osName))
+        ext.expectedDaemonVersion.convention(catalogShoesVersion(project))
+        ext.localDaemon.convention(
+            project.providers
+                .gradleProperty(LOCAL_DAEMON_PROPERTY)
+                .map { true }
+                .orElse(false),
+        )
 
         // Whether a packaged artifact from *this* host must contain the daemon.
         val requireDaemon = daemonRequiredInPackages(osName)
@@ -85,13 +92,14 @@ class DesktopPackagingPlugin : Plugin<Project> {
     }
 
     /**
-     * Puts [VerifyStagedDaemon] between `prepareAppResources` and the
-     * installer tasks that cannot be checked afterwards
-     * ([stagedDaemonCheckedBy]) — on Windows, the two MSI tasks.
+     * Puts [VerifyStagedDaemon] between `prepareAppResources` and every task
+     * that packages the staging ([appResourcesReaders]): the app images, and
+     * the installers built straight from the staging — Linux's packages and
+     * Windows' MSIs, which cannot reasonably be opened afterwards.
      *
      * The edge to `prepareAppResources` is by name: Compose registers it
      * lazily, and a string dependency is resolved when the graph is built
-     * rather than now. The edges *from* the MSI tasks are `dependsOn` from
+     * rather than now. The edges *from* the packaging tasks are `dependsOn` from
      * inside their own `configureEach`, the one kind of mutation the
      * container allows there (see the note on `finalizedBy` above).
      */
@@ -101,11 +109,10 @@ class DesktopPackagingPlugin : Plugin<Project> {
         osName: String,
         requireDaemon: Boolean,
     ) {
-        val checked = stagedDaemonCheckedBy(osName)
-        if (checked.isEmpty()) return
+        val checked = appResourcesReaders(osName)
         val verify =
             project.tasks.register("verifyStagedDaemon", VerifyStagedDaemon::class.java) {
-                description = "Fail the installer build if the staged app resources carry no daemon"
+                description = "Fail the packaging build if the staged daemon is missing or not the pinned release"
                 dependsOn(PREPARE_APP_RESOURCES)
                 stagedDir.fileProvider(
                     project.provider {
@@ -117,6 +124,8 @@ class DesktopPackagingPlugin : Plugin<Project> {
                 daemonBinaryName.set(ext.daemonBinaryName)
                 this.requireDaemon.set(requireDaemon)
                 companions.set(stagedDaemonCompanions(osName))
+                expectedDaemonVersion.set(ext.expectedDaemonVersion)
+                localDaemon.set(ext.localDaemon)
             }
         project.tasks.matching { it.name in checked }.configureEach {
             dependsOn(verify)
@@ -141,6 +150,8 @@ class DesktopPackagingPlugin : Plugin<Project> {
                 daemonBinaryName.set(ext.daemonBinaryName)
                 this.osName.set(osName)
                 this.requireDaemon.set(requireDaemon)
+                expectedDaemonVersion.set(ext.expectedDaemonVersion)
+                localDaemon.set(ext.localDaemon)
             }
         } else {
             project.tasks.register(target.fixTaskName, FixDaemonExecuteBitInLinuxPackage::class.java) {

@@ -6,9 +6,12 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+import javax.inject.Inject
 
 /**
- * Restores the daemon's execute bit inside a finished Compose app image.
+ * Restores the daemon's execute bit inside a finished Compose app image, and
+ * checks that the daemon there is the pinned release ([daemonVersionProblem]).
  *
  * jpackage's own file copy preserves POSIX permissions — decompiling the JDK
  * 17 jpackage module shows `jdk.jpackage.internal.IOUtils.copyFile` uses
@@ -87,6 +90,17 @@ abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
     @get:Input
     abstract val requireDaemon: Property<Boolean>
 
+    /** The pinned `shoes` release the image must carry; see [daemonVersionProblem]. */
+    @get:Input
+    abstract val expectedDaemonVersion: Property<String>
+
+    /** Whether a local daemon was bundled on purpose ([LOCAL_DAEMON_PROPERTY]). */
+    @get:Input
+    abstract val localDaemon: Property<Boolean>
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
     @TaskAction
     fun run() {
         // A finalizer runs even when the task it finalizes failed, which can
@@ -96,6 +110,15 @@ abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
         val daemon = dir.resolve(appImageDaemonPath(daemonBinaryName.get(), osName.get()))
         if (daemon.isFile) {
             check(daemon.setExecutable(true, false)) { "could not make ${daemon.absolutePath} executable" }
+            // The image, not the staging: a stale image beside a fresh staging
+            // is exactly what this caught being shipped.
+            execOperations.checkDaemonVersion(
+                logger,
+                "The daemon in ${dir.name}",
+                daemon,
+                expectedDaemonVersion.get(),
+                localDaemon.get(),
+            )
         } else {
             checkDaemonNotRequired(requireDaemon.get(), dir.name, daemonBinaryName.get())
         }

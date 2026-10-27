@@ -5,7 +5,7 @@ import org.gradle.api.provider.Property
 /**
  * Knobs for [DesktopPackagingPlugin].
  *
- * All three were literals inside `desktopApp/build.gradle.kts` before the
+ * The first three were literals inside `desktopApp/build.gradle.kts` before the
  * packaging logic moved here. They are properties now so the values stay
  * visible and overridable from the consuming script without the *logic*
  * moving back into it.
@@ -58,6 +58,24 @@ abstract class DesktopPackagingExtension {
      * Convention: `com.github.kvn.desktopApp.MainKt`.
      */
     abstract val mainClass: Property<String>
+
+    /**
+     * The `shoesd` release every packaged artifact must carry, checked by
+     * running the bundled binary ([daemonVersionProblem]).
+     *
+     * Convention: the `shoes` entry in `gradle/libs.versions.toml`, set by
+     * [DesktopPackagingPlugin].
+     */
+    abstract val expectedDaemonVersion: Property<String>
+
+    /**
+     * Whether a locally built daemon is bundled on purpose, which turns a
+     * version mismatch into a warning.
+     *
+     * Convention: whether `-P`[LOCAL_DAEMON_PROPERTY] is set, by
+     * [DesktopPackagingPlugin].
+     */
+    abstract val localDaemon: Property<Boolean>
 
     init {
         appName.convention("KVN")
