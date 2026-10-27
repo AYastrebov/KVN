@@ -33,8 +33,9 @@ engine, so another app on the device has nothing to connect to.
 - Private and loopback addresses are never sent to the proxy server.
 - IPv6 goes through the tunnel where the platform can carry it. Where it
   can't, KVN blocks it.
-- One switch hides server hosts and IPs everywhere the app shows them, which
-  helps with screenshots and screen sharing.
+- One switch hides server hosts and IPs in the server list, the connection
+  status and notifications, which helps with screenshots and screen sharing.
+  The edit form, the import prompt and the logs still show them.
 
 ### Protocols
 
@@ -57,8 +58,8 @@ saved link for one of them, KVN tells you why it won't connect.
 - Paste a share link: `vless://`, `hy2://`, `ss://`, `naive+https://` or
   `mierus://`.
 - Scan a QR code on Android and iOS.
-- Tap a server link in a browser or messenger on Android or iOS, and KVN
-  offers to import it.
+- Tap a `vless://` or `ss://` link in a browser or messenger on Android or
+  iOS, and KVN offers to import it. Paste or scan the other link types.
 - Paste a WireGuard or AmneziaWG config, or the JSON the Amnezia app exports.
 - Enter any protocol by hand. Editing a server keeps every setting it was
   imported with.
