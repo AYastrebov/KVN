@@ -29,6 +29,16 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   language. On API 31+ Android may refuse the foreground to a start from
   the background; the start then ends not-sticky, so the refusal cannot
   become a restart loop.
+- Android seldom makes the restart after the process died. Checked on
+  2026-10-28: 1 restart in 7 kills on an API 35 emulator, none in 5 on a
+  Pixel 10 Pro with API 37. The platform's VPN code unbinds from the
+  service as soon as the dead process's TUN goes away, before the activity
+  manager has handled the death. That unbind fails on the dead process,
+  and the failure takes the service off the list `ActiveServices` restarts
+  from, so `onStartCommand` never runs, and always-on does not retry on
+  its own. After a crash the tunnel stays down until the user connects
+  again from the app: with "Block connections without VPN" on, the device
+  has no network until then, and without it, traffic goes out directly.
 - `AndroidTunnelEngine` is the `TunnelEngine` behind it: it builds the TUN
   from `TunInterface` (both families) and the plan's `dnsServers`
   (`addDnsServer`), marks it unmetered on API 29+ and declares no underlying
