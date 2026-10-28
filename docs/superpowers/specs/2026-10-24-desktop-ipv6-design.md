@@ -1,8 +1,7 @@
 # IPv6 through the desktop tunnel — design
 
 **Date:** 2026-10-24
-**Status:** design, approved in chat as a direction; not yet implemented
-**Plan:** [`../plans/2026-10-24-desktop-ipv6.md`](../plans/2026-10-24-desktop-ipv6.md) (KVN side)
+**Status:** implemented, merged to `master` (#17). Live run: `../plans/notes/2026-10-24-desktop-ipv6-live-run.md`.
 **shoes side:** `docs/shoes-agent-prompt-ipv6-desktop.md` (the brief the shoes repo consumes)
 
 ## Goal

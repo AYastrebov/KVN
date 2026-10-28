@@ -1,8 +1,7 @@
 # A shared core beneath the three apps — design
 
 **Date:** 2026-10-24
-**Status:** design, agreed in chat; phases 1, 2, 3a and 3b implemented (3b not yet run on a device)
-**Plan:** [`../plans/2026-10-24-shared-core.md`](../plans/2026-10-24-shared-core.md)
+**Status:** phases 1, 2, 3a and 3b implemented and merged (#19–#24); 3b run on an emulator, not yet on a device. iOS on the shared controller is still open, tracked in `ROADMAP.md`.
 
 ## Goal
 

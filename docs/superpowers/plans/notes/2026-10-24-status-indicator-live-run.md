@@ -1,6 +1,6 @@
 # Status indicator — live run (2026-10-24)
 
-Task 11 of `../2026-10-24-desktop-status-indicator.md`, on the development
+The live run for `../../specs/2026-10-24-desktop-status-indicator-design.md`, on the development
 host: Fedora 44, GNOME 50 on Wayland, the AppIndicator extension
 (`appindicatorsupport@rgcjonas.gmail.com`) installed from
 extensions.gnome.org. `shoesd 0.8.0` installed; no server saved in the app.

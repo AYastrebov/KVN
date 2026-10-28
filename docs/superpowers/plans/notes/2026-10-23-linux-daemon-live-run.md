@@ -1,6 +1,6 @@
 # Linux daemon — first live run (2026-10-23)
 
-Task 9 of `../2026-09-04-linux-daemon-engine.md`, run on the development
+The live run for `../../specs/2026-09-04-linux-daemon-engine-design.md`, run on the development
 host. The first time any `shoesd` carried a packet, on any platform.
 
 **Verdict:** the Linux desktop client connects, carries traffic through a

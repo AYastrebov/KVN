@@ -45,8 +45,8 @@ authenticated by peer credentials. Its contract is
 `shoesd-macos-arm64.tar.gz`, beside the `shoesd-linux-x86_64` and
 `shoesd-linux-arm64` assets the sibling design consumes.
 
-**On the KVN side:** the harness from
-`2026-09-03-desktop-ui-harness-design.md`. `DesktopEngine` with three events,
+**On the KVN side:** the desktop UI harness
+(its design doc, `2026-09-03-desktop-ui-harness-design.md`, is in git history). `DesktopEngine` with three events,
 `DesktopVpnController` running the real share-link → YAML → files pipeline,
 `DesktopPaths`, `EngineLog`, and the Gradle `DownloadShoesAssetTask` that
 fetches a release asset by name and verifies the published SHA-256.
