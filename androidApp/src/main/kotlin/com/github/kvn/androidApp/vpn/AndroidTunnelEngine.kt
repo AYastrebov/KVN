@@ -218,9 +218,7 @@ class AndroidTunnelEngine(
 
     /**
      * The TUN as [TunInterface] describes it, with the plan's resolvers
-     * advertised and the proxy's literal excluded. The exclusion needs
-     * API 33; below it the tunnel will likely loop, which is logged, not
-     * fatal, as it always was.
+     * advertised and, on API 33+, the proxy's literal excluded.
      */
     private fun establishTun(plan: TunnelPlan): ParcelFileDescriptor {
         val builder =
@@ -234,24 +232,20 @@ class AndroidTunnelEngine(
                 setBlocking(false)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setMetered(TunInterface.METERED)
             }
-        // Exclude the proxy server's IP from the TUN routes so shoes' own
-        // upstream socket bypasses the tunnel. Otherwise shoes' proxy
-        // connection loops back into the TUN it just installed (shoes does
-        // not call protect() on outbound sockets — see shoes/src/tun/
-        // platform.rs). plan.config.host is the literal the controller
-        // resolved, so this is a parse, not a lookup. The prefix length comes
-        // from the address's family: a /32 on a v6 address excluded 2^96
-        // addresses from the tunnel (docs/known-issues-ipv6-leak.md, "What
-        // fix 1 broke").
+        // shoes protects every outbound socket (shoes 40da4d6), which alone
+        // keeps the tunnel from looping below 33; on 33+ the proxy's IP is
+        // also excluded, as a second guard. plan.config.host is the literal
+        // the controller resolved, so this is a parse, not a lookup. The prefix
+        // length comes from the address's family: a /32 on a v6 address
+        // excluded 2^96 addresses from the tunnel
+        // (docs/known-issues-ipv6-leak.md, "What fix 1 broke").
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching {
                 val proxyAddr = InetAddress.getByName(plan.config.host)
                 val prefixLength = ProxyAddress.prefixLength(proxyAddr)
                 builder.excludeRoute(IpPrefix(proxyAddr, prefixLength))
                 log.i { "Excluded proxy IP ${plan.config.host}/$prefixLength from TUN routes" }
-            }.onFailure { log.w(it) { "excludeRoute failed; tunnel may loop" } }
-        } else {
-            log.w { "API < 33; cannot excludeRoute — tunnel will likely loop" }
+            }.onFailure { log.w(it) { "excludeRoute failed; protect alone keeps the proxy out of the TUN" } }
         }
         return builder.establish() ?: error("Builder.establish() returned null")
     }

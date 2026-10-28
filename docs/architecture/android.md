@@ -26,12 +26,14 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   hostname left in the config made shoes resolve it through the tunnel being
   brought up. `capabilities()` reports `ipv6`, because `TunInterface` routes
   both families, so the plan carries IPv6 rather than dropping it.
-- On API 33+ the proxy's literal is `excludeRoute`d from the tunnel as the
-  `protect_socket` workaround. Which address the resolver prefers is the
-  shared `resolveProxyHost` (IPv4 first); `ProxyAddress` gives the prefix
-  length by family, `/32` or `/128` — an AAAA answer used to be excluded as a
-  `/32` of IPv6 space (see `docs/known-issues-ipv6-leak.md`, "What fix 1
-  broke").
+- shoes passes every outbound socket to the protect callback, so its
+  connection to the proxy stays out of the TUN on every API level; below 33
+  that is the only guard. On API 33+ the proxy's literal is also
+  `excludeRoute`d from the tunnel, as a second guard. Which address the
+  resolver prefers is the shared `resolveProxyHost` (IPv4 first);
+  `ProxyAddress` gives the prefix length by family, `/32` or `/128` — an
+  AAAA answer used to be excluded as a `/32` of IPv6 space (see
+  `docs/known-issues-ipv6-leak.md`, "What fix 1 broke").
 - `ShoesNative.start(yaml, protectCallback, trafficCallback)` takes three
   arguments; pass the `protect` and traffic lambdas. `ShoesNative.getLastError()`
   carries the engine's reason after a failure.
