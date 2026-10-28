@@ -83,7 +83,8 @@ YAML *accepted*:
   echo of an oversized send is logged, shrinks the trailer window and the loop
   continues), and a receive path that produces nothing but errors for ~5 s stops the
   engine with a reason — the iOS stopped callback fires, Android sees
-  `shoes_is_running()` go false with the reason in `shoes_get_last_error`. Before
+  `shoes_is_running()` go false with the reason in `shoes_get_last_error`, and since
+  0.9.0 gets its own stopped listener. Before
   0.2.17 that failure left the engine claiming healthy over a deaf tunnel
   (`docs/shoes-upstream-issues.md`).
 - shoes 0.2.19 sizes the AmneziaWG receive window apart from the send buffer and
@@ -183,6 +184,19 @@ YAML *accepted*:
 - shoes 0.8.3 is one `shoesd` fix: on macOS `shoesd install` over a running daemon
   retries `launchctl bootstrap` while it answers status 5, which had left the new binary
   installed and no daemon running. No protocol, config, FFI or AAR change.
+- shoes 0.8.4 sends VLESS UDP under the Vision flow as XUDP under the Mux command, the
+  way Xray and sing-box do, so UDP over a sing-box VLESS Vision server is no longer
+  dropped; and the AmneziaWG handshake timestamp moves to the epoch kernel WireGuard and
+  wireguard-go use. No config, FFI or AAR change.
+- shoes 0.9.0 gives Android's `start` a stopped listener, a fourth, nullable argument
+  behind a three-argument overload, and makes the handle a session id on both
+  platforms: `start` returns 1 for a process's first session and more after, and
+  `stop(handle)` acts on that session only, any other value being a no-op that reports
+  released. The library also drops an exit whose session is no longer the running one.
+  KVN's Android `ShoesSession` and the Swift package already pass `stop` what `start`
+  returned. Checked against KVN at the tag: `client.rs` differs by one comment, the
+  daemon and its proto did not change, and `javap` on the AAR shows
+  `onStopped(JLjava/lang/String;)V`.
 
 ## The FFI surface
 
@@ -202,7 +216,9 @@ long shoes_start_with_fd(const char *config_yaml,      // since 0.2.15; the pack
 // engine stops without shoes_stop — reason or NULL; never for a requested stop or
 // a failed start; shoes_is_running() is already false; must not block.
 int shoes_stop(long handle);                      // since 0.2.18: 1 = descriptor released,
-                                                  // 0 = timed out — prefer leaking the fd to closing it
+                                                  // 0 = timed out — prefer leaking the fd to closing it;
+                                                  // since 0.9.0 the handle is the session id the start
+                                                  // returned, and any other is a no-op that returns 1
 bool shoes_is_running(void);
 const char *shoes_get_version(void);
 int shoes_set_log_file(const char *path);         // since 0.5.2 the engine rotates this
@@ -223,9 +239,16 @@ object ShoesNative {
     external fun init(logLevel: String): Int
     external fun start(configYaml: String,
                        protectCallback: SocketProtector,
-                       trafficCallback: TrafficListener): Long
+                       trafficCallback: TrafficListener,
+                       stoppedListener: StoppedListener?): Long   // since 0.9.0; the session id.
+                                               // A three-argument overload passes null.
+    // StoppedListener.onStopped(sessionId: Long, reason: String): once, from a shoes
+    // worker thread, when the engine stops without stop; never for a requested stop or a
+    // failed start; isRunning() is already false; must not block; start from inside it
+    // is refused.
     external fun stop(handle: Long): Boolean   // since 0.2.18: false = engine may still
-                                               // read the TUN fd — leak it, don't close it
+                                               // read the TUN fd — leak it, don't close it;
+                                               // since 0.9.0 that session only, see shoes_stop
     external fun isRunning(): Boolean
     external fun getVersion(): String
     external fun getLastError(): String?
