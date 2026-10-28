@@ -66,6 +66,10 @@ class ShoesSession(
      *   builds its resolvers on the calling thread, so a non-positive return
      *   is a final verdict with the reason behind [ShoesNative.getLastError] —
      *   there is nothing to poll for afterwards.
+     * - [onStopped] is shoes' stopped listener: called once, from a shoes
+     *   worker thread that must not block, with the handle and the reason,
+     *   when the session ends without a stop. Never for a requested stop or
+     *   a failed start, and it can arrive before this returns.
      *
      * A [stop] that lands during the native call cannot interrupt it and must
      * not close the descriptor under it; it is recorded, and the start stops
@@ -80,6 +84,7 @@ class ShoesSession(
         yamlFor: (tunFd: Int) -> String,
         protect: (fd: Int) -> Boolean,
         onTrafficUpdate: (uploadBytes: Long, downloadBytes: Long) -> Unit = { _, _ -> },
+        onStopped: (handle: Long, reason: String) -> Unit,
     ): Result<Long> =
         runCatching {
             synchronized(lock) {
@@ -107,7 +112,7 @@ class ShoesSession(
             // the rollback below and every later stop() would only record and
             // never release.
             val handle =
-                runCatching { ShoesNative.start(yamlFor(pfd.fd), protect, onTrafficUpdate) }
+                runCatching { ShoesNative.start(yamlFor(pfd.fd), protect, onTrafficUpdate, onStopped) }
                     .onFailure { synchronized(lock) { startFinished() } }
                     .getOrThrow()
             synchronized(lock) {
@@ -158,17 +163,6 @@ class ShoesSession(
             } else {
                 releaseLocked()
             }
-        }
-
-    /**
-     * [stop], for the session started on [pfd] only: once that one is gone,
-     * this leaves the engine alone and answers what [stop] would with
-     * nothing to stop — for a release that a stop and a newer start
-     * overtook (see [LivenessWatch]).
-     */
-    fun stop(pfd: ParcelFileDescriptor): Boolean =
-        synchronized(lock) {
-            if (pfd === tunPfd) releaseLocked() else !leaked
         }
 
     /**

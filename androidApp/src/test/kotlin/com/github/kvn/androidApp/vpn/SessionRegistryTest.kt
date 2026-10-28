@@ -1,6 +1,5 @@
 package com.github.kvn.androidApp.vpn
 
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -10,162 +9,188 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionRegistryTest {
-    /** A session: identity only, as the engine's TUN descriptor is. */
+    /** A session as shoes names it: by the id its start returned. */
     private class Session(
-        val name: String,
-    ) {
-        override fun toString() = name
-    }
+        override val handle: Long,
+    ) : SessionRegistry.Entry
 
-    /** shoes and the network observer, as the registry sees them: a probe and a log. */
-    private class Host {
-        var running = true
-        var lastError: String? = null
-        val calls = mutableListOf<String>()
+    /** The network observer and shoes' release, as the registry sees them: a log. */
+    private val calls = mutableListOf<String>()
 
-        /** How long a death takes to go out, for a stop that lands meanwhile. */
-        var diedTakes = Duration.ZERO
+    /** How long shoes' stop takes, for a death that lands meanwhile. */
+    private var releaseTakes = Duration.ZERO
 
-        /** Runs inside the probe, after it has answered. */
-        var duringProbe: () -> Unit = {}
-
-        /** Runs as the reason is read: after the watch took the session, before its release. */
-        var duringLastError: () -> Unit = {}
-    }
-
-    private fun TestScope.registry(host: Host) =
+    private val registry =
         SessionRegistry<Session>(
-            watchFor = { release ->
-                LivenessWatch(
-                    scope = backgroundScope,
-                    isRunning = { host.running.also { host.duringProbe() } },
-                    lastError = {
-                        host.duringLastError()
-                        host.lastError
-                    },
-                    release = release,
-                    died = {
-                        delay(host.diedTakes)
-                        host.calls += "died: $it"
-                    },
-                )
+            onRegister = { calls += "observer on" },
+            onUnregister = { calls += "observer off" },
+            release = {
+                calls += "release"
+                delay(releaseTakes)
+                true
             },
-            onRegister = { host.calls += "observer on" },
-            onUnregister = { host.calls += "observer off" },
-            release = { host.calls += "release $it" },
         )
+
+    /** A start, as the engine does it: up after [takes], then Running. */
+    private suspend fun start(
+        handle: Long,
+        takes: Duration = Duration.ZERO,
+    ): Session {
+        val new = Session(handle)
+        registry.start(
+            bringUp = {
+                delay(takes)
+                new
+            },
+            started = { calls += "running s$handle" },
+        )
+        return new
+    }
+
+    /** A death as the engine hands it over: reported after [takes]. */
+    private suspend fun died(
+        handle: Long,
+        takes: Duration = Duration.ZERO,
+    ) = registry.died(handle) {
+        delay(takes)
+        calls += "died s$handle"
+    }
 
     private fun TestScope.advance(by: Duration) {
         advanceTimeBy(by)
         runCurrent()
     }
 
-    /** A requested stop, the way the engine does it: the watch first, then the release. */
-    private suspend fun SessionRegistry<Session>.stop(host: Host) {
-        awaitWatch()
-        host.calls += "stop"
-        clear()
-    }
-
     @Test
-    fun `a death releases the session and is then reported and the next session registers`() =
+    fun `a death releases the session and is then reported and the next session starts`() =
         runTest {
-            val host = Host()
-            val registry = registry(host)
-            val s1 = Session("s1")
-            assertTrue(registry.register(s1))
-            host.running = false
-            host.lastError = "runtime panicked"
+            start(1)
 
-            advance(2.seconds)
+            died(1)
 
-            assertEquals(listOf("observer on", "observer off", "release s1", "died: runtime panicked"), host.calls)
+            assertEquals(listOf("observer on", "running s1", "observer off", "release", "died s1"), calls)
             assertNull(registry.current)
-            assertTrue(registry.register(Session("s2")))
-        }
-
-    @Test
-    fun `a stop waits for a death being reported even after the session is released`() =
-        runTest {
-            // A reconnect stops the engine first; by then the dead session is
-            // already released, but its death must be out before the stop returns.
-            val host =
-                Host().apply {
-                    running = false
-                    diedTakes = 1.seconds
-                }
-            val registry = registry(host)
-            registry.register(Session("s1"))
-            advance(2.seconds)
-            assertNull(registry.current)
-
-            launch { registry.stop(host) }
-            advance(1.seconds)
-
-            assertEquals(listOf("observer on", "observer off", "release s1", "died: null", "stop"), host.calls)
-        }
-
-    @Test
-    fun `a stop that lands while a check is in flight is not a death`() =
-        runTest {
-            val host = Host()
-            val registry = registry(host)
-            registry.register(Session("s1"))
-            // shoes reports not running once a requested stop is under way.
-            host.running = false
-            host.duringProbe = {
-                backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { registry.stop(host) }
-            }
-
-            advance(10.seconds)
-
-            assertEquals(listOf("observer on", "stop"), host.calls)
-        }
-
-    @Test
-    fun `a check of an older session never touches the newer one`() =
-        runTest {
-            val host = Host()
-            val registry = registry(host)
-            registry.register(Session("s1"))
-            val s2 = Session("s2")
-            // The watch has taken s1 when a stop and a new start overtake it.
-            host.running = false
-            host.duringLastError = {
-                host.duringLastError = {}
-                registry.clear()
-                registry.register(s2)
-                host.running = true
-            }
-
-            advance(2.seconds)
-
-            assertEquals(listOf("observer on", "observer on"), host.calls)
+            val s2 = start(2)
             assertSame(s2, registry.current)
         }
 
     @Test
-    fun `after shutdown nothing registers and no death is reported`() =
+    fun `a death that arrives during its start is handled after the start reports Running`() =
         runTest {
-            val host = Host()
-            val registry = registry(host)
-            registry.register(Session("s1"))
+            // shoes can deliver the death while the start is still on its way
+            // from the native call to the registration.
+            launch { start(1, takes = 1.seconds) }
+            runCurrent()
+            launch { died(1) }
+
+            advance(1.seconds)
+
+            assertEquals(listOf("observer on", "running s1", "observer off", "release", "died s1"), calls)
+            assertNull(registry.current)
+        }
+
+    @Test
+    fun `a stop waits for a death being reported`() =
+        runTest {
+            // A reconnect stops the engine first; the death must be out before
+            // the stop returns, or the controller would take it for the next session.
+            start(1)
+            calls.clear()
+            launch { died(1, takes = 1.seconds) }
+            runCurrent()
+            launch {
+                registry.stop()
+                calls += "stopped"
+            }
+
+            advance(1.seconds)
+
+            assertEquals(listOf("observer off", "release", "died s1", "observer off", "release", "stopped"), calls)
+        }
+
+    @Test
+    fun `a death handed over while a stop runs finds the session gone and reports nothing`() =
+        runTest {
+            start(1)
+            calls.clear()
+            releaseTakes = 1.seconds
+            launch { registry.stop() }
+            runCurrent()
+            launch { died(1) }
+
+            advance(1.seconds)
+
+            assertEquals(listOf("observer off", "release"), calls)
+        }
+
+    @Test
+    fun `a death of an older session never touches the newer one`() =
+        runTest {
+            start(1)
+            registry.stop()
+            val s2 = start(2)
+            calls.clear()
+
+            died(1)
+
+            assertEquals(emptyList(), calls)
+            assertSame(s2, registry.current)
+        }
+
+    @Test
+    fun `a session is released and reported at most once`() =
+        runTest {
+            start(1)
+            calls.clear()
+
+            died(1)
+            died(1)
+
+            assertEquals(listOf("observer off", "release", "died s1"), calls)
+        }
+
+    @Test
+    fun `a start is refused while a session runs`() =
+        runTest {
+            start(1)
+
+            assertFailsWith<IllegalStateException> { start(2) }
+            assertEquals(1L, registry.current?.handle)
+        }
+
+    @Test
+    fun `after shutdown no death is reported and a start is refused`() =
+        runTest {
+            start(1)
+            calls.clear()
 
             registry.shutdown()
-            host.running = false
-            advance(10.seconds)
+            died(1)
 
-            assertFalse(registry.register(Session("s2")))
-            assertEquals(listOf("observer on", "observer off"), host.calls)
+            assertFailsWith<IllegalStateException> { start(2) }
+            assertEquals(listOf("observer off"), calls)
+            assertNull(registry.current)
+        }
+
+    @Test
+    fun `a start that loses the race with shutdown releases its session and fails`() =
+        runTest {
+            launch { assertFailsWith<IllegalStateException> { start(1, takes = 1.seconds) } }
+            runCurrent()
+            registry.shutdown()
+            calls.clear()
+
+            advance(1.seconds)
+
+            assertEquals(listOf("release"), calls)
             assertNull(registry.current)
         }
 }

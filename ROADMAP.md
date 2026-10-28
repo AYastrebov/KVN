@@ -140,6 +140,7 @@ store distribution, certificate pinning and Simplified Chinese.
 - [x] `ShoesSession` — encapsulates shoes handle + TUN fd handoff, idempotent stop
 - [x] `ShoesNative.start(yaml, protectCallback, trafficCallback)` — JNI with `TrafficListener` + `SocketProtector`
 - [x] `ShoesNative.getLastError()` — surfaces Rust errors to Kotlin
+- [x] Engine death pushed via the stopped listener (shoes 0.9.0) → session released, then `Died`
 - [x] `VpnStateHolder` — singleton `StateFlow<VpnState>` with traffic stats
 - [x] `NetworkObserver` — restarts shoes on connectivity transitions
 - [x] `ForegroundController` — foreground notification with state + server tag
