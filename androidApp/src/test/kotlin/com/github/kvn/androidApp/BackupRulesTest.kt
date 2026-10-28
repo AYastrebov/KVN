@@ -36,7 +36,7 @@ class BackupRulesTest {
         assertExcludesEverything(root)
     }
 
-    // An include would switch the default to "only what is included" and let that path out
+    // An include would switch the default to "only what is included" and let that path out.
     private fun assertExcludesEverything(section: Element) {
         val rules =
             section.childElements().map { Triple(it.tagName, it.getAttribute("domain"), it.getAttribute("path")) }
@@ -59,7 +59,7 @@ class BackupRulesTest {
     private companion object {
         const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
-        // Every domain both formats accept, the device-protected ones included
+        // Every domain both formats accept, the device-protected ones included.
         val ALL_DOMAINS =
             setOf(
                 "root",

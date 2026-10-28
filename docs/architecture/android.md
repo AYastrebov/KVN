@@ -79,8 +79,9 @@ KVN's data stays out of cloud backup and device-to-device transfer
 servers are encrypted under a Keystore key that is never backed up: a restored
 store can't be decrypted, so it came back as an empty server list while the
 credentials and the engine log had already left the device. On Android 12+
-device transfer can ignore `allowBackup="false"`, as it did on an API 35
-emulator, so the `<device-transfer>` rules are what stop it.
+device transfer can ignore `allowBackup="false"` (Android's Auto Backup page),
+and on an API 35 emulator it still called KVN's backup agent, so the
+`<device-transfer>` rules are what keep it empty.
 
 ## Building and shipping
 

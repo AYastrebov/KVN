@@ -176,15 +176,14 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
-// BackupRulesTest reads these as source. Gradle does not see that, so without
-// them as inputs a change to a rule file alone leaves the test UP-TO-DATE.
+// BackupRulesTest reads the manifest and the rule files as source. Gradle does
+// not see that, so without them as inputs a change to a rule file alone leaves
+// the test UP-TO-DATE. Declaring the whole xml/ directory keeps a renamed file
+// covered.
 tasks.withType<Test>().configureEach {
     inputs
-        .files(
-            "src/main/AndroidManifest.xml",
-            "src/main/res/xml/data_extraction_rules.xml",
-            "src/main/res/xml/full_backup_content.xml",
-        ).withPropertyName("backupRules")
+        .files("src/main/AndroidManifest.xml", "src/main/res/xml")
+        .withPropertyName("backupRules")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
