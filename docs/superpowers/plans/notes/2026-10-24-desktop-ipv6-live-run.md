@@ -1,6 +1,6 @@
 # IPv6 through the desktop tunnel — live run (2026-10-24)
 
-Task 7 of `../2026-10-24-desktop-ipv6.md`, on the development host (Fedora
+The live run for `../../specs/2026-10-24-desktop-ipv6-design.md`, on the development host (Fedora
 44, GNOME, systemd-resolved, Tailscale up, a global IPv6 address of its own
 on `eno1`), against the shoes branch `feat/daemon-ipv6` built locally and
 installed over 0.8.0 (`sudo target/release/shoesd install`; it still reports

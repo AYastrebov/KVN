@@ -1,8 +1,7 @@
 # Desktop status indicator — design
 
 **Date:** 2026-10-24
-**Status:** design, approved in chat; not yet implemented
-**Plan:** [`../plans/2026-10-24-desktop-status-indicator.md`](../plans/2026-10-24-desktop-status-indicator.md)
+**Status:** implemented, merged to `master` (#15). Live run: `../plans/notes/2026-10-24-status-indicator-live-run.md`.
 
 ## Goal
 
