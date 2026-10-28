@@ -115,6 +115,17 @@ never closes it. Close it only after `ShoesNative.stop` returns `true`; `false`
 (since shoes 0.2.18) means the engine may still be reading the descriptor, and
 the fd is deliberately leaked rather than closed.
 
+## Backups
+
+KVN's data stays out of cloud backup and device-to-device transfer
+(`allowBackup="false"` plus `data_extraction_rules.xml` and
+`full_backup_content.xml`, which exclude every domain), because the saved
+servers are encrypted under a Keystore key that is never backed up: a restored
+store can't be decrypted, so it came back as an empty server list while the
+credentials and the engine log had already left the device. On Android 12+
+device transfer can ignore `allowBackup="false"`, as it did on an API 35
+emulator, so the `<device-transfer>` rules are what stop it.
+
 ## Building and shipping
 
 The AAR ships `arm64-v8a`, `armeabi-v7a` and `x86_64` (since shoes 0.2.10), so
