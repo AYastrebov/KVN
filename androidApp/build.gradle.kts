@@ -85,7 +85,10 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        minSdk = 24
+        // libshoes.so links bionic's mallopt, which exists from API 26 on; below
+        // that System.loadLibrary("shoes") fails and the app dies at launch
+        // (docs/shoes-upstream-issues.md, §10).
+        minSdk = 26
         targetSdk = 36
 
         applicationId = "com.github.kvn.androidApp"

@@ -90,7 +90,7 @@ saved link for one of them, KVN tells you why it won't connect.
 
 | Platform | Requirements | Package |
 |---|---|---|
-| Android | 7.0 or later · arm64, armv7, x86_64 | APK |
+| Android | 8.0 or later · arm64, armv7, x86_64 | APK |
 | iOS | 18.6 or later | Build with Xcode |
 | macOS | Apple silicon | DMG |
 | Linux | x86_64 | DEB, RPM |

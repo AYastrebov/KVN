@@ -338,7 +338,7 @@ items below cannot be automated without this.
 - [~] Integration test: start VPN → verify traffic → stop — desktop:
       `LiveTunnelTest` (opt-in); Android and iOS: nothing yet
 - [ ] UI tests for critical flows
-- [ ] Test across Android API 24–36 (24 is minSdk), iOS 16–18
+- [ ] Test across Android API 26–36 (26 is minSdk), iOS 16–18
 
 ---
 

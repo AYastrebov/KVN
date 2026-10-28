@@ -18,7 +18,7 @@ kotlin {
     android {
         namespace = "com.github.ayastrebov.kvn.shared"
         compileSdk = 37
-        minSdk = 24
+        minSdk = 26
 
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 

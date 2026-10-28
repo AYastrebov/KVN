@@ -84,6 +84,10 @@ image, and dies in `System.loadLibrary("shoes")` at startup. Refusing to
 install is the honest failure. The XCFramework ships the iOS device and Apple
 Silicon simulator slices.
 
+`minSdk` is 26, not the 21 the AAR declares, because on Android 7 the same
+`loadLibrary` fails (`docs/shoes-upstream-issues.md`, §10). API 26, 30 and 32
+were run on emulators on 2026-10-28, over VLESS REALITY and AmneziaWG.
+
 Release builds are signed from a keystore that is deliberately not in the
 repository: `*.jks` is gitignored and the password lives in
 `local.properties`, so a checkout alone cannot sign anything claiming to be
