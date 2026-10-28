@@ -22,7 +22,8 @@ sealed interface StartKind {
      * whenever it decides to, with the action `android.net.VpnService`, and
      * the restart of a sticky service whose process died, with no intent at
      * all. Android's VPN guide gives neither a mark of its own; it says to
-     * flag the app's starts and take the rest as the system's.
+     * flag the app's starts and take the rest as the system's. Android
+     * seldom makes the restart (`docs/architecture/android.md`).
      */
     data object System : StartKind
 }
