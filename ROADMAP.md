@@ -172,6 +172,7 @@ store distribution, certificate pinning and Simplified Chinese.
 - [x] Read `tunnel-error.txt` from App Group → `VpnState.Error`
 - [x] Swift Export bridge: `createIosVpnBridge()` closure-based factory (Kotlin 2.4)
 - [x] `IosVpnController` maps `NEVPNStatus` → `VpnState`, checks for NE errors on disconnect
+- [ ] `IosVpnController` becomes an NE-bridge `TunnelEngine` on the shared `TunnelController` (`resolvesProxy = false`; NEVPNStatus → `Running`/`Died`, the stats file → `Traffic`, `currentStatus()` → `currentState()`), as Android and desktop already are — see `docs/superpowers/specs/2026-10-24-shared-core-design.md`. Needs Xcode and a device.
 
 ### shoes engine (fork)
 - [x] Traffic stats callback: `ShoesTrafficCallback` (iOS), `TrafficListener` (Android)
