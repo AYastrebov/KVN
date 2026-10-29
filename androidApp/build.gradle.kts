@@ -179,6 +179,17 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
+// BackupRulesTest reads the manifest and the rule files as source. Gradle does
+// not see that, so without them as inputs a change to a rule file alone leaves
+// the test UP-TO-DATE. Declaring the whole xml/ directory keeps a renamed file
+// covered.
+tasks.withType<Test>().configureEach {
+    inputs
+        .files("src/main/AndroidManifest.xml", "src/main/res/xml")
+        .withPropertyName("backupRules")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // The shoes AAR is a gitignored release artifact, so a fresh clone has an empty
 // libs/. Without this a build would quietly produce an APK with no libshoes.so.
 tasks.matching { it.name == "preBuild" }.configureEach {

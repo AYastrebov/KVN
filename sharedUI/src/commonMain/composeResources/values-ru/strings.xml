@@ -22,6 +22,15 @@
     <string name="password_hint">Пароль</string>
     <string name="protocol_hint">Протокол</string>
     <string name="cipher_hint">Шифр</string>
+    <string name="security_hint">Безопасность</string>
+    <string name="sni_hint">SNI</string>
+    <string name="sni_supporting">Необязательно. По умолчанию адрес сервера.</string>
+    <string name="reality_pbk_hint">Публичный ключ REALITY</string>
+    <string name="reality_sid_hint">Short ID REALITY</string>
+    <string name="reality_required">Обязательно для REALITY</string>
+    <string name="vision_label">XTLS Vision</string>
+    <string name="obfs_password_hint">Пароль Salamander</string>
+    <string name="obfs_password_supporting">Необязательно. Должен точно совпадать с паролем на сервере.</string>
     <string name="dns_hint">DNS</string>
     <string name="doh_label">DoH</string>
     <string name="dns_custom_label">Свой</string>
@@ -50,6 +59,9 @@
     <string name="notification_permission_denied">Разрешение на уведомления отклонено — статус VPN будет скрыт, пока не включён в настройках приложения.</string>
     <string name="switch_to_config">Переключиться на %1$s?</string>
     <string name="switch_action">Переключить</string>
+    <string name="deeplink_import_title">Импорт сервера</string>
+    <string name="deeplink_import_message">Добавить %1$s (%2$s:%3$d)?</string>
+    <string name="deeplink_import_confirm">Добавить</string>
     <string name="notification_establishing">Установка туннеля</string>
     <string name="notification_tearing_down">Отключение</string>
     <string name="notification_disconnect">Отключить</string>
@@ -63,6 +75,13 @@
     <string name="username_hint">Имя пользователя</string>
     <string name="naive_username_supporting">Учётные данные HTTP Basic Auth от вашего провайдера.</string>
     <string name="mieru_username_supporting">Участвует в выводе ключа шифрования. При расхождении часов с сервером более ~4 минут подключение невозможно.</string>
+    <string name="not_editable_title">Этот сервер нельзя изменить здесь</string>
+    <string name="not_editable_body">Этот протокол импортируется как файл конфигурации или ссылка, и у него есть настройки, которые эта форма не может показать. Чтобы изменить его, удалите сервер и добавьте его снова.</string>
+    <string name="not_editable_link_label">Сохранённая конфигурация</string>
+    <string name="back">Назад</string>
+    <string name="refresh_latency">Обновить задержку</string>
+    <string name="sort_by_latency">Сортировать по задержке</string>
+    <string name="server_unreachable">Сервер недоступен</string>
 
     <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
     <string name="wg_section_keys">Ключи и пир</string>
@@ -138,6 +157,8 @@
     <string name="quit_body_connected">VPN подключён. Туннель держит системный помощник, и он останется, если выйти из KVN без отключения — а значка, который бы это показывал, больше не будет.</string>
     <string name="resolver_refused_platform">Этот туннель здесь не передаёт IPv6, поэтому IPv6-сервер DNS (%1$s) был бы через него недоступен. Выберите IPv4-резолвер в настройках.</string>
     <string name="resolver_refused_peer">У этого туннеля нет IPv6-адреса, поэтому IPv6-сервер DNS (%1$s) был бы через него недоступен. Выберите IPv4-резолвер в настройках.</string>
+    <string name="start_failure_no_server">Нет сервера для подключения. Откройте KVN и добавьте сервер.</string>
+    <string name="start_failure_no_vpn_consent">KVN больше не может настраивать VPN. Откройте KVN и подключитесь один раз, чтобы снова разрешить это.</string>
     <string name="quit_body_uncertain">KVN не смог подтвердить, что VPN отключён. Туннель держит системный помощник, и он может остаться, если выйти из KVN — а значка, который бы это показывал, больше не будет.</string>
     <string name="quit_disconnect_and_quit">Отключить и выйти</string>
     <string name="quit_keep_tunnel">Выйти, оставить туннель</string>

@@ -22,6 +22,15 @@
     <string name="password_hint">Wachtwoord</string>
     <string name="protocol_hint">Protocol</string>
     <string name="cipher_hint">Versleuteling</string>
+    <string name="security_hint">Beveiliging</string>
+    <string name="sni_hint">SNI</string>
+    <string name="sni_supporting">Optioneel. Standaard het serveradres.</string>
+    <string name="reality_pbk_hint">Publieke REALITY-sleutel</string>
+    <string name="reality_sid_hint">REALITY-short-ID</string>
+    <string name="reality_required">Vereist voor REALITY</string>
+    <string name="vision_label">XTLS Vision</string>
+    <string name="obfs_password_hint">Salamander-wachtwoord</string>
+    <string name="obfs_password_supporting">Optioneel. Moet exact overeenkomen met de server.</string>
     <string name="dns_hint">DNS</string>
     <string name="doh_label">DoH</string>
     <string name="dns_custom_label">Eigen</string>
@@ -50,6 +59,9 @@
     <string name="notification_permission_denied">Meldingstoestemming geweigerd — de VPN-status wordt verborgen totdat deze opnieuw wordt ingeschakeld in de app-instellingen.</string>
     <string name="switch_to_config">Overschakelen naar %1$s?</string>
     <string name="switch_action">Overschakelen</string>
+    <string name="deeplink_import_title">Server importeren</string>
+    <string name="deeplink_import_message">%1$s (%2$s:%3$d) toevoegen?</string>
+    <string name="deeplink_import_confirm">Toevoegen</string>
     <string name="notification_establishing">Tunnel wordt opgezet</string>
     <string name="notification_tearing_down">Wordt verbroken</string>
     <string name="notification_disconnect">Verbreken</string>
@@ -63,6 +75,13 @@
     <string name="username_hint">Gebruikersnaam</string>
     <string name="naive_username_supporting">HTTP Basic Auth-gegevens van je provider.</string>
     <string name="mieru_username_supporting">Onderdeel van de encryptiesleutel. Bij meer dan ~4 minuten klokverschil met de server is verbinden onmogelijk.</string>
+    <string name="not_editable_title">Deze server kan hier niet worden bewerkt</string>
+    <string name="not_editable_body">Dit protocol wordt geïmporteerd als configuratiebestand of link en heeft instellingen die dit formulier niet kan tonen. Verwijder de server en voeg hem opnieuw toe om hem te wijzigen.</string>
+    <string name="not_editable_link_label">Opgeslagen configuratie</string>
+    <string name="back">Terug</string>
+    <string name="refresh_latency">Latentie vernieuwen</string>
+    <string name="sort_by_latency">Sorteren op latentie</string>
+    <string name="server_unreachable">Server onbereikbaar</string>
 
     <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
     <string name="wg_section_keys">Sleutels &amp; peer</string>
@@ -138,6 +157,8 @@
     <string name="quit_body_connected">De VPN is verbonden. De tunnel draait in de systeemhelper en blijft bestaan als KVN afsluit zonder te verbreken — zonder pictogram dat het nog laat zien.</string>
     <string name="resolver_refused_platform">Deze tunnel draagt hier geen IPv6, dus een IPv6-DNS-server (%1$s) zou er niet doorheen bereikbaar zijn. Kies een IPv4-resolver in Instellingen.</string>
     <string name="resolver_refused_peer">Deze tunnel heeft geen IPv6-adres, dus een IPv6-DNS-server (%1$s) zou er niet doorheen bereikbaar zijn. Kies een IPv4-resolver in Instellingen.</string>
+    <string name="start_failure_no_server">Er is geen server om mee te verbinden. Open KVN en voeg er een toe.</string>
+    <string name="start_failure_no_vpn_consent">KVN mag geen VPN meer instellen. Open KVN en maak één keer verbinding om het weer toe te staan.</string>
     <string name="quit_body_uncertain">KVN kon niet bevestigen dat de VPN verbroken is. De tunnel draait in de systeemhelper en blijft mogelijk bestaan als KVN afsluit — zonder pictogram dat het nog laat zien.</string>
     <string name="quit_disconnect_and_quit">Verbreken en afsluiten</string>
     <string name="quit_keep_tunnel">Afsluiten, tunnel behouden</string>

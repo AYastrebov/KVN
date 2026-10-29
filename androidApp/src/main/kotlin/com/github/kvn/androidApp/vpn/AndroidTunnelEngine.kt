@@ -44,12 +44,15 @@ private const val EVENT_BUFFER = 16
  *    with every other request under its lock. The engine never restarts a
  *    session on its own, so every event it emits is about the session the
  *    controller last started.
+ *  - Hears from shoes' stopped listener that a session ended on its own,
+ *    releases that session as a stop would and only then reports
+ *    [EngineEvent.Died] ([SessionRegistry.died]).
  *
  * The controller serialises [start] and [stop] and never starts over a live
- * session (it stops first), so there is no lock here; [shutdown] is the one
- * caller outside that order, and the little it has to agree on with a
- * start in flight is under [registration]. `resolvesProxy` is true: the
- * controller resolves the proxy while normal networking is still available
+ * session (it stops first); what they have to agree on with a death, and
+ * with [shutdown], the one caller outside that order, is [sessions]' to
+ * decide. `resolvesProxy` is true: the controller resolves the proxy while
+ * normal networking is still available
  * — after the TUN is up every lookup from this process loops through it —
  * and the literal is what this excludes from the routes.
  */
@@ -64,19 +67,11 @@ class AndroidTunnelEngine(
 
     override val resolvesProxy: Boolean = true
 
-    /** The plan of the live session; null between sessions. Under [registration]. */
-    private var plan: TunnelPlan? = null
-
-    /**
-     * Set by [shutdown]: the service is being destroyed, and nothing may be
-     * brought up after it. Decided together with a session's registration
-     * (the plan and the network callback) under [registration], since
-     * [shutdown] is synchronous and cannot wait for a start in flight:
-     * either the start registers and shutdown then unregisters, or shutdown
-     * comes first and the start finds it and brings its session down.
-     */
-    private var shutDown = false
-    private val registration = Any()
+    /** A session as registered: its plan and the handle shoes' start returned for it. */
+    private class Session(
+        val plan: TunnelPlan,
+        override val handle: Long,
+    ) : SessionRegistry.Entry
 
     /**
      * True while the active chain is a UDP tunnel (WireGuard / AmneziaWG),
@@ -87,17 +82,21 @@ class AndroidTunnelEngine(
     @Volatile private var chainRebindsInPlace = false
 
     /** The server's display tag for the notification; null between sessions. */
-    val serverTag: String? get() = synchronized(registration) { plan?.config?.tag }
+    val serverTag: String? get() =
+        sessions.current
+            ?.plan
+            ?.config
+            ?.tag
 
-    private val networkObserver =
+    private val networkObserver: NetworkObserver =
         NetworkObserver(
             context = service,
             scope = scope,
             onRestartNeeded = {
-                val session = synchronized(registration) { plan }
+                val current = sessions.current
                 if (chainRebindsInPlace) {
                     log.i { "Network handover; chain rebinds in place, not restarting" }
-                } else if (session != null) {
+                } else if (current != null) {
                     log.i { "Network handover; asking the controller to rebuild the session" }
                     // A suspending emit: the buffer is shared with the traffic
                     // ticks, and a handover must not be dropped for a full one.
@@ -105,7 +104,7 @@ class AndroidTunnelEngine(
                     // and a replacement in the meantime make it moot, and the
                     // replacement may be a chain that rebinds in place.
                     scope.launch {
-                        if (synchronized(registration) { plan } === session) _events.emit(EngineEvent.NetworkChanged)
+                        if (sessions.current === current) _events.emit(EngineEvent.NetworkChanged)
                     }
                 }
             },
@@ -118,43 +117,32 @@ class AndroidTunnelEngine(
             },
         )
 
+    private val sessions: SessionRegistry<Session> =
+        SessionRegistry<Session>(
+            onRegister = { networkObserver.start() },
+            onUnregister = { networkObserver.stop() },
+            // Off the main thread, because shoes' stop waits a blocking 5 s.
+            release = { withContext(Dispatchers.IO) { shoesSession.stop() } },
+        )
+
     /** [TunInterface] routes both families into the tunnel, so IPv6 is carried, not dropped. */
     override suspend fun capabilities(): Set<String> = setOf(CAPABILITY_IPV6)
 
     override suspend fun start(plan: TunnelPlan) {
-        synchronized(registration) {
-            check(!shutDown) { "the service is shutting down" }
-            check(this.plan == null) { "a session is already running; the controller stops it before starting another" }
-        }
-        bringUp(plan)
-        // Decide and register under the monitor shutdown() takes on the main
-        // thread; the teardown a lost race needs runs outside it — shoes'
-        // stop blocks for seconds.
-        val refused =
-            synchronized(registration) {
-                if (!shutDown) {
-                    this.plan = plan
-                    networkObserver.start()
-                }
-                shutDown
-            }
-        if (refused) {
-            bringDown()
-            error("the engine has been shut down")
-        }
-        _events.emit(EngineEvent.Running)
+        sessions.start(
+            bringUp = { Session(plan, bringUp(plan)) },
+            started = { _events.emit(EngineEvent.Running) },
+        )
     }
 
     /**
      * Throws when shoes did not confirm the stop within its bound: the
      * descriptor is then leaked rather than closed (see [ShoesSession.stop])
      * and the tunnel may still be up, which the controller must report as
-     * such rather than as Disconnected. Off the main thread, because that
-     * wait is a blocking 5 s.
+     * such rather than as Disconnected.
      */
     override suspend fun stop() {
-        val released = withContext(Dispatchers.IO) { bringDown() }
-        check(released) { "shoes did not release the TUN descriptor in time; the tunnel may still be up" }
+        check(sessions.stop()) { "shoes did not release the TUN descriptor in time; the tunnel may still be up" }
     }
 
     /**
@@ -169,11 +157,7 @@ class AndroidTunnelEngine(
      * is refused and closed at the hand-over.
      */
     fun shutdown(): Shutdown {
-        synchronized(registration) {
-            shutDown = true
-            networkObserver.stop()
-            plan = null
-        }
+        sessions.shutdown()
         // Terminal in the session wrapper too, under its lock: a start that
         // is between establishing its TUN and handing the descriptor over
         // has it refused and closed.
@@ -202,18 +186,33 @@ class AndroidTunnelEngine(
         LEAKED,
     }
 
-    /** Builds the TUN and starts shoes on it; throws on either failure with nothing left open. */
-    private suspend fun bringUp(plan: TunnelPlan) {
+    /**
+     * Builds the TUN and starts shoes on it, handing the descriptor to
+     * [shoesSession]; returns shoes' handle. Throws on either failure with
+     * nothing left open.
+     */
+    private suspend fun bringUp(plan: TunnelPlan): Long {
         chainRebindsInPlace = plan.config is WireGuardConfig || plan.config is AmneziaWgConfig
-        val pfd = establishTun(plan)
-        shoesSession
-            .start(
-                pfd = pfd,
-                yamlFor = { tunFd -> plan.yaml(tunFd) },
-                protect = { fd -> service.protect(fd) },
-                onTrafficUpdate = { upload, download -> _events.tryEmit(EngineEvent.Traffic(upload, download)) },
-            ).getOrThrow()
+        val handle =
+            shoesSession
+                .start(
+                    pfd = establishTun(plan),
+                    yamlFor = { tunFd -> plan.yaml(tunFd) },
+                    protect = { fd -> service.protect(fd) },
+                    onTrafficUpdate = { upload, download -> _events.tryEmit(EngineEvent.Traffic(upload, download)) },
+                    onStopped = { handle, reason ->
+                        // On shoes' worker thread, which must not block: the
+                        // death waits for a start or a stop in flight.
+                        scope.launch {
+                            sessions.died(handle) {
+                                log.w { "shoes stopped on its own: $reason" }
+                                _events.emit(EngineEvent.Died(reason))
+                            }
+                        }
+                    },
+                ).getOrThrow()
         log.i { "Connected (server=${plan.config.host}:${plan.config.port})" }
+        return handle
     }
 
     /**
@@ -248,16 +247,5 @@ class AndroidTunnelEngine(
             }.onFailure { log.w(it) { "excludeRoute failed; protect alone keeps the proxy out of the TUN" } }
         }
         return builder.establish() ?: error("Builder.establish() returned null")
-    }
-
-    /**
-     * Idempotent: the observer, then shoes and the descriptor it reads, then
-     * the plan. True when the TUN is confirmed released.
-     */
-    private fun bringDown(): Boolean {
-        networkObserver.stop()
-        val released = shoesSession.stop()
-        synchronized(registration) { plan = null }
-        return released
     }
 }

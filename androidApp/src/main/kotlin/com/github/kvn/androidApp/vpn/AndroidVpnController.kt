@@ -17,8 +17,6 @@ import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.VpnState
-import com.github.kvn.engine.customJson
-import com.github.kvn.engine.providerName
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -89,21 +87,13 @@ class AndroidVpnController internal constructor(
         // ACTION_STOP via startService — KVNVpnService runs the teardown inline,
         // because plain stopService doesn't reach onDestroy until the TUN is
         // released, and that release happens inside the teardown itself.
-        context.startService(
-            Intent(context, KVNVpnService::class.java).setAction(KVNVpnService.ACTION_STOP),
-        )
+        context.startService(KVNVpnService.stopIntent(context))
     }
 
     internal companion object {
         fun startService(context: Context, shareLink: String, dns: DnsChoice = DnsChoice.Default) {
             VpnStateHolder.update(VpnState.Connecting)
-            context.startService(
-                Intent(context, KVNVpnService::class.java)
-                    .setAction(KVNVpnService.ACTION_START)
-                    .putExtra(KVNVpnService.EXTRA_SHARE_LINK, shareLink)
-                    .putExtra(KVNVpnService.EXTRA_DNS_PROVIDER, dns.providerName())
-                    .putExtra(KVNVpnService.EXTRA_DNS_CUSTOM, dns.customJson()),
-            )
+            context.startService(KVNVpnService.startIntent(context, shareLink, dns))
         }
     }
 }

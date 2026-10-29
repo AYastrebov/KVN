@@ -7,8 +7,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- No backup and no device transfer: docs/architecture/android.md, "Backups". -->
     <application
         android:name=".KvnApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/full_backup_content"
         android:icon="@mipmap/ic_launcher"
         android:label="KVN"
         android:theme="@android:style/Theme.Material.NoActionBar">

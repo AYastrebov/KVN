@@ -12,6 +12,7 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
 import com.github.kvn.notification.NotificationStrings
+import com.github.kvn.notification.loadNotificationStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +50,13 @@ class ForegroundController(
     private var session = 0
 
     @Volatile var strings: NotificationStrings? = null
+        private set
+
+    /** Localized notification strings (suspend, CMP resources); the next state change re-posts with them. */
+    suspend fun loadStrings() {
+        strings = loadNotificationStrings()
+        VpnNotification.ensureChannel(service, strings)
+    }
 
     private val gate =
         NotificationGate(
