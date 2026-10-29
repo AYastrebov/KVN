@@ -22,6 +22,15 @@
     <string name="password_hint">Passwort</string>
     <string name="protocol_hint">Protokoll</string>
     <string name="cipher_hint">Verschlüsselung</string>
+    <string name="security_hint">Sicherheit</string>
+    <string name="sni_hint">SNI</string>
+    <string name="sni_supporting">Optional. Standardmäßig die Serveradresse.</string>
+    <string name="reality_pbk_hint">Öffentlicher REALITY-Schlüssel</string>
+    <string name="reality_sid_hint">REALITY-Short-ID</string>
+    <string name="reality_required">Für REALITY erforderlich</string>
+    <string name="vision_label">XTLS Vision</string>
+    <string name="obfs_password_hint">Salamander-Passwort</string>
+    <string name="obfs_password_supporting">Optional. Muss genau mit dem Server übereinstimmen.</string>
     <string name="dns_hint">DNS</string>
     <string name="doh_label">DoH</string>
     <string name="dns_custom_label">Eigener</string>
@@ -50,6 +59,9 @@
     <string name="notification_permission_denied">Benachrichtigungsberechtigung verweigert — der VPN-Status wird ausgeblendet, bis er in den App-Einstellungen erneut aktiviert wird.</string>
     <string name="switch_to_config">Zu %1$s wechseln?</string>
     <string name="switch_action">Wechseln</string>
+    <string name="deeplink_import_title">Server importieren</string>
+    <string name="deeplink_import_message">%1$s (%2$s:%3$d) hinzufügen?</string>
+    <string name="deeplink_import_confirm">Hinzufügen</string>
     <string name="notification_establishing">Tunnel wird aufgebaut</string>
     <string name="notification_tearing_down">Wird getrennt</string>
     <string name="notification_disconnect">Trennen</string>
@@ -63,6 +75,13 @@
     <string name="username_hint">Benutzername</string>
     <string name="naive_username_supporting">HTTP-Basic-Auth-Zugangsdaten Ihres Anbieters.</string>
     <string name="mieru_username_supporting">Teil des Verschlüsselungsschlüssels. Weicht die Uhr mehr als ~4 Minuten vom Server ab, ist keine Verbindung möglich.</string>
+    <string name="not_editable_title">Dieser Server kann hier nicht bearbeitet werden</string>
+    <string name="not_editable_body">Dieses Protokoll wird als Konfigurationsdatei oder Link importiert und hat Einstellungen, die dieses Formular nicht anzeigen kann. Löschen Sie den Server und fügen Sie ihn erneut hinzu, um ihn zu ändern.</string>
+    <string name="not_editable_link_label">Gespeicherte Konfiguration</string>
+    <string name="back">Zurück</string>
+    <string name="refresh_latency">Latenz aktualisieren</string>
+    <string name="sort_by_latency">Nach Latenz sortieren</string>
+    <string name="server_unreachable">Server nicht erreichbar</string>
 
     <!-- WireGuard / AmneziaWG form. Labels that are .conf key names stay untranslated. -->
     <string name="wg_section_keys">Schlüssel &amp; Peer</string>
