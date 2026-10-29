@@ -69,12 +69,14 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   hostname left in the config made shoes resolve it through the tunnel being
   brought up. `capabilities()` reports `ipv6`, because `TunInterface` routes
   both families, so the plan carries IPv6 rather than dropping it.
-- On API 33+ the proxy's literal is `excludeRoute`d from the tunnel as the
-  `protect_socket` workaround. Which address the resolver prefers is the
-  shared `resolveProxyHost` (IPv4 first); `ProxyAddress` gives the prefix
-  length by family, `/32` or `/128` — an AAAA answer used to be excluded as a
-  `/32` of IPv6 space (see `docs/known-issues-ipv6-leak.md`, "What fix 1
-  broke").
+- shoes passes every outbound socket to the protect callback, so its
+  connection to the proxy stays out of the TUN on every API level; below 33
+  that is the only guard. On API 33+ the proxy's literal is also
+  `excludeRoute`d from the tunnel, as a second guard. Which address the
+  resolver prefers is the shared `resolveProxyHost` (IPv4 first);
+  `ProxyAddress` gives the prefix length by family, `/32` or `/128` — an
+  AAAA answer used to be excluded as a `/32` of IPv6 space (see
+  `docs/known-issues-ipv6-leak.md`, "What fix 1 broke").
 - `ShoesNative.start(yaml, protectCallback, trafficCallback, stoppedListener)`
   takes the `protect`, traffic and stopped lambdas and returns the session id
   that `stop` takes. `ShoesNative.getLastError()` carries the engine's reason
@@ -137,6 +139,10 @@ every native library *except* `libshoes.so`, installs happily on a 32-bit x86
 image, and dies in `System.loadLibrary("shoes")` at startup. Refusing to
 install is the honest failure. The XCFramework ships the iOS device and Apple
 Silicon simulator slices.
+
+`minSdk` is 26, not the 21 the AAR declares, because on Android 7 the same
+`loadLibrary` fails (`docs/shoes-upstream-issues.md`, §10). API 26, 30 and 32
+were run on emulators on 2026-10-28, over VLESS REALITY and AmneziaWG.
 
 Release builds are signed from a keystore that is deliberately not in the
 repository: `*.jks` is gitignored and the password lives in

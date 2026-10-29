@@ -63,9 +63,9 @@ class ForegroundController(
             post = { s -> postNotification(build(s)) },
             foreground = { s -> startForeground(build(s, ongoing = false)) },
             stopForeground = { keepNotification ->
-                // No SDK_INT guard: minSdk is 24, which is N itself, so the int
-                // overload is always available and the boolean one it replaced --
-                // deprecated since N -- was unreachable.
+                // No SDK_INT guard: minSdk is above N, so the int overload is
+                // always available and the boolean one it replaced, deprecated
+                // since N, is unreachable.
                 service.stopForeground(
                     if (keepNotification) {
                         Service.STOP_FOREGROUND_DETACH
