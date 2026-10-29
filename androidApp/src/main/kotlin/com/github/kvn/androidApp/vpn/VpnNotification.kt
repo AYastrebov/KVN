@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.github.kvn.androidApp.AppActivity
 import com.github.kvn.androidApp.R
@@ -62,8 +61,10 @@ object VpnNotification {
     const val CHANNEL_ID = "vpn_status"
 
     /** Idempotent. Safe to call from `Application.onCreate`. */
-    fun ensureChannel(context: Context, strings: NotificationStrings? = null) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    fun ensureChannel(
+        context: Context,
+        strings: NotificationStrings? = null,
+    ) {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (mgr.getNotificationChannel(CHANNEL_ID) != null) return
         val channel =

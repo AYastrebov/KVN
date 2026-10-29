@@ -3,7 +3,7 @@
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
 Each section carries its own status note; **KVN pins shoes 0.9.0** as of
-2026-10-28, and only §8 and §9 have been measured against a recent release
+2026-10-28, and only §8 to §10 have been measured against a recent release
 (0.8.2 and 0.8.3).
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
@@ -17,6 +17,37 @@ Each section carries its own status note; **KVN pins shoes 0.9.0** as of
 Peer for reproduction: `docker-amneziawg` (`ghcr.io/ayastrebov/docker-amneziawg`,
 `AWG_VERSION=3.1`, kernel module datapath), UDP endpoint on a public host,
 client on a Pixel 10 over WiFi.
+
+---
+
+## 10. Android: `libshoes.so` doesn't load below API 26
+
+> **Open.** Found 2026-10-28 on an API 24 emulator with shoes 0.8.3. KVN
+> raised `minSdk` to 26 instead of waiting for a fix.
+
+**Severity: medium**: the AAR declares `minSdkVersion` 21 and its `.so` files
+carry an API 21 ident note, but on Android 7.0 and 7.1 the library fails to
+load, so any app on it dies at startup:
+
+```
+java.lang.UnsatisfiedLinkError: dlopen failed: cannot locate symbol "mallopt" referenced by ".../lib/arm64-v8a/libshoes.so"
+```
+
+`src/memory.rs`, `release_to_os()`, declares `mallopt` in an `unsafe extern
+"C"` block and calls `mallopt(M_PURGE_ALL, 0)` on the tunnel shutdown path.
+That makes a non-weak reference (`GLOBAL UND mallopt` in all three ABIs),
+and bionic exports `mallopt` only from API 26: the NDK's libc stubs define it
+at 26, not at 21 to 25. The comment there expects an older bionic to return
+0 for the unknown parameter, but below 26 the symbol itself is missing. The
+library's other undefined symbols that old stubs lack (`getrandom`,
+`sdallocx`, `OPENSSL_memory_*`) are weak, so they don't stop the load.
+
+Fix: look `mallopt` up at runtime (`dlsym(RTLD_DEFAULT, "mallopt")`) and skip
+the purge when it's absent, or skip the call below API 26. Then API 21 is
+true again, and KVN can go back to `minSdk` 24 with the pin bump. Going back
+also means restoring two things the raise to 26 removed: the
+`SDK_INT < O` guard in `VpnNotification.ensureChannel`, and the `-v26`
+qualifier on `mipmap-anydpi`, whose adaptive icons need API 26.
 
 ---
 
