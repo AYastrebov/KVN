@@ -178,6 +178,26 @@ class SessionHostNotificationTest {
         }
 
     @Test
+    fun `a tick from the session before does not reach the next one the controller finished first`() =
+        runTest {
+            // The previous engine's tick reaches the host after the next
+            // start, and the next session is up before main resumes: the
+            // mirror publishes its Connected first, then the old tick comes.
+            val f = HostFixture(this, controllerContext = UnconfinedTestDispatcher(testScheduler))
+            f.connect()
+            f.tick(0, 0)
+            val next = f.service.frames.size
+
+            f.deliver(user(NEXT_LINK))
+            f.engine.emit(EngineEvent.Traffic(5_000, 5_000))
+            f.engine.emit(EngineEvent.Running)
+            runCurrent()
+
+            val after = f.service.frames.drop(next)
+            assertTrue(after.none { it.state == VpnState.Connected(5_000, 5_000) }, "$after")
+        }
+
+    @Test
     fun `the log rotation starts at the first Connected and stops at the end`() =
         runTest {
             val f = HostFixture(this)

@@ -84,29 +84,13 @@ internal class SessionHost(
     /** Caps the engine log while a session is up. */
     private var rotation: Job? = null
 
+    /** The engine's traffic ticks, collected from a start until the session ends, as the mirror is. */
+    private var ticks: Job? = null
+
     /** The state this host last published; null before its first. */
     private var published: VpnState? = null
 
     private var rates = TrafficRates(0L, 0L)
-
-    init {
-        // The rates, from the engine's ticks rather than from the state: two
-        // equal Connected values — counters that stopped moving — are one
-        // StateFlow emission, and a rate computed there would freeze at the
-        // last speed instead of falling to zero. Each tick re-posts the
-        // notification; ticks count only while the published state is
-        // Connected, so a tick buffered across a session's end can't refill
-        // the samples that were just reset.
-        scope.launch {
-            engineEvents.filterIsInstance<EngineEvent.Traffic>().collect { tick ->
-                if (published !is VpnState.Connected) return@collect
-                rates = rateTracker.update(tick.uploadBytes, tick.downloadBytes)
-                // The totals from the tick too: the mirror may not have seen
-                // the Connected they make yet, and won't post it when it does.
-                effects.post(frame(VpnState.Connected(tick.uploadBytes, tick.downloadBytes)))
-            }
-        }
-    }
 
     /** Carries out one `onStartCommand`; returns whether the start is sticky. */
     fun start(
@@ -210,6 +194,15 @@ internal class SessionHost(
      * Connecting. A terminal state means the engine is down — the controller
      * stops a live session before it starts another, and a stop it could
      * not confirm is its own Error — so the service may end.
+     *
+     * The rates come from the engine's ticks rather than from the state: two
+     * equal Connected values — counters that stopped moving — are one
+     * `StateFlow` emission, and a rate computed there would freeze at the
+     * last speed instead of falling to zero. Their collector is started anew
+     * here too, after the mirror's, so a tick from the session before, still
+     * on its way to main, goes with the old collector: once the next session
+     * is up before main resumes, the mirror publishes its Connected first,
+     * and the old tick would otherwise post its totals under the new server.
      */
     private fun mirrorState() {
         mirror?.cancel()
@@ -237,6 +230,21 @@ internal class SessionHost(
                     }
                 }
             }
+        ticks?.cancel()
+        ticks =
+            scope.launch {
+                engineEvents.filterIsInstance<EngineEvent.Traffic>().collect { tick ->
+                    // Only while Connected: a tick that comes while the session
+                    // is Connecting, its own or the last of the session before,
+                    // would refill the samples its Connecting just reset.
+                    if (published !is VpnState.Connected) return@collect
+                    rates = rateTracker.update(tick.uploadBytes, tick.downloadBytes)
+                    // The totals from the tick too: the mirror may not have
+                    // seen the Connected they make yet, and won't post it when
+                    // it does.
+                    effects.post(frame(VpnState.Connected(tick.uploadBytes, tick.downloadBytes)))
+                }
+            }
     }
 
     /**
@@ -248,6 +256,8 @@ internal class SessionHost(
     private fun endSession(final: VpnState) {
         mirror?.cancel()
         mirror = null
+        ticks?.cancel()
+        ticks = null
         rotation?.cancel()
         rotation = null
         resetRates()
