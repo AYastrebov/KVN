@@ -13,8 +13,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 // The engine and the service that SessionHostTest drives the host between;
 // in their own file so the test class stays within the size the gate allows.
@@ -113,12 +116,14 @@ internal fun VpnState.name(): String = this::class.simpleName.orEmpty()
 internal class HostFixture(
     val test: TestScope,
     systemTarget: suspend () -> StartTarget = { StartTarget.Session(LINK, DnsChoice.Default) },
+    /** Where the controller runs; the test scheduler's queue, as the host's, unless a test needs it ahead. */
+    controllerContext: CoroutineContext = EmptyCoroutineContext,
 ) {
     val engine = FakeTunnelEngine()
     val service = FakeService()
     val host =
         SessionHost(
-            controller = TunnelController(engine, SessionLog {}, test.backgroundScope),
+            controller = TunnelController(engine, SessionLog {}, test.backgroundScope + controllerContext),
             engineEvents = engine.events,
             systemTarget = systemTarget,
             serverTag = { "tag" },

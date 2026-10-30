@@ -4,6 +4,7 @@ import com.github.kvn.engine.TrafficRates
 import com.github.kvn.engine.VpnState
 import com.github.kvn.session.EngineEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -154,6 +155,26 @@ class SessionHostNotificationTest {
 
             val afterStart = f.service.calls.drop(next)
             assertFalse("post Connected" in afterStart, "$afterStart")
+        }
+
+    @Test
+    fun `a next start the controller finishes before the host resumes still shows Connected`() =
+        runTest {
+            // The controller runs ahead of the host, as on IO against a busy
+            // main thread: the next session is up before the mirror resumes,
+            // at the same Connected(0, 0) the mirror saw last, so the
+            // controller's StateFlow has no change to hand it.
+            val f = HostFixture(this, controllerContext = UnconfinedTestDispatcher(testScheduler))
+            f.connect()
+
+            f.deliver(user(NEXT_LINK))
+            f.engine.emit(EngineEvent.Running)
+            runCurrent()
+
+            val shown = f.service.frames.last()
+
+            assertEquals(VpnState.Connected(), f.service.shown)
+            assertEquals(VpnState.Connected(), shown.state)
         }
 
     @Test

@@ -196,9 +196,13 @@ internal class SessionHost(
 
     /**
      * Feeds the controller's state to the UI and the notification, and ends
-     * the session on a terminal state. Started after the first
-     * [TunnelController.start], so the first value it sees is that request's
-     * Connecting, never the idle Disconnected from before it.
+     * the session on a terminal state. Started anew by every accepted start,
+     * after its [TunnelController.start], so the first value it sees is that
+     * request's state, never the idle Disconnected from before it. Anew
+     * rather than kept: a fresh collector is handed the controller's current
+     * state first, so the host catches up with a request the controller
+     * finished before main resumed, back at the value the old collector saw
+     * last, which its `StateFlow` would not emit again.
      *
      * Serialised with [start], and a `StateFlow` hands a collector the value
      * current when it resumes: a server switch whose next start arrives
@@ -208,7 +212,7 @@ internal class SessionHost(
      * not confirm is its own Error — so the service may end.
      */
     private fun mirrorState() {
-        if (mirror != null) return
+        mirror?.cancel()
         mirror =
             scope.launch {
                 controller.state.collect { state ->
