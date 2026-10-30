@@ -5,12 +5,26 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
 
 ## The service
 
-- `KVNVpnService` is the intents, the foreground notification and a mirror of
-  the controller's state into `VpnStateHolder`, which the UI in this process
-  reads. The connect pipeline is the shared `TunnelController` (since
-  2026-10-25, phase 3b of the shared-core refactor): parse, judge the
-  resolver, resolve the proxy, generate, order the engine's start and stop —
-  the same state machine the desktop runs, with its tests.
+- `KVNVpnService` is an adapter over `SessionHost` (since 2026-10-30). The
+  host decides: whether a session is in progress, when the service may end
+  (by start id, so a start already queued keeps it), the rates and when
+  ticks count, what `onDestroy` publishes, the system start's bookkeeping,
+  the notification's frames and whether each start is sticky. It decides
+  from its own record of what it last published, never from
+  `VpnStateHolder`, which can carry another instance's Connecting. The
+  service turns each intent into a `StartKind` for it and carries out its
+  `SessionEffects`: enter the foreground (which Android can refuse), post a
+  frame, leave the foreground keeping or removing the notification,
+  `stopSelfResult`, publish the state into `VpnStateHolder` for the UI in
+  this process, and the log rotation. The service keeps the localized
+  strings and the notification channel. The host's decisions and effects
+  run on the main thread, with `onStartCommand`, so a post can't race the
+  foreground exit; its tests drive it over the real controller and a fake
+  `TunnelEngine` (`SessionHostTest`, `SessionHostNotificationTest`). The
+  connect pipeline is the shared `TunnelController` (since 2026-10-25, phase
+  3b of the shared-core refactor): parse, judge the resolver, resolve the
+  proxy, generate, order the engine's start and stop — the same state
+  machine the desktop runs, with its tests.
 - Android starts the service without the app too: the always-on VPN (at
   boot, and whenever the system decides to) arrives with the action
   `android.net.VpnService`, and the restart of the sticky service after its
