@@ -12,6 +12,9 @@
     <string name="paste_clipboard_subtitle">Import a server link from your clipboard</string>
     <string name="scan_qr_code">Scan QR Code</string>
     <string name="scan_qr_subtitle">Scan a server configuration QR code</string>
+    <string name="import_file">Import from File</string>
+    <string name="import_file_subtitle">A .conf, an Amnezia .json or a link saved in a text file</string>
+    <string name="config_file_unreadable">Couldn’t read the file</string>
     <string name="manual_entry">Manual Entry</string>
     <string name="manual_entry_subtitle">Enter server details manually</string>
     <string name="coming_soon">Coming soon</string>

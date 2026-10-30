@@ -130,6 +130,7 @@ kotlin {
 
         androidMain.dependencies {
             implementation(libs.kotlinx.coroutines.android)
+            implementation(libs.androidx.activityCompose)
             implementation(libs.mlkit.code.scanner)
         }
 
