@@ -86,6 +86,7 @@ fun parseAmneziaJsonConfig(
     for ((json, ini) in INTERFACE_KEYS) root[json]?.asIniValue()?.let { iface[ini] = it }
 
     val peers = root["peers"] as? JsonArray
+    require((peers?.size ?: 0) <= 1) { MORE_THAN_ONE_PEER }
     val first =
         peers?.firstOrNull() as? JsonObject
             ?: throw IllegalArgumentException("Missing peers: the JSON config names no server")

@@ -46,22 +46,36 @@ class ConfigFileTextTest {
      */
     @Test
     fun twoLinksAreSeveralServers() {
-        assertTrue(holdsSeveralLinks("vless://a@one.example.com:443#one\nvless://b@two.example.com:443#two"))
-        assertTrue(holdsSeveralLinks("hy2://a@one.example.com:443 ss://YWVzOmI@two.example.com:8388"))
+        assertTrue(holdsSeveralServers("vless://a@one.example.com:443#one\nvless://b@two.example.com:443#two"))
+        assertTrue(holdsSeveralServers("hy2://a@one.example.com:443 ss://YWVzOmI@two.example.com:8388"))
     }
 
     @Test
     fun oneLinkIsOneServer() {
-        assertFalse(holdsSeveralLinks("  vless://a@one.example.com:443?security=reality#one\n"))
-        assertFalse(holdsSeveralLinks("naive+https://user:pass@one.example.com:443#n"))
+        assertFalse(holdsSeveralServers("  vless://a@one.example.com:443?security=reality#one\n"))
+        assertFalse(holdsSeveralServers("naive+https://user:pass@one.example.com:443#n"))
+    }
+
+    /** A URL as a link's name or in a query value belongs to that link. */
+    @Test
+    fun aUrlInsideALinkIsNotAnotherServer() {
+        val link = "vless://a@one.example.com:443?spx=https://x.example#https://support.example.com"
+        assertFalse(holdsSeveralServers(link))
+    }
+
+    @Test
+    fun twoPeerSectionsAreSeveralServers() {
+        val twoPeers = CONF + "\n\n[Peer]\nPublicKey = YYYY\nEndpoint = two.example.com:51820\n"
+        assertTrue(holdsSeveralServers(twoPeers))
+        assertTrue(holdsSeveralServers("# exported\n$twoPeers"))
     }
 
     /** An INI or JSON config spans many lines and is still one server. */
     @Test
     fun aConfigFileIsOneServer() {
-        assertFalse(holdsSeveralLinks(CONF))
+        assertFalse(holdsSeveralServers(CONF))
         val json = """{"type": "awg", "note": "see https://example.com and http://example.org"}"""
-        assertFalse(holdsSeveralLinks(json))
+        assertFalse(holdsSeveralServers(json))
     }
 
     private companion object {

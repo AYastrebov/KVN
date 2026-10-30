@@ -51,7 +51,7 @@ import com.github.kvn.clipboard.readPlainText
 import com.github.kvn.component.BackTopBar
 import com.github.kvn.component.ConfigForm
 import com.github.kvn.file.PickedFile
-import com.github.kvn.file.holdsSeveralLinks
+import com.github.kvn.file.holdsSeveralServers
 import com.github.kvn.file.rememberConfigFilePicker
 import com.github.kvn.layout.contentWidth
 import com.github.kvn.qr.rememberQrScanner
@@ -59,6 +59,7 @@ import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.viewmodel.VpnViewModel.ImportResult
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.add_server
@@ -113,6 +114,10 @@ fun AddConfigScreen(
         url: String,
         fallbackName: String? = null,
     ) {
+        // A picked file can arrive in a process Android just restored, before
+        // the saved configs have loaded; adding one then would not be saved,
+        // and the load would replace it.
+        viewModel.isLoaded.first { it }
         when (val result = viewModel.importShareLink(url, fallbackName)) {
             ImportResult.Added -> onBack()
             is ImportResult.InvalidUrl ->
@@ -279,7 +284,7 @@ private suspend fun importPickedFile(
         is PickedFile.Picked ->
             when {
                 picked.text.isBlank() -> refuse(unreadableMessage)
-                holdsSeveralLinks(picked.text) -> refuse(severalServersMessage)
+                holdsSeveralServers(picked.text) -> refuse(severalServersMessage)
                 else -> import(picked.text, picked.name)
             }
     }

@@ -59,17 +59,28 @@ internal fun configName(fileName: String?): String? =
         ?.ifBlank { fileName }
         ?.takeIf { it.isNotBlank() }
 
-/** A URI scheme opening a share link: `vless://`, `hy2://`, `naive+https://`… */
-private val SHARE_LINK_SCHEME = Regex("""[A-Za-z][A-Za-z0-9+.-]*://""")
+/**
+ * A share link's scheme where a link starts: at the start of the text or after
+ * whitespace. A URL inside a link (`#https://…` as its name, a query value) is
+ * part of that link, not another one.
+ */
+private val SHARE_LINK_START = Regex("""(?:^|\s)[A-Za-z][A-Za-z0-9+.-]*://""")
+
+/** A `[Peer]` section header on a line of its own. */
+private val PEER_SECTION = Regex("""^\s*\[Peer]\s*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
 
 /**
- * Whether [text] holds more than one share link. The single-server parser
- * would take the first and fold the rest into its name (`#` starts a link's
- * name), so such a file has to be refused rather than half imported. An INI or
- * JSON config is one server however many lines it spans.
+ * Whether [text] holds more than one server: several share links, or an INI
+ * config with several `[Peer]` sections. The single-server parser would take
+ * the first link and fold the rest into its name (`#` starts a link's name),
+ * so such a file is refused rather than half imported. (A JSON export with
+ * several peers is refused by its parser.)
  */
-internal fun holdsSeveralLinks(text: String): Boolean {
+internal fun holdsSeveralServers(text: String): Boolean {
     val trimmed = text.trim()
-    if (trimmed.startsWith("[") || trimmed.startsWith("{")) return false
-    return SHARE_LINK_SCHEME.findAll(trimmed).count() > 1
+    return when {
+        trimmed.startsWith("{") -> false
+        trimmed.startsWith("[") || trimmed.startsWith("#") -> PEER_SECTION.findAll(trimmed).count() > 1
+        else -> SHARE_LINK_START.findAll(trimmed).count() > 1
+    }
 }
