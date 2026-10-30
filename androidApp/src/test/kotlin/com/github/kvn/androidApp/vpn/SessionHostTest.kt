@@ -55,9 +55,8 @@ class SessionHostTest {
                     "publish Disconnecting",
                     "post Disconnecting",
                     "publish Disconnected",
-                    "foreground Connecting",
                     "publish Connecting",
-                    "post Connecting",
+                    "foreground Connecting",
                     "publish Connected",
                     "post Connected",
                 ),
@@ -212,14 +211,12 @@ class SessionHostTest {
         runTest {
             val f = HostFixture(this)
             f.connect()
-            // A session still in progress over a published Error: the next
-            // server's start, made inside the Error's publication, and the
-            // service destroyed before the mirror has seen that start.
+            // The one moment a session is still in progress over a published
+            // Error: inside that Error's publication, before its end has run.
             var destroyed: List<String>? = null
             f.service.onPublish = { state ->
                 if (state is VpnState.Error) {
                     f.service.onPublish = {}
-                    f.deliver(user(NEXT_LINK))
                     val before = f.service.calls.size
                     f.host.destroy(leaked = false)
                     destroyed = f.service.calls.drop(before)

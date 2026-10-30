@@ -54,6 +54,9 @@ class KVNVpnService : VpnService() {
     private val log = Logger.withTag("KVN")
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
+    /** [host]'s thread: the service's scope on main, where `onStartCommand` and `onDestroy` run too. */
+    private val main = CoroutineScope(scope.coroutineContext + Dispatchers.Main)
+
     private val engine by lazy { AndroidTunnelEngine(this, scope) }
 
     private val host by lazy {
@@ -63,7 +66,7 @@ class KVNVpnService : VpnService() {
             systemTarget = ::systemTarget,
             serverTag = { engine.serverTag },
             effects = effects,
-            scope = CoroutineScope(scope.coroutineContext + Dispatchers.Main),
+            scope = main,
         )
     }
 
@@ -120,8 +123,10 @@ class KVNVpnService : VpnService() {
     override fun onRevoke() {
         log.w { "VPN revoked by system" }
         // Not super.onRevoke(), whose stopSelf() would destroy the service
-        // before Disconnected reached the UI — see SessionHost.stop.
-        host.stop()
+        // before Disconnected reached the UI — see SessionHost.stop. Handed
+        // to main: Android calls this on a binder thread, and the host is
+        // confined to main
+        main.launch { host.stop() }
     }
 
     override fun onDestroy() {

@@ -99,9 +99,11 @@ internal class SessionHost(
         // the samples that were just reset.
         scope.launch {
             engineEvents.filterIsInstance<EngineEvent.Traffic>().collect { tick ->
-                val state = published as? VpnState.Connected ?: return@collect
+                if (published !is VpnState.Connected) return@collect
                 rates = rateTracker.update(tick.uploadBytes, tick.downloadBytes)
-                effects.post(frame(state))
+                // The totals from the tick too: the mirror may not have seen
+                // the Connected they make yet, and won't post it when it does.
+                effects.post(frame(VpnState.Connected(tick.uploadBytes, tick.downloadBytes)))
             }
         }
     }
@@ -114,6 +116,7 @@ internal class SessionHost(
         lastStartId = startId
         return when (kind) {
             is StartKind.User -> {
+                connecting()
                 // Unhandled, as before this class: the app's start comes from
                 // the foreground, which Android doesn't refuse.
                 check(effects.enterForeground(frame(VpnState.Connecting))) { "foreground refused to the app's start" }
@@ -180,7 +183,7 @@ internal class SessionHost(
      * become a crash-and-restart loop.
      */
     private fun systemStart(): Boolean {
-        val before = publish(VpnState.Connecting)
+        val before = connecting()
         if (!effects.enterForeground(frame(VpnState.Connecting))) {
             publish(before)
             effects.stopSelf(lastStartId)
@@ -215,7 +218,8 @@ internal class SessionHost(
                     val changed = published?.let { it::class } != state::class
                     if (state is VpnState.Connecting) resetRates()
                     if (state is VpnState.Connected && rotation == null) rotation = effects.startLogRotation()
-                    publish(state)
+                    // A start's Connecting is already out, from [connecting].
+                    if (state != published) publish(state)
                     if (!state.isTerminal()) {
                         if (changed) effects.post(frame(state))
                     } else if (controller.state.value.isTerminal()) {
@@ -248,6 +252,17 @@ internal class SessionHost(
         // model's next session, sent before this end ran — keeps the service,
         // and its start enters the foreground again.
         if (!effects.stopSelf(lastStartId)) log.i { "a newer start is queued; the service stays" }
+    }
+
+    /**
+     * A start accepted: its Connecting published at once, not when the
+     * mirror gets to it, so a tick still on its way from the session before
+     * finds the host no longer Connected and posts nothing over the new one.
+     * Returns what the UI showed before.
+     */
+    private fun connecting(): VpnState {
+        resetRates()
+        return publish(VpnState.Connecting)
     }
 
     private fun publish(state: VpnState): VpnState {

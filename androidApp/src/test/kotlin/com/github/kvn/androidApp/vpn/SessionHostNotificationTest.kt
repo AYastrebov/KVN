@@ -116,15 +116,44 @@ class SessionHostNotificationTest {
 
             assertEquals(
                 listOf(
-                    "foreground Connecting",
                     "publish Connecting",
-                    "post Connecting",
+                    "foreground Connecting",
                     "rotation",
                     "publish Connected",
                     "post Connected",
                 ),
                 f.service.calls.drop(ended),
             )
+        }
+
+    @Test
+    fun `a tick shows the totals it brings with its rates`() =
+        runTest {
+            val f = HostFixture(this)
+            f.connect()
+            f.tick(0, 0)
+            f.tick(1_000, 2_000)
+            val shown = f.service.frames.last()
+
+            assertEquals(VpnState.Connected(1_000, 2_000), shown.state)
+        }
+
+    @Test
+    fun `a tick queued across the next start does not post the old session over it`() =
+        runTest {
+            val f = HostFixture(this)
+            f.connect()
+            f.tick(0, 0)
+
+            // A tick on its way to the host when the next server's start
+            // arrives, and the start before the mirror has seen its Connecting.
+            f.engine.emit(EngineEvent.Traffic(1_000, 1_000))
+            val next = f.service.calls.size
+            f.deliver(user(NEXT_LINK))
+            runCurrent()
+
+            val afterStart = f.service.calls.drop(next)
+            assertFalse("post Connected" in afterStart, "$afterStart")
         }
 
     @Test
