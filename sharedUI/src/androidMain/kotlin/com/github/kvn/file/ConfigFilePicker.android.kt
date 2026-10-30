@@ -6,17 +6,18 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import co.touchlab.kermit.Logger
-import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import kotlin.coroutines.resume
 
 private val log = Logger.withTag("KVN/ConfigFile")
 
@@ -27,41 +28,33 @@ private val log = Logger.withTag("KVN/ConfigFile")
 private val ANY_FILE = arrayOf("*/*")
 
 @Composable
-actual fun rememberConfigFilePicker(): ConfigFilePicker? {
+actual fun rememberConfigFilePicker(onPicked: suspend (PickedFile) -> Unit): ConfigFilePicker? {
     val resolver = LocalContext.current.applicationContext.contentResolver
-    val picker = remember(resolver) { AndroidConfigFilePicker(resolver) }
+    val reader = remember(resolver) { ConfigFileReader(resolver) }
+    val currentOnPicked by rememberUpdatedState(onPicked)
+    val scope = rememberCoroutineScope()
+    // The registry keys the launcher by its saveable position, so a result
+    // that comes back after the activity was recreated lands here too.
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            picker.onResult(uri)
+            scope.launch {
+                currentOnPicked(
+                    if (uri == null) {
+                        PickedFile.Cancelled
+                    } else {
+                        withContext(reader.ioDispatcher) { reader.read(uri) }
+                    },
+                )
+            }
         }
-    picker.openPicker = { launcher.launch(ANY_FILE) }
-    return picker
+    return remember(launcher) { ConfigFilePicker { launcher.launch(ANY_FILE) } }
 }
 
-private class AndroidConfigFilePicker(
+private class ConfigFileReader(
     private val resolver: ContentResolver,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : ConfigFilePicker {
-    /** Shows the system picker; set on every composition, since the launcher is re-registered with it. */
-    var openPicker: () -> Unit = {}
-    private var pending: CancellableContinuation<Uri?>? = null
-
-    fun onResult(uri: Uri?) {
-        pending?.resume(uri)
-        pending = null
-    }
-
-    override suspend fun pick(): PickedFile {
-        val uri =
-            suspendCancellableCoroutine<Uri?> { cont ->
-                pending?.cancel()
-                pending = cont
-                openPicker()
-            } ?: return PickedFile.Cancelled
-        return withContext(ioDispatcher) { read(uri) }
-    }
-
-    private fun read(uri: Uri): PickedFile =
+    val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    fun read(uri: Uri): PickedFile =
         runCatching {
             val bytes =
                 resolver.openInputStream(uri)?.use { it.readAtMost(MAX_CONFIG_FILE_BYTES + 1) }

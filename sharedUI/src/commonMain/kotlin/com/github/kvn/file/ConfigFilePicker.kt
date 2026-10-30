@@ -7,9 +7,15 @@ import androidx.compose.runtime.Composable
  * reads it as text. The text is imported like a pasted one, so any format the
  * share-link parser takes works: a WireGuard or AmneziaWG `.conf`, an Amnezia
  * JSON export, or a single share link saved in a text file.
+ *
+ * [pick] only opens the picker; the result arrives through the callback given
+ * to [rememberConfigFilePicker]. A callback rather than a suspending call,
+ * because Android may recreate the activity while its picker is open: the
+ * result is then delivered to the re-registered callback, where a coroutine
+ * waiting in the old activity would be gone.
  */
-interface ConfigFilePicker {
-    suspend fun pick(): PickedFile
+fun interface ConfigFilePicker {
+    fun pick()
 }
 
 sealed interface PickedFile {
@@ -31,10 +37,11 @@ sealed interface PickedFile {
 
 /**
  * Returns the platform's picker, or `null` where there is none; the UI hides
- * *Import from file* for `null`.
+ * *Import from file* for `null`. [onPicked] gets every outcome, a cancelled
+ * pick included.
  */
 @Composable
-expect fun rememberConfigFilePicker(): ConfigFilePicker?
+expect fun rememberConfigFilePicker(onPicked: suspend (PickedFile) -> Unit): ConfigFilePicker?
 
 /**
  * A config is a few hundred bytes; an AmneziaWG one with signature packets a
@@ -51,3 +58,18 @@ internal fun configName(fileName: String?): String? =
         ?.substringBeforeLast('.')
         ?.ifBlank { fileName }
         ?.takeIf { it.isNotBlank() }
+
+/** A URI scheme opening a share link: `vless://`, `hy2://`, `naive+https://`… */
+private val SHARE_LINK_SCHEME = Regex("""[A-Za-z][A-Za-z0-9+.-]*://""")
+
+/**
+ * Whether [text] holds more than one share link. The single-server parser
+ * would take the first and fold the rest into its name (`#` starts a link's
+ * name), so such a file has to be refused rather than half imported. An INI or
+ * JSON config is one server however many lines it spans.
+ */
+internal fun holdsSeveralLinks(text: String): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.startsWith("[") || trimmed.startsWith("{")) return false
+    return SHARE_LINK_SCHEME.findAll(trimmed).count() > 1
+}

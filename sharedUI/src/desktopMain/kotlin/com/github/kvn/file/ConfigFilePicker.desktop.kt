@@ -1,10 +1,14 @@
 package com.github.kvn.file
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.FileDialog
 import java.awt.Frame
@@ -12,34 +16,63 @@ import java.io.File
 
 private val log = Logger.withTag("KVN/ConfigFile")
 
-@Composable
-actual fun rememberConfigFilePicker(): ConfigFilePicker? = remember { DesktopConfigFilePicker() }
-
 /** WireGuard/AmneziaWG INI, Amnezia's JSON export, a share link saved as text. */
 private val CONFIG_EXTENSIONS = listOf("conf", "json", "txt")
 
-private class DesktopConfigFilePicker(
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : ConfigFilePicker {
-    override suspend fun pick(): PickedFile {
-        // The native dialog: GTK on Linux, NSOpenPanel on macOS, the shell's on
-        // Windows. Modal, so it runs on the UI thread Compose already uses.
-        val dialog = FileDialog(null as Frame?, null, FileDialog.LOAD)
-        // GTK and macOS apply the FilenameFilter; Windows ignores it and reads
-        // the pattern in the file field instead.
-        dialog.setFilenameFilter { _, name ->
-            CONFIG_EXTENSIONS.any { name.endsWith(".$it", ignoreCase = true) }
+@Composable
+actual fun rememberConfigFilePicker(onPicked: suspend (PickedFile) -> Unit): ConfigFilePicker? {
+    val currentOnPicked by rememberUpdatedState(onPicked)
+    val scope = rememberCoroutineScope()
+    val reader = remember { DesktopConfigFileReader() }
+    return remember(reader) {
+        ConfigFilePicker {
+            // Launched on Compose's UI thread, where the modal dialog belongs;
+            // only the read moves off it.
+            scope.launch {
+                val file = reader.showDialog()
+                currentOnPicked(
+                    if (file == null) {
+                        PickedFile.Cancelled
+                    } else {
+                        withContext(reader.ioDispatcher) { reader.read(file) }
+                    },
+                )
+            }
         }
-        dialog.file = CONFIG_EXTENSIONS.joinToString(";") { "*.$it" }
-        dialog.isVisible = true
-        val file = dialog.files.firstOrNull() ?: return PickedFile.Cancelled
-        return withContext(ioDispatcher) { read(file) }
+    }
+}
+
+private class DesktopConfigFileReader(
+    val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    /**
+     * The native dialog: GTK on Linux, NSOpenPanel on macOS, the shell's on
+     * Windows. Disposed whatever the outcome — closing only hides it, and each
+     * import builds a new one.
+     */
+    fun showDialog(): File? {
+        val dialog = FileDialog(null as Frame?, null, FileDialog.LOAD)
+        try {
+            // GTK and macOS apply the FilenameFilter; Windows ignores it and
+            // reads the pattern in the file field instead.
+            dialog.setFilenameFilter { _, name ->
+                CONFIG_EXTENSIONS.any { name.endsWith(".$it", ignoreCase = true) }
+            }
+            dialog.file = CONFIG_EXTENSIONS.joinToString(";") { "*.$it" }
+            dialog.isVisible = true
+            return dialog.files.firstOrNull()
+        } finally {
+            dialog.dispose()
+        }
     }
 
-    private fun read(file: File): PickedFile =
+    fun read(file: File): PickedFile =
         runCatching {
-            if (file.length() > MAX_CONFIG_FILE_BYTES) return PickedFile.Unreadable
-            PickedFile.Picked(configName(file.name), configText(file.readBytes()))
+            // Bounded by the read itself, not the file's length: the file may
+            // grow between the two.
+            val bytes = file.inputStream().use { it.readNBytes(MAX_CONFIG_FILE_BYTES + 1) }
+            if (bytes.size > MAX_CONFIG_FILE_BYTES) return PickedFile.Unreadable
+            PickedFile.Picked(configName(file.name), configText(bytes))
         }.getOrElse {
             log.w(it) { "Could not read the picked config file" }
             PickedFile.Unreadable

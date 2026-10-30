@@ -15,6 +15,7 @@
     <string name="import_file">Import from File</string>
     <string name="import_file_subtitle">A server config or link saved in a file</string>
     <string name="config_file_unreadable">Couldn’t read the file</string>
+    <string name="config_file_several_servers">This file holds more than one server. Import them one at a time.</string>
     <string name="manual_entry">Manual Entry</string>
     <string name="manual_entry_subtitle">Enter server details manually</string>
     <string name="coming_soon">Coming soon</string>

@@ -3,7 +3,9 @@ package com.github.kvn.file
 import com.github.kvn.engine.parseShareLink
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ConfigFileTextTest {
     @Test
@@ -36,6 +38,30 @@ class ConfigFileTextTest {
 
         assertEquals(CONF, text)
         assertEquals("vpn.example.com", parseShareLink(text).host)
+    }
+
+    /**
+     * The single-server parser would save the first link and fold the second
+     * into its name, so a list of links must be caught before it.
+     */
+    @Test
+    fun twoLinksAreSeveralServers() {
+        assertTrue(holdsSeveralLinks("vless://a@one.example.com:443#one\nvless://b@two.example.com:443#two"))
+        assertTrue(holdsSeveralLinks("hy2://a@one.example.com:443 ss://YWVzOmI@two.example.com:8388"))
+    }
+
+    @Test
+    fun oneLinkIsOneServer() {
+        assertFalse(holdsSeveralLinks("  vless://a@one.example.com:443?security=reality#one\n"))
+        assertFalse(holdsSeveralLinks("naive+https://user:pass@one.example.com:443#n"))
+    }
+
+    /** An INI or JSON config spans many lines and is still one server. */
+    @Test
+    fun aConfigFileIsOneServer() {
+        assertFalse(holdsSeveralLinks(CONF))
+        val json = """{"type": "awg", "note": "see https://example.com and http://example.org"}"""
+        assertFalse(holdsSeveralLinks(json))
     }
 
     private companion object {

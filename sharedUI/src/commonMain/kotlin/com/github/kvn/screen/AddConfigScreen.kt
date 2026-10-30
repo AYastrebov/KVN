@@ -51,6 +51,7 @@ import com.github.kvn.clipboard.readPlainText
 import com.github.kvn.component.BackTopBar
 import com.github.kvn.component.ConfigForm
 import com.github.kvn.file.PickedFile
+import com.github.kvn.file.holdsSeveralLinks
 import com.github.kvn.file.rememberConfigFilePicker
 import com.github.kvn.layout.contentWidth
 import com.github.kvn.qr.rememberQrScanner
@@ -63,6 +64,7 @@ import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.add_server
 import kvn.sharedui.generated.resources.clipboard_empty
 import kvn.sharedui.generated.resources.config_already_added
+import kvn.sharedui.generated.resources.config_file_several_servers
 import kvn.sharedui.generated.resources.config_file_unreadable
 import kvn.sharedui.generated.resources.ic_content_paste
 import kvn.sharedui.generated.resources.ic_description
@@ -94,7 +96,6 @@ fun AddConfigScreen(
 
     val clipboard = LocalClipboard.current
     val qrScanner = rememberQrScanner()
-    val filePicker = rememberConfigFilePicker()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -103,6 +104,7 @@ fun AddConfigScreen(
     val qrCancelledMessage = stringResource(Res.string.qr_scan_cancelled)
     val alreadyAddedMessage = stringResource(Res.string.config_already_added)
     val unreadableFileMessage = stringResource(Res.string.config_file_unreadable)
+    val severalServersMessage = stringResource(Res.string.config_file_several_servers)
 
     // Suspending — paste/QR onClick already runs inside a coroutine, so we can
     // call this directly without a nested launch (which previously left the
@@ -125,6 +127,17 @@ fun AddConfigScreen(
                 snackbarHostState.showSnackbar(alreadyAddedMessage)
         }
     }
+
+    val filePicker =
+        rememberConfigFilePicker { picked ->
+            importPickedFile(
+                picked = picked,
+                refuse = { snackbarHostState.showSnackbar(it) },
+                unreadableMessage = unreadableFileMessage,
+                severalServersMessage = severalServersMessage,
+                import = ::importFromUrl,
+            )
+        }
 
     // The action cards cascade in on entry; this is how many have been revealed.
     var revealedCards by remember { mutableIntStateOf(0) }
@@ -207,15 +220,7 @@ fun AddConfigScreen(
                             icon = vectorResource(Res.drawable.ic_description),
                             title = stringResource(Res.string.import_file),
                             subtitle = stringResource(Res.string.import_file_subtitle),
-                            onClick = {
-                                coroutineScope.launch {
-                                    importPickedFile(
-                                        picked = filePicker.pick(),
-                                        onUnreadable = { snackbarHostState.showSnackbar(unreadableFileMessage) },
-                                        import = ::importFromUrl,
-                                    )
-                                }
-                            },
+                            onClick = filePicker::pick,
                         )
                     }
                 }
@@ -256,19 +261,27 @@ fun AddConfigScreen(
 }
 
 /**
- * Hands a picked file's text to [import], named after the file, and reports
- * one that could not be read or holds nothing. A cancelled pick does nothing.
+ * Hands a picked file's text to [import], named after the file. A file that
+ * could not be read, holds nothing, or holds several links is [refuse]d with
+ * the matching message — one server per file until subscriptions exist. A
+ * cancelled pick does nothing.
  */
 private suspend fun importPickedFile(
     picked: PickedFile,
-    onUnreadable: suspend () -> Unit,
+    refuse: suspend (message: String) -> Unit,
+    unreadableMessage: String,
+    severalServersMessage: String,
     import: suspend (text: String, fileName: String?) -> Unit,
 ) {
     when (picked) {
         PickedFile.Cancelled -> Unit
-        PickedFile.Unreadable -> onUnreadable()
+        PickedFile.Unreadable -> refuse(unreadableMessage)
         is PickedFile.Picked ->
-            if (picked.text.isBlank()) onUnreadable() else import(picked.text, picked.name)
+            when {
+                picked.text.isBlank() -> refuse(unreadableMessage)
+                holdsSeveralLinks(picked.text) -> refuse(severalServersMessage)
+                else -> import(picked.text, picked.name)
+            }
     }
 }
 

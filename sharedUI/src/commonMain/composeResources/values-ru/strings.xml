@@ -15,6 +15,7 @@
     <string name="import_file">Импорт из файла</string>
     <string name="import_file_subtitle">Конфигурация сервера или ссылка, сохранённая в файле</string>
     <string name="config_file_unreadable">Не удалось прочитать файл</string>
+    <string name="config_file_several_servers">В файле больше одного сервера. Импортируйте их по одному.</string>
     <string name="manual_entry">Ручной ввод</string>
     <string name="manual_entry_subtitle">Введите данные сервера вручную</string>
     <string name="coming_soon">Скоро будет доступно</string>

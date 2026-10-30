@@ -15,6 +15,7 @@
     <string name="import_file">Aus Datei importieren</string>
     <string name="import_file_subtitle">Eine Serverkonfiguration oder ein Link aus einer Datei</string>
     <string name="config_file_unreadable">Die Datei konnte nicht gelesen werden</string>
+    <string name="config_file_several_servers">Die Datei enthält mehr als einen Server. Importieren Sie sie einzeln.</string>
     <string name="manual_entry">Manuelle Eingabe</string>
     <string name="manual_entry_subtitle">Serverdetails manuell eingeben</string>
     <string name="coming_soon">Demnächst verfügbar</string>
