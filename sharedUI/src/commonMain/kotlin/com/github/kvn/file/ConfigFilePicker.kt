@@ -66,9 +66,6 @@ internal fun configName(fileName: String?): String? =
  */
 private val SHARE_LINK_START = Regex("""(?:^|\s)[A-Za-z][A-Za-z0-9+.-]*://""")
 
-/** A `[Peer]` section header on a line of its own. */
-private val PEER_SECTION = Regex("""^\s*\[Peer]\s*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
-
 /**
  * Whether [text] holds more than one server: several share links, or an INI
  * config with several `[Peer]` sections. The single-server parser would take
@@ -80,7 +77,9 @@ internal fun holdsSeveralServers(text: String): Boolean {
     val trimmed = text.trim()
     return when {
         trimmed.startsWith("{") -> false
-        trimmed.startsWith("[") || trimmed.startsWith("#") -> PEER_SECTION.findAll(trimmed).count() > 1
+        // Line by line, as the INI parser reads it; one pass, whatever the file holds.
+        trimmed.startsWith("[") || trimmed.startsWith("#") ->
+            trimmed.lineSequence().count { it.trim().equals("[Peer]", ignoreCase = true) } > 1
         else -> SHARE_LINK_START.findAll(trimmed).count() > 1
     }
 }

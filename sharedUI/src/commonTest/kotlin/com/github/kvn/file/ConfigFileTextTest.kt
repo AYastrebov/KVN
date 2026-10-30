@@ -78,6 +78,16 @@ class ConfigFileTextTest {
         assertFalse(holdsSeveralServers(json))
     }
 
+    /**
+     * A file of blank lines up to the size limit: a pattern that let blank
+     * lines be rescanned from every position took quadratic time over this.
+     */
+    @Test
+    fun aFileOfBlankLinesIsCheckedInOnePass() {
+        val padded = "[Interface]" + "\n".repeat(MAX_CONFIG_FILE_BYTES) + "x"
+        assertFalse(holdsSeveralServers(padded))
+    }
+
     private companion object {
         // Fake keys: the same 44 characters a real key has, none of it a key.
         val CONF =
