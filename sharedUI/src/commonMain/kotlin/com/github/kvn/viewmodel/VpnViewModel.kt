@@ -152,9 +152,15 @@ class VpnViewModel(
      * import paths so duplicate detection and SavedConfig construction stay in
      * one place — and so the UI can switch on three explicit outcomes instead
      * of juggling Boolean + try/catch.
+     *
+     * [fallbackName] names the server when the config carries no name of its
+     * own — an imported file's name, where a `.conf` has no tag.
      */
     @OptIn(ExperimentalUuidApi::class)
-    fun importShareLink(url: String): ImportResult {
+    fun importShareLink(
+        url: String,
+        fallbackName: String? = null,
+    ): ImportResult {
         val trimmed = url.trim()
         val parsed =
             runCatching { parseShareLink(trimmed) }
@@ -162,7 +168,10 @@ class VpnViewModel(
         val saved =
             SavedConfig(
                 id = Uuid.random().toString(),
-                displayName = parsed.tag?.takeIf { it.isNotBlank() } ?: "${parsed.host}:${parsed.port}",
+                displayName =
+                    parsed.tag?.takeIf { it.isNotBlank() }
+                        ?: fallbackName?.takeIf { it.isNotBlank() }
+                        ?: "${parsed.host}:${parsed.port}",
                 shareLink = trimmed,
             )
         return if (addConfig(saved)) ImportResult.Added else ImportResult.Duplicate

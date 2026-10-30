@@ -116,6 +116,19 @@ class AmneziaJsonConfigParserTest {
         assertNull(config.tag)
     }
 
+    /** Keeping only the first peer would drop the others without a word. */
+    @Test
+    fun aSecondPeerIsRefused() {
+        val json =
+            """
+            {"private_key": "$PRIVATE", "address": "10.0.0.2/32",
+             "peers": [{"endpoint": "one.example.org:1", "public_key": "$PUBLIC"},
+                       {"endpoint": "two.example.org:2", "public_key": "$PUBLIC"}]}
+            """.trimIndent()
+        val error = assertFailsWith<IllegalArgumentException> { parseAmneziaJsonConfig(json) }
+        assertEquals(MORE_THAN_ONE_PEER, error.message)
+    }
+
     @Test
     fun anExplicitEndpointWins() {
         val json =

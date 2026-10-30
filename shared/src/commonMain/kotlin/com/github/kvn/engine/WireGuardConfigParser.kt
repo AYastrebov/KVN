@@ -66,12 +66,18 @@ private fun parseIniSections(text: String): Pair<Map<String, String>, Map<String
     val iface = mutableMapOf<String, String>()
     val peer = mutableMapOf<String, String>()
     var currentSection: MutableMap<String, String>? = null
+    var peers = 0
 
     for (line in text.lines().map { it.trim() }) {
         when {
             line.isBlank() || line.startsWith("#") || line.startsWith(";") -> continue
             line.equals("[Interface]", ignoreCase = true) -> currentSection = iface
-            line.equals("[Peer]", ignoreCase = true) -> currentSection = peer
+            line.equals("[Peer]", ignoreCase = true) -> {
+                // A second [Peer] would merge into the first: one peer's
+                // endpoint with another's keys. KVN carries one server.
+                require(++peers == 1) { MORE_THAN_ONE_PEER }
+                currentSection = peer
+            }
             currentSection != null && "=" in line -> {
                 val (key, value) = line.split("=", limit = 2).map { it.trim() }
                 currentSection[key] = value
@@ -255,3 +261,6 @@ private fun parseEndpoint(endpoint: String): Pair<String, Int> {
             ?: throw IllegalArgumentException("Invalid port in endpoint: $endpoint")
     return host to port
 }
+
+/** Shared with [parseAmneziaJsonConfig], which refuses a second `peers` entry the same way. */
+internal const val MORE_THAN_ONE_PEER = "More than one peer: KVN takes one server per config"

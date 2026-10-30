@@ -102,6 +102,28 @@ class WireGuardConfigTest {
         assertEquals("1.2.3.4", parsed.host)
     }
 
+    /** Merged, one peer's endpoint would go out with another's keys. */
+    @Test
+    fun `a second Peer section is refused`() {
+        val conf =
+            """
+            [Interface]
+            PrivateKey = AAAAaaaaBBBBbbbbCCCCccccDDDDddddEEEEeeee000=
+            Address = 10.8.0.2/32
+
+            [Peer]
+            PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+            Endpoint = one.example.com:51820
+
+            [Peer]
+            PublicKey = YYYYzzzzAAAA1111bbbbCCCCddddEEEEffffGGGG2222333=
+            PresharedKey = ZZZZaaaaBBBB2222ccccDDDDeeeeFFFFggggHHHH3333444=
+            Endpoint = two.example.com:51820
+            """.trimIndent()
+        val error = assertFailsWith<IllegalArgumentException> { parseWireGuardConfig(conf) }
+        assertEquals(MORE_THAN_ONE_PEER, error.message)
+    }
+
     @Test
     fun `WireGuard config detected via parseShareLink`() {
         val config =

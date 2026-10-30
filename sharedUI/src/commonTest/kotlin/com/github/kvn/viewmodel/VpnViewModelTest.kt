@@ -362,6 +362,51 @@ class VpnViewModelTest {
             )
         }
 
+    /** A `.conf` carries no name, so an imported file lends it its own. */
+    @Test
+    fun importShareLinkNamesAnUntaggedConfigAfterItsFile() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            val conf =
+                """
+                [Interface]
+                PrivateKey = AAAAaaaaBBBBbbbbCCCCccccDDDDddddEEEEeeee000=
+                Address = 10.8.0.2/32
+
+                [Peer]
+                PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+                Endpoint = awg.example.com:51820
+                """.trimIndent()
+            assertEquals(VpnViewModel.ImportResult.Added, vm.importShareLink(conf, fallbackName = "office"))
+            assertEquals(
+                "office",
+                vm.configs.value
+                    .single()
+                    .displayName,
+            )
+        }
+
+    /** A link that names itself keeps its own name over the file's. */
+    @Test
+    fun importShareLinkPrefersTheLinksOwnName() =
+        runTest {
+            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            vm.isLoaded.first { it }
+
+            vm.importShareLink(
+                "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#ExampleNode",
+                fallbackName = "links",
+            )
+            assertEquals(
+                "ExampleNode",
+                vm.configs.value
+                    .single()
+                    .displayName,
+            )
+        }
+
     @Test
     fun importShareLinkTrimsWhitespaceBeforeParseAndDedupe() =
         runTest {

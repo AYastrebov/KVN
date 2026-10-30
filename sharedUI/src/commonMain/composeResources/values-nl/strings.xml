@@ -12,6 +12,10 @@
     <string name="paste_clipboard_subtitle">Importeer een serverlink vanaf het klembord</string>
     <string name="scan_qr_code">QR-code scannen</string>
     <string name="scan_qr_subtitle">Scan een server-configuratie-QR-code</string>
+    <string name="import_file">Importeren uit bestand</string>
+    <string name="import_file_subtitle">Een serverconfiguratie of link uit een bestand</string>
+    <string name="config_file_unreadable">Het bestand kon niet worden gelezen</string>
+    <string name="config_file_several_servers">Het bestand bevat meer dan één server. Importeer ze een voor een.</string>
     <string name="manual_entry">Handmatige invoer</string>
     <string name="manual_entry_subtitle">Voer servergegevens handmatig in</string>
     <string name="coming_soon">Binnenkort beschikbaar</string>
