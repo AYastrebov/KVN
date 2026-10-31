@@ -23,9 +23,11 @@ private val REMOVED_SCHEMES =
  * Supported formats:
  * - Share links: `vless://`, `ss://`, `hy2://` / `hysteria2://`, `naive+https://`,
  *   `mierus://`
- * - WireGuard/AmneziaWG INI config (starts with `[Interface]`)
+ * - WireGuard/AmneziaWG INI config (`[Interface]` first, after any comments)
  * - WireGuard/AmneziaWG JSON config as the Amnezia client exports it (starts
  *   with `{`; see [parseAmneziaJsonConfig])
+ * - Amnezia `vpn://` keys for an AmneziaWG or WireGuard server (see
+ *   [parseAmneziaVpnKey])
  *
  * Throws [RemovedProtocolException] for a dropped protocol, or plain
  * [IllegalArgumentException] on malformed or never-supported input.
@@ -45,13 +47,27 @@ fun parseShareLink(link: String): ServerConfig {
         trimmed.startsWith("naive+https://") -> parseNaiveProxyUrl(trimmed)
         trimmed.startsWith("mierus://") || trimmed.startsWith("mieru://") ->
             parseMieruUrl(trimmed)
-        trimmed.startsWith("[Interface]", ignoreCase = true) -> parseWireGuardConfig(trimmed)
+        trimmed.startsWith(VPN_KEY_SCHEME, ignoreCase = true) -> parseAmneziaVpnKey(trimmed)
+        isIniConfig(trimmed) -> parseWireGuardConfig(trimmed)
         trimmed.startsWith("{") -> parseAmneziaJsonConfig(trimmed)
         else -> throw IllegalArgumentException(
             "Unsupported protocol or config format",
         )
     }
 }
+
+/**
+ * True when the first line that is not blank or a `#`/`;` comment is
+ * `[Interface]`. Exporters head their `.conf` with comments — the Amnezia
+ * Premium portal with `# VPN Key: vpn://…`, which names the subscription and
+ * is not read.
+ */
+private fun isIniConfig(text: String): Boolean =
+    text
+        .lineSequence()
+        .map(String::trim)
+        .firstOrNull { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith(";") }
+        .equals("[Interface]", ignoreCase = true)
 
 // ---------- Shadowsocks ----------
 

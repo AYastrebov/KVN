@@ -66,6 +66,9 @@ private val PEER_KEYS =
  * one place the defaults live. Keys the app has no use for (`dns`,
  * `useIntegratedTun`) are ignored; a blank value is absent, as in the INI.
  *
+ * An object with `containers` is the Amnezia client's server JSON instead,
+ * the one a `vpn://` key carries, and is read as that ([parseAmneziaServerJson]).
+ *
  * Throws [IllegalArgumentException] for a type that is not a WireGuard
  * family, a missing peer, or anything the INI parser would reject.
  */
@@ -73,10 +76,9 @@ fun parseAmneziaJsonConfig(
     text: String,
     tag: String? = null,
 ): ServerConfig {
-    val root =
-        runCatching { Json.parseToJsonElement(text) as? JsonObject }
-            .getOrNull()
-            ?: throw IllegalArgumentException("Not a JSON object")
+    val root = parseJsonObject(text)
+    // The Amnezia client's own server JSON, as inside a vpn:// key.
+    if ("containers" in root) return parseAmneziaServerJson(root, tag)
     val type = root["type"]?.asIniValue()?.lowercase()
     require(type == null || type in SUPPORTED_TYPES) {
         "Unsupported config type \"$type\" — only WireGuard and AmneziaWG JSON configs are accepted"
@@ -102,6 +104,11 @@ fun parseAmneziaJsonConfig(
 
     return buildWireGuardConfig(iface, peer, tag ?: root["tag"]?.asIniValue())
 }
+
+private fun parseJsonObject(text: String): JsonObject =
+    runCatching { Json.parseToJsonElement(text) as? JsonObject }
+        .getOrNull()
+        ?: throw IllegalArgumentException("Not a JSON object")
 
 /**
  * The element as the INI parser would read it: a primitive's text, an array
