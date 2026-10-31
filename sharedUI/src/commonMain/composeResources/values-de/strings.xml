@@ -79,6 +79,13 @@
     <string name="username_hint">Benutzername</string>
     <string name="naive_username_supporting">HTTP-Basic-Auth-Zugangsdaten Ihres Anbieters.</string>
     <string name="mieru_username_supporting">Teil des Verschlüsselungsschlüssels. Weicht die Uhr mehr als ~4 Minuten vom Server ab, ist keine Verbindung möglich.</string>
+    <string name="sstp_username_supporting">Nur ASCII, so wie der Server ihn vergibt: mit Windows-Domäne oder SoftEther-Hub davor, falls er einen nennt.</string>
+    <string name="cert_pin_hint">Zertifikat-Pin (SHA-256)</string>
+    <string name="cert_pin_supporting">Optional. Für ein selbstsigniertes Zertifikat: Statt der Zertifikatskette wird sein SHA-256-Fingerabdruck geprüft.</string>
+    <string name="camouflage_hint">Tarnungs-Geheimnis</string>
+    <string name="camouflage_supporting">Nur für den Tarnmodus von Keenetic: der Teil nach ? in der Adresse, die der Router anzeigt.</string>
+    <string name="pap_label">PAP erlauben</string>
+    <string name="pap_supporting">Nur für einen Server, der nichts anderes anbietet: PAP sendet das Passwort ungehasht innerhalb von TLS.</string>
     <string name="not_editable_title">Dieser Server kann hier nicht bearbeitet werden</string>
     <string name="not_editable_body">Dieses Protokoll wird als Konfigurationsdatei oder Link importiert und hat Einstellungen, die dieses Formular nicht anzeigen kann. Löschen Sie den Server und fügen Sie ihn erneut hinzu, um ihn zu ändern.</string>
     <string name="not_editable_link_label">Gespeicherte Konfiguration</string>

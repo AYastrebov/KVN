@@ -11,14 +11,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -110,7 +108,7 @@ fun ConfigForm(
         )
         when (state.protocol) {
             FormProtocol.VLESS, FormProtocol.HYSTERIA2, FormProtocol.SHADOWSOCKS,
-            FormProtocol.NAIVEPROXY, FormProtocol.MIERU,
+            FormProtocol.NAIVEPROXY, FormProtocol.MIERU, FormProtocol.SSTP,
             -> {
                 IdentityFields(state)
                 when (state.protocol) {
@@ -120,6 +118,7 @@ fun ConfigForm(
                         UsernameField(state, stringResource(Res.string.naive_username_supporting))
                     FormProtocol.MIERU ->
                         UsernameField(state, stringResource(Res.string.mieru_username_supporting))
+                    FormProtocol.SSTP -> SstpFields(state)
                     else -> VlessFields(state)
                 }
                 SaveButton(saveLabel, state, initial, onSave)
@@ -182,13 +181,16 @@ private fun RowScope.CredentialField(state: ConfigFormState) {
                 label = stringResource(Res.string.uuid_hint),
                 modifier = fieldModifier,
             )
-        FormProtocol.HYSTERIA2, FormProtocol.NAIVEPROXY, FormProtocol.MIERU ->
+        FormProtocol.HYSTERIA2, FormProtocol.NAIVEPROXY, FormProtocol.MIERU, FormProtocol.SSTP ->
             FormField(
                 value = state.password,
                 onValueChange = { state.password = it },
                 label = stringResource(Res.string.password_hint),
                 modifier = fieldModifier,
                 secret = true,
+                isError =
+                    state.protocol == FormProtocol.SSTP &&
+                        SstpField.PASSWORD in state.toInput().sstpInvalidFields(),
             )
         FormProtocol.SHADOWSOCKS ->
             FormField(
@@ -231,17 +233,11 @@ private fun VlessFields(state: ConfigFormState) {
 
     if (state.vlessSecurity != VlessSecurity.NONE) {
         SniField(state)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(Res.string.vision_label),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Switch(checked = state.vision, onCheckedChange = { state.vision = it })
-        }
+        FormSwitchRow(
+            label = stringResource(Res.string.vision_label),
+            checked = state.vision,
+            onCheckedChange = { state.vision = it },
+        )
     }
 }
 
@@ -263,23 +259,13 @@ private fun Hysteria2Fields(state: ConfigFormState) {
         modifier = Modifier.fillMaxWidth(),
         supporting = stringResource(Res.string.port_hopping_supporting),
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = stringResource(Res.string.verify_cert_label),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        // The switch shows verify (on = safe default); the model stores the
-        // link's spelling, insecure.
-        Switch(checked = !state.insecure, onCheckedChange = { state.insecure = !it })
-    }
-    Text(
-        text = stringResource(Res.string.verify_cert_supporting),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    // The switch shows verify (on = safe default); the model stores the
+    // link's spelling, insecure.
+    FormSwitchRow(
+        label = stringResource(Res.string.verify_cert_label),
+        checked = !state.insecure,
+        onCheckedChange = { state.insecure = !it },
+        supporting = stringResource(Res.string.verify_cert_supporting),
     )
 }
 
@@ -303,9 +289,10 @@ private fun ShadowsocksFields(state: ConfigFormState) {
  * as "unreachable").
  */
 @Composable
-private fun UsernameField(
+internal fun UsernameField(
     state: ConfigFormState,
     supporting: String,
+    isError: Boolean = false,
 ) {
     FormField(
         value = state.username,
@@ -313,17 +300,22 @@ private fun UsernameField(
         label = stringResource(Res.string.username_hint),
         modifier = Modifier.fillMaxWidth(),
         supporting = supporting,
+        isError = isError,
     )
 }
 
 @Composable
-private fun SniField(state: ConfigFormState) {
+internal fun SniField(
+    state: ConfigFormState,
+    isError: Boolean = false,
+) {
     FormField(
         value = state.sni,
         onValueChange = { state.sni = it },
         label = stringResource(Res.string.sni_hint),
         modifier = Modifier.fillMaxWidth(),
         supporting = stringResource(Res.string.sni_supporting),
+        isError = isError,
     )
 }
 

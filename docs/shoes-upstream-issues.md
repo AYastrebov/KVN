@@ -20,6 +20,31 @@ client on a Pixel 10 over WiFi.
 
 ---
 
+## 11. SSTP: the `Host` header ignores `sni_hostname`
+
+> **Fix open as shoes PR #137** (`Host` follows `sni_hostname`). Found
+> 2026-10-31 in review of KVN's SSTP support, against shoes 0.9.1; not yet
+> seen against a live server. KVN needs no change once a release carries it:
+> it already writes the hostname as `sni_hostname`.
+
+**Severity: medium**: a server that routes on `Host` is unreachable from
+Android and desktop.
+
+`SstpConnector::new` (`src/sstp/connector.rs`) writes the `SSTP_DUPLEX_POST`
+request's `Host` from the hop's `address`: the name when it is one, the
+literal otherwise. `tls.sni_hostname` sets only the TLS name. KVN resolves
+the proxy's hostname itself before the tunnel is up and hands shoes the
+literal (`withResolvedHost`, see `ResolvedHost.kt` for why), keeping the
+name only as `sni_hostname`. So Android and desktop send
+`Host: 203.0.113.7`, while iOS, which does not resolve first, sends the
+name. A reverse proxy in front of RRAS or accel-ppp, or IIS with several
+sites, answers that with a 404, which shoes reports as camouflage.
+
+Fix in shoes: take `Host` from `sni_hostname` when it is a name, as the
+`tls` client's SNI already is, and from the address only when it is not
+set. KVN cannot work around it: giving shoes the hostname makes it resolve
+the name through a system resolver that points into the tunnel.
+
 ## 10. Android: `libshoes.so` doesn't load below API 26
 
 > **Open.** Found 2026-10-28 on an API 24 emulator with shoes 0.8.3. KVN

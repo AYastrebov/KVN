@@ -6,9 +6,11 @@ import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
+import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.isValidPortSpec
+import com.github.kvn.engine.parseSstpUrl
 import com.github.kvn.engine.percentEncode
 
 /** Conventional HTTPS port; VLESS and Hysteria2 both hide behind it. */
@@ -35,6 +37,7 @@ internal enum class FormProtocol(
     AMNEZIAWG("AmneziaWG", DEFAULT_WG_PORT),
     NAIVEPROXY("NaiveProxy", DEFAULT_TLS_PORT),
     MIERU("mieru", DEFAULT_TLS_PORT),
+    SSTP("SSTP", SstpConfig.DEFAULT_PORT),
 }
 
 /** How the outer layer of a VLESS connection is secured. */
@@ -67,6 +70,7 @@ internal fun ServerConfig.formProtocol(): FormProtocol =
         is AmneziaWgConfig -> FormProtocol.AMNEZIAWG
         is NaiveProxyConfig -> FormProtocol.NAIVEPROXY
         is MieruConfig -> FormProtocol.MIERU
+        is SstpConfig -> FormProtocol.SSTP
     }
 
 /** Everything the form collects, in one place so link building stays testable. */
@@ -89,8 +93,14 @@ internal data class FormInput(
     val portHopping: String = "",
     /** Hysteria2: skip certificate verification. Maps to `verify = !insecure`. */
     val insecure: Boolean = false,
-    /** NaiveProxy / mieru account name; both are username:password protocols. */
+    /** NaiveProxy / mieru / SSTP account name; all three are username:password protocols. */
     val username: String = "",
+    /** SSTP: SHA-256 certificate fingerprints, comma-separated. Blank verifies the chain. */
+    val certificatePin: String = "",
+    /** SSTP: a Keenetic camouflage secret, or the whole address the router shows. */
+    val camouflageSecret: String = "",
+    /** SSTP: allow PAP after MS-CHAPv2. */
+    val allowPap: Boolean = false,
 )
 
 /**
@@ -112,6 +122,10 @@ internal fun FormInput.isComplete(): Boolean {
         FormProtocol.SHADOWSOCKS -> ssPassword.isNotBlank() && ssMethod.isNotBlank()
         FormProtocol.NAIVEPROXY, FormProtocol.MIERU ->
             username.isNotBlank() && password.isNotBlank()
+        // SstpConfig checks what shoes would refuse; a link it refuses would
+        // be saved as an entry that never parses. The link checked is the
+        // one Save writes.
+        FormProtocol.SSTP -> runCatching { parseSstpUrl(toShareLink()) }.isSuccess
         // Served by WireGuardFormInput; this input never carries their fields.
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> false
     }
@@ -177,6 +191,7 @@ internal fun FormInput.toShareLink(): String {
             // rejects an authority port.
             "mierus://${percentEncode(username.trim())}:${percentEncode(password.trim())}" +
                 "@${host.trim()}?port=$port&protocol=TCP#$tag"
+        FormProtocol.SSTP -> sstpLink(tag)
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG ->
             error("Tunnel configs serialise through WireGuardFormInput.toConfText()")
     }
@@ -202,4 +217,4 @@ private fun FormInput.hysteria2Link(tag: String): String {
     return "hy2://${percentEncode(password.trim())}@$authority$query#$tag"
 }
 
-private fun List<Pair<String, String>>.toQuery(): String = joinToString("&") { (key, value) -> "$key=$value" }
+internal fun List<Pair<String, String>>.toQuery(): String = joinToString("&") { (key, value) -> "$key=$value" }

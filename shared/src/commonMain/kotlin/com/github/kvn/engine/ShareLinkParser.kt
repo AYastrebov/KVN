@@ -22,7 +22,7 @@ private val REMOVED_SCHEMES =
  *
  * Supported formats:
  * - Share links: `vless://`, `ss://`, `hy2://` / `hysteria2://`, `naive+https://`,
- *   `mierus://`
+ *   `mierus://`, and KVN's own `sstp://` (see [parseSstpUrl])
  * - WireGuard/AmneziaWG INI config (`[Interface]` first, after any comments)
  * - WireGuard/AmneziaWG JSON config as the Amnezia client exports it (starts
  *   with `{`; see [parseAmneziaJsonConfig])
@@ -47,6 +47,7 @@ fun parseShareLink(link: String): ServerConfig {
         trimmed.startsWith("naive+https://") -> parseNaiveProxyUrl(trimmed)
         trimmed.startsWith("mierus://") || trimmed.startsWith("mieru://") ->
             parseMieruUrl(trimmed)
+        trimmed.startsWith(SSTP_SCHEME, ignoreCase = true) -> parseSstpUrl(trimmed)
         trimmed.startsWith(VPN_KEY_SCHEME, ignoreCase = true) -> parseAmneziaVpnKey(trimmed)
         isIniConfig(trimmed) -> parseWireGuardConfig(trimmed)
         trimmed.startsWith("{") -> parseAmneziaJsonConfig(trimmed)
@@ -390,6 +391,66 @@ internal fun parseRepeatedQueryParams(query: String): Map<String, List<String>> 
         }
     }
     return out
+}
+
+// ---------- SSTP ----------
+
+private const val SSTP_SCHEME = "sstp://"
+
+/**
+ * Parses an SSTP link:
+ * `sstp://user:password@host[:port]?sni=&pin=&camouflage=&pap=1#name`.
+ *
+ * SSTP has no share link of its own — servers hand out a host, a username
+ * and a password — so this is KVN's, written by the manual form and read
+ * back from storage. The port defaults to 443. `pin` is a comma-separated
+ * list of SHA-256 certificate fingerprints, with or without colons;
+ * `camouflage` is a Keenetic camouflage secret; `pap=1` allows PAP after
+ * MS-CHAPv2. See [SstpConfig] for what each means.
+ */
+fun parseSstpUrl(url: String): SstpConfig {
+    require(url.startsWith(SSTP_SCHEME, ignoreCase = true)) { "Not an sstp:// URL" }
+    val (beforeFragment, tag) =
+        url
+            .substring(SSTP_SCHEME.length)
+            .split('#', limit = 2)
+            .let { it[0] to it.getOrNull(1)?.let(::percentDecode)?.takeIf(String::isNotBlank) }
+    val (beforeQuery, query) =
+        beforeFragment.split('?', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+
+    // The last '@': a password typed into a link by hand may carry one.
+    val atIdx = beforeQuery.lastIndexOf('@')
+    require(atIdx > 0) { "Missing username:password@ in sstp:// URL" }
+    val userInfo = beforeQuery.substring(0, atIdx)
+    val colonIdx = userInfo.indexOf(':')
+    require(colonIdx > 0) { "Missing password in sstp:// URL" }
+
+    val authority = beforeQuery.substring(atIdx + 1).removeSuffix("/")
+    val (host, port) =
+        if (authority.substringAfterLast(']').contains(':')) {
+            parseAuthority(authority)
+        } else {
+            authority.removeSurrounding("[", "]") to SstpConfig.DEFAULT_PORT
+        }
+    require(host.isNotBlank()) { "Missing server address in sstp:// URL" }
+
+    val params = parseQueryParams(query)
+    return SstpConfig(
+        username = percentDecode(userInfo.substring(0, colonIdx)),
+        password = percentDecode(userInfo.substring(colonIdx + 1)),
+        host = host,
+        port = port,
+        sni = params["sni"]?.takeIf(String::isNotBlank),
+        certificatePins =
+            params["pin"]
+                ?.split(',')
+                ?.map(SstpConfig::normalizePin)
+                ?.filter(String::isNotEmpty)
+                .orEmpty(),
+        camouflageSecret = params["camouflage"]?.takeIf(String::isNotEmpty),
+        allowPap = params["pap"] == "1" || params["pap"].equals("true", ignoreCase = true),
+        tag = tag,
+    )
 }
 
 // ---------- NaiveProxy ----------

@@ -42,6 +42,13 @@
     <string name="username_hint">Username</string>
     <string name="naive_username_supporting">HTTP Basic Auth credentials from your provider.</string>
     <string name="mieru_username_supporting">Part of the encryption key. Clocks more than ~4 minutes off the server's cannot connect.</string>
+    <string name="sstp_username_supporting">ASCII only, as your server gives it: with the Windows domain or SoftEther hub in front if it names one.</string>
+    <string name="cert_pin_hint">Certificate pin (SHA-256)</string>
+    <string name="cert_pin_supporting">Optional. For a self-signed certificate: its SHA-256 fingerprint is checked instead of the certificate chain.</string>
+    <string name="camouflage_hint">Camouflage secret</string>
+    <string name="camouflage_supporting">Keenetic camouflage mode only: the part after ? in the address the router shows.</string>
+    <string name="pap_label">Allow PAP</string>
+    <string name="pap_supporting">Only for a server that offers nothing else: PAP sends the password unhashed inside TLS.</string>
     <string name="not_editable_title">Can't edit this server here</string>
     <string name="not_editable_body">This protocol is imported as a config file or link and has settings this form can't show. Delete it and add it again to change it.</string>
     <string name="not_editable_link_label">Saved config</string>
