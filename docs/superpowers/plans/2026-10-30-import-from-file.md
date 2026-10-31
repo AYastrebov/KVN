@@ -187,13 +187,21 @@ ignored, as KVN ignores `DNS`).
 Taken from awg-manager (`~/VibeProjects/awg-manager`), which reads the same
 keys: a `#name` fragment after the payload names the server; Amnezia Premium
 and other API keys (`api_config`, `auth_data`, `api_key`/`api_endpoint`) are
-refused, since they hold an account rather than a server; base64 is read in
+refused, since they hold an account rather than a server (decided
+2026-10-31); base64 is read in
 either alphabet with or without padding; a malformed inner config fails the
 key rather than importing a weaker server.
 
 Added beyond that: the declared length is checked before inflating, and
 inflation stops at 1 MiB, so a small key cannot expand without bound; the
 server JSON pasted or opened as a file (starting with `{`) is read too.
+
+Where KVN differs from awg-manager: the `.conf` the Premium portal gives
+*is* imported (decided 2026-10-31). It starts with a `# VPN Key: vpn://…`
+comment naming the subscription; awg-manager refuses any text containing
+`vpn://`, KVN skips comments ahead of `[Interface]` — pulled forward from
+phase 2 — and reads the server below them. The key in the comment is not
+read.
 
 Not in phase 5:
 - Xray containers (`amnezia-xray`, and awg-manager's `vpn://` of a bare Xray
@@ -202,6 +210,3 @@ Not in phase 5:
 - Amnezia's multi-part QR codes (`parseQrCodeChunk`): a binary chunked
   format, not a `vpn://` string. Not verified what Amnezia's *Share → QR*
   shows for an AmneziaWG server.
-- A `.conf` from the Amnezia Premium portal starts with a
-  `# VPN Key: vpn://…` comment; it imports once phase 2 reads INI after
-  comments.
