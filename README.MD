@@ -6,7 +6,7 @@
 
 [![Platforms](https://img.shields.io/badge/platforms-Android%20·%20iOS%20·%20macOS%20·%20Linux%20·%20Windows-4c7cf3?style=flat-square)](#platforms)
 [![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/multiplatform.html)
-[![Engine: shoes](https://img.shields.io/badge/engine-shoes%200.9.0-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
+[![Engine: shoes](https://img.shields.io/badge/engine-shoes%200.9.2-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
 </div>
@@ -48,6 +48,7 @@ engine, so another app on the device has nothing to connect to.
 | NaiveProxy | |
 | mieru | TCP |
 | WireGuard | For networks that don't inspect it; prefer AmneziaWG where they do |
+| SSTP | For Windows, MikroTik, SoftEther and Keenetic servers; IPv4 only, not built to evade censorship |
 
 VMess, Trojan and the legacy Shadowsocks ciphers are left out on purpose,
 because each is either superseded or easy for a censor to spot. If you open a
@@ -62,8 +63,9 @@ saved link for one of them, KVN tells you why it won't connect.
   iOS, and KVN offers to import it. Paste or scan the other link types.
 - Paste a WireGuard or AmneziaWG config, the JSON the Amnezia app exports, or
   an Amnezia `vpn://` key for an AmneziaWG or WireGuard server.
-- Enter any protocol by hand. Editing a server keeps every setting it was
-  imported with.
+- Enter any protocol by hand. SSTP servers, which have no share link, are
+  added this way, including a Keenetic router in camouflage mode. Editing a
+  server keeps every setting it was imported with.
 
 ### Day to day
 

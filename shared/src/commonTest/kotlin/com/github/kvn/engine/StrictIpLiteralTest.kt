@@ -82,5 +82,19 @@ class StrictIpLiteralTest {
     @Test
     fun dottedGroupMustBeTheLastGroup() {
         assertFalse(isStrictIpLiteral("::7.7.7.7:ffff"))
+        // Last of the groups spelled out, but the `::` after it stands for more.
+        assertFalse(isStrictIpLiteral("192.0.2.1::"))
+        assertTrue(isStrictIpLiteral("64:ff9b::192.0.2.1"))
+    }
+
+    /** What Rust's parser, and so shoes, refuses: a sign, or a zero-padded octet. */
+    @Test
+    fun signedOrZeroPaddedOctetsAreRejected() {
+        assertFalse(isStrictIpLiteral("203.0.113.007"))
+        assertFalse(isStrictIpLiteral("+1.2.3.4"))
+        assertFalse(isStrictIpLiteral("1.2.3.-0"))
+        assertFalse(isStrictIpLiteral("::ffff:01.2.3.4"))
+        assertTrue(isStrictIpLiteral("0.0.0.0"))
+        assertTrue(isStrictIpLiteral("10.0.100.255"))
     }
 }

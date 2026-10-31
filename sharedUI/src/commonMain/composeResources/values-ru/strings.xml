@@ -79,6 +79,13 @@
     <string name="username_hint">Имя пользователя</string>
     <string name="naive_username_supporting">Учётные данные HTTP Basic Auth от вашего провайдера.</string>
     <string name="mieru_username_supporting">Участвует в выводе ключа шифрования. При расхождении часов с сервером более ~4 минут подключение невозможно.</string>
+    <string name="sstp_username_supporting">Только ASCII, как его выдал сервер: с доменом Windows или хабом SoftEther впереди, если они есть.</string>
+    <string name="cert_pin_hint">Отпечаток сертификата (SHA-256)</string>
+    <string name="cert_pin_supporting">Необязательно. Для самоподписанного сертификата: вместо цепочки проверяется его отпечаток SHA-256.</string>
+    <string name="camouflage_hint">Секрет маскировки</string>
+    <string name="camouflage_supporting">Только для режима маскировки Keenetic: часть после ? в адресе, который показывает роутер.</string>
+    <string name="pap_label">Разрешить PAP</string>
+    <string name="pap_supporting">Только если сервер не предлагает ничего другого: PAP передаёт пароль внутри TLS без хеширования.</string>
     <string name="not_editable_title">Этот сервер нельзя изменить здесь</string>
     <string name="not_editable_body">Этот протокол импортируется как файл конфигурации или ссылка, и у него есть настройки, которые эта форма не может показать. Чтобы изменить его, удалите сервер и добавьте его снова.</string>
     <string name="not_editable_link_label">Сохранённая конфигурация</string>

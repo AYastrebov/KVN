@@ -1,17 +1,13 @@
 package com.github.kvn.component
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -258,12 +254,16 @@ private fun Awg31Section(
         stringResource(Res.string.wg_section_awg31),
         initiallyExpanded = input.randomTrailers || input.disableCookies,
     ) {
-        SwitchRow(stringResource(Res.string.wg_random_trailers_label), input.randomTrailers) {
-            onChange(input.copy(randomTrailers = it))
-        }
-        SwitchRow(stringResource(Res.string.wg_disable_cookies_label), input.disableCookies) {
-            onChange(input.copy(disableCookies = it))
-        }
+        FormSwitchRow(
+            label = stringResource(Res.string.wg_random_trailers_label),
+            checked = input.randomTrailers,
+            onCheckedChange = { onChange(input.copy(randomTrailers = it)) },
+        )
+        FormSwitchRow(
+            label = stringResource(Res.string.wg_disable_cookies_label),
+            checked = input.disableCookies,
+            onCheckedChange = { onChange(input.copy(disableCookies = it)) },
+        )
     }
 }
 
@@ -282,21 +282,5 @@ private fun AwgFields(
             modifier = Modifier.fillMaxWidth(),
             supporting = errors[field],
         )
-    }
-}
-
-@Composable
-private fun SwitchRow(
-    label: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label)
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

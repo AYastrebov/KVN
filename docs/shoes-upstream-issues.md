@@ -2,8 +2,8 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
-Each section carries its own status note; **KVN pins shoes 0.9.0** as of
-2026-10-28, and only §8 to §10 have been measured against a recent release
+Each section carries its own status note; **KVN pins shoes 0.9.2** as of
+2026-10-31, and only §8 to §10 have been measured against a recent release
 (0.8.2 and 0.8.3).
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
@@ -19,6 +19,32 @@ Peer for reproduction: `docker-amneziawg` (`ghcr.io/ayastrebov/docker-amneziawg`
 client on a Pixel 10 over WiFi.
 
 ---
+
+## 11. SSTP: the `Host` header ignores `sni_hostname`
+
+> **Landed in shoes 0.9.2** (2026-10-31, PR 137): `Host` names the server
+> the certificate is checked against, `sni_hostname` when set. Found the same
+> day in review of KVN's SSTP support, against 0.9.1, and never seen against
+> a live server. KVN pins 0.9.2 and needed no change of its own: it already
+> writes the hostname as `sni_hostname`.
+
+**Severity: medium**: a server that routes on `Host` is unreachable from
+Android and desktop.
+
+`SstpConnector::new` (`src/sstp/connector.rs`) writes the `SSTP_DUPLEX_POST`
+request's `Host` from the hop's `address`: the name when it is one, the
+literal otherwise. `tls.sni_hostname` sets only the TLS name. KVN resolves
+the proxy's hostname itself before the tunnel is up and hands shoes the
+literal (`withResolvedHost`, see `ResolvedHost.kt` for why), keeping the
+name only as `sni_hostname`. So Android and desktop send
+`Host: 203.0.113.7`, while iOS, which does not resolve first, sends the
+name. A reverse proxy in front of RRAS or accel-ppp, or IIS with several
+sites, answers that with a 404, which shoes reports as camouflage.
+
+Fix in shoes: take `Host` from `sni_hostname` when it is a name, as the
+`tls` client's SNI already is, and from the address only when it is not
+set. KVN cannot work around it: giving shoes the hostname makes it resolve
+the name through a system resolver that points into the tunnel.
 
 ## 10. Android: `libshoes.so` doesn't load below API 26
 
@@ -164,7 +190,7 @@ Two facts of `src/address.rs` / `src/client_proxy_selector.rs` combined:
 
 > **Landed in shoes 0.5.2** (2026-10-10, PR 47), and none of the three
 > accommodations below were taken: rotation is unconditional, the cap is
-> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.9.0
+> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.9.2
 > and still rotates at 1 MiB on both platforms, so the host's rotation fires
 > first and the engine's almost never does. The cost of the rare case where it
 > does is one lost previous segment; nothing corrupts, because a rename does

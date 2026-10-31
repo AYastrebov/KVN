@@ -13,6 +13,7 @@ import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.resolveProxyHost
+import com.github.kvn.engine.supportsIpv6
 import com.github.kvn.session.CAPABILITY_IPV6
 import com.github.kvn.session.TunnelController
 import kotlinx.coroutines.CoroutineScope
@@ -137,13 +138,25 @@ class LiveTunnelTest {
                 // The daemon decides whether v6 is carried or dropped; the
                 // assertions follow its word, which is the contract under test.
                 val carrying = CAPABILITY_IPV6 in engine.capabilities()
-                report("ipv6: ${if (carrying) "carried" else "dropped by the platform's routes"}")
+                // The routes follow the daemon, but whether a v6 site answers
+                // follows the peer too: one with no v6 side (SSTP, a WireGuard
+                // peer without a v6 address) has v6 routed into the tunnel and
+                // dropped there, so it may not exit either.
+                val exitsV6 = carrying && parseShareLink(link).supportsIpv6()
+                report(
+                    "ipv6: " +
+                        when {
+                            exitsV6 -> "carried"
+                            carrying -> "routed into the tunnel and dropped: the peer has no v6 side"
+                            else -> "dropped by the platform's routes"
+                        },
+                )
                 val during = HostSnapshot.take()
                 during.assertTunnelApplied(before, excluded, dns.advertisedIps(), carrying)
                 val exitDuring = exitIp()
                 report("exit address through the tunnel: $exitDuring")
                 assertNotEquals(exitBefore, exitDuring, "the public address did not change — traffic is not tunnelled")
-                assertIpv6Exit(carrying, exitBefore6)
+                assertIpv6Exit(exitsV6, exitBefore6)
                 val counters = controller.awaitTraffic()
                 report("counters while connected: up ${counters.uploadBytes} B, down ${counters.downloadBytes} B")
                 System.getenv(HOLD_MS_ENV)?.toLongOrNull()?.let { hold ->
