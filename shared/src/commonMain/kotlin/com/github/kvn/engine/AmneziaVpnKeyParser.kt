@@ -82,12 +82,18 @@ fun parseAmneziaVpnKey(key: String): ServerConfig {
  * bare zlib stream. JSON is recognised first: `{"text"` has `x`, the zlib
  * marker, where Qt's prefix ends. Neither compressed form can start with `{`
  * — a Qt prefix under 16 MiB starts with zero, and zlib with its marker.
+ *
+ * Bare zlib is recognised before Qt's prefix for the same reason: a stored
+ * block 30 KiB long writes its length as `00 78`, which puts the marker at
+ * byte 4 too. A Qt prefix that starts with the marker would announce nearly
+ * 2 GiB, far past what is accepted, so nothing readable is lost by it.
  */
 private fun vpnKeyJson(bytes: ByteArray): ByteArray {
     fun startsZlib(at: Int) = bytes.size > at + 1 && bytes[at] == ZLIB_CMF.toByte()
     val first = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() }
     return when {
         first == JSON_OBJECT_START.code.toByte() -> bytes
+        startsZlib(0) -> inflateZlib(bytes, MAX_VPN_KEY_JSON_BYTES)
         startsZlib(QT_LENGTH_PREFIX_BYTES) -> {
             // Declared length checked first, so a key that announces a bomb
             // is refused before anything is inflated.
@@ -98,7 +104,6 @@ private fun vpnKeyJson(bytes: ByteArray): ByteArray {
             require(declared <= MAX_VPN_KEY_JSON_BYTES) { "vpn:// key too large" }
             inflateZlib(bytes.copyOfRange(QT_LENGTH_PREFIX_BYTES, bytes.size), MAX_VPN_KEY_JSON_BYTES)
         }
-        startsZlib(0) -> inflateZlib(bytes, MAX_VPN_KEY_JSON_BYTES)
         else -> bytes
     }
 }

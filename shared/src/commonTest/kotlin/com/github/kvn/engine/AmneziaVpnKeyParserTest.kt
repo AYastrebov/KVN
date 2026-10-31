@@ -55,6 +55,34 @@ private fun wgContainer(
     return """{"container": "$container", "wireguard": {"last_config": {"config": "$conf"}}}"""
 }
 
+/**
+ * A bare zlib stream holding [data] in one stored (level 0) block, built by
+ * hand: CMF/FLG `78 01`, a final stored block (`01`, LEN and its complement,
+ * little-endian), the bytes, and the big-endian Adler-32 of them.
+ */
+private fun storedZlib(data: ByteArray): ByteArray {
+    var a = 1L
+    var b = 0L
+    for (byte in data) {
+        a = (a + byte.toUByte().toLong()) % 65521
+        b = (b + a) % 65521
+    }
+    val adler = (b shl 16) or a
+    val len = data.size
+    val header =
+        byteArrayOf(
+            0x78,
+            0x01,
+            0x01,
+            len.toByte(),
+            (len shr 8).toByte(),
+            len.inv().toByte(),
+            (len.inv() shr 8).toByte(),
+        )
+    val trailer = ByteArray(4) { (adler shr (24 - 8 * it)).toByte() }
+    return header + data + trailer
+}
+
 /** The key the Amnezia client takes without compression: base64url of the JSON itself. */
 @OptIn(ExperimentalEncodingApi::class)
 private fun uncompressedKey(json: String) = "vpn://" + Base64.UrlSafe.encode(json.encodeToByteArray())
@@ -101,6 +129,24 @@ class AmneziaVpnKeyParserTest {
     fun anUncompressedKeyWithXAtByteFourIsNotTakenForCompressed() {
         val key = uncompressedKey("""{"text": "note", "containers": [${wgContainer()}]}""")
         assertIs<WireGuardConfig>(parseShareLink(key))
+    }
+
+    /**
+     * A stored block of 30720 bytes writes its length as `00 78`: the zlib
+     * marker lands at byte 4, where Qt's prefix ends, and the first four
+     * bytes read as a 2 GB declared length.
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    @Test
+    fun aBareZlibKeyWithXAtByteFourIsNotTakenForQtPrefixed() {
+        val json = """{"containers": [${wgContainer()}], "description": "Stored"}"""
+        val padded = json.dropLast(1) + ", \"pad\": \"" + "p".repeat(30720 - json.length - 11) + "\"}"
+        val stream = storedZlib(padded.encodeToByteArray())
+        assertEquals(30720, padded.encodeToByteArray().size)
+        assertEquals(0x78.toByte(), stream[4])
+
+        val config = parseShareLink("vpn://" + Base64.UrlSafe.encode(stream))
+        assertEquals("Stored", config.tag)
     }
 
     @Test
