@@ -18,6 +18,22 @@ private val REMOVED_SCHEMES =
     )
 
 /**
+ * The share-link schemes and their readers, matched case-sensitively in this
+ * order. A table rather than branches of [parseShareLink]'s `when`, which
+ * every protocol added made longer.
+ */
+private val LINK_PARSERS: List<Pair<String, (String) -> ServerConfig>> =
+    listOf(
+        "vless://" to ::parseVlessUrl,
+        "ss://" to ::parseShadowsocksUrl,
+        "hy2://" to ::parseHysteria2Url,
+        "hysteria2://" to ::parseHysteria2Url,
+        "naive+https://" to ::parseNaiveProxyUrl,
+        "mierus://" to ::parseMieruUrl,
+        "mieru://" to ::parseMieruUrl,
+    )
+
+/**
  * Parses any supported share link or config into a [ServerConfig].
  *
  * Supported formats:
@@ -39,14 +55,10 @@ fun parseShareLink(link: String): ServerConfig {
             throw RemovedProtocolException(scheme, reason)
         }
     }
+    LINK_PARSERS
+        .firstOrNull { (scheme, _) -> trimmed.startsWith(scheme) }
+        ?.let { (_, parse) -> return parse(trimmed) }
     return when {
-        trimmed.startsWith("vless://") -> parseVlessUrl(trimmed)
-        trimmed.startsWith("ss://") -> parseShadowsocksUrl(trimmed)
-        trimmed.startsWith("hy2://") || trimmed.startsWith("hysteria2://") ->
-            parseHysteria2Url(trimmed)
-        trimmed.startsWith("naive+https://") -> parseNaiveProxyUrl(trimmed)
-        trimmed.startsWith("mierus://") || trimmed.startsWith("mieru://") ->
-            parseMieruUrl(trimmed)
         trimmed.startsWith(SSTP_SCHEME, ignoreCase = true) -> parseSstpUrl(trimmed)
         trimmed.startsWith(VPN_KEY_SCHEME, ignoreCase = true) -> parseAmneziaVpnKey(trimmed)
         isIniConfig(trimmed) -> parseWireGuardConfig(trimmed)
