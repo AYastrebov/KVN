@@ -157,6 +157,7 @@ object ShoesConfigGenerator {
             is AmneziaWgConfig -> appendAmneziaWgChain(config, indent)
             is Hysteria2Config -> appendHysteria2Chain(config, indent)
             is MieruConfig -> appendMieruChain(config, indent)
+            is SstpConfig -> appendSstpChain(config, indent)
         }
     }
 
@@ -237,6 +238,38 @@ object ShoesConfigGenerator {
         appendLine("${indent}type: mieru")
         appendLine("${indent}username: ${yamlString(config.username)}")
         appendLine("${indent}password: ${yamlString(config.password)}")
+    }
+
+    // --- SSTP ---
+
+    /**
+     * SSTP owns its transport, like Hysteria2, so its TLS options sit in the
+     * protocol's own `tls:` block and there is no wrapping layer; shoes
+     * refuses `transport:` for it. `mtu` is left to shoes' default, 1280: it
+     * does no path MTU discovery, and a larger value stalls connections
+     * behind a server whose own uplink is a tunnel.
+     */
+    private fun StringBuilder.appendSstpChain(
+        config: SstpConfig,
+        indent: String,
+    ) {
+        appendLine("${indent}type: sstp")
+        appendLine("${indent}username: ${yamlString(config.username)}")
+        appendLine("${indent}password: ${yamlString(config.password)}")
+        // A list in shoes, never a scalar; MS-CHAPv2 alone is its default.
+        if (config.allowPap) appendLine("${indent}auth: [\"mschapv2\", \"pap\"]")
+        config.camouflageSecret?.let { appendLine("${indent}camouflage_secret: ${yamlString(it)}") }
+        val sni = config.sni?.takeIf { it.isNotBlank() }
+        if (sni == null && config.certificatePins.isEmpty()) return
+        appendLine("${indent}tls:")
+        sni?.let { appendLine("$indent  sni_hostname: ${yamlString(it)}") }
+        if (config.certificatePins.isNotEmpty()) {
+            // A pin replaces the chain check: with verify on, shoes checks the
+            // pin on top of the chain, which a self-signed certificate fails.
+            appendLine("$indent  verify: false")
+            appendLine("$indent  server_fingerprints:")
+            config.certificatePins.forEach { appendLine("$indent    - ${yamlString(it)}") }
+        }
     }
 
     // --- Shared layers ---

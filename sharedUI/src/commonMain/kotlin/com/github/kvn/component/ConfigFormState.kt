@@ -11,6 +11,7 @@ import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
+import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.viewmodel.SavedConfig
 
@@ -43,6 +44,7 @@ internal class ConfigFormState(
     private val shadowsocks = config as? ShadowsocksConfig
     private val naive = config as? NaiveProxyConfig
     private val mieru = config as? MieruConfig
+    private val sstp = config as? SstpConfig
     private val reality = vless?.security as? ServerConfig.Security.Reality
 
     var uuid by mutableStateOf(vless?.uuid.orEmpty())
@@ -61,12 +63,17 @@ internal class ConfigFormState(
     var realityShortId by mutableStateOf(reality?.shortId.orEmpty())
     var vision by mutableStateOf(vless?.flow?.let { it == VISION_FLOW } ?: true)
 
-    var sni by mutableStateOf(vless?.sni ?: hysteria2?.sni ?: "")
-    var password by mutableStateOf(hysteria2?.password ?: naive?.password ?: mieru?.password ?: "")
-    var username by mutableStateOf(naive?.username ?: mieru?.username ?: "")
+    var sni by mutableStateOf(vless?.sni ?: hysteria2?.sni ?: sstp?.sni ?: "")
+    var password by mutableStateOf(
+        hysteria2?.password ?: naive?.password ?: mieru?.password ?: sstp?.password ?: "",
+    )
+    var username by mutableStateOf(naive?.username ?: mieru?.username ?: sstp?.username ?: "")
     var obfsPassword by mutableStateOf(hysteria2?.obfsPassword.orEmpty())
     var portHopping by mutableStateOf(hysteria2?.portHopping.orEmpty())
     var insecure by mutableStateOf(hysteria2?.verify == false)
+    var certificatePin by mutableStateOf(sstp?.certificatePins?.joinToString(",").orEmpty())
+    var camouflageSecret by mutableStateOf(sstp?.camouflageSecret.orEmpty())
+    var allowPap by mutableStateOf(sstp?.allowPap == true)
 
     var ssMethod by mutableStateOf(shadowsocks?.method ?: DEFAULT_SHADOWSOCKS_CIPHER)
     var ssPassword by mutableStateOf(shadowsocks?.password.orEmpty())
@@ -96,6 +103,9 @@ internal class ConfigFormState(
             portHopping = portHopping,
             insecure = insecure,
             username = username,
+            certificatePin = certificatePin,
+            camouflageSecret = camouflageSecret,
+            allowPap = allowPap,
             ssMethod = ssMethod,
             ssPassword = ssPassword,
         )

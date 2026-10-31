@@ -42,6 +42,7 @@ Research into proxy engines and open-source client architectures. Updated August
 | Trojan | ✅ | ✅ | dropped | TLS-in-TLS detectable; removed 2026 |
 | TUIC v5 | ✅ | ✅ | — | QUIC-native; client landed in shoes 0.2.x |
 | mieru | ✅ | ❌ | ✅ | Client only, TCP transport; landed in shoes 0.2.12 |
+| SSTP | ✅ | ❌ | ✅ | Client only, PPP over HTTPS, IPv4; landed in shoes 0.9.1 |
 | AnyTLS | ✅ | ✅ | — | Watch, do not build: client support is sing-box-only so far |
 | Snell v3 | ✅ | ✅ | — | Surge ecosystem only |
 | ShadowTLS v3 | ✅ (transport) | ✅ | — | TLS camouflage layer |

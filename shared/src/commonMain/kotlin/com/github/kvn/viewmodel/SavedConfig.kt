@@ -8,6 +8,7 @@ import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.RemovedProtocolException
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
+import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.decodeDnsChoice
@@ -73,6 +74,7 @@ fun SavedConfig.protocolLabel(): String? =
         is Hysteria2Config -> "Hysteria2"
         is NaiveProxyConfig -> "NaiveProxy"
         is MieruConfig -> "mieru"
+        is SstpConfig -> "SSTP"
         // Deliberately exhaustive rather than `else -> null`: a protocol added
         // to ServerConfig should fail to compile here, not ship unlabelled.
     }

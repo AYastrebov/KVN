@@ -6,6 +6,7 @@ import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
+import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.parseShareLink
@@ -39,6 +40,7 @@ class ConfigFormModelTest {
         // links that do not parse at all (removed protocols).
         assertEquals(FormProtocol.NAIVEPROXY, NaiveProxyConfig("u", "p", "h", 1).formProtocol())
         assertEquals(FormProtocol.MIERU, MieruConfig("u", "p", "h", 1).formProtocol())
+        assertEquals(FormProtocol.SSTP, SstpConfig("u", "p", "h").formProtocol())
     }
 
     @Test
@@ -336,6 +338,107 @@ class ConfigFormModelTest {
         assertEquals("example.com", parsed.host)
         assertEquals(2027, parsed.port)
         assertEquals("Mieru", parsed.tag)
+    }
+
+    @Test
+    fun sstpSurvivesTheRoundTrip() {
+        val pin = "AB:CD:" + "ef".repeat(30)
+        val input =
+            FormInput(
+                protocol = FormProtocol.SSTP,
+                host = "vpn.example.org",
+                port = 4443,
+                name = "Office",
+                username = "CORP\\alice",
+                password = "s3:cr@t#",
+                sni = "office.example.org",
+                certificatePin = pin,
+                camouflageSecret = "0123abcd",
+                allowPap = true,
+            )
+        val parsed = assertIs<SstpConfig>(parseShareLink(input.toShareLink()))
+
+        assertEquals("CORP\\alice", parsed.username)
+        assertEquals("s3:cr@t#", parsed.password)
+        assertEquals("vpn.example.org", parsed.host)
+        assertEquals(4443, parsed.port)
+        assertEquals("office.example.org", parsed.sni)
+        assertEquals(listOf("abcd" + "ef".repeat(30)), parsed.certificatePins)
+        assertEquals("0123abcd", parsed.camouflageSecret)
+        assertTrue(parsed.allowPap)
+        assertEquals("Office", parsed.tag)
+    }
+
+    @Test
+    fun sstpTakesTheSecretOutOfTheWholeRouterAddress() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.SSTP,
+                host = "router.example.org",
+                port = 443,
+                name = "Home",
+                username = "alice",
+                password = "pw",
+                camouflageSecret = "https://router.example.org/?0123abcd",
+            )
+        assertEquals("0123abcd", assertIs<SstpConfig>(parseShareLink(input.toShareLink())).camouflageSecret)
+    }
+
+    @Test
+    fun sstpIsIncompleteUntilItWouldParse() {
+        val sstp = FormInput(FormProtocol.SSTP, "h", 443, "S", username = "alice", password = "pw")
+        assertTrue(sstp.isComplete())
+        assertFalse(sstp.copy(password = "").isComplete())
+        assertFalse(sstp.copy(username = "").isComplete())
+        // shoes takes an ASCII username only, and a pin is a whole SHA-256.
+        assertFalse(sstp.copy(username = "алиса").isComplete())
+        assertFalse(sstp.copy(certificatePin = "abcd").isComplete())
+        assertFalse(sstp.copy(camouflageSecret = "not a secret").isComplete())
+        assertFalse(sstp.copy(sni = "https://vpn.example.org").isComplete())
+        assertFalse(sstp.copy(port = 70000).isComplete())
+    }
+
+    @Test
+    fun sstpMarksTheFieldThatIsWrong() {
+        val sstp = FormInput(FormProtocol.SSTP, "h", 443, "S", username = "alice", password = "pw")
+        assertEquals(emptySet(), sstp.sstpInvalidFields())
+        assertEquals(setOf(SstpField.USERNAME), sstp.copy(username = "алиса").sstpInvalidFields())
+        assertEquals(setOf(SstpField.PIN), sstp.copy(certificatePin = "abcd").sstpInvalidFields())
+        // Normalises to nothing: marked, and Save held, rather than saved without a pin.
+        val labelOnly = sstp.copy(certificatePin = "SHA256 Fingerprint=")
+        assertEquals(setOf(SstpField.PIN), labelOnly.sstpInvalidFields())
+        assertFalse(labelOnly.isComplete())
+        assertEquals(setOf(SstpField.SECRET), sstp.copy(camouflageSecret = "a b").sstpInvalidFields())
+        assertEquals(setOf(SstpField.SNI), sstp.copy(sni = "vpn.example.org/x").sstpInvalidFields())
+        val cyrillic = sstp.copy(password = "ж".repeat(200))
+        assertEquals(emptySet(), cyrillic.sstpInvalidFields())
+        assertEquals(setOf(SstpField.PASSWORD), cyrillic.copy(allowPap = true).sstpInvalidFields())
+        // Empty is not wrong, only incomplete.
+        assertEquals(emptySet(), sstp.copy(username = "", password = "").sstpInvalidFields())
+    }
+
+    @Test
+    fun anSstpCamouflageAddressWithNoSecretIsMarked() {
+        val sstp = FormInput(FormProtocol.SSTP, "h", 443, "S", username = "alice", password = "pw")
+        val empty = sstp.copy(camouflageSecret = "https://router.example.org/?")
+        assertEquals(setOf(SstpField.SECRET), empty.sstpInvalidFields())
+        assertFalse(empty.isComplete())
+        // A blank field is the optional setting left out, not a wrong one.
+        assertTrue(sstp.copy(camouflageSecret = "  ").isComplete())
+    }
+
+    /** An imported ` alice ` saved again, say after a rename, must stay ` alice `. */
+    @Test
+    fun anSstpUsernameKeepsItsSpaces() {
+        val config = SstpConfig(username = " alice ", password = "pw", host = "vpn.example.org")
+        val state = ConfigFormState(FormProtocol.SSTP, config, "Renamed")
+        assertEquals(" alice ", assertIs<SstpConfig>(parseShareLink(state.toInput().toShareLink())).username)
+    }
+
+    @Test
+    fun anSstpPasswordKeepsItsSpaces() {
+        val input = FormInput(FormProtocol.SSTP, "h", 443, "S", username = "alice", password = " pw ")
+        assertEquals(" pw ", assertIs<SstpConfig>(parseShareLink(input.toShareLink())).password)
     }
 
     @Test

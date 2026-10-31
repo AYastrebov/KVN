@@ -3,6 +3,7 @@ package com.github.kvn.component
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
+import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.parseShareLink
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,5 +51,24 @@ class ConfigFormStateTest {
 
         assertEquals("bob", reparsed.username)
         assertEquals(2027, reparsed.port)
+    }
+
+    @Test
+    fun sstpSeedsAndRoundTrips() {
+        val config =
+            SstpConfig(
+                username = "alice",
+                password = "pw",
+                host = "vpn.example.org",
+                sni = "office.example.org",
+                certificatePins = listOf("ab".repeat(32), "cd".repeat(32)),
+                camouflageSecret = "0123abcd",
+                allowPap = true,
+            )
+
+        val state = ConfigFormState(FormProtocol.SSTP, config, "Office")
+        val reparsed = assertIs<SstpConfig>(parseShareLink(state.toInput().toShareLink()))
+
+        assertEquals(config.copy(tag = "Office"), reparsed)
     }
 }

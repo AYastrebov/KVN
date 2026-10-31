@@ -79,6 +79,13 @@
     <string name="username_hint">Gebruikersnaam</string>
     <string name="naive_username_supporting">HTTP Basic Auth-gegevens van je provider.</string>
     <string name="mieru_username_supporting">Onderdeel van de encryptiesleutel. Bij meer dan ~4 minuten klokverschil met de server is verbinden onmogelijk.</string>
+    <string name="sstp_username_supporting">Alleen ASCII, zoals de server hem uitgeeft: met het Windows-domein of de SoftEther-hub ervoor als die er is.</string>
+    <string name="cert_pin_hint">Certificaatpin (SHA-256)</string>
+    <string name="cert_pin_supporting">Optioneel. Voor een zelfondertekend certificaat: in plaats van de certificaatketen wordt de SHA-256-vingerafdruk gecontroleerd.</string>
+    <string name="camouflage_hint">Camouflagegeheim</string>
+    <string name="camouflage_supporting">Alleen voor de camouflagemodus van Keenetic: het deel na ? in het adres dat de router toont.</string>
+    <string name="pap_label">PAP toestaan</string>
+    <string name="pap_supporting">Alleen voor een server die niets anders biedt: PAP verstuurt het wachtwoord ongehasht binnen TLS.</string>
     <string name="not_editable_title">Deze server kan hier niet worden bewerkt</string>
     <string name="not_editable_body">Dit protocol wordt geïmporteerd als configuratiebestand of link en heeft instellingen die dit formulier niet kan tonen. Verwijder de server en voeg hem opnieuw toe om hem te wijzigen.</string>
     <string name="not_editable_link_label">Opgeslagen configuratie</string>

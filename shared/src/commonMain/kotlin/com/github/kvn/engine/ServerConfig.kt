@@ -42,6 +42,8 @@ val ServerConfig.isUdpTransport: Boolean
             // QUIC. shoes rejects transport:/tcp_settings: for it entirely.
             is Hysteria2Config -> true
             is VlessConfig, is ShadowsocksConfig, is NaiveProxyConfig, is MieruConfig -> false
+            // An L3 tunnel, but over TCP and TLS.
+            is SstpConfig -> false
         }
 
 /**
@@ -52,6 +54,7 @@ val ServerConfig.isUdpTransport: Boolean
  * tunnels: a v6 packet inside them needs a v6 interface address on this
  * side and a v6 entry in `AllowedIPs`, and a peer configured without either
  * would blackhole every v6 destination while the session reports healthy.
+ * SSTP is IPv4 only in shoes, so it never can.
  * The generator drops v6 for such a peer whatever the platform offers, and
  * the desktop controller keeps refusing a v6 resolver for it.
  */
@@ -59,6 +62,8 @@ fun ServerConfig.supportsIpv6(): Boolean =
     when (this) {
         is WireGuardConfig -> hasIpv6Side(localAddresses, allowedIps)
         is AmneziaWgConfig -> hasIpv6Side(localAddresses, allowedIps)
+        // shoes refuses the server's IPv6CP: the tunnel has no v6 address.
+        is SstpConfig -> false
         else -> true
     }
 
@@ -341,99 +346,6 @@ private val VALID_PORTS = 1..MAX_PORT
 
 private const val MAX_PORT = 65535
 
-/** Dotted-quad octet count and the value range of one. */
-private const val IPV4_OCTETS = 4
-private const val MAX_OCTET = 255
-private val OCTET_RANGE = 0..MAX_OCTET
-
-/**
- * True when [host] is an IP literal rather than a name needing resolution.
- *
- * Deliberately loose on IPv6 — anything containing a colon is one, since a
- * hostname cannot. The IPv4 side is exact, because `1.2.3` and `999.1.1.1` are
- * both plausible typos that would otherwise be treated as addresses.
- *
- * Exists for Hysteria2 port hopping, which shoes accepts only with a literal
- * address. See [Hysteria2Config.portHopping].
- */
-fun isIpLiteral(host: String): Boolean {
-    if (':' in host) return true
-    val octets = host.split('.')
-    return octets.size == IPV4_OCTETS && octets.all { it.toIntOrNull() in OCTET_RANGE }
-}
-
-/** IPv6 group count and the max hex digits within a single group. */
-private const val IPV6_GROUP_COUNT = 8
-private const val IPV6_GROUP_MAX_HEX_DIGITS = 4
-
-/** An IPv6 literal needs at least this many colons, whether spelled out or via `::`. */
-private const val IPV6_MIN_COLONS = 2
-
-private val HEX_DIGITS = ('0'..'9') + ('a'..'f') + ('A'..'F')
-
-/**
- * True when [host] is a strict IPv4 dotted-quad or IPv6 literal — unlike
- * [isIpLiteral], which treats any colon-bearing string as an IPv6 address.
- *
- * This is the gate for user-entered DNS resolver addresses: a free-text
- * field that must reject `host:port` pastes and hostnames outright rather
- * than let them half-apply and fail opaquely at connect. [isIpLiteral]
- * itself is left untouched — its looseness is load-bearing for Hysteria2
- * port-hopping authorities.
- */
-fun isStrictIpLiteral(host: String): Boolean = isStrictIpv4(host) || isStrictIpv6(host)
-
-private fun isStrictIpv4(host: String): Boolean {
-    val octets = host.split('.')
-    return octets.size == IPV4_OCTETS && octets.all { it.toIntOrNull() in OCTET_RANGE }
-}
-
-private fun isStrictIpv6(host: String): Boolean {
-    val hasIpv6Charset = ':' in host && host.all { it in HEX_DIGITS || it == ':' || it == '.' }
-    val hasEnoughColons = host.count { it == ':' } >= IPV6_MIN_COLONS
-    val sections = host.split("::")
-    val groups = if (sections.size <= 2) ipv6Groups(sections) else null
-    return hasIpv6Charset &&
-        hasEnoughColons &&
-        groups != null &&
-        groups.all { isValidIpv6Group(it) } &&
-        hasValidIpv6GroupCount(groups, compressed = sections.size == 2)
-}
-
-/**
- * `::` stands for at least one zero group, so a compressed address spells out
- * at most 7 of the 8 groups; without it all 8 must be present. A dotted
- * v4-mapped tail is one section but two 16-bit groups, and must come last.
- */
-private fun hasValidIpv6GroupCount(
-    groups: List<String>,
-    compressed: Boolean,
-): Boolean {
-    val dotted = groups.count { '.' in it }
-    val dottedIsLast = dotted == 0 || (dotted == 1 && '.' in groups.last())
-    val effective = groups.size + dotted
-    val countFits =
-        if (compressed) effective < IPV6_GROUP_COUNT else effective == IPV6_GROUP_COUNT
-    return dottedIsLast && countFits
-}
-
-/** Splits the head/tail either side of an optional `::` into address groups, or null if malformed. */
-private fun ipv6Groups(sections: List<String>): List<String>? {
-    val head = sections[0]
-    val tail = sections.getOrElse(1) { "" }
-    val headGroups = if (head.isEmpty()) emptyList() else head.split(":")
-    val tailGroups = if (tail.isEmpty()) emptyList() else tail.split(":")
-    if (headGroups.any { it.isEmpty() } || tailGroups.any { it.isEmpty() }) return null
-    return headGroups + tailGroups
-}
-
-private fun isValidIpv6Group(group: String): Boolean =
-    if ('.' in group) {
-        isStrictIpv4(group)
-    } else {
-        group.isNotEmpty() && group.length <= IPV6_GROUP_MAX_HEX_DIGITS && group.all { it in HEX_DIGITS }
-    }
-
 /**
  * mieru server profile.
  *
@@ -460,6 +372,133 @@ data class MieruConfig(
 ) : ServerConfig {
     // mieru encrypts with its own AEAD; there is no TLS layer to configure.
     override val security: ServerConfig.Security = ServerConfig.Security.None
+}
+
+/**
+ * SSTP server profile: Microsoft's PPP over HTTPS, as Windows RRAS, MikroTik,
+ * SoftEther, accel-ppp and Keenetic routers serve it.
+ *
+ * A layer-3 tunnel like WireGuard, but over TCP and TLS on 443, so it reaches
+ * through networks that block UDP. It is not camouflage: whoever terminates
+ * the TLS can tell it is SSTP. IPv4 only — shoes refuses the server's IPv6
+ * negotiation — so [supportsIpv6] is false. A network change ends the session
+ * and every connection in it; the next connection opens a new one.
+ *
+ * [username] goes out as written: `DOMAIN\user` for a Windows domain account,
+ * `HUB\user` for a SoftEther virtual hub.
+ *
+ * The server's certificate is verified against [sni] (the host when null).
+ * [certificatePins] replace that check: a server with a self-signed
+ * certificate is reached by its SHA-256 fingerprint instead, and shoes then
+ * runs with `verify: false`, which it accepts only beside a pin. There is no
+ * way to turn verification off without one — the credentials would go to
+ * whoever answered.
+ *
+ * [camouflageSecret] is for a Keenetic router in camouflage mode, which shows
+ * its address as `https://<host>/?<secret>` and answers SSTP only with the
+ * secret: the part after `?`.
+ *
+ * MS-CHAPv2 is always offered. [allowPap] adds PAP after it, which sends the
+ * password in the clear inside the TLS session, for a server that offers
+ * nothing else.
+ */
+data class SstpConfig(
+    val username: String,
+    val password: String,
+    override val host: String,
+    override val port: Int = DEFAULT_PORT,
+    val sni: String? = null,
+    /** SHA-256 of the server certificate, as 64 lowercase hex digits. */
+    val certificatePins: List<String> = emptyList(),
+    val camouflageSecret: String? = null,
+    val allowPap: Boolean = false,
+    override val tag: String? = null,
+) : ServerConfig {
+    override val security: ServerConfig.Security = ServerConfig.Security.Tls
+
+    init {
+        // shoes' own limits (validate_sstp), checked here so a bad entry is
+        // refused where it is typed rather than as a tunnel that never starts.
+        require(port in 1..MAX_PORT) { "SSTP port must be between 1 and $MAX_PORT" }
+        require(isServerName(host)) { "SSTP server address is not a hostname or an IP address" }
+        require(sni == null || isServerName(sni)) { "SSTP SNI is not a hostname or an IP address" }
+        require(isValidUsername(username)) {
+            "SSTP username must be 1 to $MAX_CREDENTIAL_LENGTH ASCII characters"
+        }
+        require(isValidPassword(password)) {
+            "SSTP password must be 1 to $MAX_CREDENTIAL_LENGTH characters"
+        }
+        require(!allowPap || (fitsPap(username) && fitsPap(password))) {
+            "SSTP with PAP needs a username and password of at most $MAX_PAP_BYTES bytes each"
+        }
+        require(certificatePins.all(::isValidPin)) {
+            "SSTP certificate pin must be a SHA-256 fingerprint: 64 hex digits"
+        }
+        require(camouflageSecret == null || isValidCamouflageSecret(camouflageSecret)) {
+            "SSTP camouflage secret must be the part after '?' in the address the router shows"
+        }
+    }
+
+    companion object {
+        const val DEFAULT_PORT = 443
+
+        /** RFC 2759 §4, as shoes counts it: ASCII for the name, UTF-16 units for the password. */
+        const val MAX_CREDENTIAL_LENGTH = 256
+
+        /** PAP sends each credential behind a one-byte length (RFC 1334 §2.1.1). */
+        const val MAX_PAP_BYTES = 255
+
+        private const val MAX_ASCII = 127
+        private const val SHA256_HEX_DIGITS = 64
+        private const val MAX_DNS_NAME = 253
+        private const val MAX_DNS_LABEL = 63
+
+        /**
+         * [pin] as the config stores it: lowercase hex without the colons or
+         * spaces a certificate viewer shows it with, or the
+         * `SHA256 Fingerprint=` label `openssl x509 -fingerprint` puts first.
+         */
+        fun normalizePin(pin: String): String =
+            pin
+                .substringAfterLast('=')
+                .filterNot { it == ':' || it.isWhitespace() }
+                .lowercase()
+
+        fun isValidPin(pin: String) = pin.length == SHA256_HEX_DIGITS && pin.all { it in "0123456789abcdef" }
+
+        fun isValidUsername(username: String) =
+            username.length in 1..MAX_CREDENTIAL_LENGTH && username.all { it.code in 1..MAX_ASCII }
+
+        /** [String.length] counts UTF-16 units, which is what MS-CHAPv2 hashes and shoes counts. */
+        fun isValidPassword(password: String) = password.length in 1..MAX_CREDENTIAL_LENGTH
+
+        fun fitsPap(credential: String) = credential.encodeToByteArray().size <= MAX_PAP_BYTES
+
+        /** It goes on the request line as the query string: RFC 3986's unreserved characters. */
+        fun isValidCamouflageSecret(secret: String) =
+            secret.isNotEmpty() && secret.all { it.isLetterOrDigitAscii() || it in "-._~" }
+
+        /**
+         * What rustls takes as a server name, which shoes checks the SNI
+         * against: an IP literal, or a DNS name of letters, digits, `-` and
+         * `_` whose last label is not all digits. A URL or a `host/path`
+         * pasted into the field is neither.
+         */
+        fun isServerName(name: String): Boolean {
+            if (isStrictIpLiteral(name)) return true
+            val labels = name.removeSuffix(".").split('.')
+            return name.removeSuffix(".").length in 1..MAX_DNS_NAME &&
+                labels.all { label ->
+                    label.length in 1..MAX_DNS_LABEL &&
+                        !label.startsWith('-') &&
+                        !label.endsWith('-') &&
+                        label.all { it.isLetterOrDigitAscii() || it == '-' || it == '_' }
+                } &&
+                !labels.last().all { it in '0'..'9' }
+        }
+
+        private fun Char.isLetterOrDigitAscii() = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
+    }
 }
 
 /**
