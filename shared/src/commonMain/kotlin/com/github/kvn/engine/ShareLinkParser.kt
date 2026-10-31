@@ -23,9 +23,11 @@ private val REMOVED_SCHEMES =
  * Supported formats:
  * - Share links: `vless://`, `ss://`, `hy2://` / `hysteria2://`, `naive+https://`,
  *   `mierus://`
- * - WireGuard/AmneziaWG INI config (starts with `[Interface]`)
+ * - WireGuard/AmneziaWG INI config (`[Interface]` first, after any comments)
  * - WireGuard/AmneziaWG JSON config as the Amnezia client exports it (starts
  *   with `{`; see [parseAmneziaJsonConfig])
+ * - Amnezia `vpn://` keys for an AmneziaWG or WireGuard server (see
+ *   [parseAmneziaVpnKey])
  *
  * Throws [RemovedProtocolException] for a dropped protocol, or plain
  * [IllegalArgumentException] on malformed or never-supported input.
@@ -45,13 +47,27 @@ fun parseShareLink(link: String): ServerConfig {
         trimmed.startsWith("naive+https://") -> parseNaiveProxyUrl(trimmed)
         trimmed.startsWith("mierus://") || trimmed.startsWith("mieru://") ->
             parseMieruUrl(trimmed)
-        trimmed.startsWith("[Interface]", ignoreCase = true) -> parseWireGuardConfig(trimmed)
+        trimmed.startsWith(VPN_KEY_SCHEME, ignoreCase = true) -> parseAmneziaVpnKey(trimmed)
+        isIniConfig(trimmed) -> parseWireGuardConfig(trimmed)
         trimmed.startsWith("{") -> parseAmneziaJsonConfig(trimmed)
         else -> throw IllegalArgumentException(
             "Unsupported protocol or config format",
         )
     }
 }
+
+/**
+ * True when the first line that is not blank or a `#`/`;` comment is
+ * `[Interface]`. Exporters head their `.conf` with comments — the Amnezia
+ * Premium portal with `# VPN Key: vpn://…`, which names the subscription and
+ * is not read.
+ */
+fun isIniConfig(text: String): Boolean =
+    text
+        .lineSequence()
+        .map(String::trim)
+        .firstOrNull { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith(";") }
+        .equals("[Interface]", ignoreCase = true)
 
 // ---------- Shadowsocks ----------
 
@@ -448,28 +464,40 @@ internal fun parseSecurityParam(params: Map<String, String>): ServerConfig.Secur
         else -> throw IllegalArgumentException("Unsupported security: ${params["security"]}")
     }
 
-/** Minimal percent-decoding for URL fragments and query values. */
+/**
+ * Percent-decoding for URL fragments and query values. A run of `%XX` is the
+ * UTF-8 bytes of the text — `%D0%9C` is one Cyrillic letter, not two Latin-1
+ * ones — and `+` is a space, as in a query string.
+ */
 internal fun percentDecode(s: String): String =
     buildString {
+        val bytes = ArrayList<Byte>()
         var i = 0
         while (i < s.length) {
-            if (s[i] == '%' && i + 2 < s.length) {
-                val hex = s.substring(i + 1, i + 3)
-                val code = hex.toIntOrNull(16)
-                if (code != null) {
-                    append(code.toChar())
-                    i += 3
-                    continue
+            val code =
+                if (s[i] == '%' && i + 3 <= s.length) {
+                    s.substring(i + 1, i + 3).takeIf { hex -> hex.all { it.isHexDigit() } }?.toInt(HEX)
+                } else {
+                    null
                 }
-            } else if (s[i] == '+') {
-                append(' ')
-                i++
+            if (code != null) {
+                bytes += code.toByte()
+                i += 3
                 continue
             }
-            append(s[i])
+            if (bytes.isNotEmpty()) {
+                append(bytes.toByteArray().decodeToString())
+                bytes.clear()
+            }
+            append(if (s[i] == '+') ' ' else s[i])
             i++
         }
+        if (bytes.isNotEmpty()) append(bytes.toByteArray().decodeToString())
     }
+
+private const val HEX = 16
+
+private fun Char.isHexDigit() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 
 /** Pads base64 string with '=' to make length a multiple of 4. */
 private fun padBase64(s: String): String {

@@ -1,7 +1,8 @@
 # Import from file — plan
 
 **Date:** 2026-10-30
-**Branch:** `feat/import-conf-file` (phase 1 written, not committed)
+**Branches:** `feat/import-conf-file` (phase 1, merged as #49);
+`feat/amnezia-vpn-key` (phase 5)
 **Why now:** a tester on a Honor 30 (no Google services) could not add an
 AmneziaWG 3.1 server by `vpn://` link, pasted config or QR, and asked for
 `.conf` file import. QR on phones without Google services is out of scope
@@ -131,7 +132,8 @@ not hijack *Open*.
 5. **Amnezia `vpn://`** (file, paste, QR and deep link): base64 → zlib
    (Qt's `qCompress` = 4-byte length + zlib stream) → JSON → the AWG config
    inside. zlib through `java.util.zip` on Android/desktop and `platform.zlib`
-   on iOS — no dependency.
+   on iOS — no dependency. Written on `feat/amnezia-vpn-key`; see *Phase 5
+   notes* below.
 6. **iOS picker**: `UIDocumentPickerViewController` — needs Xcode to build
    and a device to try.
 
@@ -169,3 +171,42 @@ not hijack *Open*.
 Order from here: 1 (ship) → 5 (`vpn://`) → 2 (single-server text formats,
 share sheet, 1 MiB) → 3 (single-server JSON client configs) → 4 (YAML) and
 subscriptions, each when asked for.
+
+## Phase 5 notes (2026-10-31)
+
+Format, from the Amnezia client's `importController.cpp` (`dev`):
+`vpn://` + base64url without padding of `qCompress(json)`; the client also
+takes the JSON base64-encoded without compression. The JSON is the client's
+server record: `containers[]` of `{container, <protocol>: {last_config, …}}`,
+`defaultContainer`, `description`, `hostName`, `dns1`/`dns2`. AmneziaWG
+(`amnezia-awg`, `amnezia-awg2`) sits under `awg`, WireGuard under
+`wireguard`; `last_config` is a string of JSON whose `config` is the whole
+client `.conf`, which the INI parser reads (its `DNS = $PRIMARY_DNS` line is
+ignored, as KVN ignores `DNS`).
+
+Taken from awg-manager (`~/VibeProjects/awg-manager`), which reads the same
+keys: a `#name` fragment after the payload names the server; Amnezia Premium
+and other API keys (`api_config`, `auth_data`, `api_key`/`api_endpoint`) are
+refused, since they hold an account rather than a server (decided
+2026-10-31); base64 is read in
+either alphabet with or without padding; a malformed inner config fails the
+key rather than importing a weaker server.
+
+Added beyond that: the declared length is checked before inflating, and
+inflation stops at 1 MiB, so a small key cannot expand without bound; the
+server JSON pasted or opened as a file (starting with `{`) is read too.
+
+Where KVN differs from awg-manager: the `.conf` the Premium portal gives
+*is* imported (decided 2026-10-31). It starts with a `# VPN Key: vpn://…`
+comment naming the subscription; awg-manager refuses any text containing
+`vpn://`, KVN skips comments ahead of `[Interface]` — pulled forward from
+phase 2 — and reads the server below them. The key in the comment is not
+read.
+
+Not in phase 5:
+- Xray containers (`amnezia-xray`, and awg-manager's `vpn://` of a bare Xray
+  client JSON): they need the Xray outbound reader from phase 3, after which
+  they are a small addition. Refused for now, naming the containers found.
+- Amnezia's multi-part QR codes (`parseQrCodeChunk`): a binary chunked
+  format, not a `vpn://` string. Not verified what Amnezia's *Share → QR*
+  shows for an AmneziaWG server.

@@ -16,8 +16,8 @@ import java.io.File
 
 private val log = Logger.withTag("KVN/ConfigFile")
 
-/** WireGuard/AmneziaWG INI, Amnezia's JSON export, a share link saved as text. */
-private val CONFIG_EXTENSIONS = listOf("conf", "json", "txt")
+/** WireGuard/AmneziaWG INI, Amnezia's JSON export and `vpn://` key file, a share link saved as text. */
+private val CONFIG_EXTENSIONS = listOf("conf", "json", "vpn", "txt")
 
 @Composable
 actual fun rememberConfigFilePicker(onPicked: suspend (PickedFile) -> Unit): ConfigFilePicker? {

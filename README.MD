@@ -60,7 +60,8 @@ saved link for one of them, KVN tells you why it won't connect.
 - Scan a QR code on Android and iOS.
 - Tap a `vless://` or `ss://` link in a browser or messenger on Android or
   iOS, and KVN offers to import it. Paste or scan the other link types.
-- Paste a WireGuard or AmneziaWG config, or the JSON the Amnezia app exports.
+- Paste a WireGuard or AmneziaWG config, the JSON the Amnezia app exports, or
+  an Amnezia `vpn://` key for an AmneziaWG or WireGuard server.
 - Enter any protocol by hand. Editing a server keeps every setting it was
   imported with.
 
