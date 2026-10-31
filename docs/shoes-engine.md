@@ -163,7 +163,7 @@ YAML *accepted*:
   refuse nearly every real link. mieru derives its key from the password, the username
   and the clock rounded to two minutes, so more than ~4 minutes of skew means no
   connection at all.
-- SSTP (shoes 0.9.1) owns its transport like Hysteria2: the TLS options go in the
+- SSTP (shoes 0.9.1; KVN needs 0.9.2) owns its transport like Hysteria2: the TLS options go in the
   protocol's own `tls:` block (`verify`, `sni_hostname`, `server_fingerprints`), and
   `transport:` is refused. `auth` is a list, never a scalar; KVN writes it only to add
   `pap` after the default `mschapv2`. `verify: false` is refused without a pin, so KVN
@@ -173,8 +173,9 @@ YAML *accepted*:
   to shoes' 1280. SSTP has no share link, so `sstp://user:password@host[:port]?sni=&pin=&camouflage=&pap=1#name`
   is KVN's own, written by the form and accepted by paste; it is deliberately not
   registered as a URL scheme, since an import prompt shows the host but not a pin or
-  `pap=1`. `Host` follows the dialled address, not `sni_hostname`, so on platforms
-  that resolve first it is the IP: `docs/shoes-upstream-issues.md` §11. IPv4 only (shoes refuses IPv6CP), so the
+  `pap=1`. `Host` follows `sni_hostname` since 0.9.2; 0.9.1 took it from the dialled
+  address, which on platforms that resolve first is the IP
+  (`docs/shoes-upstream-issues.md` §11). IPv4 only (shoes refuses IPv6CP), so the
   generator drops v6 for it whatever the platform carries; a network change ends the
   session rather than rebinding it.
 - shoes 0.2.14 reports runtime counters as JSON via `shoes_get_stats()` /

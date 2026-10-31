@@ -2,7 +2,7 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
-Each section carries its own status note; **KVN pins shoes 0.9.1** as of
+Each section carries its own status note; **KVN pins shoes 0.9.2** as of
 2026-10-31, and only §8 to §10 have been measured against a recent release
 (0.8.2 and 0.8.3).
 
@@ -22,10 +22,11 @@ client on a Pixel 10 over WiFi.
 
 ## 11. SSTP: the `Host` header ignores `sni_hostname`
 
-> **Fix open as shoes PR #137** (`Host` follows `sni_hostname`). Found
-> 2026-10-31 in review of KVN's SSTP support, against shoes 0.9.1; not yet
-> seen against a live server. KVN needs no change once a release carries it:
-> it already writes the hostname as `sni_hostname`.
+> **Landed in shoes 0.9.2** (2026-10-31, PR 137): `Host` names the server
+> the certificate is checked against, `sni_hostname` when set. Found the same
+> day in review of KVN's SSTP support, against 0.9.1, and never seen against
+> a live server. KVN pins 0.9.2 and needed no change of its own: it already
+> writes the hostname as `sni_hostname`.
 
 **Severity: medium**: a server that routes on `Host` is unreachable from
 Android and desktop.
@@ -189,7 +190,7 @@ Two facts of `src/address.rs` / `src/client_proxy_selector.rs` combined:
 
 > **Landed in shoes 0.5.2** (2026-10-10, PR 47), and none of the three
 > accommodations below were taken: rotation is unconditional, the cap is
-> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.9.1
+> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.9.2
 > and still rotates at 1 MiB on both platforms, so the host's rotation fires
 > first and the engine's almost never does. The cost of the rare case where it
 > does is one lost previous segment; nothing corrupts, because a rename does

@@ -6,7 +6,7 @@
 
 [![Platforms](https://img.shields.io/badge/platforms-Android%20·%20iOS%20·%20macOS%20·%20Linux%20·%20Windows-4c7cf3?style=flat-square)](#platforms)
 [![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/multiplatform.html)
-[![Engine: shoes](https://img.shields.io/badge/engine-shoes%200.9.1-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
+[![Engine: shoes](https://img.shields.io/badge/engine-shoes%200.9.2-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
 </div>
