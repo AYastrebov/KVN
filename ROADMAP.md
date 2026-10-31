@@ -143,7 +143,7 @@ store distribution, certificate pinning and Simplified Chinese.
 - [x] Engine death pushed via the stopped listener (shoes 0.9.0) → session released, then `Died`
 - [x] `VpnStateHolder` — singleton `StateFlow<VpnState>` with traffic stats
 - [x] `NetworkObserver` — restarts shoes on connectivity transitions
-- [x] `ForegroundController` — foreground notification with state + server tag
+- [x] `SessionHost` — the service's session lifecycle: foreground notification with state + server tag, when the service may end
 - [x] VPN prepare intent flow (system permission dialog)
 - [x] `excludeRoute` proxy IP from TUN (API 33+)
 - [x] Pre-resolve proxy hostname before TUN install (avoids DNS loops)
