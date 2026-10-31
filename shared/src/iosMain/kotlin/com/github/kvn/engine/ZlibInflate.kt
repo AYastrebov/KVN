@@ -31,6 +31,11 @@ internal actual fun inflateZlib(
     var total = 0
     memScoped {
         val stream = alloc<z_stream>()
+        // inflateInit_ reads these three before anything else: null selects
+        // zlib's own allocator, and garbage would be called as one.
+        stream.zalloc = null
+        stream.zfree = null
+        stream.opaque = null
         require(inflateInit_(stream.ptr, ZLIB_VERSION, sizeOf<z_stream>().toInt()) == Z_OK) {
             "zlib could not start"
         }

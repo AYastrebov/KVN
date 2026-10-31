@@ -23,6 +23,8 @@ private const val QT_LENGTH_PREFIX_BYTES = 4
 /** A zlib stream's first byte at the window size every encoder uses: deflate, 32 KiB. */
 private const val ZLIB_CMF = 0x78
 
+private const val JSON_OBJECT_START = '{'
+
 /** The container keys a WireGuard-family protocol sits under (`amnezia-awg`, `amnezia-awg2`, `amnezia-wireguard`). */
 private val WIREGUARD_PROTOCOL_KEYS = listOf("awg", "wireguard")
 
@@ -75,10 +77,17 @@ fun parseAmneziaVpnKey(key: String): ServerConfig {
     return parseAmneziaServerJson(root, fragment)
 }
 
-/** The key's JSON bytes: after Qt's length prefix, a bare zlib stream, or not compressed at all. */
+/**
+ * The key's JSON bytes: not compressed at all, after Qt's length prefix, or a
+ * bare zlib stream. JSON is recognised first: `{"text"` has `x`, the zlib
+ * marker, where Qt's prefix ends. Neither compressed form can start with `{`
+ * — a Qt prefix under 16 MiB starts with zero, and zlib with its marker.
+ */
 private fun vpnKeyJson(bytes: ByteArray): ByteArray {
     fun startsZlib(at: Int) = bytes.size > at + 1 && bytes[at] == ZLIB_CMF.toByte()
+    val first = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() }
     return when {
+        first == JSON_OBJECT_START.code.toByte() -> bytes
         startsZlib(QT_LENGTH_PREFIX_BYTES) -> {
             // Declared length checked first, so a key that announces a bomb
             // is refused before anything is inflated.

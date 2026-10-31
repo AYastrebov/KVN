@@ -96,6 +96,13 @@ class AmneziaVpnKeyParserTest {
         assertEquals("Plain", config.tag)
     }
 
+    /** `{"text"` has the zlib marker `x` where Qt's 4-byte prefix ends. */
+    @Test
+    fun anUncompressedKeyWithXAtByteFourIsNotTakenForCompressed() {
+        val key = uncompressedKey("""{"text": "note", "containers": [${wgContainer()}]}""")
+        assertIs<WireGuardConfig>(parseShareLink(key))
+    }
+
     @Test
     fun theServerJsonItselfIsReadAsAConfig() {
         val config = parseShareLink("""{"containers": [${wgContainer()}]}""")
