@@ -42,6 +42,8 @@
                 <data android:scheme="naive+https" />
                 <data android:scheme="mierus" />
                 <data android:scheme="mieru" />
+                <!-- Amnezia's vpn:// server keys. -->
+                <data android:scheme="vpn" />
                 <data android:scheme="vmess" />
                 <data android:scheme="trojan" />
             </intent-filter>

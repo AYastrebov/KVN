@@ -229,6 +229,14 @@ class ShareLinkParserTest {
     }
 
     @Test
+    fun percentDecodeReadsUtf8() {
+        assertEquals("Мой сервер", percentDecode("%D0%9C%D0%BE%D0%B9%20%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80"))
+        assertEquals("aA", percentDecode("a%41"))
+        assertEquals("100%", percentDecode("100%"))
+        assertEquals("%-1x", percentDecode("%-1x"))
+    }
+
+    @Test
     fun parseAuthorityHandlesIpv6() {
         val (host, port) = parseAuthority("[::1]:443")
         assertEquals("::1", host)

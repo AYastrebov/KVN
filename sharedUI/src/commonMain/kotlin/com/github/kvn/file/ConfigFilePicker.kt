@@ -1,6 +1,7 @@
 package com.github.kvn.file
 
 import androidx.compose.runtime.Composable
+import com.github.kvn.engine.isIniConfig
 
 /**
  * Lets the user pick a config file through the platform's own file picker and
@@ -78,7 +79,7 @@ internal fun holdsSeveralServers(text: String): Boolean {
     return when {
         trimmed.startsWith("{") -> false
         // Line by line, as the INI parser reads it; one pass, whatever the file holds.
-        trimmed.startsWith("[") || trimmed.startsWith("#") ->
+        isIniConfig(trimmed) ->
             trimmed.lineSequence().count { it.trim().equals("[Peer]", ignoreCase = true) } > 1
         else -> SHARE_LINK_START.findAll(trimmed).count() > 1
     }

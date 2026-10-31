@@ -56,11 +56,21 @@ class ConfigFileTextTest {
         assertFalse(holdsSeveralServers("naive+https://user:pass@one.example.com:443#n"))
     }
 
+    @Test
+    fun anAmneziaKeyWrappedAcrossLinesIsOneServer() {
+        assertFalse(holdsSeveralServers("vpn://AAADRnicfZJhb9owEIb_ysnq\nR0jjANMULZMioIwWWAoTWYsr#name\n"))
+    }
+
     /** A URL as a link's name or in a query value belongs to that link. */
     @Test
     fun aUrlInsideALinkIsNotAnotherServer() {
         val link = "vless://a@one.example.com:443?spx=https://x.example#https://support.example.com"
         assertFalse(holdsSeveralServers(link))
+    }
+
+    @Test
+    fun aConfHeadedBySemicolonCommentsWithUrlsIsOneServer() {
+        assertFalse(holdsSeveralServers("; from https://panel.example and https://mirror.example\n$CONF"))
     }
 
     @Test
