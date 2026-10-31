@@ -1,6 +1,5 @@
 package com.github.kvn.engine
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -71,8 +70,7 @@ fun parseAmneziaVpnKey(key: String): ServerConfig {
         }.getOrElse { throw IllegalArgumentException("Not a valid vpn:// key: the text after vpn:// is not base64") }
     val json = vpnKeyJson(bytes).decodeToString()
     val root =
-        runCatching { Json.parseToJsonElement(json) as? JsonObject }
-            .getOrNull()
+        parseJsonObjectOrNull(json)
             ?: throw IllegalArgumentException("Not a valid vpn:// key: it holds no Amnezia server config")
     return parseAmneziaServerJson(root, fragment)
 }
@@ -95,6 +93,9 @@ private fun vpnKeyJson(bytes: ByteArray): ByteArray {
         else -> bytes
     }
 }
+
+/** Whether [root] is the Amnezia client's server record, or a subscription's, rather than a flat export. */
+internal fun isAmneziaServerJson(root: JsonObject): Boolean = "containers" in root || API_KEYS.any { it in root }
 
 /**
  * Reads the server JSON the Amnezia client keeps for each server and shares
@@ -120,7 +121,7 @@ internal fun parseAmneziaServerJson(
     val wireGuardFamily = containers.filter { c -> WIREGUARD_PROTOCOL_KEYS.any { c[it] is JsonObject } }
     val defaultName = root.string("defaultContainer")
     val chosen =
-        wireGuardFamily.firstOrNull { it.string("container") == defaultName }
+        wireGuardFamily.firstOrNull { defaultName != null && it.string("container") == defaultName }
             ?: wireGuardFamily.singleOrNull()
     if (chosen == null) {
         require(wireGuardFamily.isEmpty()) {
@@ -136,7 +137,7 @@ internal fun parseAmneziaServerJson(
     val lastConfig =
         when (val raw = settings["last_config"]) {
             is JsonObject -> raw
-            is JsonPrimitive -> runCatching { Json.parseToJsonElement(raw.content) as? JsonObject }.getOrNull()
+            is JsonPrimitive -> parseJsonObjectOrNull(raw.content)
             else -> null
         }
     val conf =

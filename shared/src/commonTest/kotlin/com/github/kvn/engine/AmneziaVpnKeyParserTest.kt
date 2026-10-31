@@ -158,6 +158,28 @@ class AmneziaVpnKeyParserTest {
     }
 
     @Test
+    fun aSubscriptionJsonWithoutContainersIsRefusedAsOne() {
+        val error =
+            assertFailsWith<IllegalArgumentException> {
+                parseShareLink("""{"api_config": {"service_type": "amnezia-premium"}, "auth_data": {}}""")
+            }
+        assertEquals(AMNEZIA_PREMIUM_REFUSED, error.message)
+    }
+
+    @Test
+    fun anUnnamedContainerIsNotTakenForAMissingDefault() {
+        val unnamed = wgContainer().replace(""""container": "amnezia-wireguard", """, "")
+        val json = """{"containers": [$unnamed, ${wgContainer("amnezia-awg", "two.example.org:2")}]}"""
+        val error = assertFailsWith<IllegalArgumentException> { parseShareLink(uncompressedKey(json)) }
+        assertTrue("more than one" in error.message.orEmpty(), error.message)
+    }
+
+    @Test
+    fun aCyrillicFragmentNamesTheServer() {
+        assertEquals("Мой", parseShareLink("$AWG_KEY#%D0%9C%D0%BE%D0%B9").tag)
+    }
+
+    @Test
     fun aContainerWithoutAClientConfigIsRefused() {
         val json = """{"containers": [{"container": "amnezia-awg", "awg": {"port": "1"}}]}"""
         assertFailsWith<IllegalArgumentException> { parseShareLink(uncompressedKey(json)) }

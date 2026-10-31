@@ -77,8 +77,9 @@ fun parseAmneziaJsonConfig(
     tag: String? = null,
 ): ServerConfig {
     val root = parseJsonObject(text)
-    // The Amnezia client's own server JSON, as inside a vpn:// key.
-    if ("containers" in root) return parseAmneziaServerJson(root, tag)
+    // The Amnezia client's own server JSON, as inside a vpn:// key, or a
+    // subscription's, which that parser refuses with its own reason.
+    if (isAmneziaServerJson(root)) return parseAmneziaServerJson(root, tag)
     val type = root["type"]?.asIniValue()?.lowercase()
     require(type == null || type in SUPPORTED_TYPES) {
         "Unsupported config type \"$type\" — only WireGuard and AmneziaWG JSON configs are accepted"
@@ -106,9 +107,11 @@ fun parseAmneziaJsonConfig(
 }
 
 private fun parseJsonObject(text: String): JsonObject =
-    runCatching { Json.parseToJsonElement(text) as? JsonObject }
-        .getOrNull()
-        ?: throw IllegalArgumentException("Not a JSON object")
+    parseJsonObjectOrNull(text) ?: throw IllegalArgumentException("Not a JSON object")
+
+/** [text] as a JSON object, or null when it is not JSON or not an object. */
+internal fun parseJsonObjectOrNull(text: String): JsonObject? =
+    runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
 
 /**
  * The element as the INI parser would read it: a primitive's text, an array
