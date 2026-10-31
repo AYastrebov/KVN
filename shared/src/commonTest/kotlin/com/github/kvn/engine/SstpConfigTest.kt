@@ -84,6 +84,11 @@ class SstpConfigTest {
             "sstp://alice:@vpn.example.org",
             "sstp://%D0%B0:pw@vpn.example.org",
             "sstp://alice:pw@vpn.example.org?pin=abcd",
+            // A pin label with nothing after it is a pin that is wrong, not none.
+            "sstp://alice:pw@vpn.example.org?pin=SHA256%20Fingerprint%3D",
+            "sstp://alice:pw@vpn.example.org?pin=%3A",
+            "sstp://alice:pw@203.0.113.007",
+            "sstp://alice:pw@vpn.example.org?sni=%2B1.2.3.4",
             "sstp://alice:pw@vpn.example.org?camouflage=a%20b",
             "sstp://alice:pw@vpn.example.org:70000",
             "sstp://alice:pw@vpn.example.org/sstp:443",

@@ -435,18 +435,22 @@ fun parseSstpUrl(url: String): SstpConfig {
     require(host.isNotBlank()) { "Missing server address in sstp:// URL" }
 
     val params = parseQueryParams(query)
+    // Blank tokens are dropped before normalising, not after: a token that
+    // normalises to nothing (`SHA256 Fingerprint=` alone) was meant as a pin,
+    // and is refused rather than silently lost.
+    val pins =
+        params["pin"]
+            ?.split(',')
+            ?.filter(String::isNotBlank)
+            ?.map(SstpConfig::normalizePin)
+            .orEmpty()
     return SstpConfig(
         username = percentDecode(userInfo.substring(0, colonIdx)),
         password = percentDecode(userInfo.substring(colonIdx + 1)),
         host = host,
         port = port,
         sni = params["sni"]?.takeIf(String::isNotBlank),
-        certificatePins =
-            params["pin"]
-                ?.split(',')
-                ?.map(SstpConfig::normalizePin)
-                ?.filter(String::isNotEmpty)
-                .orEmpty(),
+        certificatePins = pins,
         camouflageSecret = params["camouflage"]?.takeIf(String::isNotEmpty),
         allowPap = params["pap"] == "1" || params["pap"].equals("true", ignoreCase = true),
         tag = tag,

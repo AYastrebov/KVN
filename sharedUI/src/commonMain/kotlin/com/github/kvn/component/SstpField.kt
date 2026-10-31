@@ -29,11 +29,13 @@ private fun FormInput.sstpCredentialFits(
     valid: (String) -> Boolean,
 ) = valid(credential) && (!allowPap || SstpConfig.fitsPap(credential))
 
+// As the parser reads them: a token that normalises to nothing stays, so
+// the field is marked and Save held rather than the pin dropped.
 private fun FormInput.sstpPins() =
     certificatePin
         .split(',')
+        .filter(String::isNotBlank)
         .map(SstpConfig::normalizePin)
-        .filter(String::isNotEmpty)
 
 // Pasting the whole `https://<host>/?<secret>` the router shows works too.
 private fun FormInput.sstpSecret() = camouflageSecret.trim().substringAfter('?')

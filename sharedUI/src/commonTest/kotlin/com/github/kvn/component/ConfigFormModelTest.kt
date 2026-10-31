@@ -404,6 +404,10 @@ class ConfigFormModelTest {
         assertEquals(emptySet(), sstp.sstpInvalidFields())
         assertEquals(setOf(SstpField.USERNAME), sstp.copy(username = "алиса").sstpInvalidFields())
         assertEquals(setOf(SstpField.PIN), sstp.copy(certificatePin = "abcd").sstpInvalidFields())
+        // Normalises to nothing: marked, and Save held, rather than saved without a pin.
+        val labelOnly = sstp.copy(certificatePin = "SHA256 Fingerprint=")
+        assertEquals(setOf(SstpField.PIN), labelOnly.sstpInvalidFields())
+        assertFalse(labelOnly.isComplete())
         assertEquals(setOf(SstpField.SECRET), sstp.copy(camouflageSecret = "a b").sstpInvalidFields())
         assertEquals(setOf(SstpField.SNI), sstp.copy(sni = "vpn.example.org/x").sstpInvalidFields())
         val cyrillic = sstp.copy(password = "ж".repeat(200))

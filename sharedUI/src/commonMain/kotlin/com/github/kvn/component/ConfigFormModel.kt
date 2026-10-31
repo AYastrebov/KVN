@@ -124,8 +124,11 @@ internal fun FormInput.isComplete(): Boolean {
             username.isNotBlank() && password.isNotBlank()
         // SstpConfig checks what shoes would refuse; a link it refuses would
         // be saved as an entry that never parses. The link checked is the
-        // one Save writes.
-        FormProtocol.SSTP -> runCatching { parseSstpUrl(toShareLink()) }.isSuccess
+        // one Save writes. A field the form marks holds Save too, whatever
+        // the link would carry: an empty pin is written as `pin=`, which
+        // reads back as no pin.
+        FormProtocol.SSTP ->
+            sstpInvalidFields().isEmpty() && runCatching { parseSstpUrl(toShareLink()) }.isSuccess
         // Served by WireGuardFormInput; this input never carries their fields.
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> false
     }
