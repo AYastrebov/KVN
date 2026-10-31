@@ -418,6 +418,24 @@ class ConfigFormModelTest {
     }
 
     @Test
+    fun anSstpCamouflageAddressWithNoSecretIsMarked() {
+        val sstp = FormInput(FormProtocol.SSTP, "h", 443, "S", username = "alice", password = "pw")
+        val empty = sstp.copy(camouflageSecret = "https://router.example.org/?")
+        assertEquals(setOf(SstpField.SECRET), empty.sstpInvalidFields())
+        assertFalse(empty.isComplete())
+        // A blank field is the optional setting left out, not a wrong one.
+        assertTrue(sstp.copy(camouflageSecret = "  ").isComplete())
+    }
+
+    /** An imported ` alice ` saved again, say after a rename, must stay ` alice `. */
+    @Test
+    fun anSstpUsernameKeepsItsSpaces() {
+        val config = SstpConfig(username = " alice ", password = "pw", host = "vpn.example.org")
+        val state = ConfigFormState(FormProtocol.SSTP, config, "Renamed")
+        assertEquals(" alice ", assertIs<SstpConfig>(parseShareLink(state.toInput().toShareLink())).username)
+    }
+
+    @Test
     fun anSstpPasswordKeepsItsSpaces() {
         val input = FormInput(FormProtocol.SSTP, "h", 443, "S", username = "alice", password = " pw ")
         assertEquals(" pw ", assertIs<SstpConfig>(parseShareLink(input.toShareLink())).password)

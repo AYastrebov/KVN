@@ -13,14 +13,19 @@ internal enum class SstpField { USERNAME, PASSWORD, SNI, PIN, SECRET }
  */
 internal fun FormInput.sstpInvalidFields(): Set<SstpField> =
     buildSet {
-        val user = username.trim()
-        if (user.isNotEmpty() && !sstpCredentialFits(user, SstpConfig::isValidUsername)) add(SstpField.USERNAME)
+        if (username.isNotEmpty() && !sstpCredentialFits(username, SstpConfig::isValidUsername)) {
+            add(SstpField.USERNAME)
+        }
         if (password.isNotEmpty() && !sstpCredentialFits(password, SstpConfig::isValidPassword)) {
             add(SstpField.PASSWORD)
         }
         if (sni.isNotBlank() && !SstpConfig.isServerName(sni.trim())) add(SstpField.SNI)
         if (!sstpPins().all(SstpConfig::isValidPin)) add(SstpField.PIN)
-        if (sstpSecret().isNotEmpty() && !SstpConfig.isValidCamouflageSecret(sstpSecret())) add(SstpField.SECRET)
+        // The field, not what is taken out of it: `https://<host>/?` was meant
+        // as a secret, and an empty one would be left out of the link unmarked.
+        if (camouflageSecret.isNotBlank() && !SstpConfig.isValidCamouflageSecret(sstpSecret())) {
+            add(SstpField.SECRET)
+        }
     }
 
 /** [valid], and short enough for PAP when PAP is on. */
@@ -51,8 +56,9 @@ internal fun FormInput.sstpLink(tag: String): String {
             if (allowPap) add("pap" to "1")
         }
     val query = if (params.isEmpty()) "" else "?${params.toQuery()}"
-    // The password as typed: SSTP servers take one with a space at either end,
-    // and trimming it would fail every login with nothing to show why.
-    return "sstp://${percentEncode(username.trim())}:${percentEncode(password)}" +
+    // The credentials as typed or imported: a space at either end is part of
+    // them to the server, and trimming one would fail every login with
+    // nothing to show why — even on a save that only renamed the entry.
+    return "sstp://${percentEncode(username)}:${percentEncode(password)}" +
         "@${host.trim()}:$port$query#$tag"
 }
