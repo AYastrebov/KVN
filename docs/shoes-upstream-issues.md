@@ -2,9 +2,9 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
-Each section carries its own status note; **KVN pins shoes 0.9.2** as of
-2026-10-31, and only §8 to §10 and §12 have been measured against a recent
-release (0.8.2, 0.8.3 and 0.9.2).
+Each section carries its own status note; **KVN pins shoes 0.9.3** as of
+2026-11-01, and only §8 to §10, §12 and §13 have been measured against a
+recent release (0.8.2, 0.8.3 and 0.9.2).
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
 > fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
@@ -22,11 +22,12 @@ client on a Pixel 10 over WiFi.
 
 ## 13. A blocked TCP connection is accepted, then closed
 
-> **Open** (found 2026-11-01 against shoes 0.9.2 on Android; fix proposed
-> as shoes PR 141, `fix/tun-refuse-blocked-syn`). KVN no longer
-> hits it for its own `::/0` block: a session that drops v6 gives the tunnel
-> no v6 address, so apps never try v6 (`docs/known-issues-ipv6-leak.md`).
-> The private-range deny rules still hit it.
+> **Fixed in shoes 0.9.3** (shoes PR 141; found 2026-11-01 against 0.9.2 on
+> Android). The TUN now resets the SYN wherever the rules decide by address
+> alone, so the private-range deny rules refuse at the handshake too. KVN
+> keeps its own half: a session that drops v6 gives the tunnel no v6
+> address, so apps never try v6 (`docs/known-issues-ipv6-leak.md`). Not yet
+> observed from KVN on 0.9.3.
 
 The TUN stack (`src/tun/stack_common.rs`) answers every SYN with a SYN-ACK
 and only then hands the connection to `handle_tcp_connection`, which asks the
@@ -46,10 +47,12 @@ path, since only the accepted connection can tell.
 
 ## 12. A stop waits forever on a client's open stream
 
-> **Open** (found 2026-11-01 against shoes 0.9.2 on Windows 11; fix proposed
-> on the shoes branch `shoesd-bounded-stop`). KVN works around the case it
-> hit — its MSI closes KVN before running `shoesd install` — but not the
-> others below.
+> **Fixed in shoes 0.9.3** (shoes PR 142; found 2026-11-01 against 0.9.2 on
+> Windows 11). A stop now gives open streams 2 s (`service::STOP_GRACE`) and
+> then drops the server, so the revert runs with KVN open; the Windows
+> `install` waits the longer of the start and stop hints plus 10 s. KVN's
+> MSI and Linux packages still close KVN first, which costs nothing and
+> spares the 2 s. Not yet observed from KVN on 0.9.3.
 
 `service::serve` ran tonic's `serve_with_incoming_shutdown`, whose graceful
 shutdown stops accepting and then waits for every connection to finish.
@@ -249,7 +252,7 @@ Two facts of `src/address.rs` / `src/client_proxy_selector.rs` combined:
 
 > **Landed in shoes 0.5.2** (2026-10-10, PR 47), and none of the three
 > accommodations below were taken: rotation is unconditional, the cap is
-> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.9.2
+> 4 MiB, and the suffix is `.1` — the name KVN already uses. KVN pins 0.9.3
 > and still rotates at 1 MiB on both platforms, so the host's rotation fires
 > first and the engine's almost never does. The cost of the rare case where it
 > does is one lost previous segment; nothing corrupts, because a rename does

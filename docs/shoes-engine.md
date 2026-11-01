@@ -178,6 +178,13 @@ YAML *accepted*:
   (`docs/shoes-upstream-issues.md` §11). IPv4 only (shoes refuses IPv6CP), so the
   generator drops v6 for it whatever the platform carries; a network change ends the
   session rather than rebinding it.
+- shoes 0.9.3 adds an OpenConnect client outbound (`type: openconnect`, Cisco
+  AnyConnect's protocol as ocserv speaks it, TLS/CSTP only), which shares SSTP's
+  `tls:` block. KVN does not generate it yet, and upstream has not run it against
+  a real server. The same release resets a SYN the rules block by address
+  (`docs/shoes-upstream-issues.md` §13) and bounds a daemon stop at 2 s for open
+  streams (§12). No FFI or daemon proto change, and no existing config struct
+  changed.
 - shoes 0.2.14 reports runtime counters as JSON via `shoes_get_stats()` /
   `ShoesNative.getStats()`, freed with `shoes_free_string`. The one figure the traffic
   callback does not already deliver is a live connection count; the per-outbound entries
