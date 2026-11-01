@@ -94,11 +94,19 @@ renames — and the route, NRPT and adapter-DNS snapshot taken before
 connecting compared equal line for line. `%APPDATA%\KVN` stays, with the
 saved servers, by design.
 
-## Not covered
+## Clean machine (0.4.409, the build to hand out)
 
-- A machine that never had `shoesd` — the fresh install above updated an
-  existing 0.8.1. Covered by the final run of this change (below), if it
-  is recorded there; otherwise still open.
+After the uninstall above, with no `shoesd` service or directory left:
+`KvnCloseApp` skipped (nothing installed), `KvnInstallDaemon` ran, and
+`install.log` held only `shoesd 0.9.2: installed`. No install prompt from the
+app. Double-clicking the desktop shortcut twice in quick succession gave one
+KVN (one launcher process; the second launch wrote `activate` and exited).
+The tester connected from the saved server; the tunnel itself was not
+re-checked on this build — the exit address was read only after they had
+disconnected — but this build's daemon and app paths are the ones 0.4.404
+carried traffic through above.
+
+## Not covered
 - A standard (non-administrator) account: the daemon admits only SYSTEM and
   Administrators on Windows, so such a tester cannot connect at all. Not
   attempted.
