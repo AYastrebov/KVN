@@ -20,6 +20,30 @@ client on a Pixel 10 over WiFi.
 
 ---
 
+## 13. A blocked TCP connection is accepted, then closed
+
+> **Open** (found 2026-11-01 against shoes 0.9.2 on Android; fix proposed
+> as shoes PR 141, `fix/tun-refuse-blocked-syn`). KVN no longer
+> hits it for its own `::/0` block: a session that drops v6 gives the tunnel
+> no v6 address, so apps never try v6 (`docs/known-issues-ipv6-leak.md`).
+> The private-range deny rules still hit it.
+
+The TUN stack (`src/tun/stack_common.rs`) answers every SYN with a SYN-ACK
+and only then hands the connection to `handle_tcp_connection`, which asks the
+rules where it goes; on `ConnectDecision::Block` it drops the stream, and the
+app sees a connection that was established and then closed. Clients fall back
+to the next address on a connect that *fails*, not on one that resets after
+succeeding, so a blocked destination breaks the app instead of steering it:
+over a session whose config ends in `::/0 block`, Chrome showed
+`ERR_CONNECTION_RESET` for every site with an AAAA record. The block is
+logged at debug level, so a release build logs nothing.
+
+**Wanted:** where the rules decide by address alone, decide at the SYN and
+leave it to smoltcp's reset, as the stack already does for an unmapped
+fake IP and at the connection limit. A rule that can match by hostname
+(sniffed SNI, a rule set) before the first address match keeps today's
+path, since only the accepted connection can tell.
+
 ## 12. A stop waits forever on a client's open stream
 
 > **Open** (found 2026-11-01 against shoes 0.9.2 on Windows 11; fix proposed

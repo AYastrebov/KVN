@@ -128,6 +128,33 @@ one that costs nothing — and the exclusion's prefix length comes from the
 address's family, `/32` or `/128`. Each half has a unit test; neither has
 been observed on a device.
 
+## What the dropping shape broke on Android
+
+**Every dual-stack site in a browser, over any session that drops v6: SSTP
+always, and a WireGuard or AmneziaWG peer with no v6 side.** Found
+2026-11-01 from a tester's report ("AWG and SSTP don't work, the logs look
+fine") and reproduced on the emulator and a Pixel 10 against a real SSTP
+server. The tunnel held `fd00::2` whatever the session carried, so apps saw
+working v6, asked DNS for AAAA, and connected over v6 first. Happy Eyeballs
+did not save them: shoes' TUN stack completes every TCP handshake before it
+asks the rules where the connection goes, and a `block` then closes the
+connection it has already accepted. Chrome reads that as
+`ERR_CONNECTION_RESET`, not as a failed connect to fall back from. ya.ru,
+wikipedia.org, cloudflare.com, example.com and ifconfig.co all failed;
+github.com, which has no AAAA, loaded. `nc -6 ya.ru 80` connected and got
+nothing, `nc -4` got its `301`. shoes logs the block at debug level, so the
+log said only "SSTP: connected".
+
+**Fixed 2026-11-01** in `TunInterface.addresses(carryIpv6)`: a session that
+drops v6 gets no v6 address, and keeps the `::/0` route, so v6 still enters
+the tunnel and is dropped there rather than leaving over the physical
+interface. Apps then see no v6 at all and use v4 from the start; a v6
+connect fails in about 10 ms. `establish()` accepts a v6 route with no v6
+address — observed on API 36; the older `TunInterfaceTest` claim that it
+throws was never checked. All five sites loaded over SSTP afterwards. The
+shoes half, refusing a blocked connection at the handshake instead of
+accepting it, is `docs/shoes-upstream-issues.md` §13.
+
 ## Verify before and after
 
 On a dual-stack network with the tunnel up, from the device:
