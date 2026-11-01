@@ -130,12 +130,15 @@ android {
             // rather than a build failure -- see `releaseKeystore` above.
             signingConfig = signingConfigs.findByName("release")
 
-            // R8 stays off. The engine is reached through JNI (ShoesNative's
-            // external funs are bound by name) and config models go through
-            // kotlinx.serialization, so shrinking needs keep rules that have
-            // never been written or tested. Turning it on belongs in its own
-            // change, with a run against a real tunnel, not in a beta build.
-            isMinifyEnabled = false
+            // Shrunk by R8 with names and line numbers kept; proguard-rules.pro
+            // and docs/architecture/android.md, "R8", say why. AGP 9 ships only
+            // the optimizing default file and refuses the other, so the
+            // -dontoptimize sits in proguard-rules.pro. Debug stays unshrunk,
+            // so a rule is proven by assembleRelease and a device run, not by
+            // the gate.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
@@ -164,14 +167,16 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
-// BackupRulesTest reads the manifest and the rule files as source. Gradle does
-// not see that, so without them as inputs a change to a rule file alone leaves
-// the test UP-TO-DATE. Declaring the whole xml/ directory keeps a renamed file
-// covered.
+// BackupRulesTest reads the manifest and the backup rules as source, and
+// ReleaseKeepRulesTest the R8 rules. Gradle does not see that, so without them
+// as inputs a change to a rule file alone leaves the test UP-TO-DATE.
+// Declaring the whole xml/ directory keeps a renamed file covered. The shoes
+// AAR that test also reads is on the test classpath, so a new AAR reruns it
+// without being listed here.
 tasks.withType<Test>().configureEach {
     inputs
-        .files("src/main/AndroidManifest.xml", "src/main/res/xml")
-        .withPropertyName("backupRules")
+        .files("src/main/AndroidManifest.xml", "src/main/res/xml", "proguard-rules.pro")
+        .withPropertyName("sourceReadByTests")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
