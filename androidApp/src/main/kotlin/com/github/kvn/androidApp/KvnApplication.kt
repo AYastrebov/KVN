@@ -2,9 +2,9 @@ package com.github.kvn.androidApp
 
 import android.app.Application
 import android.content.Context
-import androidx.core.content.pm.PackageInfoCompat
 import com.github.kvn.androidApp.vpn.AndroidLogFiles
 import com.github.kvn.androidApp.vpn.VpnNotification
+import com.github.kvn.platform.appVersionLabel
 import com.github.kvn.platform.platformLabel
 import com.shoesproxy.ShoesNative
 import eu.anifantakis.lib.ksafe.KSafe
@@ -51,10 +51,8 @@ class KvnApplication : Application() {
     /** Local time with its offset, next to the engine's own local-time lines. */
     private fun now(): String = OffsetDateTime.now().truncatedTo(MILLIS).toString()
 
-    private fun versionLine(): String {
-        val info = packageManager.getPackageInfo(packageName, 0)
-        return "KVN ${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)}), ${platformLabel()}"
-    }
+    /** The same two facts the About section shows, from the same sources. */
+    private fun versionLine(): String = "KVN ${appVersionLabel()}, ${platformLabel()}"
 
     companion object {
         fun from(context: Context): KvnApplication = context.applicationContext as KvnApplication

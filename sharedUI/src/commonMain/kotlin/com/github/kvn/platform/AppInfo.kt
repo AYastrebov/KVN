@@ -9,9 +9,12 @@ import androidx.compose.runtime.Composable
  * the `com.github.kvn.version` Gradle plugin), the same the store and package
  * versions come from — Android, iOS and desktop no longer each read their own.
  */
-@Suppress("FunctionOnlyReturningConstant")
 @Composable
-fun appVersionName(): String = KvnBuild.LABEL
+fun appVersionName(): String = appVersionLabel()
+
+/** [appVersionName] outside a composition, for the crash entry in the engine log. */
+@Suppress("FunctionOnlyReturningConstant")
+fun appVersionLabel(): String = KvnBuild.LABEL
 
 /** "Android 16", "iOS 18.2" — the half of a bug report the version does not cover. */
 @Composable
