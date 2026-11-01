@@ -58,6 +58,12 @@ class OpenConnectConfigTest {
     fun aPlusInAHandWrittenPathStaysAPlus() {
         // percentDecode reads '+' as a space, the query-string rule.
         assertEquals("/eng+ops", parseOpenConnectUrl("openconnect://u:p@vpn.example.org/eng+ops").path)
+        // In userinfo too: a hand-written login keeps its '+'.
+        val login = parseOpenConnectUrl("openconnect://a+b:p+ss@vpn.example.org")
+        assertEquals("a+b", login.username)
+        assertEquals("p+ss", login.password)
+        // KVN's writer encodes it, and a space stays %20.
+        assertEquals("a b", parseOpenConnectUrl("openconnect://a%20b:p%2Bss@vpn.example.org").username)
         assertEquals("a b", parseOpenConnectUrl("openconnect://u:p@vpn.example.org?group=a+b").group)
     }
 

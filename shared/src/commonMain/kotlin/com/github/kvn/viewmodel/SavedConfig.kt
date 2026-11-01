@@ -92,11 +92,15 @@ fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
     val a = configOrNull()
     val b = other.configOrNull()
     if (a == null || b == null) return shareLink.trim() == other.shareLink.trim()
+    // Two protocols on one endpoint are two servers: a Keenetic router
+    // answers SSTP and OpenConnect on the same :443, and VLESS and
+    // Hysteria2 often share a port, one over TCP and one over UDP.
+    val sameProtocol = a::class == b::class
     val sameEndpoint = a.host.equals(b.host, ignoreCase = true) && a.port == b.port
     val accountA = a.account()
     val accountB = b.account()
     val sameAccount = accountA == null || accountB == null || accountA == accountB
-    return sameEndpoint && sameAccount
+    return sameProtocol && sameEndpoint && sameAccount
 }
 
 /**

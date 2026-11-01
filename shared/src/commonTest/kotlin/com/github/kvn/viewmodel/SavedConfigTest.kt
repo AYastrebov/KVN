@@ -40,6 +40,18 @@ class SavedConfigTest {
     }
 
     @Test
+    fun twoProtocolsOnOneEndpointAreTwoServers() {
+        // A Keenetic router answers both on :443.
+        val sstp = saved("sstp://alice:pw@vpn.example.org#s")
+        val openConnect = saved("openconnect://alice:pw@vpn.example.org#o")
+        assertFalse(openConnect.isSameServerAs(sstp))
+        assertFalse(sstp.isSameServerAs(openConnect))
+        // VLESS over TCP and Hysteria2 over UDP commonly share a port.
+        val vless = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#v")
+        assertFalse(vless.isSameServerAs(saved("hy2://pw@example.com:443#h")))
+    }
+
+    @Test
     fun hostComparisonIsCaseInsensitive() {
         val a = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@Example.COM:443#tag")
         val b = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#tag")

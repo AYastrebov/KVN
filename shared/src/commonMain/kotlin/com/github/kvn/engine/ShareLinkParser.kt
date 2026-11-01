@@ -459,8 +459,8 @@ fun parseSstpUrl(url: String): SstpConfig {
             ?.map(SstpConfig::normalizePin)
             .orEmpty()
     return SstpConfig(
-        username = percentDecode(userInfo.substring(0, colonIdx)),
-        password = percentDecode(userInfo.substring(colonIdx + 1)),
+        username = decodeUriPart(userInfo.substring(0, colonIdx)),
+        password = decodeUriPart(userInfo.substring(colonIdx + 1)),
         host = host,
         port = port,
         sni = params["sni"]?.takeIf(String::isNotBlank),
@@ -505,14 +505,7 @@ fun parseOpenConnectUrl(url: String): OpenConnectConfig {
     // A bracketed IPv6 literal holds no '/', so the first one starts the path.
     val slash = hostAndPath.indexOf('/')
     val authority = if (slash < 0) hostAndPath else hostAndPath.substring(0, slash)
-    // percentDecode reads '+' as a space, the query-string rule; in a path
-    // it is a '+'.
-    val path =
-        if (slash < 0) {
-            OpenConnectConfig.DEFAULT_PATH
-        } else {
-            percentDecode(hostAndPath.substring(slash).replace("+", "%2B"))
-        }
+    val path = if (slash < 0) OpenConnectConfig.DEFAULT_PATH else decodeUriPart(hostAndPath.substring(slash))
     val (host, port) =
         if (authority.substringAfterLast(']').contains(':')) {
             parseAuthority(authority)
@@ -529,8 +522,8 @@ fun parseOpenConnectUrl(url: String): OpenConnectConfig {
             ?.map(SstpConfig::normalizePin)
             .orEmpty()
     return OpenConnectConfig(
-        username = percentDecode(userInfo.substring(0, colonIdx)),
-        password = percentDecode(userInfo.substring(colonIdx + 1)),
+        username = decodeUriPart(userInfo.substring(0, colonIdx)),
+        password = decodeUriPart(userInfo.substring(colonIdx + 1)),
         host = host,
         port = port,
         group = params["group"]?.takeIf(String::isNotEmpty),
@@ -613,6 +606,14 @@ internal fun parseSecurityParam(params: Map<String, String>): ServerConfig.Secur
         }
         else -> throw IllegalArgumentException("Unsupported security: ${params["security"]}")
     }
+
+/**
+ * Percent-decodes a URI's userinfo or path, where a `+` is a `+`.
+ * [percentDecode] follows the query-string rule and reads it as a space,
+ * which turned a hand-written `a+b` login into `a b` (KVN's own writers
+ * encode `+`, so only typed links ever carried one).
+ */
+internal fun decodeUriPart(s: String): String = percentDecode(s.replace("+", "%2B"))
 
 /**
  * Percent-decoding for URL fragments and query values. A run of `%XX` is the
