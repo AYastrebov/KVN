@@ -22,7 +22,8 @@ client on a Pixel 10 over WiFi.
 
 ## 13. A blocked TCP connection is accepted, then closed
 
-> **Open** (found 2026-11-01 against shoes 0.9.2 on Android). KVN no longer
+> **Open** (found 2026-11-01 against shoes 0.9.2 on Android; fix proposed
+> as shoes PR 141, `fix/tun-refuse-blocked-syn`). KVN no longer
 > hits it for its own `::/0` block: a session that drops v6 gives the tunnel
 > no v6 address, so apps never try v6 (`docs/known-issues-ipv6-leak.md`).
 > The private-range deny rules still hit it.
