@@ -204,7 +204,8 @@ store distribution, certificate pinning and Simplified Chinese.
 - [x] Node selector
 - [x] Public IP info display (before/after VPN)
 - [x] Dark/light theme with Material Kolor
-- [x] Android debug panel (permission flows, IP check)
+- [x] Android debug panel (permission flows, IP check), removed 2026-10-31
+      once `AndroidVpnController` carried the flows
 - [x] Form editors for every protocol — NaiveProxy and mieru joined the flat
       `FormInput` model; the Hysteria2 form carries `portHopping` and `verify`
       instead of dropping them on save; `formProtocol()` is total, so

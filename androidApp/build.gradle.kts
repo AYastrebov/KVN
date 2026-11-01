@@ -9,8 +9,8 @@ plugins {
     id("com.github.kvn.version")
 }
 
-// Read once, used for both the debug VLESS URL and the release signing material.
-// Absent on a fresh clone and on CI, which every consumer below has to tolerate.
+// Read once, for the release signing material. Absent on a fresh clone and on
+// CI, which every consumer below has to tolerate.
 val localProps: Properties =
     Properties().apply {
         rootProject
@@ -111,21 +111,6 @@ android {
         // jumped from 4 to the commit count once, upwards, when this was set up.
         versionCode = kvnVersion.get().build
         versionName = kvnVersion.get().name
-
-        // Debug-only VLESS URL pulled from local.properties so it stays out of git.
-        // The Activity reads BuildConfig.DEBUG_VLESS_URL and disables Start when blank.
-        //
-        // Debug-only in the strict sense: this bakes a real credential into
-        // BuildConfig, so a debug APK carrying it must never be shared.
-        val vlessUrl: String = localProps.getProperty("kvn.debug.vless.url", "").trim()
-        // BuildConfig is generated as Java; escape backslash and double-quote
-        // so the value embeds safely inside a normal Java string literal.
-        val escaped = vlessUrl.replace("\\", "\\\\").replace("\"", "\\\"")
-        buildConfigField("String", "DEBUG_VLESS_URL", "\"$escaped\"")
-    }
-
-    buildFeatures {
-        buildConfig = true
     }
 
     signingConfigs {

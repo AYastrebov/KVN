@@ -28,8 +28,6 @@ lets any app on the device learn the VPN's exit IP. KVN exists to not do that.
 - Never invent a shoes config field. shoes refuses unknown fields, so check a
   key against its config structs at the pinned release, not against CONFIG.md,
   which is incomplete — see `docs/shoes-engine.md`.
-- `BuildConfig.DEBUG_VLESS_URL` compiles a real credential into debug builds.
-  Never share a debug APK built where `kvn.debug.vless.url` is set.
 
 ## Commands
 
