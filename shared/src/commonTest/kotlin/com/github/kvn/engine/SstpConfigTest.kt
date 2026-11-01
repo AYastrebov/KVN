@@ -54,6 +54,13 @@ class SstpConfigTest {
     }
 
     @Test
+    fun aPlusInAHandWrittenLoginStaysAPlus() {
+        val config = parseSstpUrl("sstp://a+b:p+ss@vpn.example.org")
+        assertEquals("a+b", config.username)
+        assertEquals("p+ss", config.password)
+    }
+
+    @Test
     fun withinTheLimitsIsAccepted() {
         assertEquals(256, parseSstpUrl("sstp://alice:${"x".repeat(256)}@vpn.example.org").password.length)
         // Without PAP the password is counted in UTF-16 units, not bytes.

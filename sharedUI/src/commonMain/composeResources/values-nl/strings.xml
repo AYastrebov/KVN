@@ -84,6 +84,12 @@
     <string name="cert_pin_supporting">Optioneel. Voor een zelfondertekend certificaat: in plaats van de certificaatketen wordt de SHA-256-vingerafdruk gecontroleerd.</string>
     <string name="camouflage_hint">Camouflagegeheim</string>
     <string name="camouflage_supporting">Alleen voor de camouflagemodus van Keenetic: het deel na ? in het adres dat de router toont.</string>
+    <string name="openconnect_username_supporting">Zoals de server hem uitgeeft.</string>
+    <string name="openconnect_group_hint">Groep</string>
+    <string name="openconnect_group_supporting">Optioneel. De groep die gekozen wordt als de server een keuze biedt; leeg neemt de eerste.</string>
+    <string name="openconnect_path_hint">Inlogpad</string>
+    <string name="openconnect_path_supporting">Optioneel. Waar het inloggen heen gaat, zoals /group; leeg is /. Alleen als de server er een vraagt.</string>
+    <string name="openconnect_camouflage_supporting">Alleen voor de camouflagemodus (Keenetic, ocserv): het deel na ? in het adres dat de server toont.</string>
     <string name="pap_label">PAP toestaan</string>
     <string name="pap_supporting">Alleen voor een server die niets anders biedt: PAP verstuurt het wachtwoord ongehasht binnen TLS.</string>
     <string name="not_editable_title">Deze server kan hier niet worden bewerkt</string>

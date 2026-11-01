@@ -49,6 +49,7 @@ engine, so another app on the device has nothing to connect to.
 | mieru | TCP |
 | WireGuard | For networks that don't inspect it; prefer AmneziaWG where they do |
 | SSTP | For Windows, MikroTik, SoftEther and Keenetic servers; IPv4 only, not built to evade censorship |
+| OpenConnect | For ocserv, Cisco AnyConnect and Keenetic servers; password login, IPv4 only, not built to evade censorship |
 
 VMess, Trojan and the legacy Shadowsocks ciphers are left out on purpose,
 because each is either superseded or easy for a censor to spot. If you open a
@@ -63,8 +64,9 @@ saved link for one of them, KVN tells you why it won't connect.
   iOS, and KVN offers to import it. Paste or scan the other link types.
 - Paste a WireGuard or AmneziaWG config, the JSON the Amnezia app exports, or
   an Amnezia `vpn://` key for an AmneziaWG or WireGuard server.
-- Enter any protocol by hand. SSTP servers, which have no share link, are
-  added this way, including a Keenetic router in camouflage mode. Editing a
+- Enter any protocol by hand. SSTP and OpenConnect servers, which have no
+  share link, are added this way, including a Keenetic router in camouflage
+  mode. Editing a
   server keeps every setting it was imported with.
 
 ### Day to day

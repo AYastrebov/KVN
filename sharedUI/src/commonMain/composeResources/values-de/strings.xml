@@ -84,6 +84,12 @@
     <string name="cert_pin_supporting">Optional. Für ein selbstsigniertes Zertifikat: Statt der Zertifikatskette wird sein SHA-256-Fingerabdruck geprüft.</string>
     <string name="camouflage_hint">Tarnungs-Geheimnis</string>
     <string name="camouflage_supporting">Nur für den Tarnmodus von Keenetic: der Teil nach ? in der Adresse, die der Router anzeigt.</string>
+    <string name="openconnect_username_supporting">So wie der Server ihn vergibt.</string>
+    <string name="openconnect_group_hint">Gruppe</string>
+    <string name="openconnect_group_supporting">Optional. Die Gruppe, die gewählt wird, wenn der Server eine Auswahl bietet; leer nimmt die erste.</string>
+    <string name="openconnect_path_hint">Anmeldepfad</string>
+    <string name="openconnect_path_supporting">Optional. Wohin die Anmeldung geht, etwa /group; leer ist /. Nur wenn der Server einen verlangt.</string>
+    <string name="openconnect_camouflage_supporting">Nur für den Tarnmodus (Keenetic, ocserv): der Teil nach ? in der Adresse, die der Server anzeigt.</string>
     <string name="pap_label">PAP erlauben</string>
     <string name="pap_supporting">Nur für einen Server, der nichts anderes anbietet: PAP sendet das Passwort ungehasht innerhalb von TLS.</string>
     <string name="not_editable_title">Dieser Server kann hier nicht bearbeitet werden</string>

@@ -22,7 +22,8 @@ lets any app on the device learn the VPN's exit IP. KVN exists to not do that.
   reaches the local ISP in plaintext. DoH URLs must be IP-based.
 - Prefer VLESS + TLS/REALITY with `vision: true`.
 - Supported protocols: VLESS (+REALITY), Hysteria2, AmneziaWG 2.0/3.0/3.1,
-  Shadowsocks 2022 (`2022-blake3-*` only), NaiveProxy, mieru, WireGuard, SSTP.
+  Shadowsocks 2022 (`2022-blake3-*` only), NaiveProxy, mieru, WireGuard, SSTP,
+  OpenConnect.
   VMess and Trojan were removed as structurally unviable — do not reintroduce
   them without revisiting that decision.
 - Never invent a shoes config field. shoes refuses unknown fields, so check a

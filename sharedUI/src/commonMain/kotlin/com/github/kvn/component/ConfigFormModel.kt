@@ -4,12 +4,14 @@ import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
+import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.isValidPortSpec
+import com.github.kvn.engine.parseOpenConnectUrl
 import com.github.kvn.engine.parseSstpUrl
 import com.github.kvn.engine.percentEncode
 
@@ -38,6 +40,7 @@ internal enum class FormProtocol(
     NAIVEPROXY("NaiveProxy", DEFAULT_TLS_PORT),
     MIERU("mieru", DEFAULT_TLS_PORT),
     SSTP("SSTP", SstpConfig.DEFAULT_PORT),
+    OPENCONNECT("OpenConnect", OpenConnectConfig.DEFAULT_PORT),
 }
 
 /** How the outer layer of a VLESS connection is secured. */
@@ -71,6 +74,7 @@ internal fun ServerConfig.formProtocol(): FormProtocol =
         is NaiveProxyConfig -> FormProtocol.NAIVEPROXY
         is MieruConfig -> FormProtocol.MIERU
         is SstpConfig -> FormProtocol.SSTP
+        is OpenConnectConfig -> FormProtocol.OPENCONNECT
     }
 
 /** Everything the form collects, in one place so link building stays testable. */
@@ -93,14 +97,18 @@ internal data class FormInput(
     val portHopping: String = "",
     /** Hysteria2: skip certificate verification. Maps to `verify = !insecure`. */
     val insecure: Boolean = false,
-    /** NaiveProxy / mieru / SSTP account name; all three are username:password protocols. */
+    /** NaiveProxy / mieru / SSTP / OpenConnect account name: all username:password protocols. */
     val username: String = "",
-    /** SSTP: SHA-256 certificate fingerprints, comma-separated. Blank verifies the chain. */
+    /** SSTP, OpenConnect: SHA-256 certificate fingerprints, comma-separated. Blank verifies the chain. */
     val certificatePin: String = "",
-    /** SSTP: a Keenetic camouflage secret, or the whole address the router shows. */
+    /** SSTP, OpenConnect: a camouflage secret, or the whole address the server shows. */
     val camouflageSecret: String = "",
     /** SSTP: allow PAP after MS-CHAPv2. */
     val allowPap: Boolean = false,
+    /** OpenConnect: the group to pick when the server offers a choice. Blank takes its first. */
+    val ocGroup: String = "",
+    /** OpenConnect: where the login is posted. Blank is `/`. */
+    val ocPath: String = "",
 )
 
 /**
@@ -116,23 +124,38 @@ internal fun FormInput.isComplete(): Boolean {
     if (name.isBlank() || host.isBlank()) return false
     return when (protocol) {
         FormProtocol.VLESS -> vlessComplete()
-        FormProtocol.HYSTERIA2 ->
-            password.isNotBlank() &&
-                (portHopping.isBlank() || isValidPortSpec(portHopping.trim()))
+        FormProtocol.HYSTERIA2 -> hysteria2Complete()
         FormProtocol.SHADOWSOCKS -> ssPassword.isNotBlank() && ssMethod.isNotBlank()
         FormProtocol.NAIVEPROXY, FormProtocol.MIERU ->
             username.isNotBlank() && password.isNotBlank()
-        // SstpConfig checks what shoes would refuse; a link it refuses would
-        // be saved as an entry that never parses. The link checked is the
-        // one Save writes. A field the form marks holds Save too, whatever
-        // the link would carry: an empty pin is written as `pin=`, which
-        // reads back as no pin.
         FormProtocol.SSTP ->
             sstpInvalidFields().isEmpty() && runCatching { parseSstpUrl(toShareLink()) }.isSuccess
+        FormProtocol.OPENCONNECT -> openConnectComplete()
         // Served by WireGuardFormInput; this input never carries their fields.
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> false
     }
 }
+
+/**
+ * SstpConfig and OpenConnectConfig check what shoes would refuse; a link
+ * they refuse would be saved as an entry that never parses. The link
+ * checked is the one Save writes. A field the form marks holds Save too,
+ * whatever the link would carry: an empty pin is written as `pin=`, which
+ * reads back as no pin.
+ *
+ * OpenConnect's link also has a path, so an address typed with one —
+ * `vpn.example.org/group`, the way AnyConnect profiles often name a group —
+ * still parses, as a different server: the typed port lost and the path
+ * `/group:4443`. So the link must read back as the host and port typed.
+ */
+private fun FormInput.openConnectComplete(): Boolean =
+    openConnectInvalidFields().isEmpty() &&
+        runCatching { parseOpenConnectUrl(toShareLink()) }
+            .getOrNull()
+            ?.let { it.host == host.trim().removeSurrounding("[", "]") && it.port == port } == true
+
+private fun FormInput.hysteria2Complete(): Boolean =
+    password.isNotBlank() && (portHopping.isBlank() || isValidPortSpec(portHopping.trim()))
 
 private fun FormInput.vlessComplete(): Boolean =
     uuid.isNotBlank() &&
@@ -153,27 +176,7 @@ internal fun FormInput.toShareLink(): String {
     val tag = name.replace("#", "").trim()
     val authority = "${host.trim()}:$port"
     return when (protocol) {
-        FormProtocol.VLESS -> {
-            val params =
-                buildList {
-                    when (vlessSecurity) {
-                        VlessSecurity.NONE -> add("security" to "none")
-                        VlessSecurity.TLS -> add("security" to "tls")
-                        VlessSecurity.REALITY -> {
-                            add("security" to "reality")
-                            add("pbk" to realityPublicKey.trim())
-                            add("sid" to realityShortId.trim())
-                        }
-                    }
-                    if (sni.isNotBlank()) add("sni" to sni.trim())
-                    // Vision is an XTLS flow, meaningless without a TLS-family outer
-                    // layer, and shoes only honours it there.
-                    if (vision && vlessSecurity != VlessSecurity.NONE) {
-                        add("flow" to "xtls-rprx-vision")
-                    }
-                }
-            "vless://${uuid.trim()}@$authority?${params.toQuery()}#$tag"
-        }
+        FormProtocol.VLESS -> vlessLink(authority, tag)
         FormProtocol.HYSTERIA2 -> hysteria2Link(tag)
         FormProtocol.SHADOWSOCKS -> {
             val userInfo = "$ssMethod:${ssPassword.trim()}"
@@ -195,9 +198,35 @@ internal fun FormInput.toShareLink(): String {
             "mierus://${percentEncode(username.trim())}:${percentEncode(password.trim())}" +
                 "@${host.trim()}?port=$port&protocol=TCP#$tag"
         FormProtocol.SSTP -> sstpLink(tag)
+        FormProtocol.OPENCONNECT -> openConnectLink(tag)
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG ->
             error("Tunnel configs serialise through WireGuardFormInput.toConfText()")
     }
+}
+
+private fun FormInput.vlessLink(
+    authority: String,
+    tag: String,
+): String {
+    val params =
+        buildList {
+            when (vlessSecurity) {
+                VlessSecurity.NONE -> add("security" to "none")
+                VlessSecurity.TLS -> add("security" to "tls")
+                VlessSecurity.REALITY -> {
+                    add("security" to "reality")
+                    add("pbk" to realityPublicKey.trim())
+                    add("sid" to realityShortId.trim())
+                }
+            }
+            if (sni.isNotBlank()) add("sni" to sni.trim())
+            // Vision is an XTLS flow, meaningless without a TLS-family outer
+            // layer, and shoes only honours it there.
+            if (vision && vlessSecurity != VlessSecurity.NONE) {
+                add("flow" to "xtls-rprx-vision")
+            }
+        }
+    return "vless://${uuid.trim()}@$authority?${params.toQuery()}#$tag"
 }
 
 private fun FormInput.hysteria2Link(tag: String): String {

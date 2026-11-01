@@ -109,6 +109,7 @@ fun ConfigForm(
         when (state.protocol) {
             FormProtocol.VLESS, FormProtocol.HYSTERIA2, FormProtocol.SHADOWSOCKS,
             FormProtocol.NAIVEPROXY, FormProtocol.MIERU, FormProtocol.SSTP,
+            FormProtocol.OPENCONNECT,
             -> {
                 IdentityFields(state)
                 when (state.protocol) {
@@ -119,6 +120,7 @@ fun ConfigForm(
                     FormProtocol.MIERU ->
                         UsernameField(state, stringResource(Res.string.mieru_username_supporting))
                     FormProtocol.SSTP -> SstpFields(state)
+                    FormProtocol.OPENCONNECT -> OpenConnectFields(state)
                     else -> VlessFields(state)
                 }
                 SaveButton(saveLabel, state, initial, onSave)
@@ -181,7 +183,9 @@ private fun RowScope.CredentialField(state: ConfigFormState) {
                 label = stringResource(Res.string.uuid_hint),
                 modifier = fieldModifier,
             )
-        FormProtocol.HYSTERIA2, FormProtocol.NAIVEPROXY, FormProtocol.MIERU, FormProtocol.SSTP ->
+        FormProtocol.HYSTERIA2, FormProtocol.NAIVEPROXY, FormProtocol.MIERU, FormProtocol.SSTP,
+        FormProtocol.OPENCONNECT,
+        ->
             FormField(
                 value = state.password,
                 onValueChange = { state.password = it },
@@ -189,8 +193,12 @@ private fun RowScope.CredentialField(state: ConfigFormState) {
                 modifier = fieldModifier,
                 secret = true,
                 isError =
-                    state.protocol == FormProtocol.SSTP &&
-                        SstpField.PASSWORD in state.toInput().sstpInvalidFields(),
+                    when (state.protocol) {
+                        FormProtocol.SSTP -> SstpField.PASSWORD in state.toInput().sstpInvalidFields()
+                        FormProtocol.OPENCONNECT ->
+                            OpenConnectField.PASSWORD in state.toInput().openConnectInvalidFields()
+                        else -> false
+                    },
             )
         FormProtocol.SHADOWSOCKS ->
             FormField(

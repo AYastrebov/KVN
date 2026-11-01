@@ -3,6 +3,7 @@ package com.github.kvn.component
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
+import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.parseShareLink
 import kotlin.test.Test
@@ -70,5 +71,27 @@ class ConfigFormStateTest {
         val reparsed = assertIs<SstpConfig>(parseShareLink(state.toInput().toShareLink()))
 
         assertEquals(config.copy(tag = "Office"), reparsed)
+    }
+
+    @Test
+    fun openConnectSeedsAndRoundTrips() {
+        val config =
+            OpenConnectConfig(
+                username = "alice",
+                password = "pw",
+                host = "vpn.example.org",
+                group = "Route all",
+                path = "/staff",
+                sni = "office.example.org",
+                certificatePins = listOf("ab".repeat(32)),
+                camouflageSecret = "0123abcd",
+            )
+
+        val state = ConfigFormState(FormProtocol.OPENCONNECT, config, "Office")
+        val reparsed = assertIs<OpenConnectConfig>(parseShareLink(state.toInput().toShareLink()))
+
+        assertEquals(config.copy(tag = "Office"), reparsed)
+        // The default path seeds an empty field, not "/".
+        assertEquals("", ConfigFormState(FormProtocol.OPENCONNECT, config.copy(path = "/"), "O").ocPath)
     }
 }
