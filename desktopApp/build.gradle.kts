@@ -159,6 +159,10 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "KVN"
+            // The publisher Windows shows in Settings → Apps, and the
+            // registry key the MSI writes under (`Software\KVN\KVN`). Left
+            // unset it was "Unknown".
+            vendor = "KVN"
             // KVN's version and build number, the same on every platform
             // (the `com.github.kvn.version` plugin, docs/build.md "Versions").
             packageVersion = kvnVersion.get().version
@@ -197,6 +201,18 @@ compose.desktop {
                 // MAJOR.MINOR.BUILD: Windows compares only these and upgrades
                 // only to a higher one, so the third is the build number.
                 msiPackageVersion = kvnVersion.get().msiVersion
+                // A Start-menu entry and a desktop shortcut. jpackage makes
+                // neither by default, and without them an installed KVN could
+                // only be started by finding KVN.exe under Program Files.
+                menu = true
+                menuGroup = "KVN"
+                shortcut = true
+                // Pinned, because jpackage derives its default from the vendor
+                // and the name, and an MSI only upgrades one with the same
+                // code: setting `vendor` above would otherwise have orphaned
+                // every installed MSI. This is the code those carried
+                // (`Unknown` + `KVN`), read off KVN-0.4.404.msi.
+                upgradeUuid = "886D86DB-5D12-31EB-9263-659D35AB0CFE"
             }
             macOS {
                 iconFile.set(project.file("appIcons/MacosIcon.icns"))
