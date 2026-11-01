@@ -4,7 +4,7 @@ Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
 Each section carries its own status note; **KVN pins shoes 0.9.3** as of
 2026-11-01, and only §8 to §10, §12 and §13 have been measured against a
-recent release (0.8.2, 0.8.3 and 0.9.2).
+recent release (0.8.2, 0.8.3, 0.9.2, and §12 again on 0.9.3).
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
 > fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
@@ -52,7 +52,11 @@ path, since only the accepted connection can tell.
 > then drops the server, so the revert runs with KVN open; the Windows
 > `install` waits the longer of the start and stop hints plus 10 s. KVN's
 > MSI and Linux packages still close KVN first, which costs nothing and
-> spares the 2 s. Not yet observed from KVN on 0.9.3.
+> spares the 2 s. Observed on Fedora 44 on 2026-11-01: with KVN open and
+> connected over AmneziaWG, `systemctl restart shoesd` logged "open streams
+> did not end within 2s of the stop; dropping them" 2.00 s after SIGTERM,
+> the session reverted, and the unit stopped cleanly 2.05 s after the
+> signal, with routes, v6 routes and DNS as before the connect.
 
 `service::serve` ran tonic's `serve_with_incoming_shutdown`, whose graceful
 shutdown stops accepting and then waits for every connection to finish.
