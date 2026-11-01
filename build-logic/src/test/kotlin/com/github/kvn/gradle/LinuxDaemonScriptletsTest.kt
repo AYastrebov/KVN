@@ -38,7 +38,7 @@ class LinuxDaemonScriptletsTest {
     private val noSystemd = ScriptletHost(dir.resolve("no-such-dir").path, procDir.path)
 
     private val canRun = File("/bin/sh").canExecute() && File("/proc/self").isDirectory
-    private val spawned = mutableListOf<Long>()
+    private val spawned = mutableListOf<Process>()
 
     init {
         val bin = dir.resolve("bin").apply { mkdirs() }
@@ -73,30 +73,30 @@ class LinuxDaemonScriptletsTest {
 
     @AfterTest
     fun cleanUp() {
-        spawned.forEach { pid -> ProcessHandle.of(pid).ifPresent { it.destroyForcibly() } }
+        spawned.forEach { it.destroyForcibly() }
         dir.deleteRecursively()
     }
 
     /**
-     * Starts a process and lists it in [procDir] as [name]. Double-forked, so
-     * its parent is the system's reaper rather than this JVM, as a real KVN's
-     * is. [ignoreTerm] makes it outlive SIGTERM: an ignored signal stays
-     * ignored across `exec`.
+     * Starts a process and lists it in [procDir] as [name]. A direct child of
+     * this JVM (`exec sleep`), so Java's process reaper collects it the moment
+     * it dies. An orphan would rely on the host's init to reap it, and in a
+     * container whose init does not, a closed KVN stays a zombie that `kill -0`
+     * still finds. [ignoreTerm] makes it outlive SIGTERM: an ignored signal
+     * stays ignored across `exec`.
      */
     private fun fakeKvn(
         name: String = "KVN",
         ignoreTerm: Boolean = false,
     ): Long {
         val trap = if (ignoreTerm) "trap '' TERM; " else ""
-        val parent = ProcessBuilder("/bin/sh", "-c", "${trap}sleep 300 >/dev/null 2>&1 & echo \$!").start()
-        val pid =
-            parent.inputStream
-                .bufferedReader()
-                .readLine()
-                .trim()
-                .toLong()
-        parent.waitFor()
-        spawned += pid
+        val process =
+            ProcessBuilder("/bin/sh", "-c", "${trap}exec sleep 300")
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
+        val pid = process.pid()
+        spawned += process
         procDir
             .resolve("$pid")
             .apply { mkdirs() }
