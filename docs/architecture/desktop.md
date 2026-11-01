@@ -295,11 +295,16 @@ and removing KVN left a root service running from `/usr/local/libexec/shoesd`.
 - **Nothing fails the package:** every line is the condition of an `if` or
   ends in `||`, under jpackage's `set -e`.
 - **Nothing runs without systemd** (`/run/systemd/system`), so `dnf
-  --installroot`, `debootstrap` and image builds still install KVN.
+  --installroot`, `debootstrap` and image builds still install KVN — and
+  closing KVN is behind the same check, since a chroot with the host's
+  `/proc` mounted would otherwise end the host's KVN.
 - **KVN is closed first,** for the reason the MSI closes it: a running KVN
   holds the daemon's status streams open (`docs/shoes-upstream-issues.md`
-  §12), and an upgrade would swap jars under a live JVM. The jpackage
-  launcher runs the JVM in its own process, so the name to match is `KVN`.
+  §12), and an upgrade would swap jars under a live JVM. `shoesd install`
+  closes it again right before it runs, because dpkg can configure a package
+  long after unpacking it (`dpkg --unpack`, `dpkg --configure -a`). The
+  jpackage launcher runs the JVM in its own process, so the name to match is
+  `KVN`.
 - An upgrade of KVN is an upgrade of the daemon, and drops a live tunnel, as
   on Windows. A removal stops the unit first, so the daemon reverts its routes
   and DNS on SIGTERM. The saved servers in `~/.config/kvn` stay.

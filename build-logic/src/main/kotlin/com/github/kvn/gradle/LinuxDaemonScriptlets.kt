@@ -41,6 +41,13 @@ internal object LinuxDaemonScriptlets {
     const val CLOSE_GRACE_SECONDS = 5
 
     /**
+     * Present only while systemd is the running service manager
+     * (`sd_booted(3)`). Every block checks it first; a parameter only so the
+     * tests can run both answers on any host.
+     */
+    const val SYSTEMD_RUNTIME_DIR = "/run/systemd/system"
+
+    /**
      * The group whose members may reach the daemon's control socket.
      *
      * `shoesd install` works it out from `PKEXEC_UID` or `SUDO_UID`, and a
@@ -67,8 +74,16 @@ internal object LinuxDaemonScriptlets {
      * matches command lines — a shell running this script among them. A
      * missing `pkill` (a minimal Debian has no procps) closes nothing and
      * carries on, like any other failure here.
+     *
+     * Behind the systemd check like the daemon's lines: a chroot or `dnf
+     * --installroot` with the host's `/proc` mounted sees the *host's*
+     * processes, and upgrading the image's KVN would end the host's.
      */
-    fun closeKvn(): String =
+    fun closeKvn(systemdDir: String = SYSTEMD_RUNTIME_DIR): String =
+        "if [ -d ${shQuote(systemdDir)} ]; then\n${indent(endKvn(), "  ")}\nfi"
+
+    /** [closeKvn]'s body, unguarded. */
+    private fun endKvn(): String =
         """
         if pkill -TERM -x KVN 2>/dev/null; then
           for _ in ${(1..CLOSE_GRACE_SECONDS).joinToString(" ")}; do
@@ -84,26 +99,37 @@ internal object LinuxDaemonScriptlets {
      * running daemon `shoesd install` stops it — reverting its session —
      * replaces the binary and starts it again, so upgrading KVN upgrades the
      * daemon too and the app never has to offer the update afterwards.
+     *
+     * KVN is closed again first, right before: the close before the files
+     * were replaced can be long past. dpkg can unpack a package and configure
+     * it later (`dpkg --unpack`, or an interrupted run finished by `dpkg
+     * --configure -a`), and a KVN started in between would hold the daemon's
+     * streams open while `install` restarts it (§12).
      */
     fun installDaemon(
         daemonPath: String,
         format: String,
+        systemdDir: String = SYSTEMD_RUNTIME_DIR,
     ): String =
-        """
-        if [ -d /run/systemd/system ] && [ -x ${shQuote(daemonPath)} ]; then
-          ${shQuote(daemonPath)} install --group ${group(format)} ||
-            echo "KVN: shoesd was not installed; KVN will offer to install it when it starts" >&2
-        fi
-        """.trimIndent()
+        "if [ -d ${shQuote(systemdDir)} ] && [ -x ${shQuote(daemonPath)} ]; then\n" +
+            indent(endKvn(), "  ") + "\n" +
+            """
+            |  ${shQuote(daemonPath)} install --group ${group(format)} ||
+            |    echo "KVN: shoesd was not installed; KVN will offer to install it when it starts" >&2
+            |fi
+            """.trimMargin()
 
     /**
      * Stops the daemon — SIGTERM, so it reverts its routes and DNS by the
      * path a shutdown takes — and deletes its unit and binary. Run while the
      * package's copy still exists, before its files are removed.
      */
-    fun uninstallDaemon(daemonPath: String): String =
+    fun uninstallDaemon(
+        daemonPath: String,
+        systemdDir: String = SYSTEMD_RUNTIME_DIR,
+    ): String =
         """
-        if [ -d /run/systemd/system ] && [ -x ${shQuote(daemonPath)} ]; then
+        if [ -d ${shQuote(systemdDir)} ] && [ -x ${shQuote(daemonPath)} ]; then
           ${shQuote(daemonPath)} uninstall ||
             echo "KVN: shoesd was not fully removed; see journalctl -u shoesd" >&2
         fi
@@ -124,11 +150,19 @@ internal object LinuxDaemonScriptlets {
      *    the install. `%posttrans` takes no argument, so it also runs on a
      *    reinstall, which reinstalls the daemon from the package's copy: wanted.
      */
-    fun rpm(daemonPath: String): RpmScriptlets =
+    fun rpm(
+        daemonPath: String,
+        systemdDir: String = SYSTEMD_RUNTIME_DIR,
+    ): RpmScriptlets =
         RpmScriptlets(
-            pre = block("""if [ "$1" -ge 2 ]; then""", closeKvn()),
-            preun = block("""if [ "$1" = 0 ]; then""", closeKvn(), uninstallDaemon(daemonPath)),
-            posttrans = "$MARKER\n${installDaemon(daemonPath, "rpm")}",
+            pre = block("""if [ "$1" -ge 2 ]; then""", closeKvn(systemdDir)),
+            preun =
+                block(
+                    """if [ "$1" = 0 ]; then""",
+                    closeKvn(systemdDir),
+                    uninstallDaemon(daemonPath, systemdDir),
+                ),
+            posttrans = "$MARKER\n${installDaemon(daemonPath, "rpm", systemdDir)}",
         )
 
     /**
@@ -143,13 +177,21 @@ internal object LinuxDaemonScriptlets {
      *    removal fails after `prerm remove` — the daemon that prerm uninstalled
      *    comes back with the package, as the MSI's rollback puts it back.
      */
-    fun deb(daemonPath: String): DebScriptlets =
+    fun deb(
+        daemonPath: String,
+        systemdDir: String = SYSTEMD_RUNTIME_DIR,
+    ): DebScriptlets =
         DebScriptlets(
-            preinst = block("""if [ "$1" = upgrade ]; then""", closeKvn()),
-            prerm = block("""if [ "$1" = remove ]; then""", closeKvn(), uninstallDaemon(daemonPath)),
+            preinst = block("""if [ "$1" = upgrade ]; then""", closeKvn(systemdDir)),
+            prerm =
+                block(
+                    """if [ "$1" = remove ]; then""",
+                    closeKvn(systemdDir),
+                    uninstallDaemon(daemonPath, systemdDir),
+                ),
             postinst =
                 "$MARKER\ncase \"$1\" in\n  configure|abort-remove)\n" +
-                    indent(installDaemon(daemonPath, "deb"), "    ") + "\n    ;;\nesac",
+                    indent(installDaemon(daemonPath, "deb", systemdDir), "    ") + "\n    ;;\nesac",
         )
 
     /**
@@ -186,17 +228,17 @@ internal object LinuxDaemonScriptlets {
             "cat ${shQuote(posttrans)}\n"
 
     private const val DEB_ANCHOR = "package_type=deb"
-
-    private fun block(
-        condition: String,
-        vararg body: String,
-    ): String = "$MARKER\n$condition\n" + body.joinToString("\n") { indent(it, "  ") } + "\nfi"
-
-    private fun indent(
-        text: String,
-        by: String,
-    ): String = text.lines().joinToString("\n") { by + it }
 }
+
+private fun block(
+    condition: String,
+    vararg body: String,
+): String = "${LinuxDaemonScriptlets.MARKER}\n$condition\n" + body.joinToString("\n") { indent(it, "  ") } + "\nfi"
+
+private fun indent(
+    text: String,
+    by: String,
+): String = text.lines().joinToString("\n") { by + it }
 
 /** The rpm's scriptlet bodies; see [LinuxDaemonScriptlets.rpm]. `%posttrans` comes with no section header. */
 internal data class RpmScriptlets(
