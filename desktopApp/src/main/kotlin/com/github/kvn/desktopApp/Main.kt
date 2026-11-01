@@ -31,6 +31,7 @@ import com.github.kvn.desktopApp.daemon.reportInstallFailure
 import com.github.kvn.desktopApp.daemon.shouldLookForUpdate
 import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
+import com.github.kvn.desktopApp.tray.IndicatorAction
 import com.github.kvn.desktopApp.tray.StatusIndicatorHost
 import com.github.kvn.desktopApp.tray.setUpIndicator
 import com.github.kvn.desktopApp.vpn.DesktopPaths
@@ -213,6 +214,12 @@ private fun probeDaemon(): RunningDaemon? =
     }.onFailure { log.w(it) { "Could not open the daemon socket to ask its version" } }
         .getOrNull()
 
+/** Install first, then update: an update is only offered over a daemon that is there. */
+private fun offerDaemonSetup(osName: String) {
+    offerDaemonInstall(osName)
+    offerDaemonUpdate(osName)
+}
+
 /**
  * Offers to update an older installed daemon to the bundled one, and blocks on
  * it, for the reason [offerDaemonInstall] blocks: the engine is chosen from
@@ -304,13 +311,15 @@ private fun offerDaemonInstall(osName: String) {
 
 fun main() {
     val paths = DesktopPaths.forCurrentUser().ensureExists()
+    // Before anything slow or visible: a second launch only asks the first
+    // to come forward, and must not offer an install or touch the daemon.
+    val instance = SingleInstance.acquire(paths.root.toString()) ?: return
     val store = LogFileStore(paths.logDir)
     // Process-lifetime scope: the app has no shutdown hook to run, and the JVM
     // process exiting (window close → exitApplication) tears this down with it.
     val scope = appScope()
     val osName = System.getProperty("os.name").orEmpty()
-    offerDaemonInstall(osName)
-    offerDaemonUpdate(osName)
+    offerDaemonSetup(osName)
     val engine =
         selectEngine(
             osName = osName,
@@ -334,6 +343,7 @@ fun main() {
             scope,
             helperRemovable = engine is ShoesDaemonEngine && DaemonPaths.bundledBinary() != null,
         )
+    instance.onActivation { indicator.controller.onAction(IndicatorAction.OPEN) }
 
     application {
         indicator.controller.exit = ::exitApplication

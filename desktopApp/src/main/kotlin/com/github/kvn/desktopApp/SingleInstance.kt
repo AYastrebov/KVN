@@ -1,0 +1,154 @@
+package com.github.kvn.desktopApp
+
+import co.touchlab.kermit.Logger
+import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.ClosedWatchServiceException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.nio.file.StandardWatchEventKinds
+import java.nio.file.WatchService
+
+/**
+ * One KVN per user: a second launch brings the first one's window forward
+ * and exits, instead of opening a second copy.
+ *
+ * KVN takes a few seconds to show its window, and a second click on the
+ * Start-menu entry meanwhile used to open a second full copy — a second
+ * controller watching the same daemon, a second tray icon, two windows that
+ * could each start or stop the one tunnel. The first beta install did exactly
+ * that.
+ *
+ * The first copy holds an OS lock on [LOCK_FILE] in the user's KVN directory;
+ * the OS releases it when the process ends however it ends, so a killed KVN
+ * leaves nothing stale behind. A later copy that cannot take the lock touches
+ * [ACTIVATE_FILE] beside it and exits, and the first copy, watching that
+ * directory, opens its window. A file rather than a socket because KVN never
+ * opens a listener of any kind — the property it exists for.
+ */
+class SingleInstance private constructor(
+    private val dir: Path,
+    /** Held for the life of the process; null for a claim granted without a lock. */
+    @Suppress("unused") private val lock: FileLock?,
+) {
+    /**
+     * Calls [onActivated] from a daemon thread each time a later launch asks
+     * for this copy's window. Never returns an error: a directory that cannot
+     * be watched costs only the window coming forward, so it is logged.
+     */
+    fun onActivation(onActivated: () -> Unit) {
+        val watcher = newWatcher()
+        if (watcher != null) {
+            val thread = Thread({ watch(watcher, onActivated) }, "kvn-single-instance")
+            thread.isDaemon = true
+            thread.start()
+        }
+    }
+
+    private fun newWatcher(): WatchService? =
+        try {
+            val watcher = dir.fileSystem.newWatchService()
+            dir.register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY)
+            watcher
+        } catch (e: IOException) {
+            log.w(e) { "cannot watch $dir; a second launch will not bring this window forward" }
+            null
+        }
+
+    private fun watch(
+        watcher: WatchService,
+        onActivated: () -> Unit,
+    ) {
+        try {
+            while (!Thread.currentThread().isInterrupted) {
+                val key = watcher.take()
+                val asked = key.pollEvents().any { (it.context() as? Path)?.toString() == ACTIVATE_FILE }
+                key.reset()
+                if (asked) onActivated()
+            }
+        } catch (_: InterruptedException) {
+            // The JVM is exiting.
+        } catch (_: ClosedWatchServiceException) {
+            // Likewise.
+        }
+    }
+
+    companion object {
+        const val LOCK_FILE = "instance.lock"
+        const val ACTIVATE_FILE = "activate"
+
+        private val log = Logger.withTag("KVN/Desktop/Instance")
+
+        /**
+         * This process's claim to be the one KVN in [dir], or null when
+         * another copy holds it — in which case that copy has been asked to
+         * show its window, and the caller should exit.
+         *
+         * A lock that cannot be attempted at all (an unwritable directory) is
+         * not a reason to refuse to start: the claim is granted unlocked,
+         * which is what KVN did before this existed.
+         */
+        fun acquire(dir: String): SingleInstance? = acquire(Path.of(dir))
+
+        fun acquire(dir: Path): SingleInstance? =
+            when (val attempt = tryLock(dir)) {
+                is Attempt.Held -> SingleInstance(dir, attempt.lock).also { held = it }
+                Attempt.Taken -> null.also { askForWindow(dir) }
+                Attempt.Unavailable -> SingleInstance(dir, lock = null)
+            }
+
+        private sealed interface Attempt {
+            /** This process holds the lock. */
+            data class Held(
+                val lock: FileLock,
+            ) : Attempt
+
+            /** Another KVN holds it. */
+            data object Taken : Attempt
+
+            /** No lock could be attempted; see [acquire]. */
+            data object Unavailable : Attempt
+        }
+
+        private fun tryLock(dir: Path): Attempt {
+            val channel =
+                try {
+                    FileChannel.open(dir.resolve(LOCK_FILE), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+                } catch (e: IOException) {
+                    log.w(e) { "cannot open the instance lock in $dir; not guarding against a second copy" }
+                    null
+                } ?: return Attempt.Unavailable
+            return try {
+                channel.tryLock()?.let(Attempt::Held) ?: Attempt.Taken.also { channel.close() }
+            } catch (_: OverlappingFileLockException) {
+                // Held by this same JVM: another claim in-process, as in tests.
+                channel.close()
+                Attempt.Taken
+            } catch (e: IOException) {
+                log.w(e) { "cannot lock $dir/$LOCK_FILE; not guarding against a second copy" }
+                channel.close()
+                Attempt.Unavailable
+            }
+        }
+
+        /**
+         * Keeps the claim reachable for the life of the process. A caller's
+         * local stops counting once the JIT sees it unused, and a collected
+         * channel is a closed one -- a released lock, while KVN still runs.
+         */
+        @Volatile
+        private var held: SingleInstance? = null
+
+        private fun askForWindow(dir: Path) {
+            try {
+                Files.writeString(dir.resolve(ACTIVATE_FILE), System.nanoTime().toString())
+                log.i { "KVN is already running; asked it to show its window" }
+            } catch (e: IOException) {
+                log.w(e) { "KVN is already running, and could not be asked to show its window" }
+            }
+        }
+    }
+}
