@@ -269,6 +269,64 @@ before this still loses the entry once — `sudo xdg-desktop-menu install
 /opt/kvn/lib/kvn-KVN.desktop` puts it back. A `.deb` needs no guard: dpkg
 runs the old `prerm` before the new `postinst`.
 
+### The Windows installer
+
+The MSI is per-machine (`ALLUSERS=1`, `%ProgramFiles%\KVN`), so installing,
+upgrading and removing it are each one UAC prompt — the installer's own.
+Measured end to end on Windows 11 on 2026-11-01
+(`docs/superpowers/plans/notes/2026-11-01-windows-installer-run.md`).
+
+jpackage's MSI only copies files, so `AddDaemonServiceToMsi` finalizes
+`packageMsi`/`packageReleaseMsi` and adds custom actions to the finished MSI
+database, the Windows counterpart of the Linux round trip above. The
+template overrides jpackage supports have nowhere to go — Compose hands
+jpackage a `--resource-dir` it manages itself — and an MSI is a database
+`WindowsInstaller.Installer` can edit in place, so nothing is unpacked:
+
+- **`shoesd install`** after `InstallFiles`, on install, repair and the new
+  side of an upgrade: deferred, without impersonation (so as LocalSystem),
+  from the bundled `app\resources\shoesd.exe`. The app's own install prompt
+  stays, for a machine where this failed; on a normal install it never
+  appears. An upgrade of KVN is an upgrade of the daemon, and drops a live
+  tunnel, since `install` stops the old service.
+- **`shoesd uninstall`** before `RemoveFiles`, on a real removal only — not
+  on the old side of an upgrade (`UPGRADINGPRODUCTCODE`). Before it, removing
+  KVN from Settings left the LocalSystem service running from
+  `%ProgramFiles%\shoesd` with nothing on the machine offering to remove it.
+  `uninstall` reverts a live or crashed session from its record, so a removal
+  with the tunnel up leaves routes, NRPT and adapter DNS exactly as before.
+  `%APPDATA%\KVN` stays: a reinstall keeps the saved servers.
+- **Close KVN** before `RemoveExistingProducts`, on a repair, removal or
+  upgrade: WiX's `WixQuietExec` (the `WixCA` binary jpackage's MSI already
+  carries, so no console window flashes) runs `Stop-Process` on the user's
+  `KVN.exe`. Restart Manager asks a running KVN to close, and KVN does not —
+  a close request hides it to the tray — so an upgrade stopped at "unable to
+  automatically close all requested applications", and continuing past it
+  queued the old version's files for deletion at reboot *by the paths the new
+  version had just installed to*: after the reboot 191 of 193 jars were gone
+  and KVN would not start. A running KVN also holds the daemon's status
+  streams open, which keeps a stop pending past `shoesd install`'s wait
+  until shoes bounds it (`docs/shoes-upstream-issues.md` §12).
+
+All three ignore their exit codes, so a daemon that will not install never
+rolls back the app, and one that will not uninstall never makes KVN
+impossible to remove. The shortcuts (`menu`, `shortcut`), the publisher
+(`vendor`) and the upgrade code are plain Compose settings in
+`desktopApp/build.gradle.kts`; the upgrade code is pinned, because jpackage
+derives its default from the vendor and setting a vendor would otherwise
+have orphaned every installed MSI.
+
+A second launch of KVN brings the first one's window forward and exits
+(`SingleInstance`): KVN takes seconds to show its window, and a second click
+on the Start-menu entry used to open a second full copy on the same daemon.
+The first copy holds an OS lock on `instance.lock` in the user's KVN
+directory, and a later one touches `activate` beside it — a file, not a
+socket, because KVN opens no listener of any kind.
+
+The installer is unsigned: SmartScreen warns on first run ("Windows protected
+your PC" → More info → Run anyway) and UAC names an unknown publisher.
+Signing needs a certificate the project does not have.
+
 A build on macOS, Linux or Windows fails rather than producing a daemon-less
 artifact: without `shoesd` the installed app offers no install and quietly
 runs `SimulatedEngine`, which reports Connected and tunnels nothing. On
