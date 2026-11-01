@@ -300,6 +300,20 @@ daemon that owns a real tunnel device instead.
 - [x] The Windows client against the released `shoesd.exe` (0.8.1), not only
       a tonic server: an unelevated administrator, whose Administrators SID is
       deny-only, is admitted, and the socket's `AU` ACE is all the connect needs
+- [x] **Windows installer for beta testers (2026-11-01):** the MSI installs,
+      updates and removes the `shoesd` service itself (one UAC prompt), closes
+      a running KVN before an upgrade or removal, and adds Start-menu and
+      desktop shortcuts under publisher KVN; a second launch brings KVN
+      forward. Install, upgrade over a running KVN and uninstall measured end
+      to end. `docs/superpowers/plans/notes/2026-11-01-windows-installer-run.md`,
+      tester guide `docs/windows-beta-testers.md`
+- [ ] A shoes release with the bounded stop (`docs/shoes-upstream-issues.md`
+      §12): until then a stop waits on any connected client, which still
+      bites the app's own "update the system helper" and Windows shutdown
+- [ ] Sign the MSI (and `shoesd.exe`): unsigned, SmartScreen warns and UAC
+      names no publisher. Needs a code-signing certificate
+- [ ] Windows standard (non-administrator) accounts: the daemon admits only
+      SYSTEM and Administrators, so such a user cannot connect
 
 ### UI improvements
 - [x] Navigation: server list → connect → settings → logs (`SettingsScreen`

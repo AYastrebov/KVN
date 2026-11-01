@@ -3,8 +3,8 @@
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
 Each section carries its own status note; **KVN pins shoes 0.9.2** as of
-2026-10-31, and only §8 to §10 have been measured against a recent release
-(0.8.2 and 0.8.3).
+2026-10-31, and only §8 to §10 and §12 have been measured against a recent
+release (0.8.2, 0.8.3 and 0.9.2).
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
 > fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
@@ -19,6 +19,41 @@ Peer for reproduction: `docker-amneziawg` (`ghcr.io/ayastrebov/docker-amneziawg`
 client on a Pixel 10 over WiFi.
 
 ---
+
+## 12. A stop waits forever on a client's open stream
+
+> **Open** (found 2026-11-01 against shoes 0.9.2 on Windows 11; fix proposed
+> on the shoes branch `shoesd-bounded-stop`). KVN works around the case it
+> hit — its MSI closes KVN before running `shoesd install` — but not the
+> others below.
+
+`service::serve` ran tonic's `serve_with_incoming_shutdown`, whose graceful
+shutdown stops accepting and then waits for every connection to finish.
+`WatchStatus`, `WatchStats` and `WatchLogs` never finish while their client
+lives, and the desktop app holds the first two for as long as it runs. The
+supervisor reverts the session only after `serve` returns, so with KVN open:
+
+- **Windows:** the SCM sees StopPending until it gives up. A KVN upgrade's
+  `shoesd install` waited 15 s for the old service and failed with exit 6,
+  "the shoesd service is StopPending, not Stopped, after 15s"; it went
+  through once KVN was closed. At system shutdown the SCM kills the process
+  instead, so the revert never runs, and the persistent NRPT rule lasts until
+  the next boot's recovery.
+- **macOS and Linux:** launchd and systemd end a SIGTERM that does not finish
+  with SIGKILL, skipping the revert the same way.
+- **Every platform:** the app's own "update the system helper" runs `shoesd
+  install` while KVN is connected to the daemon, which is exactly this case.
+
+A second, smaller mismatch: `install`'s wait for STOPPED (`SERVICE_WAIT`, 15 s)
+was shorter than the 20 s `STOP_HINT` the service gives the SCM, so it could
+fail on a stop still inside the budget the service had asked for.
+
+**Proposed fix:** a stop gives open streams a short grace period (2 s) and then
+drops the server. The connections close, the streams end at the client as a
+transport error (which clients already treat as the daemon going away), and
+the revert runs. `SERVICE_WAIT` becomes the longer of the start and stop
+hints plus 10 s. A test in `service.rs` holds a `WatchStatus` stream open
+across a stop.
 
 ## 11. SSTP: the `Host` header ignores `sni_hostname`
 

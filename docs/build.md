@@ -167,11 +167,13 @@ install over it as a downgrade: `sudo dnf downgrade ./kvn-0.4.0-*.rpm`,
 `sudo apt install --allow-downgrades ./kvn_0.4.0-*.deb`. Android needs nothing:
 its `versionCode` rises from 4 to the commit count. iOS has not shipped.
 
-The MSI's upgrade code is jpackage's default,
-which is derived from the vendor and app name if memory of the jpackage source
-serves; nobody has compared two MSIs' `UpgradeCode` yet, so pin
-`windows { upgradeUuid }` only after doing that, or an installed MSI will
-stop being upgradeable.
+The MSI's upgrade code is pinned in `desktopApp/build.gradle.kts`
+(`windows { upgradeUuid }`) to `886D86DB-5D12-31EB-9263-659D35AB0CFE`, the
+code jpackage derived for every MSI built before 2026-11-01 (vendor
+`Unknown`, name `KVN`). jpackage derives its default from the vendor, so
+setting `vendor = "KVN"` without the pin would have stopped every installed
+MSI from upgrading. Never change it: an MSI only upgrades one with the same
+code, so a different one installs beside the old KVN rather than over it.
 
 ## Dependency notes the catalog cannot say
 
