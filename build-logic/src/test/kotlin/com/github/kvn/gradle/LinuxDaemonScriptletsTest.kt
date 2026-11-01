@@ -6,57 +6,129 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
  * The maintainer scripts run once per install, upgrade and removal on a
- * tester's machine and nowhere else, so these run them here: with `pkill`,
- * `pgrep`, `sleep` and the daemon replaced by stubs that log what they were
- * asked to do. A wrong argument guard uninstalls the daemon in the middle of
- * an upgrade; a failed command under jpackage's `set -e` fails the package; a
- * missing close leaves the daemon's stop waiting on a running KVN.
+ * tester's machine and nowhere else, so these run them here. A wrong argument
+ * guard uninstalls the daemon in the middle of an upgrade; a failed command
+ * under jpackage's `set -e` fails the package; a missing close leaves the
+ * daemon's stop waiting on a running KVN.
  *
- * Skipped on a host with no `/bin/sh` (Windows). Whether systemd is running
- * is a directory the scripts are pointed at — [systemd], which exists, or
- * [noSystemd], which does not — so both answers run on any host.
+ * The machine is faked where it has to be and real where it can be:
+ *
+ *  - **systemd** is a directory the scripts are pointed at — [systemd], which
+ *    exists, or [noSystemd], which does not — so both answers run on any host.
+ *  - **KVN** is a real process ([fakeKvn]): a `sleep` this test starts, listed
+ *    under the name `KVN` in a fake `/proc` ([procDir]) that holds nothing
+ *    else. The scripts signal real pids, but only this test's.
+ *  - **the daemon** is a stub that logs its arguments and, given `WATCH_PID`,
+ *    whether that KVN was already gone when it ran.
+ *
+ * Skipped on a host with no `/bin/sh` or `/proc` (Windows, macOS).
  */
 class LinuxDaemonScriptletsTest {
     private val dir: File = Files.createTempDirectory("kvn-scriptlets").toFile()
     private val log = dir.resolve("log")
     private val daemon = dir.resolve("shoes d's") // a space and a quote, to exercise shQuote
+    private val procDir = dir.resolve("proc").apply { mkdirs() }
 
-    private val systemd = dir.resolve("run-systemd-system").apply { mkdirs() }.absolutePath
-    private val noSystemd = dir.resolve("no-such-dir").absolutePath
-    private val hasShell = File("/bin/sh").canExecute()
+    private val systemd = ScriptletHost(dir.resolve("run-systemd-system").apply { mkdirs() }.path, procDir.path)
+    private val noSystemd = ScriptletHost(dir.resolve("no-such-dir").path, procDir.path)
 
-    /** The stubs: each appends its argv to [log]. Exit codes come from the environment. */
+    private val canRun = File("/bin/sh").canExecute() && File("/proc/self").isDirectory
+    private val spawned = mutableListOf<Long>()
+
     init {
         val bin = dir.resolve("bin").apply { mkdirs() }
-        stub(bin.resolve("pkill"), "pkill", "\${PKILL_EXIT:-1}")
-        stub(bin.resolve("pgrep"), "pgrep", "\${PGREP_EXIT:-1}")
-        stub(bin.resolve("sleep"), "sleep", "0")
-        stub(daemon, "shoesd", "\${DAEMON_EXIT:-0}")
+        // A short real wait, so a process this test killed is reaped before
+        // the script looks again; the exit code comes from SLEEP_EXIT.
+        bin.resolve("sleep").apply {
+            writeText(
+                "#!/bin/sh\necho \"sleep \$*\" >> '${log.absolutePath}'\n" +
+                    "command -p sleep 0.2\nexit \${SLEEP_EXIT:-0}\n",
+            )
+            setExecutable(true)
+        }
+        daemon.writeText(
+            """
+            #!/bin/sh
+            kvn=
+            if [ -n "${'$'}WATCH_PID" ]; then
+              kvn=" kvn=alive"
+              for _ in 1 2 3 4 5 6 7 8 9 10; do
+                if [ ! -d "/proc/${'$'}WATCH_PID" ] || grep -q '^[^)]*) Z' "/proc/${'$'}WATCH_PID/stat" 2>/dev/null; then
+                  kvn=" kvn=gone"; break
+                fi
+                command -p sleep 0.2
+              done
+            fi
+            echo "shoesd ${'$'}*${'$'}kvn" >> '${log.absolutePath}'
+            exit ${'$'}{DAEMON_EXIT:-0}
+            """.trimIndent() + "\n",
+        )
+        daemon.setExecutable(true)
     }
 
     @AfterTest
     fun cleanUp() {
+        spawned.forEach { pid -> ProcessHandle.of(pid).ifPresent { it.destroyForcibly() } }
         dir.deleteRecursively()
     }
 
-    private fun stub(
-        file: File,
-        name: String,
-        exit: String,
-    ) {
-        file.writeText("#!/bin/sh\necho \"$name \$*\" >> '${log.absolutePath}'\nexit $exit\n")
-        file.setExecutable(true)
+    /**
+     * Starts a process and lists it in [procDir] as [name]. Double-forked, so
+     * its parent is the system's reaper rather than this JVM, as a real KVN's
+     * is. [ignoreTerm] makes it outlive SIGTERM: an ignored signal stays
+     * ignored across `exec`.
+     */
+    private fun fakeKvn(
+        name: String = "KVN",
+        ignoreTerm: Boolean = false,
+    ): Long {
+        val trap = if (ignoreTerm) "trap '' TERM; " else ""
+        val parent = ProcessBuilder("/bin/sh", "-c", "${trap}sleep 300 >/dev/null 2>&1 & echo \$!").start()
+        val pid =
+            parent.inputStream
+                .bufferedReader()
+                .readLine()
+                .trim()
+                .toLong()
+        parent.waitFor()
+        spawned += pid
+        procDir
+            .resolve("$pid")
+            .apply { mkdirs() }
+            .resolve("comm")
+            .writeText("$name\n")
+        return pid
     }
 
-    /** Runs [script] with [args] and returns its exit code and the stubs' log. */
+    /** Running, not a zombie waiting to be reaped. */
+    private fun running(pid: Long): Boolean {
+        val stat = File("/proc/$pid/stat")
+        return stat.isFile &&
+            runCatching {
+                stat
+                    .readText()
+                    .substringAfterLast(')')
+                    .trim()
+                    .first() != 'Z'
+            }.getOrDefault(false)
+    }
+
+    /**
+     * Runs [script] with [args] and returns its exit code and the stubs' log.
+     * The waits are left out unless [withWaits]: how many a close takes
+     * depends on how fast a signalled process exits, and only the closing
+     * tests are about that.
+     */
     private fun run(
         script: String,
         vararg args: String,
         env: Map<String, String> = emptyMap(),
+        withWaits: Boolean = false,
     ): Pair<Int, List<String>> {
         log.delete()
         val file = dir.resolve("script.sh").apply { writeText(script) }
@@ -69,13 +141,11 @@ class LinuxDaemonScriptletsTest {
                 }.start()
         process.inputStream.readAllBytes()
         val code = process.waitFor()
-        return code to (if (log.isFile) log.readLines() else emptyList())
+        val calls = if (log.isFile) log.readLines() else emptyList()
+        return code to (if (withWaits) calls else calls.filterNot { it.startsWith("sleep ") })
     }
 
     private fun daemonCall(vararg argv: String): List<String> = listOf("shoesd " + argv.joinToString(" "))
-
-    /** What closing KVN logs when none is running: one `pkill`, which finds nothing. */
-    private val close = listOf("pkill -TERM -x KVN")
 
     // --- deb ------------------------------------------------------------
 
@@ -115,37 +185,49 @@ class LinuxDaemonScriptletsTest {
 
     @Test
     fun aDebUpgradeClosesKvnAndReinstallsTheDaemonAndNeverUninstallsIt() {
-        if (!hasShell) return
-        assertEquals(0 to close, run(preinst, "upgrade", "0.4.0-400"))
+        if (!canRun) return
+        val kvn = fakeKvn()
+        assertEquals(0 to emptyList(), run(preinst, "upgrade", "0.4.0-400"))
+        assertFalse(running(kvn), "closed before the files are replaced")
         assertEquals(0 to emptyList(), run(prerm, "upgrade", "0.4.0-401"))
-        // Closed again right before the install: configure can come long after unpack.
-        assertEquals(0 to close + daemonCall("install", "--group", "sudo"), run(postinst, "configure", "0.4.0-400"))
+        assertEquals(0 to daemonCall("install", "--group", "sudo"), run(postinst, "configure", "0.4.0-400"))
     }
 
     @Test
-    fun aFirstDebInstallClosesNothingAndInstallsTheDaemon() {
-        if (!hasShell) return
+    fun aFirstDebInstallInstallsTheDaemon() {
+        if (!canRun) return
+        val bystander = fakeKvn(name = "KVNd")
         assertEquals(0 to emptyList(), run(preinst, "install"))
-        assertEquals(0 to close + daemonCall("install", "--group", "sudo"), run(postinst, "configure", ""))
+        assertEquals(0 to daemonCall("install", "--group", "sudo"), run(postinst, "configure", ""))
+        assertTrue(running(bystander), "only a process named exactly KVN is closed")
     }
 
     @Test
-    fun aDebRemovalClosesKvnAndUninstallsTheDaemonAndAFailedOnePutsItBack() {
-        if (!hasShell) return
-        assertEquals(0 to close + daemonCall("uninstall"), run(prerm, "remove"))
-        assertEquals(0 to close + daemonCall("install", "--group", "sudo"), run(postinst, "abort-remove"))
+    fun theDebInstallClosesAKvnStartedSinceUnpack() {
+        if (!canRun) return
+        // dpkg --unpack, KVN started, dpkg --configure later.
+        val kvn = fakeKvn()
+        assertEquals(
+            0 to daemonCall("install", "--group", "sudo", "kvn=gone"),
+            run(postinst, "configure", "0.4.0-400", env = mapOf("WATCH_PID" to "$kvn")),
+        )
+    }
+
+    @Test
+    fun aDebRemovalClosesKvnThenUninstallsTheDaemonAndAFailedOnePutsItBack() {
+        if (!canRun) return
+        val kvn = fakeKvn()
+        assertEquals(0 to daemonCall("uninstall", "kvn=gone"), run(prerm, "remove", env = mapOf("WATCH_PID" to "$kvn")))
+        assertEquals(0 to daemonCall("install", "--group", "sudo"), run(postinst, "abort-remove"))
     }
 
     @Test
     fun aDaemonThatFailsNeverFailsTheDebUnderSetE() {
-        if (!hasShell) return
+        if (!canRun) return
         val failing = mapOf("DAEMON_EXIT" to "1")
         // The daemon was called and failed, not skipped.
-        assertEquals(
-            0 to close + daemonCall("install", "--group", "sudo"),
-            run(postinst, "configure", "", env = failing),
-        )
-        assertEquals(0 to close + daemonCall("uninstall"), run(prerm, "remove", env = failing))
+        assertEquals(0 to daemonCall("install", "--group", "sudo"), run(postinst, "configure", "", env = failing))
+        assertEquals(0 to daemonCall("uninstall"), run(prerm, "remove", env = failing))
     }
 
     // --- rpm ------------------------------------------------------------
@@ -154,50 +236,36 @@ class LinuxDaemonScriptletsTest {
 
     @Test
     fun anRpmUpgradeClosesKvnAndReinstallsTheDaemonAndNeverUninstallsIt() {
-        if (!hasShell) return
-        assertEquals(0 to close, run(rpm.pre, "2"))
+        if (!canRun) return
+        val kvn = fakeKvn()
+        assertEquals(0 to emptyList(), run(rpm.pre, "2"))
+        assertFalse(running(kvn), "closed before the files are replaced")
         // The old package's %preun on an upgrade.
+        val started = fakeKvn()
         assertEquals(0 to emptyList(), run(rpm.preun, "1"))
-        assertEquals(0 to close + daemonCall("install", "--group", "wheel"), run(rpm.posttrans))
+        assertTrue(running(started), "an upgrade's %preun closes nothing")
+        assertEquals(
+            0 to daemonCall("install", "--group", "wheel", "kvn=gone"),
+            run(rpm.posttrans, env = mapOf("WATCH_PID" to "$started")),
+        )
     }
 
     @Test
     fun aFirstRpmInstallClosesNothing() {
-        if (!hasShell) return
+        if (!canRun) return
+        val kvn = fakeKvn()
         assertEquals(0 to emptyList(), run(rpm.pre, "1"))
+        assertTrue(running(kvn))
     }
 
     @Test
     fun anRpmRemovalClosesKvnThenUninstallsTheDaemon() {
-        if (!hasShell) return
-        assertEquals(0 to close + daemonCall("uninstall"), run(rpm.preun, "0"))
+        if (!canRun) return
+        val kvn = fakeKvn()
+        assertEquals(0 to daemonCall("uninstall", "kvn=gone"), run(rpm.preun, "0", env = mapOf("WATCH_PID" to "$kvn")))
         val failing = mapOf("DAEMON_EXIT" to "1")
-        assertEquals(0 to close + daemonCall("uninstall"), run(rpm.preun, "0", env = failing))
-        assertEquals(0 to close + daemonCall("install", "--group", "wheel"), run(rpm.posttrans, env = failing))
-    }
-
-    @Test
-    fun withoutSystemdNothingRunsNotEvenTheClose() {
-        if (!hasShell) return
-        // A chroot or --installroot with the host's /proc mounted: a pkill
-        // there would end the host's KVN.
-        val running = mapOf("PKILL_EXIT" to "0", "PGREP_EXIT" to "0")
-        val rpm = LinuxDaemonScriptlets.rpm(daemon.absolutePath, noSystemd)
-        assertEquals(0 to emptyList(), run(rpm.pre, "2", env = running))
-        assertEquals(0 to emptyList(), run(rpm.preun, "0", env = running))
-        assertEquals(0 to emptyList(), run(rpm.posttrans, env = running))
-        val (preinst, prerm, postinst) = debScripts(LinuxDaemonScriptlets.deb(daemon.absolutePath, noSystemd))
-        assertEquals(0 to emptyList(), run(preinst, "upgrade", "0.4.0-400", env = running))
-        assertEquals(0 to emptyList(), run(prerm, "remove", env = running))
-        assertEquals(0 to emptyList(), run(postinst, "configure", "", env = running))
-    }
-
-    @Test
-    fun theShippedScriptletsCheckTheRealSystemdDirectory() {
-        val shipped = LinuxDaemonScriptlets.rpm("/opt/kvn/lib/app/resources/shoesd")
-        for (script in listOf(shipped.pre, shipped.preun, shipped.posttrans)) {
-            assertTrue("[ -d '/run/systemd/system' ]" in script, script)
-        }
+        assertEquals(0 to daemonCall("uninstall"), run(rpm.preun, "0", env = failing))
+        assertEquals(0 to daemonCall("install", "--group", "wheel"), run(rpm.posttrans, env = failing))
     }
 
     /** jpackage's scriptlets as rpmrebuild writes them into the spec, verbatim from 0.4.0-385. */
@@ -231,7 +299,7 @@ class LinuxDaemonScriptletsTest {
 
     @Test
     fun theSpecFilterAddsEachScriptletInItsSectionAndGuardsTheMenuRemoval() {
-        if (!hasShell) return
+        if (!canRun) return
         val pre = dir.resolve("pre.sh").apply { writeText(rpm.pre + "\n") }
         val preun = dir.resolve("preun.sh").apply { writeText(rpm.preun + "\n") }
         val posttrans = dir.resolve("posttrans.sh").apply { writeText(rpm.posttransSection) }
@@ -256,47 +324,78 @@ class LinuxDaemonScriptletsTest {
         assertTrue(spec.indexOf("%posttrans") > spec.indexOf("%changelog"), "appended, after every other section")
     }
 
-    // --- both -----------------------------------------------------------
+    // --- closing KVN ----------------------------------------------------
 
     @Test
-    fun closingWaitsForKvnThenKillsIt() {
-        if (!hasShell) return
-        // pkill signalled something and pgrep keeps finding it.
-        val (code, calls) =
-            run(
-                LinuxDaemonScriptlets.closeKvn(systemd),
-                env =
-                    mapOf(
-                        "PKILL_EXIT" to "0",
-                        "PGREP_EXIT" to "0",
-                    ),
-            )
+    fun closingEndsEveryKvnAndNothingElse() {
+        if (!canRun) return
+        val kvns = listOf(fakeKvn(), fakeKvn())
+        val others = listOf(fakeKvn(name = "java"), fakeKvn(name = "KVN-helper"))
+        val (code, calls) = run(LinuxDaemonScriptlets.closeKvn(systemd), withWaits = true)
         assertEquals(0, code)
-        assertEquals(close, calls.take(1))
-        assertEquals(LinuxDaemonScriptlets.CLOSE_GRACE_SECONDS, calls.count { it == "sleep 1" })
-        assertEquals("pkill -KILL -x KVN", calls.last())
-        // Never -f: it matches command lines, the shell running this among them.
-        assertTrue(calls.filter { it.startsWith("p") }.all { " -x KVN" in it && " -f" !in it }, "$calls")
+        kvns.forEach { assertFalse(running(it), "KVN $it is still running") }
+        others.forEach { assertTrue(running(it), "$it was not KVN") }
+        assertTrue(calls.count { it == "sleep 1" } < LinuxDaemonScriptlets.CLOSE_GRACE_SECONDS, "no full wait: $calls")
     }
 
     @Test
-    fun closingStopsWaitingOnceKvnHasGone() {
-        if (!hasShell) return
-        assertEquals(
-            close + "pgrep -x KVN" + "pkill -KILL -x KVN",
+    fun aKvnThatIgnoresTermIsKilledAfterTheGracePeriod() {
+        if (!canRun) return
+        val kvn = fakeKvn(ignoreTerm = true)
+        val (code, calls) = run(LinuxDaemonScriptlets.closeKvn(systemd), withWaits = true)
+        assertEquals(0, code)
+        assertEquals(LinuxDaemonScriptlets.CLOSE_GRACE_SECONDS, calls.count { it == "sleep 1" })
+        assertFalse(running(kvn))
+    }
+
+    @Test
+    fun aFailingWaitStillReachesTheKillUnderSetE() {
+        if (!canRun) return
+        val kvn = fakeKvn(ignoreTerm = true)
+        val (code, calls) =
             run(
-                LinuxDaemonScriptlets.closeKvn(systemd),
-                env =
-                    mapOf(
-                        "PKILL_EXIT" to "0",
-                    ),
-            ).second,
-        )
+                "set -e\n" + LinuxDaemonScriptlets.closeKvn(systemd) + "\necho done",
+                env = mapOf("SLEEP_EXIT" to "1"),
+                withWaits = true,
+            )
+        assertEquals(0, code)
+        assertEquals(listOf("sleep 1"), calls)
+        assertFalse(running(kvn))
+    }
+
+    @Test
+    fun withoutSystemdNothingRunsNotEvenTheClose() {
+        if (!canRun) return
+        // A chroot or --installroot with the host's /proc mounted: a close
+        // there would end the host's KVN.
+        val kvn = fakeKvn()
+        val rpm = LinuxDaemonScriptlets.rpm(daemon.absolutePath, noSystemd)
+        assertEquals(0 to emptyList(), run(rpm.pre, "2"))
+        assertEquals(0 to emptyList(), run(rpm.preun, "0"))
+        assertEquals(0 to emptyList(), run(rpm.posttrans))
+        val (preinst, prerm, postinst) = debScripts(LinuxDaemonScriptlets.deb(daemon.absolutePath, noSystemd))
+        assertEquals(0 to emptyList(), run(preinst, "upgrade", "0.4.0-400"))
+        assertEquals(0 to emptyList(), run(prerm, "remove"))
+        assertEquals(0 to emptyList(), run(postinst, "configure", ""))
+        assertTrue(running(kvn))
+    }
+
+    // --- both -----------------------------------------------------------
+
+    @Test
+    fun theShippedScriptletsLookAtTheRealMachineWithEssentialTools() {
+        val shipped = LinuxDaemonScriptlets.rpm("/opt/kvn/lib/app/resources/shoesd")
+        for (script in listOf(shipped.pre, shipped.preun, shipped.posttrans)) {
+            assertTrue("[ -d '/run/systemd/system' ]" in script, script)
+            assertTrue("'/proc'/[0-9]*" in script, script)
+            // procps is not essential on Debian.
+            assertTrue("pkill" !in script && "pgrep" !in script, script)
+        }
     }
 
     @Test
     fun everyScriptParses() {
-        if (!hasShell) return
+        if (!canRun) return
         for (script in listOf(preinst, prerm, postinst, rpm.pre, rpm.preun, rpm.posttrans)) {
             val file = dir.resolve("parse.sh").apply { writeText(script) }
             val process = ProcessBuilder("/bin/sh", "-n", file.absolutePath).redirectErrorStream(true).start()

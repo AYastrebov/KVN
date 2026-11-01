@@ -282,7 +282,7 @@ and removing KVN left a root service running from `/usr/local/libexec/shoesd`.
 
 | | `.rpm` | `.deb` |
 |---|---|---|
-| Close every running KVN (`pkill -x KVN`, 5 s, then `KILL`) | `%pre` on an upgrade (`$1 -ge 2`) | `preinst upgrade` |
+| Close every running KVN (`TERM` to each process named `KVN`, 5 s, then `KILL`) | `%pre` on an upgrade (`$1 -ge 2`) | `preinst upgrade` |
 | `shoesd install --group <g>` | `%posttrans`, `<g>` = `wheel` | `postinst configure` and `abort-remove`, `<g>` = `sudo` |
 | Close KVN, then `shoesd uninstall` | `%preun` on a real removal (`$1 = 0`) | `prerm remove` |
 
@@ -304,7 +304,9 @@ and removing KVN left a root service running from `/usr/local/libexec/shoesd`.
   closes it again right before it runs, because dpkg can configure a package
   long after unpacking it (`dpkg --unpack`, `dpkg --configure -a`). The
   jpackage launcher runs the JVM in its own process, so the name to match is
-  `KVN`.
+  `KVN`. It is read from `/proc/<pid>/comm` with `cat` and the shell's `kill`,
+  not `pkill`: procps is not essential on Debian, and a deb cannot depend on
+  it before its `preinst` runs.
 - An upgrade of KVN is an upgrade of the daemon, and drops a live tunnel, as
   on Windows. A removal stops the unit first, so the daemon reverts its routes
   and DNS on SIGTERM. The saved servers in `~/.config/kvn` stay.

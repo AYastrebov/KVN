@@ -76,7 +76,7 @@ the group does not exist the scriptlet logs it, skips the install and exits
 
 | When | RPM | deb | Action |
 |---|---|---|---|
-| Before files are replaced or removed | `%pre` with `$1 -ge 2`; `%preun` | `preinst upgrade`; `prerm remove` | Close every running KVN (`pkill -TERM -x KVN`, then wait a few seconds, then `-KILL`). This frees the daemon's streams (§12) and keeps a JVM off half-replaced jars. |
+| Before files are replaced or removed | `%pre` with `$1 -ge 2`; `%preun` | `preinst upgrade`; `prerm remove` | Close every running KVN (`TERM` to each process whose `/proc/<pid>/comm` is `KVN`, then wait a few seconds, then `KILL`; not `pkill`, since procps is not essential on Debian). This frees the daemon's streams (§12) and keeps a JVM off half-replaced jars. |
 | After the new files are in place | `%posttrans` (once per transaction, after the old package's `%preun`/`%postun`) | `postinst configure` | `/opt/kvn/lib/app/resources/shoesd install --group <g>`. This updates an older daemon too, so `DaemonUpdate` never needs to prompt after a package upgrade. |
 | Real removal only | `%preun` with `$1 = 0` | `prerm remove` (not `upgrade`) | `shoesd uninstall`: it stops the unit (the daemon reverts routes and DNS on SIGTERM) and deletes the binary and unit. |
 

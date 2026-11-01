@@ -41,13 +41,6 @@ internal object LinuxDaemonScriptlets {
     const val CLOSE_GRACE_SECONDS = 5
 
     /**
-     * Present only while systemd is the running service manager
-     * (`sd_booted(3)`). Every block checks it first; a parameter only so the
-     * tests can run both answers on any host.
-     */
-    const val SYSTEMD_RUNTIME_DIR = "/run/systemd/system"
-
-    /**
      * The group whose members may reach the daemon's control socket.
      *
      * `shoesd install` works it out from `PKEXEC_UID` or `SUDO_UID`, and a
@@ -68,29 +61,50 @@ internal object LinuxDaemonScriptlets {
 
     /**
      * Ends every running KVN, every user's: `TERM`, up to [CLOSE_GRACE_SECONDS]
-     * for it to go, then `KILL`. Matched on the process name, exactly
-     * (`-x`): the jpackage launcher `/opt/kvn/bin/KVN` loads the JVM in its
-     * own process, so the name is `KVN`, never `java`. Never `-f`, which
-     * matches command lines — a shell running this script among them. A
-     * missing `pkill` (a minimal Debian has no procps) closes nothing and
-     * carries on, like any other failure here.
+     * for it to go, then `KILL`.
+     *
+     * Found by each process's name in `/proc/<pid>/comm`, exactly `KVN`: the
+     * jpackage launcher `/opt/kvn/bin/KVN` loads the JVM in its own process, so
+     * the name is `KVN`, never `java`. Not `pkill`: procps is not essential on
+     * Debian, the deb cannot depend on it before its `preinst` runs, and
+     * without it the close would do nothing and the daemon's stop would wait
+     * on a live KVN. `cat` is essential and `kill` is the shell's own. A
+     * process's name, not its command line, so the shell running this is
+     * never a match.
      *
      * Behind the systemd check like the daemon's lines: a chroot or `dnf
      * --installroot` with the host's `/proc` mounted sees the *host's*
      * processes, and upgrading the image's KVN would end the host's.
      */
-    fun closeKvn(systemdDir: String = SYSTEMD_RUNTIME_DIR): String =
-        "if [ -d ${shQuote(systemdDir)} ]; then\n${indent(endKvn(), "  ")}\nfi"
+    fun closeKvn(host: ScriptletHost = ScriptletHost()): String =
+        "if [ -d ${shQuote(host.systemdDir)} ]; then\n${indent(endKvn(host), "  ")}\nfi"
 
-    /** [closeKvn]'s body, unguarded. */
-    private fun endKvn(): String =
+    /**
+     * [closeKvn]'s body, unguarded. Every command that can fail is an `if`
+     * condition or ends in `||`, `sleep` included: under `set -e` a failed
+     * wait would otherwise abort the script before the `KILL`. Liveness is
+     * `kill -0`, not the `/proc` entry, so the same lines run against a test's
+     * own children. Variables carry a `kvn_` prefix: they share the
+     * maintainer script with jpackage's lines.
+     */
+    private fun endKvn(host: ScriptletHost): String =
         """
-        if pkill -TERM -x KVN 2>/dev/null; then
+        kvn_pids=
+        for kvn_d in ${shQuote(host.procDir)}/[0-9]*; do
+          if [ "${'$'}(cat "${'$'}kvn_d/comm" 2>/dev/null || true)" = KVN ]; then kvn_pids="${'$'}kvn_pids ${'$'}{kvn_d##*/}"; fi
+        done
+        if [ -n "${'$'}kvn_pids" ]; then
+          kill -TERM ${'$'}kvn_pids 2>/dev/null || true
           for _ in ${(1..CLOSE_GRACE_SECONDS).joinToString(" ")}; do
-            pgrep -x KVN >/dev/null 2>&1 || break
-            sleep 1
+            kvn_alive=
+            for kvn_p in ${'$'}kvn_pids; do
+              if kill -0 "${'$'}kvn_p" 2>/dev/null; then kvn_alive="${'$'}kvn_alive ${'$'}kvn_p"; fi
+            done
+            kvn_pids=${'$'}kvn_alive
+            if [ -z "${'$'}kvn_pids" ]; then break; fi
+            sleep 1 || break
           done
-          pkill -KILL -x KVN 2>/dev/null || true
+          if [ -n "${'$'}kvn_pids" ]; then kill -KILL ${'$'}kvn_pids 2>/dev/null || true; fi
         fi
         """.trimIndent()
 
@@ -109,10 +123,10 @@ internal object LinuxDaemonScriptlets {
     fun installDaemon(
         daemonPath: String,
         format: String,
-        systemdDir: String = SYSTEMD_RUNTIME_DIR,
+        host: ScriptletHost = ScriptletHost(),
     ): String =
-        "if [ -d ${shQuote(systemdDir)} ] && [ -x ${shQuote(daemonPath)} ]; then\n" +
-            indent(endKvn(), "  ") + "\n" +
+        "if [ -d ${shQuote(host.systemdDir)} ] && [ -x ${shQuote(daemonPath)} ]; then\n" +
+            indent(endKvn(host), "  ") + "\n" +
             """
             |  ${shQuote(daemonPath)} install --group ${group(format)} ||
             |    echo "KVN: shoesd was not installed; KVN will offer to install it when it starts" >&2
@@ -126,10 +140,10 @@ internal object LinuxDaemonScriptlets {
      */
     fun uninstallDaemon(
         daemonPath: String,
-        systemdDir: String = SYSTEMD_RUNTIME_DIR,
+        host: ScriptletHost = ScriptletHost(),
     ): String =
         """
-        if [ -d ${shQuote(systemdDir)} ] && [ -x ${shQuote(daemonPath)} ]; then
+        if [ -d ${shQuote(host.systemdDir)} ] && [ -x ${shQuote(daemonPath)} ]; then
           ${shQuote(daemonPath)} uninstall ||
             echo "KVN: shoesd was not fully removed; see journalctl -u shoesd" >&2
         fi
@@ -152,17 +166,17 @@ internal object LinuxDaemonScriptlets {
      */
     fun rpm(
         daemonPath: String,
-        systemdDir: String = SYSTEMD_RUNTIME_DIR,
+        host: ScriptletHost = ScriptletHost(),
     ): RpmScriptlets =
         RpmScriptlets(
-            pre = block("""if [ "$1" -ge 2 ]; then""", closeKvn(systemdDir)),
+            pre = block("""if [ "$1" -ge 2 ]; then""", closeKvn(host)),
             preun =
                 block(
                     """if [ "$1" = 0 ]; then""",
-                    closeKvn(systemdDir),
-                    uninstallDaemon(daemonPath, systemdDir),
+                    closeKvn(host),
+                    uninstallDaemon(daemonPath, host),
                 ),
-            posttrans = "$MARKER\n${installDaemon(daemonPath, "rpm", systemdDir)}",
+            posttrans = "$MARKER\n${installDaemon(daemonPath, "rpm", host)}",
         )
 
     /**
@@ -179,19 +193,19 @@ internal object LinuxDaemonScriptlets {
      */
     fun deb(
         daemonPath: String,
-        systemdDir: String = SYSTEMD_RUNTIME_DIR,
+        host: ScriptletHost = ScriptletHost(),
     ): DebScriptlets =
         DebScriptlets(
-            preinst = block("""if [ "$1" = upgrade ]; then""", closeKvn(systemdDir)),
+            preinst = block("""if [ "$1" = upgrade ]; then""", closeKvn(host)),
             prerm =
                 block(
                     """if [ "$1" = remove ]; then""",
-                    closeKvn(systemdDir),
-                    uninstallDaemon(daemonPath, systemdDir),
+                    closeKvn(host),
+                    uninstallDaemon(daemonPath, host),
                 ),
             postinst =
                 "$MARKER\ncase \"$1\" in\n  configure|abort-remove)\n" +
-                    indent(installDaemon(daemonPath, "deb", systemdDir), "    ") + "\n    ;;\nesac",
+                    indent(installDaemon(daemonPath, "deb", host), "    ") + "\n    ;;\nesac",
         )
 
     /**
@@ -239,6 +253,19 @@ private fun indent(
     text: String,
     by: String,
 ): String = text.lines().joinToString("\n") { by + it }
+
+/**
+ * Where a maintainer script looks at the machine it runs on. The defaults are
+ * the real paths; the tests point both elsewhere.
+ *
+ * [systemdDir] exists only while systemd is the running service manager
+ * (`sd_booted(3)`), and every block checks it first. [procDir] is where KVN's
+ * processes are found by name ([LinuxDaemonScriptlets.closeKvn]).
+ */
+internal data class ScriptletHost(
+    val systemdDir: String = "/run/systemd/system",
+    val procDir: String = "/proc",
+)
 
 /** The rpm's scriptlet bodies; see [LinuxDaemonScriptlets.rpm]. `%posttrans` comes with no section header. */
 internal data class RpmScriptlets(
