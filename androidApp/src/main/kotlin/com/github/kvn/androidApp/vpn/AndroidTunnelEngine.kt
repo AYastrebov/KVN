@@ -224,7 +224,7 @@ class AndroidTunnelEngine(
             service.Builder().apply {
                 // Both families, from one description -- see TunInterface for why
                 // IPv6 is captured rather than left alone.
-                TunInterface.addresses.forEach { addAddress(it.address, it.prefixLength) }
+                TunInterface.addresses(plan.carryIpv6).forEach { addAddress(it.address, it.prefixLength) }
                 TunInterface.routes.forEach { addRoute(it.address, it.prefixLength) }
                 plan.dnsServers.forEach(::addDnsServer)
                 setMtu(TunInterface.MTU)

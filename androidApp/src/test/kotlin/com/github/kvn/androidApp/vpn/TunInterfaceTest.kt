@@ -37,12 +37,19 @@ class TunInterfaceTest {
     }
 
     @Test
-    fun `every routed family has an address on the interface`() {
-        // VpnService rejects a route whose family the interface holds no address
-        // for, so these two lists have to agree or establish() throws.
-        val routed = TunInterface.routes.map { it.address.contains(':') }.toSet()
-        val addressed = TunInterface.addresses.map { it.address.contains(':') }.toSet()
-        assertEquals(addressed, routed, "A routed family with no interface address fails establish()")
+    fun `a session that carries ipv6 gets a v6 address`() {
+        assertEquals(listOf(TunInterface.ipv4, TunInterface.ipv6), TunInterface.addresses(carryIpv6 = true))
+    }
+
+    @Test
+    fun `a session that drops ipv6 gets no v6 address but keeps the v6 route`() {
+        // With a v6 address apps connect over v6 first, and shoes accepts and
+        // then closes what the config blocks: Chrome showed ERR_CONNECTION_RESET
+        // for every dual-stack site over SSTP. The route is what keeps v6 off
+        // the physical interface, so it stays; establish() takes a v6 route
+        // with no v6 address (checked on API 36, 2026-11-01).
+        assertEquals(listOf(TunInterface.ipv4), TunInterface.addresses(carryIpv6 = false))
+        assertTrue(TunInterface.routes.any { it.address.contains(':') }, "the v6 route must stay")
     }
 
     @Test

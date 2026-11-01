@@ -76,6 +76,18 @@ object TunInterface {
      */
     const val METERED: Boolean = false
 
-    /** Every address the interface is assigned, in the order the builder adds them. */
-    val addresses: List<TunAddress> = listOf(ipv4, ipv6)
+    /**
+     * Every address the interface is assigned, in the order the builder adds
+     * them: the v6 one only when the session carries v6.
+     *
+     * A tunnel that holds a v6 address tells every app that v6 works, so apps
+     * ask DNS for AAAA records and connect over v6 first. Where the session
+     * drops v6 — SSTP, or a WireGuard peer with no v6 side — shoes accepts
+     * that connection and then closes it, which a browser reads as a reset,
+     * not as a failure to fall back from: Chrome showed ERR_CONNECTION_RESET
+     * for every dual-stack site over SSTP (2026-11-01). Without the address
+     * apps see no v6 at all and use v4 from the start; the v6 route stays, so
+     * v6 is still captured rather than left to the physical interface.
+     */
+    fun addresses(carryIpv6: Boolean): List<TunAddress> = if (carryIpv6) listOf(ipv4, ipv6) else listOf(ipv4)
 }
