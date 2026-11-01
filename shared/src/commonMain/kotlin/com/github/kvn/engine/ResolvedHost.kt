@@ -22,7 +22,7 @@ package com.github.kvn.engine
  * writes as `sni_hostname: ""`, and shoes 0.8.1 treats an empty name as no
  * SNI and verifies the certificate against the host it dials — once that
  * host is the literal, a certificate issued for the hostname alone stops
- * verifying. Hysteria2 and SSTP are always TLS; Shadowsocks, mieru and the WireGuard
+ * verifying. Hysteria2, SSTP and OpenConnect are always TLS; Shadowsocks, mieru and the WireGuard
  * family have no name to keep.
  *
  * A link that already names an IP literal, in any spelling, is returned as
@@ -42,6 +42,7 @@ fun ServerConfig.withResolvedHost(literal: String): ServerConfig {
         is MieruConfig -> copy(host = literal)
         // Always TLS, and shoes checks the certificate against the SNI.
         is SstpConfig -> copy(host = literal, sni = sni.orHost(host))
+        is OpenConnectConfig -> copy(host = literal, sni = sni.orHost(host))
         is WireGuardConfig -> copy(host = literal)
         is AmneziaWgConfig -> copy(host = literal)
     }

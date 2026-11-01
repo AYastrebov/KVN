@@ -42,8 +42,8 @@ val ServerConfig.isUdpTransport: Boolean
             // QUIC. shoes rejects transport:/tcp_settings: for it entirely.
             is Hysteria2Config -> true
             is VlessConfig, is ShadowsocksConfig, is NaiveProxyConfig, is MieruConfig -> false
-            // An L3 tunnel, but over TCP and TLS.
-            is SstpConfig -> false
+            // L3 tunnels, but over TCP and TLS.
+            is SstpConfig, is OpenConnectConfig -> false
         }
 
 /**
@@ -54,7 +54,9 @@ val ServerConfig.isUdpTransport: Boolean
  * tunnels: a v6 packet inside them needs a v6 interface address on this
  * side and a v6 entry in `AllowedIPs`, and a peer configured without either
  * would blackhole every v6 destination while the session reports healthy.
- * SSTP is IPv4 only in shoes, so it never can.
+ * SSTP is IPv4 only in shoes, so it never can, and OpenConnect is IPv4 only
+ * in KVN until it can learn whether the server assigns a v6 address
+ * ([OpenConnectConfig]).
  * The generator drops v6 for such a peer whatever the platform offers, and
  * the desktop controller keeps refusing a v6 resolver for it.
  */
@@ -64,6 +66,7 @@ fun ServerConfig.supportsIpv6(): Boolean =
         is AmneziaWgConfig -> hasIpv6Side(localAddresses, allowedIps)
         // shoes refuses the server's IPv6CP: the tunnel has no v6 address.
         is SstpConfig -> false
+        is OpenConnectConfig -> false
         else -> true
     }
 
@@ -498,6 +501,97 @@ data class SstpConfig(
         }
 
         private fun Char.isLetterOrDigitAscii() = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
+    }
+}
+
+/**
+ * OpenConnect server profile: Cisco AnyConnect's protocol as ocserv, Cisco
+ * ASA gateways and Keenetic routers serve it.
+ *
+ * Like [SstpConfig] a layer-3 tunnel over TCP and TLS on 443, and in shoes
+ * it shares SSTP's `tls:` block and camouflage, so [sni], [certificatePins]
+ * and [camouflageSecret] mean what they mean there. shoes speaks the TLS
+ * data path (CSTP) only, not DTLS. A network change ends the session.
+ *
+ * IPv4 only in KVN, so [supportsIpv6] is false. shoes carries v6 when the
+ * server assigns a v6 address, but that is known only once the session is
+ * up, and a v6 destination on a session without one is refused after its
+ * handshake — the reset `docs/known-issues-ipv6-leak.md` describes. Until
+ * KVN can learn the assignment first, v6 is dropped at the SYN instead.
+ *
+ * Only the username-and-password login is spoken; a server that asks for a
+ * second password, a one-time code, a client certificate or SSO is refused
+ * by shoes with a message naming it. [group] picks one when the server offers
+ * a choice (unset takes its first), and [path] is where the login is posted:
+ * ocserv can read a path other than `/` as the group's name.
+ *
+ * Limits are shoes' `validate_openconnect`: the credentials go into an XML
+ * form, so any text but NUL, at most 256 bytes; a group at most 64.
+ */
+data class OpenConnectConfig(
+    val username: String,
+    val password: String,
+    override val host: String,
+    override val port: Int = DEFAULT_PORT,
+    val group: String? = null,
+    val path: String = DEFAULT_PATH,
+    val sni: String? = null,
+    /** SHA-256 of the server certificate, as 64 lowercase hex digits. */
+    val certificatePins: List<String> = emptyList(),
+    val camouflageSecret: String? = null,
+    override val tag: String? = null,
+) : ServerConfig {
+    override val security: ServerConfig.Security = ServerConfig.Security.Tls
+
+    init {
+        require(port in 1..MAX_PORT) { "OpenConnect port must be between 1 and $MAX_PORT" }
+        require(SstpConfig.isServerName(host)) { "OpenConnect server address is not a hostname or an IP address" }
+        require(sni == null || SstpConfig.isServerName(sni)) { "OpenConnect SNI is not a hostname or an IP address" }
+        require(isValidCredential(username)) {
+            "OpenConnect username must be 1 to $MAX_CREDENTIAL_BYTES bytes, without NUL"
+        }
+        require(isValidCredential(password)) {
+            "OpenConnect password must be 1 to $MAX_CREDENTIAL_BYTES bytes, without NUL"
+        }
+        require(group == null || isValidGroup(group)) {
+            "OpenConnect group must be 1 to $MAX_GROUP_BYTES bytes, without NUL"
+        }
+        require(isValidPath(path)) {
+            "OpenConnect path must start with / and hold no spaces, '?' or '#'"
+        }
+        require(certificatePins.all(SstpConfig::isValidPin)) {
+            "OpenConnect certificate pin must be a SHA-256 fingerprint: 64 hex digits"
+        }
+        require(camouflageSecret == null || SstpConfig.isValidCamouflageSecret(camouflageSecret)) {
+            "OpenConnect camouflage secret must be the part after '?' in the address the server shows"
+        }
+    }
+
+    companion object {
+        const val DEFAULT_PORT = 443
+        const val DEFAULT_PATH = "/"
+        const val MAX_CREDENTIAL_BYTES = 256
+        const val MAX_GROUP_BYTES = 64
+        const val MAX_PATH_BYTES = 256
+
+        private const val FIRST_VISIBLE_ASCII = 0x21
+        private const val LAST_VISIBLE_ASCII = 0x7e
+
+        /** shoes counts bytes, and the XML has no place for NUL. */
+        fun isValidCredential(value: String) =
+            value.isNotEmpty() && '\u0000' !in value && value.encodeToByteArray().size <= MAX_CREDENTIAL_BYTES
+
+        fun isValidGroup(group: String) =
+            group.isNotEmpty() && '\u0000' !in group && group.encodeToByteArray().size <= MAX_GROUP_BYTES
+
+        /**
+         * It goes on the request line: absolute, visible ASCII only, and no
+         * query or fragment — the camouflage secret is the query.
+         */
+        fun isValidPath(path: String) =
+            path.startsWith('/') &&
+                path.length <= MAX_PATH_BYTES &&
+                path.all { it.code in FIRST_VISIBLE_ASCII..LAST_VISIBLE_ASCII && it != '?' && it != '#' }
     }
 }
 

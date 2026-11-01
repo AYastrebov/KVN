@@ -58,7 +58,7 @@ YAML *accepted*:
 ## Protocol notes, by release
 
 - Supported protocols are VLESS(+REALITY), Hysteria2, AmneziaWG 2.0/3.0/3.1, Shadowsocks 2022,
-  NaiveProxy, mieru, plain WireGuard and SSTP (shoes 0.9.1). VMess and Trojan were removed as structurally unviable
+  NaiveProxy, mieru, plain WireGuard, SSTP (shoes 0.9.1) and OpenConnect (shoes 0.9.3). VMess and Trojan were removed as structurally unviable
   (VLESS supersedes VMess; Trojan is TLS-in-TLS detectable), and Shadowsocks accepts only
   `2022-blake3-*` ciphers. Do not reintroduce them without revisiting that decision.
 - Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
@@ -178,10 +178,20 @@ YAML *accepted*:
   (`docs/shoes-upstream-issues.md` §11). IPv4 only (shoes refuses IPv6CP), so the
   generator drops v6 for it whatever the platform carries; a network change ends the
   session rather than rebinding it.
-- shoes 0.9.3 adds an OpenConnect client outbound (`type: openconnect`, Cisco
-  AnyConnect's protocol as ocserv speaks it, TLS/CSTP only), which shares SSTP's
-  `tls:` block. KVN does not generate it yet, and upstream has not run it against
-  a real server. The same release resets a SYN the rules block by address
+- OpenConnect (shoes 0.9.3: Cisco AnyConnect's protocol as ocserv speaks it,
+  TLS/CSTP only, no DTLS) is written like SSTP and shares its `tls:` block,
+  `camouflage_secret` and default `mtu`; there is no `auth` list, only the
+  password login. `group` and `path` are written only when they differ from
+  shoes' defaults (unset, `/`). KVN's link is
+  `openconnect://user:password@host[:port][/path]?group=&sni=&pin=&camouflage=#name`,
+  with each path segment percent-encoded so an `@` in it is never read as the
+  one before the host. IPv4 only for now: shoes carries v6 when the server
+  assigns an address, but KVN shapes the tunnel before it knows, and a v6
+  destination on a v4-only session is refused after its handshake. A network
+  change ends the session, as for SSTP. Every shape the generator writes was
+  run through `shoes check` 0.9.3. Not yet run against a real server, by KVN
+  or upstream.
+- shoes 0.9.3 also resets a SYN the rules block by address
   (`docs/shoes-upstream-issues.md` §13) and bounds a daemon stop at 2 s for open
   streams (§12). No FFI or daemon proto change, and no existing config struct
   changed.

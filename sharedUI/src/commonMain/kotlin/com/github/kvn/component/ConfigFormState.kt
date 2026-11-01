@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
+import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.SstpConfig
@@ -45,6 +46,7 @@ internal class ConfigFormState(
     private val naive = config as? NaiveProxyConfig
     private val mieru = config as? MieruConfig
     private val sstp = config as? SstpConfig
+    private val openConnect = config as? OpenConnectConfig
     private val reality = vless?.security as? ServerConfig.Security.Reality
 
     var uuid by mutableStateOf(vless?.uuid.orEmpty())
@@ -63,17 +65,25 @@ internal class ConfigFormState(
     var realityShortId by mutableStateOf(reality?.shortId.orEmpty())
     var vision by mutableStateOf(vless?.flow?.let { it == VISION_FLOW } ?: true)
 
-    var sni by mutableStateOf(vless?.sni ?: hysteria2?.sni ?: sstp?.sni ?: "")
+    var sni by mutableStateOf(vless?.sni ?: hysteria2?.sni ?: sstp?.sni ?: openConnect?.sni ?: "")
     var password by mutableStateOf(
-        hysteria2?.password ?: naive?.password ?: mieru?.password ?: sstp?.password ?: "",
+        hysteria2?.password ?: naive?.password ?: mieru?.password ?: sstp?.password ?: openConnect?.password ?: "",
     )
-    var username by mutableStateOf(naive?.username ?: mieru?.username ?: sstp?.username ?: "")
+    var username by mutableStateOf(
+        naive?.username ?: mieru?.username ?: sstp?.username ?: openConnect?.username ?: "",
+    )
     var obfsPassword by mutableStateOf(hysteria2?.obfsPassword.orEmpty())
     var portHopping by mutableStateOf(hysteria2?.portHopping.orEmpty())
     var insecure by mutableStateOf(hysteria2?.verify == false)
-    var certificatePin by mutableStateOf(sstp?.certificatePins?.joinToString(",").orEmpty())
-    var camouflageSecret by mutableStateOf(sstp?.camouflageSecret.orEmpty())
+    var certificatePin by mutableStateOf(
+        (sstp?.certificatePins ?: openConnect?.certificatePins)?.joinToString(",").orEmpty(),
+    )
+    var camouflageSecret by mutableStateOf(sstp?.camouflageSecret ?: openConnect?.camouflageSecret ?: "")
     var allowPap by mutableStateOf(sstp?.allowPap == true)
+    var ocGroup by mutableStateOf(openConnect?.group.orEmpty())
+
+    // The default path shows as blank: a field that reads "/" invites an edit.
+    var ocPath by mutableStateOf(openConnect?.path?.takeUnless { it == OpenConnectConfig.DEFAULT_PATH }.orEmpty())
 
     var ssMethod by mutableStateOf(shadowsocks?.method ?: DEFAULT_SHADOWSOCKS_CIPHER)
     var ssPassword by mutableStateOf(shadowsocks?.password.orEmpty())
@@ -106,6 +116,8 @@ internal class ConfigFormState(
             certificatePin = certificatePin,
             camouflageSecret = camouflageSecret,
             allowPap = allowPap,
+            ocGroup = ocGroup,
+            ocPath = ocPath,
             ssMethod = ssMethod,
             ssPassword = ssPassword,
         )

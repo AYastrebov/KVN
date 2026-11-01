@@ -84,6 +84,12 @@
     <string name="cert_pin_supporting">Необязательно. Для самоподписанного сертификата: вместо цепочки проверяется его отпечаток SHA-256.</string>
     <string name="camouflage_hint">Секрет маскировки</string>
     <string name="camouflage_supporting">Только для режима маскировки Keenetic: часть после ? в адресе, который показывает роутер.</string>
+    <string name="openconnect_username_supporting">Как его выдал сервер.</string>
+    <string name="openconnect_group_hint">Группа</string>
+    <string name="openconnect_group_supporting">Необязательно. Группа, которую выбрать, если сервер предлагает выбор; пусто — первая.</string>
+    <string name="openconnect_path_hint">Путь входа</string>
+    <string name="openconnect_path_supporting">Необязательно. Куда отправлять вход, например /group; пусто — /. Только если сервер его требует.</string>
+    <string name="openconnect_camouflage_supporting">Только для режима маскировки (Keenetic, ocserv): часть после ? в адресе, который показывает сервер.</string>
     <string name="pap_label">Разрешить PAP</string>
     <string name="pap_supporting">Только если сервер не предлагает ничего другого: PAP передаёт пароль внутри TLS без хеширования.</string>
     <string name="not_editable_title">Этот сервер нельзя изменить здесь</string>

@@ -5,6 +5,7 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
+import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.RemovedProtocolException
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
@@ -61,12 +62,7 @@ fun SavedConfig.removedProtocolReason(): String? =
 fun SavedConfig.protocolLabel(): String? =
     when (val config = configOrNull()) {
         null -> null
-        is VlessConfig ->
-            when (config.security) {
-                is ServerConfig.Security.Reality -> "VLESS · REALITY"
-                ServerConfig.Security.Tls -> "VLESS · TLS"
-                ServerConfig.Security.None -> "VLESS"
-            }
+        is VlessConfig -> vlessLabel(config.security)
         is ShadowsocksConfig ->
             if (config.method.startsWith("2022-")) "Shadowsocks 2022" else "Shadowsocks"
         is AmneziaWgConfig -> "AmneziaWG"
@@ -75,8 +71,16 @@ fun SavedConfig.protocolLabel(): String? =
         is NaiveProxyConfig -> "NaiveProxy"
         is MieruConfig -> "mieru"
         is SstpConfig -> "SSTP"
+        is OpenConnectConfig -> "OpenConnect"
         // Deliberately exhaustive rather than `else -> null`: a protocol added
         // to ServerConfig should fail to compile here, not ship unlabelled.
+    }
+
+private fun vlessLabel(security: ServerConfig.Security): String =
+    when (security) {
+        is ServerConfig.Security.Reality -> "VLESS · REALITY"
+        ServerConfig.Security.Tls -> "VLESS · TLS"
+        ServerConfig.Security.None -> "VLESS"
     }
 
 /**
@@ -88,13 +92,28 @@ fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
     val a = configOrNull()
     val b = other.configOrNull()
     if (a == null || b == null) return shareLink.trim() == other.shareLink.trim()
+    // Two protocols on one endpoint are two servers: a Keenetic router
+    // answers SSTP and OpenConnect on the same :443, and VLESS and
+    // Hysteria2 often share a port, one over TCP and one over UDP.
+    val sameProtocol = a::class == b::class
     val sameEndpoint = a.host.equals(b.host, ignoreCase = true) && a.port == b.port
-    // Different VLESS accounts on the same server are distinct servers to the user
-    val uuidA = (a as? VlessConfig)?.uuid
-    val uuidB = (b as? VlessConfig)?.uuid
-    val sameAccount = uuidA == null || uuidB == null || uuidA == uuidB
-    return sameEndpoint && sameAccount
+    val accountA = a.account()
+    val accountB = b.account()
+    val sameAccount = accountA == null || accountB == null || accountA == accountB
+    return sameProtocol && sameEndpoint && sameAccount
 }
+
+/**
+ * What tells two profiles on one endpoint apart, where that is normal: VLESS
+ * accounts by UUID, and OpenConnect profiles by account, group and path —
+ * one gateway commonly serves several groups, each a different tunnel.
+ */
+private fun ServerConfig.account(): Any? =
+    when (this) {
+        is VlessConfig -> uuid
+        is OpenConnectConfig -> Triple(username, group, path)
+        else -> null
+    }
 
 /**
  * Single-blob persistable form of the saved server list plus current selection.

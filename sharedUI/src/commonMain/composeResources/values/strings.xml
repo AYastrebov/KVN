@@ -47,6 +47,12 @@
     <string name="cert_pin_supporting">Optional. For a self-signed certificate: its SHA-256 fingerprint is checked instead of the certificate chain.</string>
     <string name="camouflage_hint">Camouflage secret</string>
     <string name="camouflage_supporting">Keenetic camouflage mode only: the part after ? in the address the router shows.</string>
+    <string name="openconnect_username_supporting">As your server gives it.</string>
+    <string name="openconnect_group_hint">Group</string>
+    <string name="openconnect_group_supporting">Optional. The group to pick when the server offers a choice; blank takes the first.</string>
+    <string name="openconnect_path_hint">Login path</string>
+    <string name="openconnect_path_supporting">Optional. Where the login goes, such as /group; blank is /. Only for a server that asks for one.</string>
+    <string name="openconnect_camouflage_supporting">Camouflage mode only (Keenetic, ocserv): the part after ? in the address the server shows.</string>
     <string name="pap_label">Allow PAP</string>
     <string name="pap_supporting">Only for a server that offers nothing else: PAP sends the password unhashed inside TLS.</string>
     <string name="not_editable_title">Can't edit this server here</string>

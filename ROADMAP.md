@@ -125,9 +125,9 @@ store distribution, certificate pinning and Simplified Chinese.
 ## Completed
 
 ### shared module
-- [x] shoes YAML config generator for 8 protocols (VLESS, Hysteria2, Shadowsocks 2022, NaiveProxy, mieru, WireGuard, AmneziaWG 2.0/3.0/3.1, SSTP)
+- [x] shoes YAML config generator for 9 protocols (VLESS, Hysteria2, Shadowsocks 2022, NaiveProxy, mieru, WireGuard, AmneziaWG 2.0/3.0/3.1, SSTP, OpenConnect)
 - [x] Multi-protocol server profile models (all 7 protocols as `ServerConfig` sealed interface)
-- [x] Share link parsers: `vless://`, `hy2://` (incl. the multi-port authority for port hopping), `ss://`, `naive+https://`, `mierus://`, KVN's own `sstp://`, WireGuard/AmneziaWG INI `[Interface]`/`[Peer]`
+- [x] Share link parsers: `vless://`, `hy2://` (incl. the multi-port authority for port hopping), `ss://`, `naive+https://`, `mierus://`, KVN's own `sstp://` and `openconnect://`, WireGuard/AmneziaWG INI `[Interface]`/`[Peer]`
 - [x] Amnezia `vpn://` keys for AmneziaWG and WireGuard servers (Qt-compressed JSON; subscription keys refused)
 - [x] Dropped VMess and Trojan as structurally unviable (2026 review); saved links report the reason
 - [x] `VpnState` sealed class with `Connected(uploadBytes, downloadBytes)`, sticky `Error(reason, cause)`

@@ -20,10 +20,10 @@ internal fun FormInput.sstpInvalidFields(): Set<SstpField> =
             add(SstpField.PASSWORD)
         }
         if (sni.isNotBlank() && !SstpConfig.isServerName(sni.trim())) add(SstpField.SNI)
-        if (!sstpPins().all(SstpConfig::isValidPin)) add(SstpField.PIN)
+        if (!pinsFromField().all(SstpConfig::isValidPin)) add(SstpField.PIN)
         // The field, not what is taken out of it: `https://<host>/?` was meant
         // as a secret, and an empty one would be left out of the link unmarked.
-        if (camouflageSecret.isNotBlank() && !SstpConfig.isValidCamouflageSecret(sstpSecret())) {
+        if (camouflageSecret.isNotBlank() && !SstpConfig.isValidCamouflageSecret(secretFromField())) {
             add(SstpField.SECRET)
         }
     }
@@ -35,19 +35,20 @@ private fun FormInput.sstpCredentialFits(
 ) = valid(credential) && (!allowPap || SstpConfig.fitsPap(credential))
 
 // As the parser reads them: a token that normalises to nothing stays, so
-// the field is marked and Save held rather than the pin dropped.
-private fun FormInput.sstpPins() =
+// the field is marked and Save held rather than the pin dropped. Shared by
+// SSTP and OpenConnect, whose pin and secret fields are the same.
+internal fun FormInput.pinsFromField() =
     certificatePin
         .split(',')
         .filter(String::isNotBlank)
         .map(SstpConfig::normalizePin)
 
 // Pasting the whole `https://<host>/?<secret>` the router shows works too.
-private fun FormInput.sstpSecret() = camouflageSecret.trim().substringAfter('?')
+internal fun FormInput.secretFromField() = camouflageSecret.trim().substringAfter('?')
 
 internal fun FormInput.sstpLink(tag: String): String {
-    val pins = sstpPins()
-    val secret = sstpSecret()
+    val pins = pinsFromField()
+    val secret = secretFromField()
     val params =
         buildList {
             if (sni.isNotBlank()) add("sni" to percentEncode(sni.trim()))
