@@ -41,7 +41,7 @@ private fun DnsChoice.logLabel(): String =
  * Real Android [VpnController] — drives [KVNVpnService] over `startService`
  * intents and reads back state from [VpnStateHolder].
  *
- * Mirrors the same permission flows DebugPanel used to own:
+ * The permission flows it owns:
  *
  *  - [VpnService.prepare] returns `null` if the user already granted VPN
  *    consent for this app. Otherwise it returns an Intent we have to launch

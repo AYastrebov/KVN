@@ -1,8 +1,5 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
   <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CyclomaticComplexMethod:DebugPanel.kt$@Suppress("unused") @Composable fun DebugPanel()</ID>
-    <ID>LongMethod:DebugPanel.kt$@Suppress("unused") @Composable fun DebugPanel()</ID>
-  </CurrentIssues>
+  <CurrentIssues/>
 </SmellBaseline>

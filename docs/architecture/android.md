@@ -212,6 +212,14 @@ commit count (docs/build.md, "Versions"), so every later build from master
 upgrades the one before it; a lower one would be a downgrade, and recovering
 means an uninstall, which costs the tester their saved servers.
 
-`BuildConfig.DEBUG_VLESS_URL` is read from `local.properties` into debug
-builds. It is a real credential compiled into the APK — a debug build made on
-a machine where `kvn.debug.vless.url` is set must never be shared.
+## Crashes
+
+There is no crash reporting, by choice. An uncaught exception is appended to
+the engine log before Android ends the process: `KvnApplication` installs
+`CrashLog`'s handler as the first thing it does, and the handler hands the
+crash on to the handler that was there before, so the process still dies and
+the system dialog still shows. The entry (the time, the app and Android
+versions, the thread, the stack trace with its causes) sits at the end of the
+log the Logs screen shows and shares, so a tester's "it closed" comes with the
+trace. A native crash inside `libshoes.so` never reaches a Java handler, and
+the shoes release ships no symbols for its tombstone.
