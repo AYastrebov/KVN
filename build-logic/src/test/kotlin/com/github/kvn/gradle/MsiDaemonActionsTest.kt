@@ -52,7 +52,8 @@ class MsiDaemonActionsTest {
         // After FindRelatedProducts (25), before RemoveExistingProducts (798):
         // an upgrade checks the old version's files in use there.
         assertTrue(close.sequence in 26..797, "${close.sequence}")
-        assertTrue("Stop-Process -Name KVN" in closeCommand.target)
+        val stop = "Get-Process -Name KVN -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0"
+        assertTrue(stop in closeCommand.target, closeCommand.target)
         assertTrue("\\v1.0\\powershell.exe" in closeCommand.target)
         assertTrue("JP_UPGRADABLE_FOUND" in close.condition && "Installed" in close.condition)
     }

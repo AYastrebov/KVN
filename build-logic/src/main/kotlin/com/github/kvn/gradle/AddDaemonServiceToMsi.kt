@@ -136,7 +136,11 @@ private val closeApp: List<MsiAction> =
             SET_PROPERTY_TYPE,
             "WixQuietExecCmdLine",
             "\"[SystemFolder]WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive " +
-                "-Command \"Stop-Process -Name KVN -Force -ErrorAction SilentlyContinue\"",
+                // `exit 0`: with no KVN running there is nothing to stop,
+                // which is not a failure -- but the last command having
+                // reported an error made `-Command` exit 1, and the log read
+                // `QuietExec Failed` on every ordinary install.
+                "-Command \"Get-Process -Name KVN -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0\"",
             CLOSE_APP_CONDITION,
             CLOSE_APP_SEQUENCE,
         ),
