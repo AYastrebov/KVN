@@ -28,7 +28,7 @@ class CrashLogTest {
         assertContains(entry, "KVN 0.4.0 (402), Android 16 (API 36)")
         assertContains(entry, "worker-7")
         assertContains(entry, "java.lang.IllegalStateException: the crash")
-        assertContains(entry, "at com.github.kvn.androidApp.CrashLogTest.")
+        withCause.stackTrace.forEach { frame -> assertContains(entry, "at $frame") }
         assertContains(entry, "Caused by: java.lang.IllegalArgumentException: the cause")
         assertTrue(entry.indexOf("the crash") < entry.indexOf("the cause"), "the cause follows the crash")
         assertTrue(entry.endsWith("\n"), "the entry ends its last line")

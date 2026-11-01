@@ -44,15 +44,17 @@ object AndroidLogFiles {
         context: Context,
         text: String,
     ) {
-        File(store(context).currentPath().toString()).appendText(text)
+        File(currentPath(context)).appendText(text)
     }
 
     /** Points the engine at the log file. Call once per process. */
     fun attachEngine(context: Context) {
-        val path = store(context).currentPath().toString()
+        val path = currentPath(context)
         val rc = ShoesNative.setLogFile(path)
         if (rc != 0) log.w { "shoes setLogFile($path) returned $rc" }
     }
+
+    private fun currentPath(context: Context): String = store(context).currentPath().toString()
 
     /**
      * The shared ticker over this process's store. The re-point is the one
