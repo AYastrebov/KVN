@@ -15,7 +15,9 @@ import javax.inject.Inject
  * Restores the daemon's execute bit inside a finished `.deb` or `.rpm`, and
  * gives the package's menu entry the `StartupWMClass` jpackage leaves out
  * ([withStartupWmClass]) — one round trip of the finished artifact for both,
- * since each needs one and the second is cheap once the first is open.
+ * since each needs one and the second is cheap once the first is open. The
+ * same trip adds the maintainer-script lines that install, update and remove
+ * the daemon ([LinuxDaemonScriptlets]), to a package that carries one.
  *
  * `packageRpm` and `packageDeb` seal a finished archive in the same task action
  * that builds it, so by the time anything downstream runs, the wrong mode is
@@ -106,6 +108,7 @@ abstract class FixDaemonExecuteBitInLinuxPackage
             val staged = stagingDir.resolve(installedDaemonPath(installRoot.get(), daemon).removePrefix("/"))
             if (staged.isFile) {
                 check(staged.setExecutable(true, false)) { "could not make ${staged.absolutePath} executable" }
+                addDebDaemonScriptlets(stagingDir.resolve("DEBIAN"))
             }
             val entryPath = installedDesktopEntryPath(installRoot.get(), appName.get())
             val entry = stagingDir.resolve(entryPath.removePrefix("/"))
@@ -150,6 +153,13 @@ abstract class FixDaemonExecuteBitInLinuxPackage
             val entry = installedDesktopEntryPath(installRoot.get(), appName.get())
             check(entry in listing.lines()) { "${rpmFile.name} carries no menu entry at $entry" }
 
+            // Already through this task: a finalizer runs even when the
+            // package task was up to date, and a second pass would add the
+            // daemon's scriptlet lines twice.
+            if (hasDaemon && LinuxDaemonScriptlets.MARKER in output("rpm", "-qp", "--scripts", rpmFile.absolutePath)) {
+                return
+            }
+
             val topDir = temporaryDir.resolve("shoesd-exec-fix-rpm")
             topDir.deleteRecursively()
             val installed = installedDaemonPath(installRoot.get(), daemon)
@@ -176,7 +186,7 @@ abstract class FixDaemonExecuteBitInLinuxPackage
                     "-m",
                     changeFiles,
                     "-f",
-                    GUARD_PREUN_MENU_UNINSTALL,
+                    if (hasDaemon) rpmDaemonSpecFilter() else GUARD_PREUN_MENU_UNINSTALL,
                     rpmFile.absolutePath,
                 )
             val rebuiltPath =
@@ -186,10 +196,61 @@ abstract class FixDaemonExecuteBitInLinuxPackage
                     ?.removePrefix("result: ")
                     ?.trim()
                     ?: error("rpmrebuild did not report a result path:\n$rebuildLog")
+            if (hasDaemon) {
+                val scripts = output("rpm", "-qp", "--scripts", rebuiltPath)
+                val added = scripts.split(LinuxDaemonScriptlets.MARKER).size - 1
+                check(added == RPM_DAEMON_SCRIPTLETS) {
+                    "the rebuilt ${rpmFile.name} carries $added of the daemon's $RPM_DAEMON_SCRIPTLETS " +
+                        "scriptlets:\n$scripts"
+                }
+            }
             check(rpmFile.delete()) { "could not remove ${rpmFile.absolutePath} to replace it" }
             File(rebuiltPath).copyTo(rpmFile)
         }
+
+        /**
+         * Adds [LinuxDaemonScriptlets.deb] to jpackage's maintainer scripts in
+         * a `dpkg-deb -R` staging directory's `DEBIAN`. `writeText` keeps each
+         * script's mode, which dpkg needs to be executable.
+         */
+        private fun addDebDaemonScriptlets(control: File) {
+            val daemonPath = installedDaemonPath(installRoot.get(), daemonBinaryName.get())
+            val additions = LinuxDaemonScriptlets.deb(daemonPath)
+            for ((name, addition) in listOf(
+                "preinst" to additions.preinst,
+                "prerm" to additions.prerm,
+                "postinst" to additions.postinst,
+            )) {
+                val script = control.resolve(name)
+                check(script.isFile) { "jpackage's deb has no DEBIAN/$name to add the daemon's lines to" }
+                script.writeText(LinuxDaemonScriptlets.intoDebScript(script.readText(), addition))
+            }
+        }
+
+        /**
+         * Writes [LinuxDaemonScriptlets.rpm] and the spec filter that reads it
+         * in, and returns the command rpmrebuild runs as that filter. Files
+         * rather than one long `-f` argument: rpmrebuild evaluates the filter
+         * through a shell, and the scriptlets are full of quotes.
+         */
+        private fun rpmDaemonSpecFilter(): String {
+            val dir = temporaryDir.resolve("daemon-scriptlets")
+            dir.deleteRecursively()
+            check(dir.mkdirs()) { "could not create ${dir.absolutePath}" }
+            val scriptlets = LinuxDaemonScriptlets.rpm(installedDaemonPath(installRoot.get(), daemonBinaryName.get()))
+            val pre = dir.resolve("pre.sh").apply { writeText(scriptlets.pre + "\n") }
+            val preun = dir.resolve("preun.sh").apply { writeText(scriptlets.preun + "\n") }
+            val posttrans = dir.resolve("posttrans.sh").apply { writeText(scriptlets.posttransSection) }
+            val filter = dir.resolve("spec-filter.sh")
+            filter.writeText(
+                LinuxDaemonScriptlets.rpmSpecFilter(pre.absolutePath, preun.absolutePath, posttrans.absolutePath),
+            )
+            return "sh ${shQuote(filter.absolutePath)}"
+        }
     }
+
+/** `%pre`, `%preun` and `%posttrans`: see [LinuxDaemonScriptlets.rpm]. */
+private const val RPM_DAEMON_SCRIPTLETS = 3
 
 /**
  * The rpmrebuild spec filter for [FixDaemonExecuteBitInLinuxPackage]'s rpm
