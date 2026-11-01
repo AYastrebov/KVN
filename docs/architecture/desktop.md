@@ -269,6 +269,61 @@ before this still loses the entry once — `sudo xdg-desktop-menu install
 /opt/kvn/lib/kvn-KVN.desktop` puts it back. A `.deb` needs no guard: dpkg
 runs the old `prerm` before the new `postinst`.
 
+### The Linux packages
+
+The package manager is already root, so the `.deb` and `.rpm` set up, update
+and remove `shoesd` themselves, from the bundled
+`/opt/kvn/lib/app/resources/shoesd` — the same `shoesd install` and `shoesd
+uninstall` the MSI runs. The round trip above adds the lines to jpackage's
+maintainer scripts (`LinuxDaemonScriptlets.kt`, every case run against stub
+binaries in `LinuxDaemonScriptletsTest`). Before this a package only copied
+files: first launch asked for a second password (`pkexec shoesd install`),
+and removing KVN left a root service running from `/usr/local/libexec/shoesd`.
+
+| | `.rpm` | `.deb` |
+|---|---|---|
+| Close every running KVN (`TERM` to each process named `KVN`, 5 s, then `KILL`) | `%pre` on an upgrade (`$1 -ge 2`) | `preinst upgrade` |
+| `shoesd install --group <g>` | `%posttrans`, `<g>` = `wheel` | `postinst configure` and `abort-remove`, `<g>` = `sudo` |
+| Close KVN, then `shoesd uninstall` | `%preun` on a real removal (`$1 = 0`) | `prerm remove` |
+
+- **The group is named,** because `shoesd install` otherwise derives it from
+  `PKEXEC_UID` or `SUDO_UID`, and a maintainer script started by GNOME
+  Software, Discover or PackageKit has neither: the install would refuse.
+  Each format names its distributions' administrators' group, the rule the
+  app's own install follows. A group that does not exist fails `install`
+  before it writes anything.
+- **Nothing fails the package:** every line is the condition of an `if` or
+  ends in `||`, under jpackage's `set -e`.
+- **Nothing runs without systemd** (`/run/systemd/system`), so `dnf
+  --installroot`, `debootstrap` and image builds still install KVN — and
+  closing KVN is behind the same check, since a chroot with the host's
+  `/proc` mounted would otherwise end the host's KVN.
+- **KVN is closed first,** for the reason the MSI closes it: a running KVN
+  holds the daemon's status streams open (`docs/shoes-upstream-issues.md`
+  §12), and an upgrade would swap jars under a live JVM. `shoesd install`
+  closes it again right before it runs, because dpkg can configure a package
+  long after unpacking it (`dpkg --unpack`, `dpkg --configure -a`). The
+  jpackage launcher runs the JVM in its own process, so the name to match is
+  `KVN`. It is read from `/proc/<pid>/comm` with `cat` and the shell's `kill`,
+  not `pkill`: procps is not essential on Debian, and a deb cannot depend on
+  it before its `preinst` runs.
+- An upgrade of KVN is an upgrade of the daemon, and drops a live tunnel, as
+  on Windows. A removal stops the unit first, so the daemon reverts its routes
+  and DNS on SIGTERM. The saved servers in `~/.config/kvn` stay.
+- A package built before this has none of it, and its `%preun` or `prerm` is
+  the one that runs when it is upgraded or removed: the first upgrade from it
+  still installs the daemon (the new package's scripts do that), but removing
+  one leaves the daemon, which the tray's "remove helper" takes away.
+
+Run on Fedora 44 on 2026-11-01 with `sudo dnf`, the `.rpm` only: a first
+install set the daemon up (`--group wheel`, socket `root:wheel 0660`) and KVN
+reached it with no password prompt; an install over a running daemon
+restarted it from the package's copy; a removal with an AmneziaWG tunnel up
+closed KVN, stopped the daemon in 31 ms and left routes, v6 routes and DNS
+identical to before. The `.deb`, upgrades from build to build, GNOME Software
+and the other distributions are phase 2 of
+`docs/superpowers/plans/2026-11-01-linux-distribution.md`.
+
 ### The Windows installer
 
 The MSI is per-machine (`ALLUSERS=1`, `%ProgramFiles%\KVN`), so installing,
