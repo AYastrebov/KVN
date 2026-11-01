@@ -5,6 +5,7 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
+import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.RemovedProtocolException
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
@@ -61,12 +62,7 @@ fun SavedConfig.removedProtocolReason(): String? =
 fun SavedConfig.protocolLabel(): String? =
     when (val config = configOrNull()) {
         null -> null
-        is VlessConfig ->
-            when (config.security) {
-                is ServerConfig.Security.Reality -> "VLESS · REALITY"
-                ServerConfig.Security.Tls -> "VLESS · TLS"
-                ServerConfig.Security.None -> "VLESS"
-            }
+        is VlessConfig -> vlessLabel(config.security)
         is ShadowsocksConfig ->
             if (config.method.startsWith("2022-")) "Shadowsocks 2022" else "Shadowsocks"
         is AmneziaWgConfig -> "AmneziaWG"
@@ -75,8 +71,16 @@ fun SavedConfig.protocolLabel(): String? =
         is NaiveProxyConfig -> "NaiveProxy"
         is MieruConfig -> "mieru"
         is SstpConfig -> "SSTP"
+        is OpenConnectConfig -> "OpenConnect"
         // Deliberately exhaustive rather than `else -> null`: a protocol added
         // to ServerConfig should fail to compile here, not ship unlabelled.
+    }
+
+private fun vlessLabel(security: ServerConfig.Security): String =
+    when (security) {
+        is ServerConfig.Security.Reality -> "VLESS · REALITY"
+        ServerConfig.Security.Tls -> "VLESS · TLS"
+        ServerConfig.Security.None -> "VLESS"
     }
 
 /**

@@ -4,6 +4,7 @@ import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
+import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.SstpConfig
@@ -41,6 +42,7 @@ class ConfigFormModelTest {
         assertEquals(FormProtocol.NAIVEPROXY, NaiveProxyConfig("u", "p", "h", 1).formProtocol())
         assertEquals(FormProtocol.MIERU, MieruConfig("u", "p", "h", 1).formProtocol())
         assertEquals(FormProtocol.SSTP, SstpConfig("u", "p", "h").formProtocol())
+        assertEquals(FormProtocol.OPENCONNECT, OpenConnectConfig("u", "p", "h").formProtocol())
     }
 
     @Test
@@ -415,6 +417,68 @@ class ConfigFormModelTest {
         assertEquals(setOf(SstpField.PASSWORD), cyrillic.copy(allowPap = true).sstpInvalidFields())
         // Empty is not wrong, only incomplete.
         assertEquals(emptySet(), sstp.copy(username = "", password = "").sstpInvalidFields())
+    }
+
+    @Test
+    fun openConnectSurvivesTheRoundTrip() {
+        val input =
+            FormInput(
+                protocol = FormProtocol.OPENCONNECT,
+                host = "vpn.example.org",
+                port = 4443,
+                name = "Office",
+                username = "алиса",
+                password = "s3:cr@t#",
+                sni = "office.example.org",
+                certificatePin = "AB:CD:" + "ef".repeat(30),
+                camouflageSecret = "https://vpn.example.org/?0123abcd",
+                ocGroup = "Route all",
+                // An '@' in the path must not be taken for the one before the host.
+                ocPath = "/staff/@home",
+            )
+        val parsed = assertIs<OpenConnectConfig>(parseShareLink(input.toShareLink()))
+
+        assertEquals("алиса", parsed.username)
+        assertEquals("s3:cr@t#", parsed.password)
+        assertEquals("vpn.example.org", parsed.host)
+        assertEquals(4443, parsed.port)
+        assertEquals("office.example.org", parsed.sni)
+        assertEquals(listOf("abcd" + "ef".repeat(30)), parsed.certificatePins)
+        assertEquals("0123abcd", parsed.camouflageSecret)
+        assertEquals("Route all", parsed.group)
+        assertEquals("/staff/@home", parsed.path)
+        assertEquals("Office", parsed.tag)
+    }
+
+    @Test
+    fun openConnectPathIsOptionalAndGetsItsSlash() {
+        val oc = FormInput(FormProtocol.OPENCONNECT, "h", 443, "O", username = "alice", password = "pw")
+        assertEquals("/", assertIs<OpenConnectConfig>(parseShareLink(oc.toShareLink())).path)
+        assertFalse('/' in oc.toShareLink().substringAfter("@").substringBefore('#'), oc.toShareLink())
+        assertEquals(
+            "/group",
+            assertIs<OpenConnectConfig>(parseShareLink(oc.copy(ocPath = "group").toShareLink())).path,
+        )
+    }
+
+    @Test
+    fun openConnectIsIncompleteUntilItWouldParseAndMarksTheFieldThatIsWrong() {
+        val oc = FormInput(FormProtocol.OPENCONNECT, "h", 443, "O", username = "alice", password = "pw")
+        assertTrue(oc.isComplete())
+        assertEquals(emptySet(), oc.openConnectInvalidFields())
+        assertFalse(oc.copy(password = "").isComplete())
+        assertFalse(oc.copy(username = "").isComplete())
+        // Unlike SSTP, any text but NUL is a username.
+        assertTrue(oc.copy(username = "алиса").isComplete())
+        assertEquals(setOf(OpenConnectField.USERNAME), oc.copy(username = "a\u0000").openConnectInvalidFields())
+        assertEquals(setOf(OpenConnectField.GROUP), oc.copy(ocGroup = "g".repeat(65)).openConnectInvalidFields())
+        assertEquals(setOf(OpenConnectField.PATH), oc.copy(ocPath = "/a b").openConnectInvalidFields())
+        assertEquals(setOf(OpenConnectField.PATH), oc.copy(ocPath = "/a?b").openConnectInvalidFields())
+        assertEquals(setOf(OpenConnectField.PIN), oc.copy(certificatePin = "abcd").openConnectInvalidFields())
+        assertEquals(setOf(OpenConnectField.SECRET), oc.copy(camouflageSecret = "a b").openConnectInvalidFields())
+        assertEquals(setOf(OpenConnectField.SNI), oc.copy(sni = "vpn.example.org/x").openConnectInvalidFields())
+        assertFalse(oc.copy(ocPath = "/a b").isComplete())
+        assertFalse(oc.copy(port = 70000).isComplete())
     }
 
     @Test

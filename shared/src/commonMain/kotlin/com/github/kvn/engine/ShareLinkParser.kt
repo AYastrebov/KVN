@@ -38,7 +38,8 @@ private val LINK_PARSERS: List<Pair<String, (String) -> ServerConfig>> =
  *
  * Supported formats:
  * - Share links: `vless://`, `ss://`, `hy2://` / `hysteria2://`, `naive+https://`,
- *   `mierus://`, and KVN's own `sstp://` (see [parseSstpUrl])
+ *   `mierus://`, and KVN's own `sstp://` (see [parseSstpUrl]) and
+ *   `openconnect://` (see [parseOpenConnectUrl])
  * - WireGuard/AmneziaWG INI config (`[Interface]` first, after any comments)
  * - WireGuard/AmneziaWG JSON config as the Amnezia client exports it (starts
  *   with `{`; see [parseAmneziaJsonConfig])
@@ -60,6 +61,7 @@ fun parseShareLink(link: String): ServerConfig {
         ?.let { (_, parse) -> return parse(trimmed) }
     return when {
         trimmed.startsWith(SSTP_SCHEME, ignoreCase = true) -> parseSstpUrl(trimmed)
+        trimmed.startsWith(OPENCONNECT_SCHEME, ignoreCase = true) -> parseOpenConnectUrl(trimmed)
         trimmed.startsWith(VPN_KEY_SCHEME, ignoreCase = true) -> parseAmneziaVpnKey(trimmed)
         isIniConfig(trimmed) -> parseWireGuardConfig(trimmed)
         trimmed.startsWith("{") -> parseAmneziaJsonConfig(trimmed)
@@ -465,6 +467,70 @@ fun parseSstpUrl(url: String): SstpConfig {
         certificatePins = pins,
         camouflageSecret = params["camouflage"]?.takeIf(String::isNotEmpty),
         allowPap = params["pap"] == "1" || params["pap"].equals("true", ignoreCase = true),
+        tag = tag,
+    )
+}
+
+// ---------- OpenConnect ----------
+
+private const val OPENCONNECT_SCHEME = "openconnect://"
+
+/**
+ * Parses an OpenConnect link:
+ * `openconnect://user:password@host[:port][/path]?group=&sni=&pin=&camouflage=#name`.
+ *
+ * KVN's own, like `sstp://`: servers hand out an address and an account, not
+ * a link. The port defaults to 443 and the path to `/`; the path is
+ * percent-decoded, and the writer encodes an `@` in it so the last `@` is
+ * always the one before the host. `pin` and `camouflage` read as for SSTP.
+ * See [OpenConnectConfig] for what each means.
+ */
+fun parseOpenConnectUrl(url: String): OpenConnectConfig {
+    require(url.startsWith(OPENCONNECT_SCHEME, ignoreCase = true)) { "Not an openconnect:// URL" }
+    val (beforeFragment, tag) =
+        url
+            .substring(OPENCONNECT_SCHEME.length)
+            .split('#', limit = 2)
+            .let { it[0] to it.getOrNull(1)?.let(::percentDecode)?.takeIf(String::isNotBlank) }
+    val (beforeQuery, query) =
+        beforeFragment.split('?', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+
+    val atIdx = beforeQuery.lastIndexOf('@')
+    require(atIdx > 0) { "Missing username:password@ in openconnect:// URL" }
+    val userInfo = beforeQuery.substring(0, atIdx)
+    val colonIdx = userInfo.indexOf(':')
+    require(colonIdx > 0) { "Missing password in openconnect:// URL" }
+
+    val hostAndPath = beforeQuery.substring(atIdx + 1)
+    // A bracketed IPv6 literal holds no '/', so the first one starts the path.
+    val slash = hostAndPath.indexOf('/')
+    val authority = if (slash < 0) hostAndPath else hostAndPath.substring(0, slash)
+    val path = if (slash < 0) OpenConnectConfig.DEFAULT_PATH else percentDecode(hostAndPath.substring(slash))
+    val (host, port) =
+        if (authority.substringAfterLast(']').contains(':')) {
+            parseAuthority(authority)
+        } else {
+            authority.removeSurrounding("[", "]") to OpenConnectConfig.DEFAULT_PORT
+        }
+    require(host.isNotBlank()) { "Missing server address in openconnect:// URL" }
+
+    val params = parseQueryParams(query)
+    val pins =
+        params["pin"]
+            ?.split(',')
+            ?.filter(String::isNotBlank)
+            ?.map(SstpConfig::normalizePin)
+            .orEmpty()
+    return OpenConnectConfig(
+        username = percentDecode(userInfo.substring(0, colonIdx)),
+        password = percentDecode(userInfo.substring(colonIdx + 1)),
+        host = host,
+        port = port,
+        group = params["group"]?.takeIf(String::isNotEmpty),
+        path = path,
+        sni = params["sni"]?.takeIf(String::isNotBlank),
+        certificatePins = pins,
+        camouflageSecret = params["camouflage"]?.takeIf(String::isNotEmpty),
         tag = tag,
     )
 }

@@ -158,6 +158,7 @@ object ShoesConfigGenerator {
             is Hysteria2Config -> appendHysteria2Chain(config, indent)
             is MieruConfig -> appendMieruChain(config, indent)
             is SstpConfig -> appendSstpChain(config, indent)
+            is OpenConnectConfig -> appendOpenConnectChain(config, indent)
         }
     }
 
@@ -259,16 +260,49 @@ object ShoesConfigGenerator {
         // A list in shoes, never a scalar; MS-CHAPv2 alone is its default.
         if (config.allowPap) appendLine("${indent}auth: [\"mschapv2\", \"pap\"]")
         config.camouflageSecret?.let { appendLine("${indent}camouflage_secret: ${yamlString(it)}") }
-        val sni = config.sni?.takeIf { it.isNotBlank() }
-        if (sni == null && config.certificatePins.isEmpty()) return
+        appendOwnTlsBlock(config.sni, config.certificatePins, indent)
+    }
+
+    // --- OpenConnect ---
+
+    /**
+     * Shaped like SSTP, whose `tls:` block and camouflage it shares in
+     * shoes. `group` and `path` are written only when set to something but
+     * shoes' default; `mtu` is left at 1280 for the reason given on
+     * [appendSstpChain].
+     */
+    private fun StringBuilder.appendOpenConnectChain(
+        config: OpenConnectConfig,
+        indent: String,
+    ) {
+        appendLine("${indent}type: openconnect")
+        appendLine("${indent}username: ${yamlString(config.username)}")
+        appendLine("${indent}password: ${yamlString(config.password)}")
+        config.group?.let { appendLine("${indent}group: ${yamlString(it)}") }
+        if (config.path != OpenConnectConfig.DEFAULT_PATH) appendLine("${indent}path: ${yamlString(config.path)}")
+        config.camouflageSecret?.let { appendLine("${indent}camouflage_secret: ${yamlString(it)}") }
+        appendOwnTlsBlock(config.sni, config.certificatePins, indent)
+    }
+
+    /**
+     * The `tls:` block of a protocol that owns its TLS (SSTP, OpenConnect),
+     * left out entirely when it would hold only defaults.
+     */
+    private fun StringBuilder.appendOwnTlsBlock(
+        sni: String?,
+        certificatePins: List<String>,
+        indent: String,
+    ) {
+        val name = sni?.takeIf { it.isNotBlank() }
+        if (name == null && certificatePins.isEmpty()) return
         appendLine("${indent}tls:")
-        sni?.let { appendLine("$indent  sni_hostname: ${yamlString(it)}") }
-        if (config.certificatePins.isNotEmpty()) {
+        name?.let { appendLine("$indent  sni_hostname: ${yamlString(it)}") }
+        if (certificatePins.isNotEmpty()) {
             // A pin replaces the chain check: with verify on, shoes checks the
             // pin on top of the chain, which a self-signed certificate fails.
             appendLine("$indent  verify: false")
             appendLine("$indent  server_fingerprints:")
-            config.certificatePins.forEach { appendLine("$indent    - ${yamlString(it)}") }
+            certificatePins.forEach { appendLine("$indent    - ${yamlString(it)}") }
         }
     }
 
