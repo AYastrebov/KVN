@@ -104,15 +104,26 @@ internal const val DAEMON_FILE = "<daemon>"
  */
 internal const val DAEMON_EXE_TYPE = 18 or 64 or 1024 or 2048
 
+/**
+ * [DAEMON_EXE_TYPE] run only if the install script is rolled back (256): the
+ * compensation for one of the daemon actions, scheduled just before it so a
+ * rollback, which runs the script backwards, reaches it after undoing the
+ * action's successors and while the binary is still on disk.
+ */
+internal const val DAEMON_EXE_ROLLBACK_TYPE = DAEMON_EXE_TYPE or 256
+
 /** Sets a property to formatted text (51), immediately. */
 private const val SET_PROPERTY_TYPE = 51
 
-/** A function in a DLL from the `Binary` table (1), its exit code ignored (64), immediately. */
-private const val BINARY_DLL_IGNORE_TYPE = 1 or 64
+/**
+ * A function in a DLL from the `Binary` table (1), immediately, its result
+ * checked: a failure ends the install there.
+ */
+private const val BINARY_DLL_TYPE = 1
 
 /**
- * What KVN's installer closes before it starts: the running app, as the user
- * who started the install, which may close only their own.
+ * What KVN's installer closes before it starts: every running KVN, and if
+ * one will not close, the install itself — before anything is replaced.
  *
  * Restart Manager asks a running KVN to close and KVN does not — a close
  * request hides it to the tray, by design — so an upgrade or an uninstall
@@ -128,6 +139,17 @@ private const val BINARY_DLL_IGNORE_TYPE = 1 or 64
  * session. Before `RemoveExistingProducts` (798), because on an upgrade that
  * is where the old version's files are checked; after `FindRelatedProducts`,
  * which sets `JP_UPGRADABLE_FOUND`.
+ *
+ * An immediate action runs as the user who started the install, so it can
+ * stop only that user's unelevated KVN — not one running elevated, nor one
+ * in another user's session, both of which hold the same files. Carrying on
+ * past those would be the files-in-use failure again, so the command then
+ * checks for any `KVN.exe` left, in any session (a process's name is visible
+ * across sessions even where its owner is not), and fails if there is one;
+ * the action's result is checked, and the install stops before anything
+ * has been replaced. Windows' message for it is generic ("a program run as
+ * part of the setup did not finish as expected"); the tester guide says to
+ * quit KVN everywhere and run setup again.
  */
 private val closeApp: List<MsiAction> =
     listOf(
@@ -135,18 +157,19 @@ private val closeApp: List<MsiAction> =
             "KvnCloseAppCommand",
             SET_PROPERTY_TYPE,
             "WixQuietExecCmdLine",
-            "\"[SystemFolder]WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive " +
-                // `exit 0`: with no KVN running there is nothing to stop,
-                // which is not a failure -- but the last command having
-                // reported an error made `-Command` exit 1, and the log read
-                // `QuietExec Failed` on every ordinary install.
-                "-Command \"Get-Process -Name KVN -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0\"",
+            "\"[SystemFolder]WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -Command \"" +
+                "Get-Process -Name KVN -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru " +
+                "-ErrorAction SilentlyContinue | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue; " +
+                // Explicit codes: the last command's error state would
+                // otherwise decide, and "nothing was running" read as a
+                // failure on every ordinary install.
+                "if (Get-Process -Name KVN -ErrorAction SilentlyContinue) { exit 1 }; exit 0\"",
             CLOSE_APP_CONDITION,
             CLOSE_APP_SEQUENCE,
         ),
         MsiAction(
             "KvnCloseApp",
-            BINARY_DLL_IGNORE_TYPE,
+            BINARY_DLL_TYPE,
             "WixCA",
             "WixQuietExec",
             CLOSE_APP_CONDITION,
@@ -175,27 +198,71 @@ private const val CLOSE_APP_SEQUENCE = 760
  *    only on a real removal: the old side of an upgrade is a removal too, but
  *    with `UPGRADINGPRODUCTCODE` set, and uninstalling there would take the
  *    service down only for the new side to put it back.
+ *
+ * Each daemon action has a rollback twin. MSI undoes its own changes when an
+ * install fails or is cancelled late, but not what an executable did: without
+ * them a failed first install left a LocalSystem service behind for an app
+ * that was gone, and a failed removal put KVN back without its service.
+ *
+ *  - Rolling back an **install** uninstalls the service — only if there was
+ *    none before ([SHOESD_SERVICE_PROPERTY], read by `AppSearch`). An upgrade,
+ *    or a service installed some other way, is left as `install` left it,
+ *    updated to the bundled version: deleting a service this install did not
+ *    create would be worse than leaving it newer than the app.
+ *  - Rolling back an **uninstall** installs the service again from the
+ *    bundled binary, which the rollback has restored by then.
  */
 internal val msiDaemonActions: List<MsiAction> =
     closeApp +
         listOf(
             MsiAction(
+                "KvnUninstallDaemonRollback",
+                DAEMON_EXE_ROLLBACK_TYPE,
+                DAEMON_FILE,
+                "install",
+                UNINSTALL_CONDITION,
+                UNINSTALL_SEQUENCE - 1,
+            ),
+            MsiAction(
                 "KvnUninstallDaemon",
                 DAEMON_EXE_TYPE,
                 DAEMON_FILE,
                 "uninstall",
-                """REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE""",
+                UNINSTALL_CONDITION,
                 UNINSTALL_SEQUENCE,
             ),
             MsiAction(
-                "KvnInstallDaemon",
-                DAEMON_EXE_TYPE,
+                "KvnInstallDaemonRollback",
+                DAEMON_EXE_ROLLBACK_TYPE,
                 DAEMON_FILE,
-                "install",
-                """NOT REMOVE~="ALL"""",
-                INSTALL_SEQUENCE,
+                "uninstall",
+                "$INSTALL_CONDITION AND NOT $SHOESD_SERVICE_PROPERTY",
+                INSTALL_SEQUENCE - 1,
             ),
+            MsiAction("KvnInstallDaemon", DAEMON_EXE_TYPE, DAEMON_FILE, "install", INSTALL_CONDITION, INSTALL_SEQUENCE),
         )
+
+private const val UNINSTALL_CONDITION = """REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE"""
+private const val INSTALL_CONDITION = """NOT REMOVE~="ALL""""
+
+/**
+ * Set by `AppSearch` when a `shoesd` service exists before this install
+ * touches anything: its `ImagePath` in the services key, 64-bit view.
+ */
+internal const val SHOESD_SERVICE_PROPERTY = "KVN_SHOESD_SERVICE"
+
+/**
+ * The rows that set [SHOESD_SERVICE_PROPERTY]. jpackage's MSI already has the
+ * `AppSearch` and `RegLocator` tables and runs `AppSearch` (50) in both
+ * sequences, ahead of every condition that reads the property.
+ */
+internal val msiSearchStatements: List<String> =
+    listOf(
+        "INSERT INTO `AppSearch` (`Property`, `Signature_`) VALUES ('$SHOESD_SERVICE_PROPERTY', 'KvnShoesdService')",
+        // Root 2 is HKLM; type 2 a raw value, + 16 the 64-bit view.
+        "INSERT INTO `RegLocator` (`Signature_`, `Root`, `Key`, `Name`, `Type`) " +
+            "VALUES ('KvnShoesdService', 2, 'SYSTEM\\CurrentControlSet\\Services\\shoesd', 'ImagePath', 18)",
+    )
 
 /** Between `InstallInitialize` (1500) and `ProcessComponents` (1600). */
 private const val UNINSTALL_SEQUENCE = 1550
@@ -237,7 +304,9 @@ internal fun msiDaemonActionsScript(
     msiPath: String,
     daemonBinaryName: String,
 ): String {
-    val inserts = msiDaemonActions.joinToString("\n", transform = ::insertStatements)
+    val inserts =
+        (msiSearchStatements.map { "Exec ${psLiteral(it)}" } + msiDaemonActions.map(::insertStatements))
+            .joinToString("\n")
     val existing =
         psLiteral("SELECT `Action`, `Type` FROM `CustomAction` WHERE `Action` = '${msiDaemonActions.last().name}'")
     val msi = psLiteral(msiPath)

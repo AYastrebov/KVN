@@ -90,15 +90,44 @@ class SingleInstance private constructor(
          * A lock that cannot be attempted at all (an unwritable directory) is
          * not a reason to refuse to start: the claim is granted unlocked,
          * which is what KVN did before this existed.
+         *
+         * A taken lock is tried again for up to [STALE_LOCK_WAIT_MS] after
+         * asking for the window. Windows releases a dead process's locks
+         * asynchronously — measured at about 50 ms after a forced kill — so
+         * a relaunch straight after a crash found the lock still held, asked
+         * a process that no longer existed for its window, and exited: KVN
+         * would not start. A live owner keeps the lock, and costs the second
+         * launch that wait before it exits.
          */
         fun acquire(dir: String): SingleInstance? = acquire(Path.of(dir))
 
-        fun acquire(dir: Path): SingleInstance? =
-            when (val attempt = tryLock(dir)) {
+        fun acquire(dir: Path): SingleInstance? {
+            var attempt = tryLock(dir)
+            if (attempt == Attempt.Taken) {
+                askForWindow(dir)
+                attempt = retryWhileTaken(dir)
+            }
+            return when (attempt) {
                 is Attempt.Held -> SingleInstance(dir, attempt.lock).also { held = it }
-                Attempt.Taken -> null.also { askForWindow(dir) }
+                Attempt.Taken -> null
                 Attempt.Unavailable -> SingleInstance(dir, lock = null)
             }
+        }
+
+        private fun retryWhileTaken(dir: Path): Attempt {
+            val deadline = System.nanoTime() + STALE_LOCK_WAIT_MS * NANOS_PER_MS
+            var attempt: Attempt = Attempt.Taken
+            while (attempt == Attempt.Taken && System.nanoTime() < deadline) {
+                Thread.sleep(STALE_LOCK_POLL_MS)
+                attempt = tryLock(dir)
+            }
+            if (attempt is Attempt.Held) log.i { "the previous KVN had just exited; this one carries on" }
+            return attempt
+        }
+
+        private const val STALE_LOCK_WAIT_MS = 1_000L
+        private const val STALE_LOCK_POLL_MS = 100L
+        private const val NANOS_PER_MS = 1_000_000L
 
         private sealed interface Attempt {
             /** This process holds the lock. */
