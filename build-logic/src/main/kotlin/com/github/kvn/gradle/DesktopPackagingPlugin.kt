@@ -89,6 +89,33 @@ class DesktopPackagingPlugin : Plugin<Project> {
         project.wireAppResourcesInput(osName)
         wireStagedDaemonCheck(project, ext, osName, requireDaemon)
         wireDaemonDownload(project)
+        wireMsiDaemonService(project, ext, osName)
+    }
+
+    /**
+     * Finalizes each MSI task with [AddDaemonServiceToMsi], so the installer
+     * installs, updates and removes the `shoesd` service. Same shape as the
+     * execute-bit fixes above: registered up front against Compose's output
+     * path, attached with `finalizedBy` from inside `configureEach`.
+     */
+    private fun wireMsiDaemonService(
+        project: Project,
+        ext: DesktopPackagingExtension,
+        osName: String,
+    ) {
+        val tasks =
+            msiPackagingTargets(osName).associate { target ->
+                target.packagingTaskName to
+                    project.tasks.register(target.msiTaskName, AddDaemonServiceToMsi::class.java) {
+                        description =
+                            "Make ${target.packagingTaskName}'s installer install and remove the daemon service"
+                        msiDir.set(project.layout.buildDirectory.dir(target.outputPath("", osName)))
+                        daemonBinaryName.set(ext.daemonBinaryName)
+                    }
+            }
+        project.tasks.matching { it.name in tasks }.configureEach {
+            finalizedBy(tasks.getValue(name))
+        }
     }
 
     /**
@@ -261,7 +288,7 @@ internal enum class ComposeBuildType(
  * One Compose packaging task whose output needs the daemon's mode corrected.
  *
  * [format] is null for the raw app image (`createDistributable` and its release
- * twin), and `deb`/`rpm` for the installer tasks.
+ * twin), and `deb`/`rpm`/`msi` for the installer tasks.
  */
 internal data class DesktopPackagingTarget(
     val packagingTaskName: String,
@@ -291,6 +318,10 @@ internal data class DesktopPackagingTarget(
     /** `packageReleaseRpm` → `fixPackageReleaseRpmExecuteBit`. */
     val fixTaskName: String
         get() = "fix" + packagingTaskName.replaceFirstChar { it.uppercaseChar() } + "ExecuteBit"
+
+    /** `packageReleaseMsi` → `addDaemonServiceToPackageReleaseMsi`. */
+    val msiTaskName: String
+        get() = "addDaemonServiceTo" + packagingTaskName.replaceFirstChar { it.uppercaseChar() }
 }
 
 /**
