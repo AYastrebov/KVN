@@ -124,13 +124,13 @@ internal fun FormInput.isComplete(): Boolean {
     if (name.isBlank() || host.isBlank()) return false
     return when (protocol) {
         FormProtocol.VLESS -> vlessComplete()
-        FormProtocol.HYSTERIA2 ->
-            password.isNotBlank() &&
-                (portHopping.isBlank() || isValidPortSpec(portHopping.trim()))
+        FormProtocol.HYSTERIA2 -> hysteria2Complete()
         FormProtocol.SHADOWSOCKS -> ssPassword.isNotBlank() && ssMethod.isNotBlank()
         FormProtocol.NAIVEPROXY, FormProtocol.MIERU ->
             username.isNotBlank() && password.isNotBlank()
-        FormProtocol.SSTP, FormProtocol.OPENCONNECT -> l3OverTlsComplete()
+        FormProtocol.SSTP ->
+            sstpInvalidFields().isEmpty() && runCatching { parseSstpUrl(toShareLink()) }.isSuccess
+        FormProtocol.OPENCONNECT -> openConnectComplete()
         // Served by WireGuardFormInput; this input never carries their fields.
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> false
     }
@@ -142,13 +142,20 @@ internal fun FormInput.isComplete(): Boolean {
  * checked is the one Save writes. A field the form marks holds Save too,
  * whatever the link would carry: an empty pin is written as `pin=`, which
  * reads back as no pin.
+ *
+ * OpenConnect's link also has a path, so an address typed with one —
+ * `vpn.example.org/group`, the way AnyConnect profiles often name a group —
+ * still parses, as a different server: the typed port lost and the path
+ * `/group:4443`. So the link must read back as the host and port typed.
  */
-private fun FormInput.l3OverTlsComplete(): Boolean =
-    if (protocol == FormProtocol.SSTP) {
-        sstpInvalidFields().isEmpty() && runCatching { parseSstpUrl(toShareLink()) }.isSuccess
-    } else {
-        openConnectInvalidFields().isEmpty() && runCatching { parseOpenConnectUrl(toShareLink()) }.isSuccess
-    }
+private fun FormInput.openConnectComplete(): Boolean =
+    openConnectInvalidFields().isEmpty() &&
+        runCatching { parseOpenConnectUrl(toShareLink()) }
+            .getOrNull()
+            ?.let { it.host == host.trim().removeSurrounding("[", "]") && it.port == port } == true
+
+private fun FormInput.hysteria2Complete(): Boolean =
+    password.isNotBlank() && (portHopping.isBlank() || isValidPortSpec(portHopping.trim()))
 
 private fun FormInput.vlessComplete(): Boolean =
     uuid.isNotBlank() &&

@@ -93,12 +93,23 @@ fun SavedConfig.isSameServerAs(other: SavedConfig): Boolean {
     val b = other.configOrNull()
     if (a == null || b == null) return shareLink.trim() == other.shareLink.trim()
     val sameEndpoint = a.host.equals(b.host, ignoreCase = true) && a.port == b.port
-    // Different VLESS accounts on the same server are distinct servers to the user
-    val uuidA = (a as? VlessConfig)?.uuid
-    val uuidB = (b as? VlessConfig)?.uuid
-    val sameAccount = uuidA == null || uuidB == null || uuidA == uuidB
+    val accountA = a.account()
+    val accountB = b.account()
+    val sameAccount = accountA == null || accountB == null || accountA == accountB
     return sameEndpoint && sameAccount
 }
+
+/**
+ * What tells two profiles on one endpoint apart, where that is normal: VLESS
+ * accounts by UUID, and OpenConnect profiles by account, group and path —
+ * one gateway commonly serves several groups, each a different tunnel.
+ */
+private fun ServerConfig.account(): Any? =
+    when (this) {
+        is VlessConfig -> uuid
+        is OpenConnectConfig -> Triple(username, group, path)
+        else -> null
+    }
 
 /**
  * Single-blob persistable form of the saved server list plus current selection.

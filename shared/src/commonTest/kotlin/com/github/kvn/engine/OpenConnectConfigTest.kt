@@ -55,6 +55,13 @@ class OpenConnectConfigTest {
     }
 
     @Test
+    fun aPlusInAHandWrittenPathStaysAPlus() {
+        // percentDecode reads '+' as a space, the query-string rule.
+        assertEquals("/eng+ops", parseOpenConnectUrl("openconnect://u:p@vpn.example.org/eng+ops").path)
+        assertEquals("a b", parseOpenConnectUrl("openconnect://u:p@vpn.example.org?group=a+b").group)
+    }
+
+    @Test
     fun anIpv6LiteralTakesTheDefaultPortAndKeepsItsPath() {
         val bare = parseOpenConnectUrl("openconnect://a:b@[2001:db8::1]")
         assertEquals("2001:db8::1", bare.host)

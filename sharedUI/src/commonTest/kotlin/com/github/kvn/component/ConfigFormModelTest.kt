@@ -482,6 +482,17 @@ class ConfigFormModelTest {
     }
 
     @Test
+    fun anOpenConnectAddressWithAPathHoldsSave() {
+        // The link would parse as another server: port 443 and path "/group:4443".
+        val oc = FormInput(FormProtocol.OPENCONNECT, "vpn.example.org/group", 4443, "O", username = "a", password = "p")
+        assertFalse(oc.isComplete())
+        assertFalse(oc.copy(host = "vpn.example.org/").isComplete())
+        assertTrue(oc.copy(host = "vpn.example.org", ocPath = "/group").isComplete())
+        assertTrue(oc.copy(host = "[2001:db8::1]").isComplete())
+        assertTrue(oc.copy(host = " vpn.example.org ").isComplete())
+    }
+
+    @Test
     fun anSstpCamouflageAddressWithNoSecretIsMarked() {
         val sstp = FormInput(FormProtocol.SSTP, "h", 443, "S", username = "alice", password = "pw")
         val empty = sstp.copy(camouflageSecret = "https://router.example.org/?")

@@ -28,6 +28,18 @@ class SavedConfigTest {
     }
 
     @Test
+    fun openConnectProfilesOnOneGatewayAreDistinctByAccountGroupAndPath() {
+        // One ocserv commonly serves several groups, each a different tunnel.
+        val base = "openconnect://alice:pw@vpn.example.org"
+        assertFalse(saved("$base?group=Route%20all#a").isSameServerAs(saved("$base?group=Split#b")))
+        assertFalse(saved("$base/staff#a").isSameServerAs(saved("$base#b")))
+        assertFalse(saved("$base#a").isSameServerAs(saved("openconnect://bob:pw@vpn.example.org#b")))
+        // The same profile under another name, or with a new password, is a duplicate.
+        val renamed = saved("openconnect://alice:new@vpn.example.org?group=Split#b")
+        assertTrue(saved("$base?group=Split#a").isSameServerAs(renamed))
+    }
+
+    @Test
     fun hostComparisonIsCaseInsensitive() {
         val a = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@Example.COM:443#tag")
         val b = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#tag")

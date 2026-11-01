@@ -505,7 +505,14 @@ fun parseOpenConnectUrl(url: String): OpenConnectConfig {
     // A bracketed IPv6 literal holds no '/', so the first one starts the path.
     val slash = hostAndPath.indexOf('/')
     val authority = if (slash < 0) hostAndPath else hostAndPath.substring(0, slash)
-    val path = if (slash < 0) OpenConnectConfig.DEFAULT_PATH else percentDecode(hostAndPath.substring(slash))
+    // percentDecode reads '+' as a space, the query-string rule; in a path
+    // it is a '+'.
+    val path =
+        if (slash < 0) {
+            OpenConnectConfig.DEFAULT_PATH
+        } else {
+            percentDecode(hostAndPath.substring(slash).replace("+", "%2B"))
+        }
     val (host, port) =
         if (authority.substringAfterLast(']').contains(':')) {
             parseAuthority(authority)
