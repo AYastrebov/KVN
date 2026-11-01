@@ -9,6 +9,7 @@ import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
 import java.awt.FileDialog
 import java.awt.Frame
@@ -26,10 +27,17 @@ actual fun rememberConfigFilePicker(onPicked: suspend (PickedFile) -> Unit): Con
     val reader = remember { DesktopConfigFileReader() }
     return remember(reader) {
         ConfigFilePicker {
-            // Launched on Compose's UI thread, where the modal dialog belongs;
-            // only the read moves off it.
+            // The dialog is modal: showing it runs a nested event loop on the
+            // AWT thread until it closes. Shown straight from this coroutine,
+            // that loop ran inside Compose's FlushCoroutineDispatcher.flush,
+            // which it re-entered, and every import ended in a
+            // CoroutinesInternalError (a CompletedContinuation cast to a
+            // DispatchedContinuation, then a ConcurrentModificationException in
+            // flush). Dispatchers.Swing always dispatches, so the dialog runs
+            // from an ordinary event of its own, with Compose's flush not on
+            // the stack. Only the read moves off the AWT thread.
             scope.launch {
-                val file = reader.showDialog()
+                val file = withContext(reader.dialogDispatcher) { reader.showDialog() }
                 currentOnPicked(
                     if (file == null) {
                         PickedFile.Cancelled
@@ -44,6 +52,7 @@ actual fun rememberConfigFilePicker(onPicked: suspend (PickedFile) -> Unit): Con
 
 private class DesktopConfigFileReader(
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    val dialogDispatcher: CoroutineDispatcher = Dispatchers.Swing,
 ) {
     /**
      * The native dialog: GTK on Linux, NSOpenPanel on macOS, the shell's on
