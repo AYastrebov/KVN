@@ -3,8 +3,8 @@
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
 Each section carries its own status note; **KVN pins shoes 0.9.3** as of
-2026-11-01, and only §8 to §10, §12 and §13 have been measured against a
-recent release (0.8.2, 0.8.3, 0.9.2, and §12 again on 0.9.3).
+2026-11-01, and only §8 to §10 and §12 to §14 have been measured against a
+recent release (0.8.2, 0.8.3, 0.9.0, 0.9.2, and §12 again on 0.9.3).
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
 > fixed: the receive loop classifies recv errors and continues (`EMSGSIZE`
@@ -19,6 +19,34 @@ Peer for reproduction: `docker-amneziawg` (`ghcr.io/ayastrebov/docker-amneziawg`
 client on a Pixel 10 over WiFi.
 
 ---
+
+## 14. Android: the AAR's consumer rules keep nothing, so R8 strips the callbacks
+
+> **Open.** Found 2026-10-31 in trial R8 builds of KVN against the 0.9.0 AAR;
+> the 0.9.2 AAR ships the same `proguard.txt`. KVN carries the rule in its own
+> `androidApp/proguard-rules.pro` since 2026-11-01, so other hosts are the
+> ones still exposed.
+
+`android/consumer-rules.pro`, which becomes the AAR's `proguard.txt`, says
+"No ProGuard rules needed — the library exposes only JNI native methods and a
+Kotlin object with external fun declarations". That holds for `ShoesNative`'s
+`native` methods, which AGP's default rules keep by name. It misses the three
+callback interfaces: `SocketProtector.protect(int)`,
+`TrafficListener.onTrafficUpdate(long, long)` and
+`StoppedListener.onStopped(long, String)` are called from Rust by name
+(`env.call_method(…, "protect", "(I)Z", …)` in `src/ffi/android.rs`) and from
+nowhere in Kotlin, so a shrinker sees them as unused. With R8 on and only the
+default rules, all three were stripped from the interfaces and from the host's
+lambda wrappers, and the build said nothing. The host fails at runtime: every
+`protect` call fails, so no session connects; traffic counters stay at zero;
+an engine death is never reported.
+
+**Wanted:** ship the rule in the consumer rules, so every host gets it with
+the AAR, and drop the comment:
+
+```
+-keep class com.shoesproxy.** { *; }
+```
 
 ## 13. A blocked TCP connection is accepted, then closed
 

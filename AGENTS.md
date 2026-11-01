@@ -96,7 +96,7 @@ build-logic/  Gradle convention plugins: shoes artifact fetch, desktop packaging
 | Area | Read |
 |------|------|
 | How the pieces fit; where the engine lives per platform | `docs/architecture/overview.md` |
-| Android: the VpnService, descriptor ownership, signing, ABIs | `docs/architecture/android.md` |
+| Android: the VpnService, descriptor ownership, signing, ABIs, R8 | `docs/architecture/android.md` |
 | iOS: Swift Export, the Network Extension, App Group IPC | `docs/architecture/ios.md` |
 | Desktop: the `shoesd` daemon, JetBrains Runtime, packaging | `docs/architecture/desktop.md` |
 | UI rules, adaptive layout, checking a layout at font scale 1.15 | `docs/architecture/ui.md` |

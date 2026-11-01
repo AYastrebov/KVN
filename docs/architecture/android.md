@@ -205,12 +205,38 @@ desktop app (macOS or Linux) and load it into the shell:
 
 `.env` is gitignored; it is a pipe the desktop app serves, not a file with
 the secrets in it. Gradle reads neither — the variables arrive in its
-environment, exactly as from any other source. R8 is off: the engine binds
-through JNI by name and configs go through kotlinx.serialization, so shrinking
-needs keep rules that have never been written or tested. `versionCode` is the
+environment, exactly as from any other source. `versionCode` is the
 commit count (docs/build.md, "Versions"), so every later build from master
 upgrades the one before it; a lower one would be a downgrade, and recovering
 means an uninstall, which costs the tester their saved servers.
+
+### R8
+
+The release build is shrunk by R8 with obfuscation and optimization off
+(`androidApp/proguard-rules.pro`). R8 removes the code nothing reaches, which
+took the DEX from 36.9 MB in three files to 9.3 MB in two, and every class,
+method, file and line keeps its source name, so a stack trace from a tester,
+or a crash entry in the shared engine log, reads without a mapping file. With
+either optimization or obfuscation on, R8 replaces line numbers with positions
+that only its mapping file can read back, and nothing here archives one. The
+debug build is not shrunk.
+
+The one rule KVN needs is its own: `-keep class com.shoesproxy.** { *; }`.
+AGP's default rules keep `ShoesNative`'s `native` methods by name, but shoes
+calls the three callback interfaces (`SocketProtector.protect`,
+`TrafficListener.onTrafficUpdate`, `StoppedListener.onStopped`) from Rust by
+name, and no Kotlin code calls them, so without the rule R8 strips the methods
+from the interfaces and from the app's lambdas, and no session can connect.
+The AAR's own consumer rules say nothing is needed, which is wrong
+(`docs/shoes-upstream-issues.md`, §14). `ReleaseKeepRulesTest` pins the rule
+against every class the AAR ships. The libraries that need rules carry them in
+their artifacts (kotlinx.serialization, coroutines, OkHttp).
+
+R8 runs in no unit test and in no debug build, so a changed rule is proven by
+`assembleRelease`, by reading the APK (`apkanalyzer dex packages
+--defined-only` must list `protect`, `onTrafficUpdate` and `onStopped` on the
+interfaces and on their `ShoesSession$sam$…` wrappers), and by a device run:
+connect, traffic, a network switch, disconnect, on each transport.
 
 ## Crashes
 
