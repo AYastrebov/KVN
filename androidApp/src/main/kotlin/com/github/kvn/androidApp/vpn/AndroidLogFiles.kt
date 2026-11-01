@@ -36,6 +36,17 @@ object AndroidLogFiles {
             ).also { cached = it }
         }
 
+    /**
+     * Appends [text] to the current segment: `O_APPEND`, like the engine's own
+     * handle on the same file, so it lands whole after whatever shoes wrote last.
+     */
+    fun append(
+        context: Context,
+        text: String,
+    ) {
+        File(store(context).currentPath().toString()).appendText(text)
+    }
+
     /** Points the engine at the log file. Call once per process. */
     fun attachEngine(context: Context) {
         val path = store(context).currentPath().toString()

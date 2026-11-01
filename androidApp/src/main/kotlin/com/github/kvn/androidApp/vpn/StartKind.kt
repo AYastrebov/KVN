@@ -14,7 +14,7 @@ sealed interface StartKind {
         val session: StartTarget.Session,
     ) : StartKind
 
-    /** The app's Disconnect: the in-app button, the notification's action, the debug panel. */
+    /** The app's Disconnect: the in-app button or the notification's action. */
     data object Stop : StartKind
 
     /**
