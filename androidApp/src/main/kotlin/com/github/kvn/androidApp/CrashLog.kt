@@ -9,7 +9,8 @@ object CrashLog {
     /**
      * Formats the entry for [throwable] on [thread]: a header line with [now]
      * and [versionLine], the thread's name, then the stack trace with every
-     * cause. Ends with a newline, so the next engine line starts on its own.
+     * cause. Ends with the trace's own newline, so the next engine line
+     * starts on its own.
      */
     fun format(
         thread: Thread,
@@ -22,7 +23,6 @@ object CrashLog {
             appendLine(versionLine)
             appendLine("Thread: ${thread.name}")
             append(throwable.stackTraceToString())
-            if (!endsWith('\n')) appendLine()
         }
 
     /**
