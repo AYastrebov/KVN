@@ -14,7 +14,7 @@
 
 # App builds
 ./gradlew :androidApp:assembleDebug               # Android APK (debug-signed)
-./gradlew :androidApp:assembleRelease             # signed release APK — see below
+./gradlew :androidApp:assembleRelease             # signed, R8-shrunk release APK — docs/architecture/android.md
 ./gradlew :desktopApp:run                         # Run desktop app
 ./gradlew :desktopApp:hotRun                      # Compose Hot Reload
 ./gradlew :desktopApp:packageDmg                  # macOS .dmg
