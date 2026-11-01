@@ -44,6 +44,11 @@ Run the newer `.msi` over the old one; there's no need to uninstall first.
 Setup closes KVN if it is open, and **the VPN disconnects during the
 update**. Open KVN and connect again afterwards. Your servers are kept.
 
+If setup stops straight away with an error, it found a KVN it was not
+allowed to close: one started with "Run as administrator", or one running in
+another Windows account on this PC. Quit that KVN (tray icon → Quit) and run
+setup again. Nothing was changed.
+
 ## Uninstall
 
 **Settings → Apps → Installed apps → KVN → ⋯ → Uninstall.** This removes KVN

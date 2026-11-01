@@ -106,6 +106,40 @@ re-checked on this build — the exit address was read only after they had
 disconnected — but this build's daemon and app paths are the ones 0.4.404
 carried traffic through above.
 
+## After review: fail-closed and rollback (0.4.411)
+
+Review of #52 found three gaps; each was then tested on this machine.
+
+**A KVN the installer cannot close stops the install.** A `KVN.exe` started
+as SYSTEM (a copy of `PING.EXE`, as a scheduled task) stands in for one
+running elevated or in another session. A repair launched as a tester would
+launch it (unelevated, basic UI, UAC) ran the close action as the user
+("32bit Impersonated custom action server"). It could not stop the process,
+`WixQuietExec` returned 1603, and the install ended with "Configuration
+failed" before touching anything: KVN 0.4.411 still installed, all 193 jars,
+service running. Launched from an elevated prompt instead, the same action
+could stop the SYSTEM process and the upgrade went through, which is the
+right outcome too.
+
+**Rollback undoes the daemon actions.** Two copies of the 0.4.411 MSI, each
+with a deferred `cmd /c exit 1` injected, run silently from an elevated
+script:
+
+| Case | Result |
+|---|---|
+| Fresh install (no service before), failing after `KvnInstallDaemon` | 1603. The log shows `CustomActionRollback(KvnInstallDaemonRollback)`. No KVN, no `shoesd` service, no `%ProgramFiles%\shoesd` |
+| Uninstall failing after `KvnUninstallDaemon` | 1603. The log shows `CustomActionRollback(KvnUninstallDaemonRollback)`. KVN 0.4.411 still installed, `shoesd` service back |
+| The same uninstall with the failure skipped, then the real 0.4.411 | Both succeed. 0.4.411 installed with its service |
+
+Not exercised: rolling back an install over an existing service, where the
+service is deliberately left as `install` left it.
+
+**A relaunch straight after a crash starts.** `SingleInstanceTest` now runs
+a second JVM. Its first run showed that Windows releases a killed process's
+lock about 50 ms after the kill, so a launch in that window asked a dead KVN
+for its window and exited. `acquire` now retries a taken lock for up to a
+second.
+
 ## Not covered
 - A standard (non-administrator) account: the daemon admits only SYSTEM and
   Administrators on Windows, so such a tester cannot connect at all. Not
