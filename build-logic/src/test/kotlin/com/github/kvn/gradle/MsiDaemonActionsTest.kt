@@ -5,20 +5,25 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The MSI's daemon actions are rows nothing checks until a tester installs or
+ * The MSI's actions are rows nothing checks until a tester installs or
  * removes KVN: a wrong type bit runs the daemon as the user (and it refuses,
- * unelevated) or fails the whole install on its exit code, and a wrong
- * condition uninstalls the service in the middle of an upgrade.
+ * unelevated) or fails the whole install on its exit code, a wrong condition
+ * uninstalls the service in the middle of an upgrade, and closing KVN after
+ * the files-in-use check is closing it too late.
  */
 class MsiDaemonActionsTest {
-    private val install = msiDaemonActions.single { it.verb == "install" }
-    private val uninstall = msiDaemonActions.single { it.verb == "uninstall" }
+    private val install = msiDaemonActions.single { it.target == "install" }
+    private val uninstall = msiDaemonActions.single { it.target == "uninstall" }
+    private val closeCommand = msiDaemonActions.single { it.source == "WixQuietExecCmdLine" }
+    private val close = msiDaemonActions.single { it.target == "WixQuietExec" }
 
     @Test
-    fun bothRunTheInstalledDaemonDeferredAsTheSystemIgnoringItsExitCode() {
+    fun theDaemonRunsFromItsInstalledFileDeferredAsTheSystemIgnoringItsExitCode() {
         // 18 exe-from-file + 64 ignore exit + 1024 deferred + 2048 no impersonation.
         assertEquals(3154, install.type)
         assertEquals(3154, uninstall.type)
+        assertEquals(DAEMON_FILE, install.source)
+        assertEquals(DAEMON_FILE, uninstall.source)
     }
 
     @Test
@@ -38,6 +43,21 @@ class MsiDaemonActionsTest {
     }
 
     @Test
+    fun kvnIsClosedBeforeTheOldVersionsFilesAreChecked() {
+        // The command is set first, then WiX's quiet exec runs it, ignoring its exit code.
+        assertEquals(51, closeCommand.type)
+        assertEquals(65, close.type)
+        assertEquals("WixCA", close.source)
+        assertTrue(closeCommand.sequence < close.sequence)
+        // After FindRelatedProducts (25), before RemoveExistingProducts (798):
+        // an upgrade checks the old version's files in use there.
+        assertTrue(close.sequence in 26..797, "${close.sequence}")
+        assertTrue("Stop-Process -Name KVN" in closeCommand.target)
+        assertTrue("\\v1.0\\powershell.exe" in closeCommand.target)
+        assertTrue("JP_UPGRADABLE_FOUND" in close.condition && "Installed" in close.condition)
+    }
+
+    @Test
     fun aPathWithAQuoteStaysOneLiteral() {
         assertEquals("'C:\\it''s\\KVN.msi'", psLiteral("C:\\it's\\KVN.msi"))
     }
@@ -51,8 +71,9 @@ class MsiDaemonActionsTest {
                 "INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) " +
                     "VALUES ('${action.name}', '${action.condition}', ${action.sequence})"
             assertTrue(psLiteral(sequence) in script, action.name)
+            val source = if (action.source == DAEMON_FILE) "''' + \$key + '''" else "''${action.source}''"
             assertTrue(
-                "VALUES (''${action.name}'', ${action.type}, ''' + \$key + ''', ''${action.verb}'')" in script,
+                "VALUES (''${action.name}'', ${action.type}, $source, ''${action.target}'')" in script,
                 action.name,
             )
         }

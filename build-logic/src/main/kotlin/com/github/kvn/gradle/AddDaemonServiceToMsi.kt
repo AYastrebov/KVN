@@ -13,8 +13,8 @@ import javax.inject.Inject
 
 /**
  * Makes a finished MSI install `shoesd` as a service, update it on an
- * upgrade and remove it on uninstall, by adding two custom actions to the
- * MSI's database ([msiDaemonActions]).
+ * upgrade and remove it on uninstall, and close a running KVN before any of
+ * that, by adding custom actions to the MSI's database ([msiDaemonActions]).
  *
  * Without them the installer only copied files. The app then raised a second
  * UAC prompt on first launch to install the service — and uninstalling KVN
@@ -76,37 +76,92 @@ abstract class AddDaemonServiceToMsi
         }
     }
 
-/** One custom action the MSI gains: its row in `CustomAction` and in `InstallExecuteSequence`. */
-internal data class MsiDaemonAction(
+/**
+ * One custom action the MSI gains: its row in `CustomAction` and in
+ * `InstallExecuteSequence`. A [source] of [DAEMON_FILE] stands for the
+ * daemon's key in the `File` table, known only once the MSI is open.
+ */
+internal data class MsiAction(
     val name: String,
-    val verb: String,
+    val type: Int,
+    val source: String,
+    val target: String,
     val condition: String,
     val sequence: Int,
-) {
-    /**
-     * An executable that is one of the MSI's own installed files (18), run
-     * deferred (1024) — inside the install script, where the file exists —
-     * and without impersonation (2048), so as LocalSystem rather than as the
-     * user who started the install. Its exit code is ignored (64): a daemon
-     * that will not install must not roll back the app, which can still offer
-     * the install itself, and one that will not uninstall must not leave KVN
-     * impossible to remove.
-     */
-    val type: Int get() = EXE_FROM_FILE or RETURN_IGNORE or DEFERRED or NO_IMPERSONATE
+)
 
-    private companion object {
-        const val EXE_FROM_FILE = 18
-        const val RETURN_IGNORE = 64
-        const val DEFERRED = 1024
-        const val NO_IMPERSONATE = 2048
-    }
-}
+/** [MsiAction.source]'s placeholder for the daemon's `File` key. */
+internal const val DAEMON_FILE = "<daemon>"
+
+/**
+ * An executable that is one of the MSI's own installed files (18), run
+ * deferred (1024) — inside the install script, where the file exists — and
+ * without impersonation (2048), so as LocalSystem rather than as the user who
+ * started the install. Its exit code is ignored (64): a daemon that will not
+ * install must not roll back the app, which can still offer the install
+ * itself, and one that will not uninstall must not leave KVN impossible to
+ * remove.
+ */
+internal const val DAEMON_EXE_TYPE = 18 or 64 or 1024 or 2048
+
+/** Sets a property to formatted text (51), immediately. */
+private const val SET_PROPERTY_TYPE = 51
+
+/** A function in a DLL from the `Binary` table (1), its exit code ignored (64), immediately. */
+private const val BINARY_DLL_IGNORE_TYPE = 1 or 64
+
+/**
+ * What KVN's installer closes before it starts: the running app, as the user
+ * who started the install, which may close only their own.
+ *
+ * Restart Manager asks a running KVN to close and KVN does not — a close
+ * request hides it to the tray, by design — so an upgrade or an uninstall
+ * with KVN open stopped at "The setup was unable to automatically close all
+ * requested applications", then wanted a reboot to replace the files in use.
+ * Worse, a running KVN holds the daemon's status streams open, and the daemon
+ * finishes a stop only once its clients have gone, so `shoesd install` timed
+ * out waiting for the old service to stop. Closing KVN first answers both;
+ * the tunnel, which the daemon owns, is not KVN's to lose.
+ *
+ * Through WiX's own quiet-exec action, which jpackage's MSI already carries
+ * as the `WixCA` binary, so no console window flashes up in the user's
+ * session. Before `RemoveExistingProducts` (798), because on an upgrade that
+ * is where the old version's files are checked; after `FindRelatedProducts`,
+ * which sets `JP_UPGRADABLE_FOUND`.
+ */
+private val closeApp: List<MsiAction> =
+    listOf(
+        MsiAction(
+            "KvnCloseAppCommand",
+            SET_PROPERTY_TYPE,
+            "WixQuietExecCmdLine",
+            "\"[SystemFolder]WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive " +
+                "-Command \"Stop-Process -Name KVN -Force -ErrorAction SilentlyContinue\"",
+            CLOSE_APP_CONDITION,
+            CLOSE_APP_SEQUENCE,
+        ),
+        MsiAction(
+            "KvnCloseApp",
+            BINARY_DLL_IGNORE_TYPE,
+            "WixCA",
+            "WixQuietExec",
+            CLOSE_APP_CONDITION,
+            CLOSE_APP_SEQUENCE + 1,
+        ),
+    )
+
+/** A KVN already installed — a repair or removal — or an older one being upgraded. */
+private const val CLOSE_APP_CONDITION = "Installed OR JP_UPGRADABLE_FOUND"
+
+/** After `ValidateProductID` (700), before `RemoveExistingProducts` (798). */
+private const val CLOSE_APP_SEQUENCE = 760
 
 /**
  * What the MSI runs, and when. Sequence numbers sit in the gaps jpackage's
  * own table leaves (`InstallInitialize` 1500, `ProcessComponents` 1600,
  * `InstallFiles` 4000, `CreateShortcuts` 4500, `WriteRegistryValues` 5000):
  *
+ *  - **close KVN** first ([closeApp]).
  *  - **install** after `InstallFiles`, on anything but a removal — a first
  *    install, a repair, and the new side of an upgrade. Over a running
  *    service `shoesd install` stops it (reverting any session), replaces the
@@ -117,16 +172,26 @@ internal data class MsiDaemonAction(
  *    with `UPGRADINGPRODUCTCODE` set, and uninstalling there would take the
  *    service down only for the new side to put it back.
  */
-internal val msiDaemonActions: List<MsiDaemonAction> =
-    listOf(
-        MsiDaemonAction(
-            "KvnUninstallDaemon",
-            "uninstall",
-            """REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE""",
-            UNINSTALL_SEQUENCE,
-        ),
-        MsiDaemonAction("KvnInstallDaemon", "install", """NOT REMOVE~="ALL"""", INSTALL_SEQUENCE),
-    )
+internal val msiDaemonActions: List<MsiAction> =
+    closeApp +
+        listOf(
+            MsiAction(
+                "KvnUninstallDaemon",
+                DAEMON_EXE_TYPE,
+                DAEMON_FILE,
+                "uninstall",
+                """REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE""",
+                UNINSTALL_SEQUENCE,
+            ),
+            MsiAction(
+                "KvnInstallDaemon",
+                DAEMON_EXE_TYPE,
+                DAEMON_FILE,
+                "install",
+                """NOT REMOVE~="ALL"""",
+                INSTALL_SEQUENCE,
+            ),
+        )
 
 /** Between `InstallInitialize` (1500) and `ProcessComponents` (1600). */
 private const val UNINSTALL_SEQUENCE = 1550
@@ -168,26 +233,9 @@ internal fun msiDaemonActionsScript(
     msiPath: String,
     daemonBinaryName: String,
 ): String {
-    // Every statement is a single-quoted PowerShell literal, so the SQL's own
-    // quotes -- and the conditions' double quotes -- need no PowerShell
-    // escaping beyond psLiteral's. The daemon's File key is the one value
-    // known only at run time.
-    val inserts =
-        msiDaemonActions.joinToString("\n") { action ->
-            val customAction =
-                psLiteral(
-                    "INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) " +
-                        "VALUES ('${action.name}', ${action.type}, '",
-                ) + " + ${'$'}key + " + psLiteral("', '${action.verb}')")
-            val sequence =
-                psLiteral(
-                    "INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) " +
-                        "VALUES ('${action.name}', '${action.condition}', ${action.sequence})",
-                )
-            "Exec ($customAction)\nExec $sequence"
-        }
+    val inserts = msiDaemonActions.joinToString("\n", transform = ::insertStatements)
     val existing =
-        psLiteral("SELECT `Action`, `Type` FROM `CustomAction` WHERE `Action` = '${msiDaemonActions.first().name}'")
+        psLiteral("SELECT `Action`, `Type` FROM `CustomAction` WHERE `Action` = '${msiDaemonActions.last().name}'")
     val msi = psLiteral(msiPath)
     val daemon = psLiteral(daemonBinaryName)
     val d = "$"
@@ -227,6 +275,31 @@ internal fun msiDaemonActionsScript(
         Call ${d}db 'Commit' 'InvokeMethod' ${d}null | Out-Null
         '$MSI_ACTIONS_ADDED'
         """.trimIndent().replace("__INSERTS__", inserts)
+}
+
+/**
+ * The two `Exec` lines that add [action]. Every statement is a single-quoted
+ * PowerShell literal, so the SQL's own quotes -- and the conditions' double
+ * quotes -- need no PowerShell escaping beyond [psLiteral]'s. The daemon's
+ * `File` key, `$key` in the script, is the one value known only at run time.
+ */
+private fun insertStatements(action: MsiAction): String {
+    val head =
+        "INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) " +
+            "VALUES ('${action.name}', ${action.type}, '"
+    val tail = "', '${action.target}')"
+    val customAction =
+        if (action.source == DAEMON_FILE) {
+            psLiteral(head) + " + ${'$'}key + " + psLiteral(tail)
+        } else {
+            psLiteral(head + action.source + tail)
+        }
+    val sequence =
+        psLiteral(
+            "INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) " +
+                "VALUES ('${action.name}', '${action.condition}', ${action.sequence})",
+        )
+    return "Exec ($customAction)\nExec $sequence"
 }
 
 /** A single-quoted PowerShell literal: only `'` is special inside one, and it doubles. */
