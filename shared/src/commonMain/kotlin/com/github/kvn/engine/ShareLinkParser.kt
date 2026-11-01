@@ -495,7 +495,7 @@ fun parseOpenConnectUrl(url: String): OpenConnectConfig {
     val (beforeQuery, query) =
         beforeFragment.split('?', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
 
-    val atIdx = beforeQuery.lastIndexOf('@')
+    val atIdx = beforeQuery.substringBefore('/').lastIndexOf('@')
     require(atIdx > 0) { "Missing username:password@ in openconnect:// URL" }
     val userInfo = beforeQuery.substring(0, atIdx)
     val colonIdx = userInfo.indexOf(':')
