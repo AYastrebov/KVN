@@ -73,7 +73,7 @@ internal fun WireGuardFormInput.phobosErrors(): Map<WgField, String> =
         when {
             phobosKey.isBlank() && hasPhobos() -> put(WgField.PHOBOS_KEY, "Required with the other Phobos values")
             phobosKey.isNotBlank() && !PhobosObfuscation.isValidKey(phobosKey) ->
-                put(WgField.PHOBOS_KEY, "At most ${PhobosObfuscation.MAX_KEY_BYTES} bytes")
+                put(WgField.PHOBOS_KEY, "At most ${PhobosObfuscation.MAX_KEY_BYTES} bytes, without #")
         }
     }
 
