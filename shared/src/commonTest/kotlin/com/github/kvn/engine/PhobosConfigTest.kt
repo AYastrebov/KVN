@@ -210,6 +210,47 @@ class PhobosConfigTest {
         parseWireGuardConfig(conf.replace("obfuscate-bytes = 16", "obfuscate-bytes = 2147483647"))
     }
 
+    @OptIn(ExperimentalEncodingApi::class)
+    @Test
+    fun `a standard-base64 payload ending in a slash keeps its last character`() {
+        // Find a key whose conf, with the key line last, encodes in the
+        // standard alphabet to a payload ending in `/`: trimming that would
+        // lose the key's last bits.
+        val withoutKey = conf.replace("key = not-a-real-preset-key/with+symbols=\n", "")
+        val (key, payload) =
+            (0..9999)
+                .asSequence()
+                .map { "k$it?" }
+                .map { key ->
+                    val text = "$withoutKey\nkey = $key"
+                    key to Base64.withPadding(Base64.PaddingOption.ABSENT).encode(text.encodeToByteArray())
+                }.first { (_, payload) -> payload.endsWith('/') }
+        val parsed = assertIs<WireGuardConfig>(parseShareLink("phobos://$payload#x"))
+        assertEquals(key, parsed.phobos?.key)
+    }
+
+    @Test
+    fun `a slash an app appended to the link is dropped`() {
+        val parsed = assertIs<WireGuardConfig>(parseShareLink(phobosLink(conf, "x").replace("#x", "/#x")))
+        assertEquals("not-a-real-preset-key/with+symbols=", parsed.phobos?.key)
+    }
+
+    @Test
+    fun `an inline comment in the instance section is cut off as the reference does`() {
+        val commented =
+            conf
+                .replace("masking = MEDIA", "masking = MEDIA # RTP framing")
+                .replace("key = not-a-real-preset-key/with+symbols=", "key = shared-secret # from the panel")
+        val phobos = assertNotNull(assertIs<WireGuardConfig>(parseWireGuardConfig(commented)).phobos)
+        assertEquals(PhobosObfuscation.Masking.MEDIA, phobos.masking)
+        assertEquals("shared-secret", phobos.key)
+    }
+
+    @Test
+    fun `a key with a hash is refused since no server can hold one`() {
+        assertFailsWith<IllegalArgumentException> { PhobosObfuscation(key = "abc#def") }
+    }
+
     @Test
     fun `tls masking frames nothing over UDP and reads as none`() {
         val parsed = assertIs<WireGuardConfig>(parseWireGuardConfig(conf.replace("masking = MEDIA", "masking = tls")))

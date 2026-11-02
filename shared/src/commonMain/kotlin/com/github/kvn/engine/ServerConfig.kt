@@ -123,7 +123,7 @@ data class PhobosObfuscation(
 ) {
     init {
         require(key.isNotBlank()) { "Phobos key is empty" }
-        require(isValidKey(key)) { "Phobos key must be at most $MAX_KEY_BYTES bytes" }
+        require(isValidKey(key)) { "Phobos key must be at most $MAX_KEY_BYTES bytes, without #" }
         requireIn("max-dummy", maxDummy, MAX_DUMMY)
         requireIn("obfuscate-bytes", obfuscateBytes, OBFUSCATE_BYTES)
         requireIn("media-pt", mediaPt, MEDIA_PT)
@@ -174,8 +174,13 @@ data class PhobosObfuscation(
         val MEDIA_PT = 0L..127L
         val MEDIA_CLOCK = 0L..1000L
 
-        /** Non-blank and within [MAX_KEY_BYTES] once trimmed, as shoes reads it. */
-        fun isValidKey(key: String): Boolean = key.trim().encodeToByteArray().size in 1..MAX_KEY_BYTES
+        /**
+         * Non-blank and within [MAX_KEY_BYTES] once trimmed, as shoes reads
+         * it, and free of `#`: the reference cuts a config line at its first
+         * `#`, so no server key holds one, and KVN's own `.conf` would read
+         * such a key back cut short.
+         */
+        fun isValidKey(key: String): Boolean = key.trim().encodeToByteArray().size in 1..MAX_KEY_BYTES && '#' !in key
 
         private fun requireIn(
             name: String,

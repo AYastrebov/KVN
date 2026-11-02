@@ -21,7 +21,6 @@ private val SOCKS5_MODE = Regex("""(?im)^\s*mode\s*=\s*socks5\s*$""")
  * [parseWireGuardConfig] does when it is absent — a `PresharedKey = none`
  * left in would reach shoes as a key.
  */
-@OptIn(ExperimentalEncodingApi::class)
 internal fun parsePhobosLink(link: String): ServerConfig {
     require(link.startsWith(PHOBOS_SCHEME, ignoreCase = true)) { "Not a phobos:// link" }
     val (payload, fragment) =
@@ -29,25 +28,17 @@ internal fun parsePhobosLink(link: String): ServerConfig {
             it[0] to it.getOrNull(1)?.let(::percentDecode)?.trim()
         }
     // Copied out of a chat the link may arrive wrapped, and a hand-made one
-    // may use the standard alphabet or keep its padding.
-    val normalized =
-        payload
-            .filterNot(Char::isWhitespace)
-            .trimEnd('/')
-            .replace('+', '-')
-            .replace('/', '_')
-    val bytes =
-        runCatching {
-            Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL).decode(normalized)
-        }.getOrElse {
-            throw IllegalArgumentException("Not a valid phobos:// link: the text after phobos:// is not base64")
-        }
-    val conf =
-        bytes
-            .decodeToString()
-            .lineSequence()
-            .filterNot(::isNonePadding)
-            .joinToString("\n")
+    // may use the standard alphabet or keep its padding. A trailing `/` is
+    // ambiguous: in the standard alphabet it can be the payload's last
+    // character, and some apps append one to a link. The payload is read as
+    // given first, and without that one `/` only when that reads as no
+    // config: a decode alone is no proof, since an extra character can
+    // still decode, into a junk final byte.
+    val compact = payload.filterNot(Char::isWhitespace)
+    val candidates = listOfNotNull(compact, compact.removeSuffix("/").takeIf { it != compact })
+    val decoded = candidates.mapNotNull(::decodePhobosPayload)
+    require(decoded.isNotEmpty()) { "Not a valid phobos:// link: the text after phobos:// is not base64" }
+    val conf = decoded.firstOrNull { isIniConfig(it) || SOCKS5_MODE.containsMatchIn(it) } ?: decoded.first()
     require(!SOCKS5_MODE.containsMatchIn(conf)) { PHOBOS_SOCKS5 }
     require(isIniConfig(conf)) { "Not a valid phobos:// link: it holds no WireGuard config" }
     val config = parseWireGuardConfig(conf, tag = fragment?.takeUnless { it.isEmpty() || it == "none" })
@@ -56,6 +47,19 @@ internal fun parsePhobosLink(link: String): ServerConfig {
     }
     return config
 }
+
+/** The payload as text, without the panel's `none` padding; null when it is not base64. */
+@OptIn(ExperimentalEncodingApi::class)
+private fun decodePhobosPayload(payload: String): String? =
+    runCatching {
+        Base64.UrlSafe
+            .withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
+            .decode(payload.replace('+', '-').replace('/', '_'))
+    }.getOrNull()
+        ?.decodeToString()
+        ?.lineSequence()
+        ?.filterNot(::isNonePadding)
+        ?.joinToString("\n")
 
 /**
  * A `key = none` line the panel added for a value it does not have. Not

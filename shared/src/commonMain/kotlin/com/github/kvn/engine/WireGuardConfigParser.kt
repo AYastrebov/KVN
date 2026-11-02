@@ -100,13 +100,24 @@ private fun parseIniSections(text: String): IniSections {
             // Any other section — Phobos' [socks5] among them — is not ours,
             // and its keys must not land in the section before it.
             line.startsWith("[") && line.endsWith("]") -> currentSection = null
-            currentSection != null && "=" in line -> {
-                val (key, value) = line.split("=", limit = 2).map { it.trim() }
-                currentSection[key] = value
-            }
+            currentSection != null && "=" in line ->
+                currentSection.putIniValue(line, isPhobosInstance = currentSection === instance)
         }
     }
     return IniSections(iface, peer, instance)
+}
+
+/**
+ * Stores one `key = value` line. In a Phobos `[instance]` the value ends at
+ * its first `#`, as the reference's read_config_file cuts every line there
+ * (config.c): `key = secret # shared` is the key `secret`.
+ */
+private fun MutableMap<String, String>.putIniValue(
+    line: String,
+    isPhobosInstance: Boolean,
+) {
+    val (key, value) = line.split("=", limit = 2).map { it.trim() }
+    this[key] = if (isPhobosInstance) value.substringBefore('#').trim() else value
 }
 
 /**

@@ -97,6 +97,7 @@ class WireGuardPhobosFormTest {
         // 128 two-byte letters: 128 characters and 256 bytes.
         assertNotNull(input.copy(phobosKey = "я".repeat(128)).validate()[WgField.PHOBOS_KEY])
         assertNull(input.copy(phobosKey = "я".repeat(127)).validate()[WgField.PHOBOS_KEY])
+        assertNotNull(input.copy(phobosKey = "abc#def").validate()[WgField.PHOBOS_KEY])
     }
 
     @Test
