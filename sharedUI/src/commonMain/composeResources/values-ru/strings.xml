@@ -123,6 +123,17 @@
     <string name="wg_max_handshake_attempts_hint">MaxHandshakeAttempts</string>
     <string name="wg_random_trailers_label">RandomTrailers</string>
     <string name="wg_disable_cookies_label">DisableCookies</string>
+    <string name="wg_section_phobos">Обфускация Phobos</string>
+    <string name="wg_phobos_key_hint">Ключ Phobos</string>
+    <string name="wg_phobos_key_supporting">Из секции [instance] сервера. Оставьте пустым для обычного WireGuard.</string>
+    <string name="wg_phobos_masking_hint">Маскировка</string>
+    <string name="wg_phobos_masking_auto">Авто</string>
+    <string name="wg_phobos_masking_none">Нет</string>
+    <string name="wg_phobos_max_dummy_hint">Макс. мусорных байт</string>
+    <string name="wg_phobos_obfuscate_bytes_hint">Обфусцируемых байт (0 = все)</string>
+    <string name="wg_phobos_media_pt_hint">Тип нагрузки RTP</string>
+    <string name="wg_phobos_media_ssrc_hint">RTP SSRC</string>
+    <string name="wg_phobos_media_clock_hint">Частота RTP (кадр/с)</string>
     <string name="hide_addresses">Скрыть адреса</string>
     <string name="show_addresses">Показать адреса</string>
     <string name="settings">Настройки</string>

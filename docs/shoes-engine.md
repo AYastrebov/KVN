@@ -58,7 +58,7 @@ YAML *accepted*:
 ## Protocol notes, by release
 
 - Supported protocols are VLESS(+REALITY), Hysteria2, AmneziaWG 2.0/3.0/3.1, Shadowsocks 2022,
-  NaiveProxy, mieru, plain WireGuard, SSTP (shoes 0.9.1) and OpenConnect (shoes 0.9.3). VMess and Trojan were removed as structurally unviable
+  NaiveProxy, mieru, plain WireGuard (behind a Phobos obfuscator since shoes 0.9.4), SSTP (shoes 0.9.1) and OpenConnect (shoes 0.9.3). VMess and Trojan were removed as structurally unviable
   (VLESS supersedes VMess; Trojan is TLS-in-TLS detectable), and Shadowsocks accepts only
   `2022-blake3-*` ciphers. Do not reintroduce them without revisiting that decision.
 - Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
@@ -202,6 +202,28 @@ YAML *accepted*:
   (`docs/shoes-upstream-issues.md` §13) and bounds a daemon stop at 2 s for open
   streams (§12). No FFI or daemon proto change, and no existing config struct
   changed.
+- Phobos (shoes 0.9.4: a `phobos:` block on the `wireguard` outbound,
+  `PhobosClientConfig`) is WireGuard behind
+  [Phobos](https://github.com/Ground-Zerro/Phobos)' obfuscating UDP proxy, so
+  it is a `WireGuardConfig` with `phobos` set and a section of the WireGuard
+  form, not a protocol of its own. A Phobos client `.conf` adds an
+  `[instance]` section to `[Interface]` and `[Peer]`; its `target` is the
+  server to dial, and its `[Peer]` `Endpoint` names the reference client's
+  loopback proxy, which shoes does not need. The panel's `phobos://` link is
+  that `.conf` in base64url, with `key = none` written for each value the
+  client lacks, dropped on import (`masking = NONE` excepted). KVN stores the
+  same three-section text, `Endpoint` set to the target. The generator writes
+  `key`, `masking` (lowercased) and only the numbers the preset sets, so
+  shoes applies the reference defaults; `TLS` masking is a SOCKS5 mode and
+  frames nothing over UDP, so it is read as `NONE`. A SOCKS5 client
+  (`mode = socks5`) is refused: it is a local proxy listener. Not on
+  AmneziaWG, which shoes refuses too: the server forwards to kernel
+  WireGuard. The router package splits the client into a plain `.conf`
+  (loopback `Endpoint`) and `wg-obfuscator.conf`; KVN takes neither alone —
+  the `phobos://` link, the panel's full `.conf`, or the two pasted together
+  as one. Run against a real Phobos server under MEDIA masking on 2026-11-02,
+  through shoes' `tests/live_socks.rs`: by name, by literal, UDP and a burst
+  all passed, and a wrong key failed every check.
 - shoes 0.2.14 reports runtime counters as JSON via `shoes_get_stats()` /
   `ShoesNative.getStats()`, freed with `shoes_free_string`. The one figure the traffic
   callback does not already deliver is a live connection count; the per-outbound entries

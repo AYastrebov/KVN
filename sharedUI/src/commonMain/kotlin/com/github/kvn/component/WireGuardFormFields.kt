@@ -3,7 +3,7 @@ package com.github.kvn.component
 /*
  * Per-field access to [WireGuardFormInput] for the composable, which renders
  * the obfuscation parameters from a list of (label, field) pairs rather than
- * 23 hand-written text fields.
+ * 29 hand-written text fields.
  */
 
 /** True when any AmneziaWG 2.0 parameter carries a value. */
@@ -30,7 +30,7 @@ internal fun WireGuardFormInput.hasAwg30(): Boolean =
 /**
  * Sets one obfuscation field by name.
  *
- * A `when` rather than reflection, which Kotlin/Native does not have: 23
+ * A `when` rather than reflection, which Kotlin/Native does not have: 29
  * copy-lambdas at the call sites would be worse to read than this is.
  */
 @Suppress("CyclomaticComplexMethod")
@@ -62,6 +62,12 @@ internal fun WireGuardFormInput.setAwgField(
         WgField.REJECT_AFTER_TIME -> copy(rejectAfterTime = value)
         WgField.KEEPALIVE_TIMEOUT -> copy(keepaliveTimeout = value)
         WgField.MAX_HANDSHAKE_ATTEMPTS -> copy(maxHandshakeAttempts = value)
+        WgField.PHOBOS_KEY -> copy(phobosKey = value)
+        WgField.PHOBOS_MAX_DUMMY -> copy(phobosMaxDummy = value)
+        WgField.PHOBOS_OBFUSCATE_BYTES -> copy(phobosObfuscateBytes = value)
+        WgField.PHOBOS_MEDIA_PT -> copy(phobosMediaPt = value)
+        WgField.PHOBOS_MEDIA_SSRC -> copy(phobosMediaSsrc = value)
+        WgField.PHOBOS_MEDIA_CLOCK -> copy(phobosMediaClock = value)
         WgField.NAME,
         WgField.SERVER_ADDRESS,
         WgField.PORT,
@@ -101,6 +107,12 @@ internal fun WireGuardFormInput.awgField(field: WgField): String =
         WgField.REJECT_AFTER_TIME -> rejectAfterTime
         WgField.KEEPALIVE_TIMEOUT -> keepaliveTimeout
         WgField.MAX_HANDSHAKE_ATTEMPTS -> maxHandshakeAttempts
+        WgField.PHOBOS_KEY -> phobosKey
+        WgField.PHOBOS_MAX_DUMMY -> phobosMaxDummy
+        WgField.PHOBOS_OBFUSCATE_BYTES -> phobosObfuscateBytes
+        WgField.PHOBOS_MEDIA_PT -> phobosMediaPt
+        WgField.PHOBOS_MEDIA_SSRC -> phobosMediaSsrc
+        WgField.PHOBOS_MEDIA_CLOCK -> phobosMediaClock
         WgField.NAME -> name
         WgField.SERVER_ADDRESS -> serverAddress
         WgField.PORT -> port

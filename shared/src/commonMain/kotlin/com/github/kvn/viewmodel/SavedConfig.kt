@@ -66,7 +66,7 @@ fun SavedConfig.protocolLabel(): String? =
         is ShadowsocksConfig ->
             if (config.method.startsWith("2022-")) "Shadowsocks 2022" else "Shadowsocks"
         is AmneziaWgConfig -> "AmneziaWG"
-        is WireGuardConfig -> "WireGuard"
+        is WireGuardConfig -> if (config.phobos != null) "WireGuard · Phobos" else "WireGuard"
         is Hysteria2Config -> "Hysteria2"
         is NaiveProxyConfig -> "NaiveProxy"
         is MieruConfig -> "mieru"

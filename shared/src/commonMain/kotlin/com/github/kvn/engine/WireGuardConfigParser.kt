@@ -28,13 +28,21 @@ package com.github.kvn.engine
  * `HeaderProtectionKey`, `ContentPaddingAddition`, `RekeyAfterTime`,
  * `RekeyTimeout`, `RejectAfterTime`, `KeepaliveTimeout` and
  * `MaxHandshakeAttempts`, and 3.1's `RandomTrailers` and `DisableCookies`.
+ *
+ * A Phobos client `.conf` adds an `[instance]` section, the obfuscator's
+ * settings, and produces a [WireGuardConfig] with [PhobosObfuscation] set:
+ * the obfuscator's `target` is dialled in place of the `[Peer]` `Endpoint`.
  */
 fun parseWireGuardConfig(
     text: String,
     tag: String? = null,
 ): ServerConfig {
-    val (iface, peer) = parseIniSections(text)
-    return buildWireGuardConfig(iface, peer, tag)
+    val sections = parseIniSections(text)
+    val instance = sections.instance ?: return buildWireGuardConfig(sections.iface, sections.peer, tag)
+    require(AMNEZIA_KEYS.none { it in sections.iface }) { PHOBOS_ON_AMNEZIA }
+    val (phobos, target) = phobosFrom(instance)
+    val peer = target?.let { sections.peer + ("Endpoint" to it) } ?: sections.peer
+    return CommonFields(sections.iface, peer, tag).toWireGuard().copy(phobos = phobos)
 }
 
 /**
@@ -62,9 +70,16 @@ internal fun buildWireGuardConfig(
     }
 }
 
-private fun parseIniSections(text: String): Pair<Map<String, String>, Map<String, String>> {
+private class IniSections(
+    val iface: Map<String, String>,
+    val peer: Map<String, String>,
+    val instance: Map<String, String>?,
+)
+
+private fun parseIniSections(text: String): IniSections {
     val iface = mutableMapOf<String, String>()
     val peer = mutableMapOf<String, String>()
+    var instance: MutableMap<String, String>? = null
     var currentSection: MutableMap<String, String>? = null
     var peers = 0
 
@@ -78,14 +93,58 @@ private fun parseIniSections(text: String): Pair<Map<String, String>, Map<String
                 require(++peers == 1) { MORE_THAN_ONE_PEER }
                 currentSection = peer
             }
+            line.equals("[instance]", ignoreCase = true) -> {
+                require(instance == null) { "More than one [instance]: KVN takes one Phobos preset per config" }
+                currentSection = mutableMapOf<String, String>().also { instance = it }
+            }
+            // Any other section — Phobos' [socks5] among them — is not ours,
+            // and its keys must not land in the section before it.
+            line.startsWith("[") && line.endsWith("]") -> currentSection = null
             currentSection != null && "=" in line -> {
                 val (key, value) = line.split("=", limit = 2).map { it.trim() }
                 currentSection[key] = value
             }
         }
     }
-    return iface to peer
+    return IniSections(iface, peer, instance)
 }
+
+/**
+ * Reads a Phobos `[instance]` section: the [PhobosObfuscation] and the
+ * obfuscator's `target`, which is the server to dial. The `[Peer]`'s
+ * `Endpoint` in such a file names the reference client's loopback proxy
+ * instead, which shoes does not need — it applies the obfuscation itself.
+ *
+ * Keys follow the reference `wg-obfuscator` (`config.c`). `source-if`,
+ * `source-lport`, `verbose` and `idle-timeout` configure that loopback
+ * proxy and are ignored. A SOCKS5 client (`mode = socks5`) is refused: it
+ * is a local proxy listener, the one thing KVN never opens.
+ */
+private fun phobosFrom(instance: Map<String, String>): Pair<PhobosObfuscation, String?> {
+    val mode = instance["mode"]?.trim()?.lowercase()
+    require(mode == null || mode == "wireguard") { PHOBOS_SOCKS5 }
+    val key = instance["key"]?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("Missing key in [instance]")
+    val masking =
+        instance["masking"]?.let {
+            PhobosObfuscation.Masking.parse(it) ?: throw IllegalArgumentException("Unknown Phobos masking \"$it\"")
+        } ?: PhobosObfuscation.Masking.AUTO
+    val phobos =
+        PhobosObfuscation(
+            key = key,
+            masking = masking,
+            maxDummy = instance.phobosNumber("max-dummy")?.toInt(),
+            obfuscateBytes = instance.phobosNumber("obfuscate-bytes"),
+            mediaPt = instance.phobosNumber("media-pt")?.toInt(),
+            mediaSsrc = instance.phobosNumber("media-ssrc"),
+            mediaClock = instance.phobosNumber("media-clock")?.toInt(),
+        )
+    return phobos to instance["target"]?.takeIf { it.isNotBlank() }
+}
+
+private fun Map<String, String>.phobosNumber(key: String): Long? =
+    this[key]?.takeIf { it.isNotBlank() }?.let {
+        it.toLongOrNull() ?: throw IllegalArgumentException("Phobos $key must be a number (got \"$it\")")
+    }
 
 /**
  * The fields both WireGuard and AmneziaWG need, validated once.
@@ -261,6 +320,12 @@ private fun parseEndpoint(endpoint: String): Pair<String, Int> {
             ?: throw IllegalArgumentException("Invalid port in endpoint: $endpoint")
     return host to port
 }
+
+/** Shared with [parsePhobosLink], whose SOCKS5 payload has no `[Interface]` to reach here. */
+internal const val PHOBOS_SOCKS5 = "Phobos SOCKS5 clients are not supported: KVN takes the WireGuard ones"
+
+private const val PHOBOS_ON_AMNEZIA =
+    "A Phobos [instance] cannot go with AmneziaWG keys: a Phobos server runs plain WireGuard"
 
 /** Shared with [parseAmneziaJsonConfig], which refuses a second `peers` entry the same way. */
 internal const val MORE_THAN_ONE_PEER = "More than one peer: KVN takes one server per config"
