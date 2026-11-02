@@ -8,16 +8,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Pin tests for the release build's R8 keep rule, for the reason in `docs/architecture/android.md`, "R8":
+ * Pin tests for the release build's R8 keep rules, for the reasons in `docs/architecture/android.md`, "R8":
  * shoes resolves its callback methods by name from Rust, so every class the AAR ships must stay whole, members
- * included. R8 runs in no unit test and in no debug build, so the rule is read as source here and proven on a
- * device.
+ * included, and Firebase's component discovery instantiates ML Kit's registrars by reflection, so their
+ * constructors must survive. R8 runs in no unit test and in no debug build, so the rules are read as source here
+ * and proven on a device.
  */
 class ReleaseKeepRulesTest {
     @Test
     fun `the release rules keep every shoes class whole`() {
+        assertRuleLine(KEEP_SHOES)
+    }
+
+    @Test
+    fun `the release rules keep the constructors of the component registrars`() {
+        assertRuleLine(KEEP_REGISTRARS)
+    }
+
+    private fun assertRuleLine(rule: String) {
         val rules = File("proguard-rules.pro").readLines()
-        assertTrue(KEEP_SHOES in rules, "proguard-rules.pro lacks the line `$KEEP_SHOES`")
+        assertTrue(rule in rules, "proguard-rules.pro lacks the line `$rule`")
     }
 
     @Test
@@ -41,7 +51,11 @@ class ReleaseKeepRulesTest {
         }
 
     private companion object {
-        /** The one rule KVN writes itself; `{ *; }` is what keeps the callback methods, not only the class names. */
+        /** `{ *; }` is what keeps the callback methods, not only the class names. */
         const val KEEP_SHOES = "-keep class com.shoesproxy.** { *; }"
+
+        /** The line newer firebase-components releases ship; `{ void <init>(); }` is what the old one lacks. */
+        const val KEEP_REGISTRARS =
+            "-keep class * implements com.google.firebase.components.ComponentRegistrar { void <init>(); }"
     }
 }

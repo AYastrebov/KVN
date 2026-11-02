@@ -221,22 +221,42 @@ either optimization or obfuscation on, R8 replaces line numbers with positions
 that only its mapping file can read back, and nothing here archives one. The
 debug build is not shrunk.
 
-The one rule KVN needs is its own: `-keep class com.shoesproxy.** { *; }`.
-AGP's default rules keep `ShoesNative`'s `native` methods by name, but shoes
-calls the three callback interfaces (`SocketProtector.protect`,
-`TrafficListener.onTrafficUpdate`, `StoppedListener.onStopped`) from Rust by
-name, and no Kotlin code calls them, so without the rule R8 strips the methods
-from the interfaces and from the app's lambdas, and no session can connect.
-The AAR's own consumer rules say nothing is needed, which is wrong
-(`docs/shoes-upstream-issues.md`, §14). `ReleaseKeepRulesTest` pins the rule
-against every class the AAR ships. The libraries that need rules carry them in
-their artifacts (kotlinx.serialization, coroutines, OkHttp).
+KVN writes two rules of its own; the other libraries that need rules carry
+them in their artifacts (kotlinx.serialization, coroutines, OkHttp).
 
-R8 runs in no unit test and in no debug build, so a changed rule is proven by
-`assembleRelease`, by reading the APK (`apkanalyzer dex packages
---defined-only` must list `protect`, `onTrafficUpdate` and `onStopped` on the
-interfaces and on their `ShoesSession$sam$…` wrappers), and by a device run:
-connect, traffic, a network switch, disconnect, on each transport.
+The first is `-keep class com.shoesproxy.** { *; }`. AGP's default rules keep
+`ShoesNative`'s `native` methods by name, but shoes calls the three callback
+interfaces (`SocketProtector.protect`, `TrafficListener.onTrafficUpdate`,
+`StoppedListener.onStopped`) from Rust by name, and no Kotlin code calls them,
+so without the rule R8 strips the methods from the interfaces and from the
+app's lambdas, and no session can connect. The AAR's own consumer rules say
+nothing is needed, which is wrong (`docs/shoes-upstream-issues.md`, §14).
+
+The second is `-keep class * implements
+com.google.firebase.components.ComponentRegistrar { void <init>(); }`, for the
+QR scanner. ML Kit registers its components through Firebase's
+`ComponentDiscovery`, which reads registrar class names from the manifest and
+instantiates them by reflection. The rule inside firebase-components 16.1.0,
+the version ML Kit pulls in, keeps those classes but not their constructors:
+it predates R8's full mode, where a kept class keeps no members. Newer
+firebase-components releases ship the line above, so KVN carries it until ML
+Kit moves to one. Without it the first device run of a shrunk build crashed
+on "Scan QR Code" with a `NullPointerException` inside
+`GmsBarcodeScanning.getClient`, and the real cause was one warning at app
+start, `ComponentDiscovery: Could not instantiate
+com.google.mlkit.common.internal.CommonComponentRegistrar`.
+
+`ReleaseKeepRulesTest` pins both lines, and the shoes one against every class
+the AAR ships. R8 runs in no unit test and in no debug build, so a changed
+rule is proven by `assembleRelease`, by reading what it removed
+(`androidApp/build/outputs/mapping/release/usage.txt` lists every class and
+member R8 dropped; a class listed with only its `<init>()` under it, next to
+code that loads it by name, is the registrar pattern), by reading the APK
+(`apkanalyzer dex packages --defined-only` must list `protect`,
+`onTrafficUpdate` and `onStopped` on the interfaces and on their
+`ShoesSession$sam$…` wrappers), and by a device run: connect, traffic, a
+network switch, disconnect, on each transport, and every screen that reaches
+a library through reflection, the QR scanner first.
 
 ## Crashes
 
