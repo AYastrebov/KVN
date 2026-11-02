@@ -129,7 +129,8 @@ fun ConfigForm(
             // link, so they bypass ConfigFormState entirely.
             FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG ->
                 WireGuardFields(
-                    input = tunnelInput,
+                    // The dropdown is the one place the protocol is chosen.
+                    input = tunnelInput.copy(protocol = state.protocol),
                     onInputChange = { tunnelInput = it },
                     saveLabel = saveLabel,
                     initial = initial,

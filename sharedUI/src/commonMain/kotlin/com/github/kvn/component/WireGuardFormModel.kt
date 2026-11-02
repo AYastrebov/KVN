@@ -56,6 +56,14 @@ internal enum class WgField {
  * a model that cannot hold "205127846-" cannot show them what they typed.
  */
 internal data class WireGuardFormInput(
+    /**
+     * Which of the two tunnel protocols the form is for, as the dropdown
+     * shows it. It picks the sections, what is validated and what Save
+     * writes: WireGuard carries the Phobos section, AmneziaWG its own three.
+     * The other protocol's values stay in the input, so switching the
+     * dropdown back and forth loses nothing, but they are never saved.
+     */
+    val protocol: FormProtocol = FormProtocol.AMNEZIAWG,
     val name: String = "",
     val serverAddress: String = "",
     val port: String = DEFAULT_WG_PORT.toString(),
@@ -109,6 +117,7 @@ internal fun ServerConfig.toWireGuardInput(): WireGuardFormInput? =
     when (this) {
         is WireGuardConfig ->
             WireGuardFormInput(
+                protocol = FormProtocol.WIREGUARD,
                 serverAddress = host,
                 port = port.toString(),
                 privateKey = privateKey,
@@ -125,6 +134,7 @@ internal fun ServerConfig.toWireGuardInput(): WireGuardFormInput? =
 
 private fun AmneziaWgConfig.toInput(): WireGuardFormInput =
     WireGuardFormInput(
+        protocol = FormProtocol.AMNEZIAWG,
         serverAddress = host,
         port = port.toString(),
         privateKey = privateKey,
@@ -168,13 +178,20 @@ private fun Int.blankIfZero(): String = if (this == 0) "" else toString()
  *
  * Always builds an [AmneziaWgConfig] and lets the writer decide: with every
  * obfuscation field at its default it emits no AmneziaWG keys, so the text
- * parses back as plain [WireGuardConfig]. That is what lets one form serve
- * both protocols without a mode switch. A Phobos key makes it a
- * [WireGuardConfig] with the obfuscation instead; [validate] has already
- * refused one alongside AmneziaWG values.
+ * parses back as plain [WireGuardConfig]. Under WireGuard, a
+ * [WireGuardConfig] is written instead, with the Phobos obfuscation when
+ * there is a key, and whatever AmneziaWG values the input still holds are
+ * left out.
  */
 internal fun WireGuardFormInput.toConfText(): String =
-    toPhobosOrNull()?.let { phobos -> writeWireGuardConfig(toWireGuardConfig(phobos)) } ?: writeWireGuardConfig(
+    if (protocol == FormProtocol.WIREGUARD) {
+        writeWireGuardConfig(toWireGuardConfig(toPhobosOrNull()))
+    } else {
+        toAmneziaConfText()
+    }
+
+private fun WireGuardFormInput.toAmneziaConfText(): String =
+    writeWireGuardConfig(
         AmneziaWgConfig(
             privateKey = privateKey.trim(),
             peerPublicKey = peerPublicKey.trim(),
@@ -217,7 +234,7 @@ internal fun WireGuardFormInput.toConfText(): String =
         ),
     )
 
-private fun WireGuardFormInput.toWireGuardConfig(phobos: PhobosObfuscation): WireGuardConfig =
+private fun WireGuardFormInput.toWireGuardConfig(phobos: PhobosObfuscation?): WireGuardConfig =
     WireGuardConfig(
         privateKey = privateKey.trim(),
         peerPublicKey = peerPublicKey.trim(),

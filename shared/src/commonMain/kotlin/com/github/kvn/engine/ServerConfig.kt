@@ -123,8 +123,9 @@ data class PhobosObfuscation(
 ) {
     init {
         require(key.isNotBlank()) { "Phobos key is empty" }
+        require(isValidKey(key)) { "Phobos key must be at most $MAX_KEY_BYTES bytes" }
         requireIn("max-dummy", maxDummy, MAX_DUMMY)
-        requireIn("obfuscate-bytes", obfuscateBytes, U32)
+        requireIn("obfuscate-bytes", obfuscateBytes, OBFUSCATE_BYTES)
         requireIn("media-pt", mediaPt, MEDIA_PT)
         requireIn("media-ssrc", mediaSsrc, U32)
         requireIn("media-clock", mediaClock, MEDIA_CLOCK)
@@ -160,10 +161,21 @@ data class PhobosObfuscation(
     companion object {
         private const val STUN_FRAME = 24
         private const val RTP_FRAME = 12
-        private val MAX_DUMMY = 0L..1024L
-        private val U32 = 0L..0xFFFF_FFFFL
-        private val MEDIA_PT = 0L..127L
-        private val MEDIA_CLOCK = 0L..1000L
+
+        /** The reference's limit (`config.c`: "1-255 characters"), in UTF-8 bytes as awgtun counts. */
+        const val MAX_KEY_BYTES = 255
+
+        // The ranges awgtun's `PhobosConfig::set` enforces, mirroring the
+        // reference's `config.c`. `obfuscate-bytes` is parsed as a C `int`
+        // there, so its ceiling is `i32::MAX`, not the `u32` it is stored in.
+        val MAX_DUMMY = 0L..1024L
+        val OBFUSCATE_BYTES = 0L..Int.MAX_VALUE.toLong()
+        val U32 = 0L..0xFFFF_FFFFL
+        val MEDIA_PT = 0L..127L
+        val MEDIA_CLOCK = 0L..1000L
+
+        /** Non-blank and within [MAX_KEY_BYTES] once trimmed, as shoes reads it. */
+        fun isValidKey(key: String): Boolean = key.trim().encodeToByteArray().size in 1..MAX_KEY_BYTES
 
         private fun requireIn(
             name: String,

@@ -121,8 +121,10 @@ private fun parseIniSections(text: String): IniSections {
  * is a local proxy listener, the one thing KVN never opens.
  */
 private fun phobosFrom(instance: Map<String, String>): Pair<PhobosObfuscation, String?> {
+    // `wg` is the reference's alias (`config.c`: "wireguard (wg)"), and it
+    // compares in lower case.
     val mode = instance["mode"]?.trim()?.lowercase()
-    require(mode == null || mode == "wireguard") { PHOBOS_SOCKS5 }
+    require(mode == null || mode == "wireguard" || mode == "wg") { PHOBOS_SOCKS5 }
     val key = instance["key"]?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("Missing key in [instance]")
     val masking =
         instance["masking"]?.let {
@@ -132,19 +134,52 @@ private fun phobosFrom(instance: Map<String, String>): Pair<PhobosObfuscation, S
         PhobosObfuscation(
             key = key,
             masking = masking,
-            maxDummy = instance.phobosNumber("max-dummy")?.toInt(),
-            obfuscateBytes = instance.phobosNumber("obfuscate-bytes"),
-            mediaPt = instance.phobosNumber("media-pt")?.toInt(),
-            mediaSsrc = instance.phobosNumber("media-ssrc"),
-            mediaClock = instance.phobosNumber("media-clock")?.toInt(),
+            maxDummy = instance.phobosNumber("max-dummy", PhobosObfuscation.MAX_DUMMY)?.toInt(),
+            obfuscateBytes = instance.phobosNumber("obfuscate-bytes", PhobosObfuscation.OBFUSCATE_BYTES),
+            mediaPt = instance.phobosNumber("media-pt", PhobosObfuscation.MEDIA_PT)?.toInt(),
+            mediaSsrc = instance["media-ssrc"]?.takeIf { it.isNotBlank() }?.let(::parseSsrc),
+            mediaClock = instance.phobosNumber("media-clock", PhobosObfuscation.MEDIA_CLOCK)?.toInt(),
         )
     return phobos to instance["target"]?.takeIf { it.isNotBlank() }
 }
 
-private fun Map<String, String>.phobosNumber(key: String): Long? =
-    this[key]?.takeIf { it.isNotBlank() }?.let {
-        it.toLongOrNull() ?: throw IllegalArgumentException("Phobos $key must be a number (got \"$it\")")
+/**
+ * A decimal Phobos value, checked against [range] while still a Long: an
+ * out-of-range value must be refused, not narrowed to Int and wrapped into
+ * a valid one (`max-dummy = 4294967336` would otherwise read as 40).
+ */
+private fun Map<String, String>.phobosNumber(
+    key: String,
+    range: LongRange,
+): Long? =
+    this[key]?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+        val value =
+            raw.toLongOrNull() ?: throw IllegalArgumentException("Phobos $key must be a number (got \"$raw\")")
+        require(value in range) { "Phobos $key must be ${range.first}-${range.last} (got $raw)" }
+        value
     }
+
+private const val HEX_RADIX = 16
+private const val OCTAL_RADIX = 8
+
+/**
+ * `media-ssrc` as the reference reads it, a C-style unsigned 32-bit integer:
+ * `0x` hex, leading-`0` octal, or decimal (awgtun's `parse_ssrc`). KVN
+ * stores and writes it in decimal.
+ */
+private fun parseSsrc(raw: String): Long {
+    val value = raw.trim()
+    val parsed =
+        when {
+            value.startsWith("0x", ignoreCase = true) -> value.substring(2).toLongOrNull(HEX_RADIX)
+            value.length > 1 && value.startsWith('0') -> value.substring(1).toLongOrNull(OCTAL_RADIX)
+            else -> value.toLongOrNull()
+        }
+    require(parsed != null && parsed in PhobosObfuscation.U32) {
+        "Phobos media-ssrc must be a 32-bit unsigned integer (got \"$raw\")"
+    }
+    return parsed
+}
 
 /**
  * The fields both WireGuard and AmneziaWG need, validated once.

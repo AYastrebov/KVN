@@ -8,16 +8,11 @@ import com.github.kvn.engine.PhobosObfuscation
  * of the WireGuard form rather than a protocol of its own.
  */
 
-private const val MAX_DUMMY = 1024L
-private const val U32_MAX = 0xFFFF_FFFFL
-private const val MEDIA_PT_MAX = 127L
-private const val MEDIA_CLOCK_MAX = 1000L
-
 /** True when any Phobos field carries a value, so the section opens on it. */
 internal fun WireGuardFormInput.hasPhobos(): Boolean =
     phobosKey.isNotBlank() ||
         phobosMasking != PhobosObfuscation.Masking.AUTO ||
-        phobosNumbers().any { (_, value) -> value.isNotBlank() }
+        activePhobosNumbers().any { (_, value) -> value.isNotBlank() }
 
 /** Seeds the Phobos fields from a saved config's obfuscation, if it has one. */
 internal fun WireGuardFormInput.withPhobos(phobos: PhobosObfuscation?): WireGuardFormInput =
@@ -57,12 +52,12 @@ internal fun WireGuardFormInput.toPhobosOrNull(): PhobosObfuscation? =
 
 /**
  * The bytes a full-size packet gains on the wire on top of WireGuard's own:
- * the Phobos frame when there is one, AmneziaWG's S4 padding otherwise
- * (the two cannot be combined). Null when S4 is not a number yet.
+ * under WireGuard the Phobos frame when there is a key, under AmneziaWG the
+ * S4 padding. Null when S4 is not a number yet.
  */
 internal fun WireGuardFormInput.extraWireBytes(): Int? =
-    if (phobosKey.isNotBlank()) {
-        phobosMasking.frameBytes
+    if (protocol == FormProtocol.WIREGUARD) {
+        if (phobosKey.isNotBlank()) phobosMasking.frameBytes else 0
     } else {
         (if (s4.isBlank()) 0 else s4.trim().toIntOrNull())?.takeIf { it >= 0 }
     }
@@ -70,37 +65,43 @@ internal fun WireGuardFormInput.extraWireBytes(): Int? =
 /** Field errors for the Phobos section, merged into [validate]'s. */
 internal fun WireGuardFormInput.phobosErrors(): Map<WgField, String> =
     buildMap {
-        phobosNumbers().forEach { (field, value) ->
-            val ceiling = PHOBOS_CEILINGS.getValue(field)
+        activePhobosNumbers().forEach { (field, value) ->
+            val range = PHOBOS_RANGES.getValue(field)
             val number = value.longOrNull()
-            if (value.isNotBlank() && (number == null || number !in 0..ceiling)) put(field, "0-$ceiling")
+            if (value.isNotBlank() && (number == null || number !in range)) put(field, "${range.first}-${range.last}")
         }
         when {
             phobosKey.isBlank() && hasPhobos() -> put(WgField.PHOBOS_KEY, "Required with the other Phobos values")
-            // A Phobos server forwards to kernel WireGuard, whose decoder
-            // needs WireGuard's own message types; shoes refuses the pair.
-            phobosKey.isNotBlank() && (hasAwg20() || hasAwg30() || randomTrailers || disableCookies) ->
-                put(WgField.PHOBOS_KEY, "Phobos runs plain WireGuard - clear the AmneziaWG values")
+            phobosKey.isNotBlank() && !PhobosObfuscation.isValidKey(phobosKey) ->
+                put(WgField.PHOBOS_KEY, "At most ${PhobosObfuscation.MAX_KEY_BYTES} bytes")
         }
     }
 
-private fun WireGuardFormInput.phobosNumbers(): List<Pair<WgField, String>> =
-    listOf(
-        WgField.PHOBOS_MAX_DUMMY to phobosMaxDummy,
-        WgField.PHOBOS_OBFUSCATE_BYTES to phobosObfuscateBytes,
-        WgField.PHOBOS_MEDIA_PT to phobosMediaPt,
-        WgField.PHOBOS_MEDIA_SSRC to phobosMediaSsrc,
-        WgField.PHOBOS_MEDIA_CLOCK to phobosMediaClock,
-    )
+/**
+ * The number fields the form shows: the RTP ones only under MEDIA masking.
+ * The same list decides what is validated and what counts as "has Phobos",
+ * so a value hidden by switching masking can neither block Save with an
+ * error nobody can see nor demand a key for a value that will not be saved.
+ */
+internal fun WireGuardFormInput.activePhobosNumbers(): List<Pair<WgField, String>> =
+    buildList {
+        add(WgField.PHOBOS_MAX_DUMMY to phobosMaxDummy)
+        add(WgField.PHOBOS_OBFUSCATE_BYTES to phobosObfuscateBytes)
+        if (phobosMasking == PhobosObfuscation.Masking.MEDIA) {
+            add(WgField.PHOBOS_MEDIA_PT to phobosMediaPt)
+            add(WgField.PHOBOS_MEDIA_SSRC to phobosMediaSsrc)
+            add(WgField.PHOBOS_MEDIA_CLOCK to phobosMediaClock)
+        }
+    }
 
-/** The reference's ranges (`config.c`), which shoes enforces at load time. */
-private val PHOBOS_CEILINGS =
+/** The ranges shoes enforces at load time, from [PhobosObfuscation]. */
+private val PHOBOS_RANGES =
     mapOf(
-        WgField.PHOBOS_MAX_DUMMY to MAX_DUMMY,
-        WgField.PHOBOS_OBFUSCATE_BYTES to U32_MAX,
-        WgField.PHOBOS_MEDIA_PT to MEDIA_PT_MAX,
-        WgField.PHOBOS_MEDIA_SSRC to U32_MAX,
-        WgField.PHOBOS_MEDIA_CLOCK to MEDIA_CLOCK_MAX,
+        WgField.PHOBOS_MAX_DUMMY to PhobosObfuscation.MAX_DUMMY,
+        WgField.PHOBOS_OBFUSCATE_BYTES to PhobosObfuscation.OBFUSCATE_BYTES,
+        WgField.PHOBOS_MEDIA_PT to PhobosObfuscation.MEDIA_PT,
+        WgField.PHOBOS_MEDIA_SSRC to PhobosObfuscation.U32,
+        WgField.PHOBOS_MEDIA_CLOCK to PhobosObfuscation.MEDIA_CLOCK,
     )
 
 private fun String.longOrNull(): Long? = trim().toLongOrNull()

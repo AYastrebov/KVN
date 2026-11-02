@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -162,6 +163,51 @@ class PhobosConfigTest {
         ).forEach { (from, to) ->
             assertFailsWith<IllegalArgumentException>(to) { parseWireGuardConfig(conf.replace(from, to)) }
         }
+    }
+
+    @Test
+    fun `mode wg is the reference's alias for wireguard`() {
+        listOf("wg", "WG", "wireguard").forEach { mode ->
+            val parsed = parseWireGuardConfig(conf.replace("[instance]\n", "[instance]\nmode = $mode\n"))
+            assertNotNull(assertIs<WireGuardConfig>(parsed).phobos, mode)
+        }
+    }
+
+    @Test
+    fun `media-ssrc reads C-style hex and octal and is kept in decimal`() {
+        mapOf("0x12345678" to 305419896L, "0X1f" to 31L, "010" to 8L, "0" to 0L, "4294967295" to 4294967295L)
+            .forEach { (raw, expected) ->
+                val text = conf.replace("max-dummy = 40", "max-dummy = 40\nmedia-ssrc = $raw")
+                val parsed = assertIs<WireGuardConfig>(parseWireGuardConfig(text))
+                assertEquals(expected, parsed.phobos?.mediaSsrc, raw)
+                assertTrue("media-ssrc = $expected" in writeWireGuardConfig(parsed), raw)
+            }
+        listOf("0x100000000", "4294967296", "09", "0xZZ").forEach { raw ->
+            assertFailsWith<IllegalArgumentException>(raw) {
+                parseWireGuardConfig(conf.replace("max-dummy = 40", "max-dummy = 40\nmedia-ssrc = $raw"))
+            }
+        }
+    }
+
+    @Test
+    fun `an out-of-range number is refused rather than wrapped into range`() {
+        // 4294967336 is 2^32 + 40: narrowed to Int first, it would read as 40.
+        listOf("max-dummy = 4294967336", "media-pt = 4294967297", "media-clock = 4294967297").forEach { line ->
+            assertFailsWith<IllegalArgumentException>(line) {
+                parseWireGuardConfig(conf.replace("max-dummy = 40", line))
+            }
+        }
+    }
+
+    @Test
+    fun `the key and obfuscate-bytes follow what shoes accepts`() {
+        assertFailsWith<IllegalArgumentException> {
+            parseWireGuardConfig(conf.replace("key = not-a-real-preset-key/with+symbols=", "key = " + "я".repeat(128)))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            parseWireGuardConfig(conf.replace("obfuscate-bytes = 16", "obfuscate-bytes = 2147483648"))
+        }
+        parseWireGuardConfig(conf.replace("obfuscate-bytes = 16", "obfuscate-bytes = 2147483647"))
     }
 
     @Test
