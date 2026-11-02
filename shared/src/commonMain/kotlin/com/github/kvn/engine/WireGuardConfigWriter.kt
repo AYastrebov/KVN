@@ -25,6 +25,7 @@ fun writeWireGuardConfig(config: ServerConfig): String =
                     allowedIps = config.allowedIps,
                     keepalive = config.persistentKeepalive?.toString(),
                 )
+                config.phobos?.let { appendPhobosInstance(it, "${config.host}:${config.port}") }
             }
         is AmneziaWgConfig ->
             buildString {
@@ -112,4 +113,28 @@ private fun StringBuilder.appendAmneziaKeys(config: AmneziaWgConfig) {
 
     if (config.randomTrailers) appendLine("RandomTrailers = on")
     if (config.disableCookies) appendLine("DisableCookies = on")
+}
+
+/**
+ * The Phobos obfuscator's settings, as the `[instance]` section of a Phobos
+ * client `.conf`, so the text KVN stores is one the Phobos tools read too.
+ * `target` repeats the endpoint: the reference client dials it, and points
+ * WireGuard's `Endpoint` at its own loopback proxy instead.
+ */
+private fun StringBuilder.appendPhobosInstance(
+    phobos: PhobosObfuscation,
+    target: String,
+) {
+    appendLine()
+    appendLine("[instance]")
+    appendLine("target = $target")
+    appendLine("key = ${phobos.key}")
+    appendLine("masking = ${phobos.masking.name}")
+    listOf(
+        "max-dummy" to phobos.maxDummy,
+        "obfuscate-bytes" to phobos.obfuscateBytes,
+        "media-pt" to phobos.mediaPt,
+        "media-ssrc" to phobos.mediaSsrc,
+        "media-clock" to phobos.mediaClock,
+    ).forEach { (key, value) -> if (value != null) appendLine("$key = $value") }
 }

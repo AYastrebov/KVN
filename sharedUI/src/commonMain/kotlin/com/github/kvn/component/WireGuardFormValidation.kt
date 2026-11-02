@@ -20,7 +20,8 @@ private const val KEY_ERROR = "Must be a 32-byte base64 key"
  * `init` because that one throws: reaching it means Save crashes instead of
  * telling the user which padding size is too small.
  */
-internal fun WireGuardFormInput.validate(): Map<WgField, String> = identityErrors() + obfuscationErrors()
+internal fun WireGuardFormInput.validate(): Map<WgField, String> =
+    identityErrors() + obfuscationErrors() + phobosErrors()
 
 private fun WireGuardFormInput.identityErrors(): Map<WgField, String> =
     buildMap {
@@ -82,15 +83,16 @@ internal fun WireGuardFormInput.fragmentationHint(): String? {
     // holding something that is not a number has no arithmetic to offer, and
     // validate() is already saying so at the field.
     val mtuValue = effectiveMtu()
-    val s4Value = (if (s4.isBlank()) 0 else s4.trim().toIntOrNull())?.takeIf { it >= 0 }
-    if (mtuValue == null || s4Value == null) return null
+    // S4's padding and a Phobos frame both sit on top of a full-size packet.
+    val extra = extraWireBytes()
+    if (mtuValue == null || extra == null) return null
 
-    val wire = AmneziaWgConfig.wireSize(mtuValue, s4Value)
+    val wire = AmneziaWgConfig.wireSize(mtuValue, extra)
     return if (wire <= AmneziaWgConfig.STANDARD_PATH_MTU) {
         null
     } else {
         "$wire bytes on the wire past a ${AmneziaWgConfig.STANDARD_PATH_MTU}-byte path - " +
-            "large packets will fragment. Use ${AmneziaWgConfig.maxMtuForS4(s4Value)} or less."
+            "large packets will fragment. Use ${AmneziaWgConfig.maxMtuForS4(extra)} or less."
     }
 }
 

@@ -127,6 +127,17 @@
     <string name="wg_max_handshake_attempts_hint">MaxHandshakeAttempts</string>
     <string name="wg_random_trailers_label">RandomTrailers</string>
     <string name="wg_disable_cookies_label">DisableCookies</string>
+    <string name="wg_section_phobos">Phobos obfuscation</string>
+    <string name="wg_phobos_key_hint">Phobos key</string>
+    <string name="wg_phobos_key_supporting">From the server's [instance] section. Leave empty for plain WireGuard.</string>
+    <string name="wg_phobos_masking_hint">Masking</string>
+    <string name="wg_phobos_masking_auto">Auto</string>
+    <string name="wg_phobos_masking_none">None</string>
+    <string name="wg_phobos_max_dummy_hint">Max dummy bytes</string>
+    <string name="wg_phobos_obfuscate_bytes_hint">Obfuscated bytes (0 = all)</string>
+    <string name="wg_phobos_media_pt_hint">RTP payload type</string>
+    <string name="wg_phobos_media_ssrc_hint">RTP SSRC</string>
+    <string name="wg_phobos_media_clock_hint">RTP clock (fps)</string>
     <string name="hide_addresses">Hide addresses</string>
     <string name="show_addresses">Show addresses</string>
     <string name="settings">Settings</string>

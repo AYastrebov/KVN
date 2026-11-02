@@ -1,6 +1,7 @@
 package com.github.kvn.component
 
 import com.github.kvn.engine.AmneziaWgConfig
+import com.github.kvn.engine.PhobosObfuscation
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.writeWireGuardConfig
@@ -39,6 +40,12 @@ internal enum class WgField {
     REJECT_AFTER_TIME,
     KEEPALIVE_TIMEOUT,
     MAX_HANDSHAKE_ATTEMPTS,
+    PHOBOS_KEY,
+    PHOBOS_MAX_DUMMY,
+    PHOBOS_OBFUSCATE_BYTES,
+    PHOBOS_MEDIA_PT,
+    PHOBOS_MEDIA_SSRC,
+    PHOBOS_MEDIA_CLOCK,
 }
 
 /**
@@ -84,6 +91,14 @@ internal data class WireGuardFormInput(
     val maxHandshakeAttempts: String = "",
     val randomTrailers: Boolean = false,
     val disableCookies: Boolean = false,
+    /** Blank is "no Phobos": the key is the one value every preset has. */
+    val phobosKey: String = "",
+    val phobosMasking: PhobosObfuscation.Masking = PhobosObfuscation.Masking.AUTO,
+    val phobosMaxDummy: String = "",
+    val phobosObfuscateBytes: String = "",
+    val phobosMediaPt: String = "",
+    val phobosMediaSsrc: String = "",
+    val phobosMediaClock: String = "",
 )
 
 internal const val DEFAULT_WG_PORT = 51820
@@ -103,7 +118,7 @@ internal fun ServerConfig.toWireGuardInput(): WireGuardFormInput? =
                 allowedIps = allowedIps.joinToString(", "),
                 mtu = mtu.toString(),
                 keepalive = persistentKeepalive?.toString().orEmpty(),
-            )
+            ).withPhobos(phobos)
         is AmneziaWgConfig -> toInput()
         else -> null
     }
@@ -154,10 +169,12 @@ private fun Int.blankIfZero(): String = if (this == 0) "" else toString()
  * Always builds an [AmneziaWgConfig] and lets the writer decide: with every
  * obfuscation field at its default it emits no AmneziaWG keys, so the text
  * parses back as plain [WireGuardConfig]. That is what lets one form serve
- * both protocols without a mode switch.
+ * both protocols without a mode switch. A Phobos key makes it a
+ * [WireGuardConfig] with the obfuscation instead; [validate] has already
+ * refused one alongside AmneziaWG values.
  */
 internal fun WireGuardFormInput.toConfText(): String =
-    writeWireGuardConfig(
+    toPhobosOrNull()?.let { phobos -> writeWireGuardConfig(toWireGuardConfig(phobos)) } ?: writeWireGuardConfig(
         AmneziaWgConfig(
             privateKey = privateKey.trim(),
             peerPublicKey = peerPublicKey.trim(),
@@ -198,6 +215,20 @@ internal fun WireGuardFormInput.toConfText(): String =
             host = serverAddress.trim(),
             port = port.trim().toIntOrNull() ?: DEFAULT_WG_PORT,
         ),
+    )
+
+private fun WireGuardFormInput.toWireGuardConfig(phobos: PhobosObfuscation): WireGuardConfig =
+    WireGuardConfig(
+        privateKey = privateKey.trim(),
+        peerPublicKey = peerPublicKey.trim(),
+        presharedKey = presharedKey.blankToNull(),
+        localAddresses = tunnelAddress.splitList(),
+        allowedIps = allowedIps.splitList(),
+        persistentKeepalive = keepalive.trim().toIntOrNull(),
+        mtu = mtu.trim().toIntOrNull() ?: DEFAULT_WG_MTU,
+        phobos = phobos,
+        host = serverAddress.trim(),
+        port = port.trim().toIntOrNull() ?: DEFAULT_WG_PORT,
     )
 
 private fun String.splitList(): List<String> = split(',').map { it.trim() }.filter { it.isNotEmpty() }
