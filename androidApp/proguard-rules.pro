@@ -6,6 +6,12 @@
 # line and the AAR's package
 -keep class com.shoesproxy.** { *; }
 
+# The QR scanner: Firebase's ComponentDiscovery instantiates ML Kit's
+# registrars by reflection, and the rule inside firebase-components 16.1.0,
+# the version ML Kit pulls in, keeps the classes without their constructors.
+# This is the line its newer releases ship. ReleaseKeepRulesTest pins it
+-keep class * implements com.google.firebase.components.ComponentRegistrar { void <init>(); }
+
 # Shrink only. With optimization or obfuscation on, R8 rewrites line numbers
 # into positions only its mapping file can read back, and nothing archives one
 -dontobfuscate
