@@ -63,10 +63,11 @@ import kotlin.uuid.Uuid
  * in one composable. The input lives in the caller so it survives switching
  * the protocol dropdown away and back.
  *
- * There is no version selector: a config *is* AmneziaWG 3.1 because it sets
- * those keys, so leaving every obfuscation section empty saves a plain
- * WireGuard entry, and a Phobos key saves WireGuard behind a Phobos
- * obfuscator. See [WireGuardFormInput.toConfText].
+ * The protocol dropdown picks the sections: WireGuard shows the Phobos one,
+ * AmneziaWG its 2.0, 3.0 and 3.1 ones. There is no AmneziaWG version
+ * selector: a config *is* 3.1 because it sets those keys, and with every
+ * AmneziaWG section empty it saves as plain WireGuard. See
+ * [WireGuardFormInput.toConfText].
  */
 @Composable
 internal fun ColumnScope.WireGuardFields(
@@ -80,10 +81,13 @@ internal fun ColumnScope.WireGuardFields(
 
     IdentityFields(input, onInputChange, errors)
     KeysAndPeerSection(input, onInputChange, errors)
-    Awg20Section(input, onInputChange, errors)
-    Awg30Section(input, onInputChange, errors)
-    Awg31Section(input, onInputChange)
-    PhobosSection(input, onInputChange, errors)
+    if (input.protocol == FormProtocol.WIREGUARD) {
+        PhobosSection(input, onInputChange, errors)
+    } else {
+        Awg20Section(input, onInputChange, errors)
+        Awg30Section(input, onInputChange, errors)
+        Awg31Section(input, onInputChange)
+    }
 
     Button(
         onClick = {
@@ -334,16 +338,16 @@ private fun PhobosSection(
             options = maskings,
             onSelect = { onChange(input.copy(phobosMasking = it)) },
         )
-        val numbers =
-            buildList {
-                add(stringResource(Res.string.wg_phobos_max_dummy_hint) to WgField.PHOBOS_MAX_DUMMY)
-                add(stringResource(Res.string.wg_phobos_obfuscate_bytes_hint) to WgField.PHOBOS_OBFUSCATE_BYTES)
-                if (input.phobosMasking == PhobosObfuscation.Masking.MEDIA) {
-                    add(stringResource(Res.string.wg_phobos_media_pt_hint) to WgField.PHOBOS_MEDIA_PT)
-                    add(stringResource(Res.string.wg_phobos_media_ssrc_hint) to WgField.PHOBOS_MEDIA_SSRC)
-                    add(stringResource(Res.string.wg_phobos_media_clock_hint) to WgField.PHOBOS_MEDIA_CLOCK)
-                }
-            }
+        val labels =
+            mapOf(
+                WgField.PHOBOS_MAX_DUMMY to stringResource(Res.string.wg_phobos_max_dummy_hint),
+                WgField.PHOBOS_OBFUSCATE_BYTES to stringResource(Res.string.wg_phobos_obfuscate_bytes_hint),
+                WgField.PHOBOS_MEDIA_PT to stringResource(Res.string.wg_phobos_media_pt_hint),
+                WgField.PHOBOS_MEDIA_SSRC to stringResource(Res.string.wg_phobos_media_ssrc_hint),
+                WgField.PHOBOS_MEDIA_CLOCK to stringResource(Res.string.wg_phobos_media_clock_hint),
+            )
+        // The same list validation reads, so a hidden field never holds Save.
+        val numbers = input.activePhobosNumbers().map { (field, _) -> labels.getValue(field) to field }
         numbers.forEach { (label, field) ->
             FormField(
                 value = input.awgField(field),
