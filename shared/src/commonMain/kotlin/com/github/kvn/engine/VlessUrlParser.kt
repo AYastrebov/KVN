@@ -16,31 +16,43 @@ fun parseVlessUrl(url: String): VlessConfig {
     require(url.startsWith("vless://")) { "Not a vless:// URL" }
     val rest = url.removePrefix("vless://")
 
-    val (beforeFragment, tag) = rest.split('#', limit = 2)
-        .let { if (it.size == 2) it[0] to it[1] else it[0] to null }
+    // The name is percent-encoded like the rest of the URL: 3x-ui writes
+    // "VLESS+TCP" as `VLESS%2BTCP`, and the other share links decode theirs.
+    val (beforeFragment, tag) =
+        rest
+            .split('#', limit = 2)
+            .let { if (it.size == 2) it[0] to percentDecode(it[1]) else it[0] to null }
 
     val atIdx = beforeFragment.indexOf('@')
     require(atIdx > 0) { "Missing user info (uuid@) in URL" }
     val uuid = beforeFragment.substring(0, atIdx)
     val authorityAndQuery = beforeFragment.substring(atIdx + 1)
 
-    val (authority, query) = authorityAndQuery.split('?', limit = 2)
-        .let { if (it.size == 2) it[0] to it[1] else it[0] to "" }
+    val (authority, query) =
+        authorityAndQuery
+            .split('?', limit = 2)
+            .let { if (it.size == 2) it[0] to it[1] else it[0] to "" }
 
     val colonIdx = authority.lastIndexOf(':')
     require(colonIdx > 0 && colonIdx < authority.length - 1) {
         "Missing :port in URL"
     }
     val host = authority.substring(0, colonIdx)
-    val port = authority.substring(colonIdx + 1).toIntOrNull()
-        ?: throw IllegalArgumentException("Port is not an integer")
+    val port =
+        authority.substring(colonIdx + 1).toIntOrNull()
+            ?: throw IllegalArgumentException("Port is not an integer")
 
-    val params: Map<String, String> = if (query.isEmpty()) emptyMap() else {
-        query.split('&').mapNotNull { kv ->
-            val eq = kv.indexOf('=')
-            if (eq <= 0) null else kv.substring(0, eq) to kv.substring(eq + 1)
-        }.toMap()
-    }
+    val params: Map<String, String> =
+        if (query.isEmpty()) {
+            emptyMap()
+        } else {
+            query
+                .split('&')
+                .mapNotNull { kv ->
+                    val eq = kv.indexOf('=')
+                    if (eq <= 0) null else kv.substring(0, eq) to kv.substring(eq + 1)
+                }.toMap()
+        }
 
     val type = params["type"]?.lowercase()
     require(type == null || type == "tcp" || type == "raw") {
@@ -48,7 +60,6 @@ fun parseVlessUrl(url: String): VlessConfig {
     }
 
     val security = parseSecurityParam(params)
-
 
     return VlessConfig(
         uuid = uuid,
