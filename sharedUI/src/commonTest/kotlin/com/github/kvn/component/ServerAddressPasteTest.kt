@@ -67,6 +67,36 @@ class ServerAddressPasteTest {
     }
 
     @Test
+    fun `a paste over a longer selection is still a paste`() {
+        val state = ConfigFormState(FormProtocol.OPENCONNECT, null, "x")
+        state.updateAddress("long-existing-vpn-gateway.example.org")
+        state.updateAddress("https://vpn.example.org/?k")
+        assertEquals("vpn.example.org", state.address)
+        assertEquals("k", state.camouflageSecret)
+    }
+
+    @Test
+    fun `a second pasted address resets what it leaves out`() {
+        val state = ConfigFormState(FormProtocol.OPENCONNECT, null, "x")
+        state.updateAddress("https://a.example.org:4443/staff?oldsecret")
+        state.updateAddress("")
+        state.updateAddress("https://b.example.org/")
+        assertEquals("b.example.org", state.address)
+        assertEquals("443", state.port)
+        assertEquals("", state.ocPath)
+        assertEquals("", state.camouflageSecret)
+    }
+
+    @Test
+    fun `the inserted length counts a replacement once`() {
+        assertEquals(1, insertedLength("hos", "host"))
+        assertEquals(1, insertedLength("hxst", "host"))
+        assertEquals(0, insertedLength("host", "hos"))
+        assertEquals(26, insertedLength("long-existing-vpn-gateway.example.org", "https://vpn.example.org/?k"))
+        assertEquals(3, insertedLength("ab", "aXYZb"))
+    }
+
+    @Test
     fun `other protocols keep the address as typed`() {
         val state = ConfigFormState(FormProtocol.VLESS, null, "x")
         state.updateAddress("https://example.com/?x")

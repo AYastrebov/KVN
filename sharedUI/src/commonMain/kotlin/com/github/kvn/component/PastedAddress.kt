@@ -56,3 +56,22 @@ private fun splitAuthority(authority: String): Pair<String, Int?>? {
     val portOk = portText == null || port != null
     return (host to port).takeIf { host.isNotBlank() && portOk }
 }
+
+/**
+ * How many characters [after] has that [before] did not, once the text the
+ * two share at the start and the end is set aside: the length of what was
+ * typed or pasted, also when it replaced a selection. One key adds one; a
+ * paste over a longer selection still inserts its whole length.
+ */
+internal fun insertedLength(
+    before: String,
+    after: String,
+): Int {
+    val prefix = before.commonPrefixWith(after).length
+    val suffix =
+        before
+            .substring(prefix)
+            .commonSuffixWith(after.substring(prefix))
+            .length
+    return after.length - prefix - suffix
+}
