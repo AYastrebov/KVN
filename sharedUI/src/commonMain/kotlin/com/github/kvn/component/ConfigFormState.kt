@@ -95,10 +95,17 @@ internal class ConfigFormState(
      * OpenConnect path and the camouflage secret move to theirs. Without
      * this the field holds text no host can be, and Save stays disabled with
      * nothing on screen saying why.
+     *
+     * Only a paste — more than one character arriving at once — is split.
+     * Typed one key at a time, `host?secret` would split at the `?` with the
+     * secret still empty, and every key after it would land on the host.
      */
     fun updateAddress(text: String) {
+        val isPaste = text.length - address.length > 1
         val pasted =
-            splitPastedAddress(text).takeIf { protocol == FormProtocol.SSTP || protocol == FormProtocol.OPENCONNECT }
+            splitPastedAddress(text).takeIf {
+                isPaste && (protocol == FormProtocol.SSTP || protocol == FormProtocol.OPENCONNECT)
+            }
         if (pasted == null) {
             address = text
             return

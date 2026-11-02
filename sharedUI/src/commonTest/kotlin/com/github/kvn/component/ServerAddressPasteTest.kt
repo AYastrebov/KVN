@@ -59,6 +59,14 @@ class ServerAddressPasteTest {
     }
 
     @Test
+    fun `an address typed one key at a time is never split mid-word`() {
+        val state = ConfigFormState(FormProtocol.SSTP, null, "x")
+        "9413.example.keenetic.pro?Abc123".forEach { state.updateAddress(state.address + it) }
+        assertEquals("9413.example.keenetic.pro?Abc123", state.address)
+        assertEquals("", state.camouflageSecret)
+    }
+
+    @Test
     fun `other protocols keep the address as typed`() {
         val state = ConfigFormState(FormProtocol.VLESS, null, "x")
         state.updateAddress("https://example.com/?x")
