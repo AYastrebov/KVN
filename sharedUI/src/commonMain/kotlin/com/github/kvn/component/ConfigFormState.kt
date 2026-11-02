@@ -88,6 +88,27 @@ internal class ConfigFormState(
     var ssMethod by mutableStateOf(shadowsocks?.method ?: DEFAULT_SHADOWSOCKS_CIPHER)
     var ssPassword by mutableStateOf(shadowsocks?.password.orEmpty())
 
+    /**
+     * Sets the Server address. For SSTP and OpenConnect, a whole address
+     * pasted in, as a Keenetic router shows it with camouflage on, is spread
+     * over the fields it belongs to: the host stays, the port, the
+     * OpenConnect path and the camouflage secret move to theirs. Without
+     * this the field holds text no host can be, and Save stays disabled with
+     * nothing on screen saying why.
+     */
+    fun updateAddress(text: String) {
+        val pasted =
+            splitPastedAddress(text).takeIf { protocol == FormProtocol.SSTP || protocol == FormProtocol.OPENCONNECT }
+        if (pasted == null) {
+            address = text
+            return
+        }
+        address = pasted.host
+        pasted.port?.let { port = it.toString() }
+        pasted.secret?.let { camouflageSecret = it }
+        if (protocol == FormProtocol.OPENCONNECT) pasted.path?.let { ocPath = it }
+    }
+
     /** Moves the port to the new protocol's default only if it was still on the old one's. */
     fun selectProtocol(picked: FormProtocol) {
         if (port == protocol.defaultPort.toString()) {

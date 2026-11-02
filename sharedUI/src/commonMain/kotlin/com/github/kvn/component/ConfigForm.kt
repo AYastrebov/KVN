@@ -150,7 +150,7 @@ private fun IdentityFields(state: ConfigFormState) {
     )
     FormField(
         value = state.address,
-        onValueChange = { state.address = it },
+        onValueChange = state::updateAddress,
         label = stringResource(Res.string.address_hint),
         modifier = Modifier.fillMaxWidth(),
     )
