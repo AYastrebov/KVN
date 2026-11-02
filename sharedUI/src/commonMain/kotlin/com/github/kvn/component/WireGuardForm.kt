@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.github.kvn.engine.PhobosObfuscation
 import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.SavedConfig
 import kvn.sharedui.generated.resources.Res
@@ -27,6 +28,16 @@ import kvn.sharedui.generated.resources.wg_keepalive_timeout_hint
 import kvn.sharedui.generated.resources.wg_max_handshake_attempts_hint
 import kvn.sharedui.generated.resources.wg_mtu_hint
 import kvn.sharedui.generated.resources.wg_peer_public_key_hint
+import kvn.sharedui.generated.resources.wg_phobos_key_hint
+import kvn.sharedui.generated.resources.wg_phobos_key_supporting
+import kvn.sharedui.generated.resources.wg_phobos_masking_auto
+import kvn.sharedui.generated.resources.wg_phobos_masking_hint
+import kvn.sharedui.generated.resources.wg_phobos_masking_none
+import kvn.sharedui.generated.resources.wg_phobos_max_dummy_hint
+import kvn.sharedui.generated.resources.wg_phobos_media_clock_hint
+import kvn.sharedui.generated.resources.wg_phobos_media_pt_hint
+import kvn.sharedui.generated.resources.wg_phobos_media_ssrc_hint
+import kvn.sharedui.generated.resources.wg_phobos_obfuscate_bytes_hint
 import kvn.sharedui.generated.resources.wg_preshared_key_hint
 import kvn.sharedui.generated.resources.wg_private_key_hint
 import kvn.sharedui.generated.resources.wg_random_trailers_label
@@ -37,6 +48,7 @@ import kvn.sharedui.generated.resources.wg_section_awg20
 import kvn.sharedui.generated.resources.wg_section_awg30
 import kvn.sharedui.generated.resources.wg_section_awg31
 import kvn.sharedui.generated.resources.wg_section_keys
+import kvn.sharedui.generated.resources.wg_section_phobos
 import kvn.sharedui.generated.resources.wg_tunnel_address_hint
 import kvn.sharedui.generated.resources.wg_tunnel_address_supporting
 import org.jetbrains.compose.resources.stringResource
@@ -53,7 +65,8 @@ import kotlin.uuid.Uuid
  *
  * There is no version selector: a config *is* AmneziaWG 3.1 because it sets
  * those keys, so leaving every obfuscation section empty saves a plain
- * WireGuard entry. See [WireGuardFormInput.toConfText].
+ * WireGuard entry, and a Phobos key saves WireGuard behind a Phobos
+ * obfuscator. See [WireGuardFormInput.toConfText].
  */
 @Composable
 internal fun ColumnScope.WireGuardFields(
@@ -70,6 +83,7 @@ internal fun ColumnScope.WireGuardFields(
     Awg20Section(input, onInputChange, errors)
     Awg30Section(input, onInputChange, errors)
     Awg31Section(input, onInputChange)
+    PhobosSection(input, onInputChange, errors)
 
     Button(
         onClick = {
@@ -282,5 +296,62 @@ private fun AwgFields(
             modifier = Modifier.fillMaxWidth(),
             supporting = errors[field],
         )
+    }
+}
+
+/**
+ * A Phobos server's obfuscation, one preset's `[instance]` values. The RTP
+ * fields show only under MEDIA masking, the one they shape. The server
+ * address above is then the preset's obfuscator port, which is what a
+ * Phobos `.conf` names as `target`.
+ */
+@Composable
+private fun PhobosSection(
+    input: WireGuardFormInput,
+    onChange: (WireGuardFormInput) -> Unit,
+    errors: Map<WgField, String>,
+) {
+    FormSection(stringResource(Res.string.wg_section_phobos), initiallyExpanded = input.hasPhobos()) {
+        FormField(
+            value = input.phobosKey,
+            onValueChange = { onChange(input.copy(phobosKey = it)) },
+            label = stringResource(Res.string.wg_phobos_key_hint),
+            modifier = Modifier.fillMaxWidth(),
+            supporting = errors[WgField.PHOBOS_KEY] ?: stringResource(Res.string.wg_phobos_key_supporting),
+            secret = true,
+        )
+        val maskings =
+            listOf(
+                PhobosObfuscation.Masking.AUTO to stringResource(Res.string.wg_phobos_masking_auto),
+                PhobosObfuscation.Masking.NONE to stringResource(Res.string.wg_phobos_masking_none),
+                // Protocol names, not prose.
+                PhobosObfuscation.Masking.STUN to "STUN",
+                PhobosObfuscation.Masking.MEDIA to "MEDIA (RTP)",
+            )
+        LabelledDropdown(
+            label = stringResource(Res.string.wg_phobos_masking_hint),
+            value = maskings.first { it.first == input.phobosMasking }.second,
+            options = maskings,
+            onSelect = { onChange(input.copy(phobosMasking = it)) },
+        )
+        val numbers =
+            buildList {
+                add(stringResource(Res.string.wg_phobos_max_dummy_hint) to WgField.PHOBOS_MAX_DUMMY)
+                add(stringResource(Res.string.wg_phobos_obfuscate_bytes_hint) to WgField.PHOBOS_OBFUSCATE_BYTES)
+                if (input.phobosMasking == PhobosObfuscation.Masking.MEDIA) {
+                    add(stringResource(Res.string.wg_phobos_media_pt_hint) to WgField.PHOBOS_MEDIA_PT)
+                    add(stringResource(Res.string.wg_phobos_media_ssrc_hint) to WgField.PHOBOS_MEDIA_SSRC)
+                    add(stringResource(Res.string.wg_phobos_media_clock_hint) to WgField.PHOBOS_MEDIA_CLOCK)
+                }
+            }
+        numbers.forEach { (label, field) ->
+            FormField(
+                value = input.awgField(field),
+                onValueChange = { value -> onChange(input.setAwgField(field, value.filter(Char::isDigit))) },
+                label = label,
+                modifier = Modifier.fillMaxWidth(),
+                supporting = errors[field],
+            )
+        }
     }
 }

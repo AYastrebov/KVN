@@ -78,8 +78,12 @@ private fun hasIpv6Side(
 /**
  * WireGuard tunnel profile.
  *
- * Standard WireGuard — no obfuscation. Uses X25519 key exchange.
- * All keys are base64-encoded 32-byte values.
+ * Standard WireGuard, optionally behind a [Phobos][PhobosObfuscation]
+ * server's obfuscation. Uses X25519 key exchange. All keys are
+ * base64-encoded 32-byte values.
+ *
+ * With [phobos] set, [host] and [port] are the obfuscator's preset port,
+ * not WireGuard's: a Phobos server never publishes its WireGuard port.
  */
 data class WireGuardConfig(
     val privateKey: String,
@@ -89,11 +93,88 @@ data class WireGuardConfig(
     val allowedIps: List<String> = listOf("0.0.0.0/0", "::/0"),
     val persistentKeepalive: Int? = 25,
     val mtu: Int = 1280,
+    val phobos: PhobosObfuscation? = null,
     override val host: String,
     override val port: Int,
     override val security: ServerConfig.Security = ServerConfig.Security.None,
     override val tag: String? = null,
 ) : ServerConfig
+
+/**
+ * The obfuscation a [Phobos](https://github.com/Ground-Zerro/Phobos) server
+ * puts in front of its plain WireGuard: every datagram XORed with a stream
+ * derived from [key], given a random tail, and framed per [masking].
+ *
+ * One server preset's client keys (`[instance]` in a Phobos `.conf`), each
+ * null when the preset leaves it to the reference default. [key], [masking]
+ * and [obfuscateBytes] must match the preset; a mismatch is never reported,
+ * the server just drops everything. shoes' `phobos:` block on the
+ * `wireguard` outbound, since 0.9.4. Not on AmneziaWG: the server forwards
+ * to kernel WireGuard and its decoder needs WireGuard's message types.
+ */
+data class PhobosObfuscation(
+    val key: String,
+    val masking: Masking = Masking.AUTO,
+    val maxDummy: Int? = null,
+    val obfuscateBytes: Long? = null,
+    val mediaPt: Int? = null,
+    val mediaSsrc: Long? = null,
+    val mediaClock: Int? = null,
+) {
+    init {
+        require(key.isNotBlank()) { "Phobos key is empty" }
+        requireIn("max-dummy", maxDummy, MAX_DUMMY)
+        requireIn("obfuscate-bytes", obfuscateBytes, U32)
+        requireIn("media-pt", mediaPt, MEDIA_PT)
+        requireIn("media-ssrc", mediaSsrc, U32)
+        requireIn("media-clock", mediaClock, MEDIA_CLOCK)
+    }
+
+    /**
+     * The reference's masking modes for a UDP client, with the frame each
+     * adds to a datagram. `TLS` exists only for Phobos' SOCKS5 clients and
+     * frames nothing over UDP, so it is read as [NONE].
+     */
+    enum class Masking(
+        val frameBytes: Int,
+    ) {
+        AUTO(0),
+        NONE(0),
+        STUN(STUN_FRAME),
+        MEDIA(RTP_FRAME),
+        ;
+
+        companion object {
+            /** `STUN`, `media`, … in any case, as Phobos writes them; null when unknown. */
+            fun parse(value: String): Masking? =
+                when (val upper = value.trim().uppercase()) {
+                    "TLS" -> NONE
+                    else -> entries.firstOrNull { it.name == upper }
+                }
+        }
+    }
+
+    /** Hides [key] from logs and crash reports, which print data classes whole. */
+    override fun toString(): String = "PhobosObfuscation(masking=$masking)"
+
+    companion object {
+        private const val STUN_FRAME = 24
+        private const val RTP_FRAME = 12
+        private val MAX_DUMMY = 0L..1024L
+        private val U32 = 0L..0xFFFF_FFFFL
+        private val MEDIA_PT = 0L..127L
+        private val MEDIA_CLOCK = 0L..1000L
+
+        private fun requireIn(
+            name: String,
+            value: Number?,
+            range: LongRange,
+        ) {
+            if (value == null) return
+            require(value.toLong() in range) { "Phobos $name must be ${range.first}-${range.last} (got $value)" }
+        }
+    }
+}
 
 /**
  * AmneziaWG 2.0 tunnel profile.

@@ -123,6 +123,17 @@
     <string name="wg_max_handshake_attempts_hint">MaxHandshakeAttempts</string>
     <string name="wg_random_trailers_label">RandomTrailers</string>
     <string name="wg_disable_cookies_label">DisableCookies</string>
+    <string name="wg_section_phobos">Phobos-verhulling</string>
+    <string name="wg_phobos_key_hint">Phobos-sleutel</string>
+    <string name="wg_phobos_key_supporting">Uit de [instance]-sectie van de server. Leeg laten voor gewone WireGuard.</string>
+    <string name="wg_phobos_masking_hint">Maskering</string>
+    <string name="wg_phobos_masking_auto">Automatisch</string>
+    <string name="wg_phobos_masking_none">Geen</string>
+    <string name="wg_phobos_max_dummy_hint">Max. opvulbytes</string>
+    <string name="wg_phobos_obfuscate_bytes_hint">Verhulde bytes (0 = alle)</string>
+    <string name="wg_phobos_media_pt_hint">RTP-payloadtype</string>
+    <string name="wg_phobos_media_ssrc_hint">RTP-SSRC</string>
+    <string name="wg_phobos_media_clock_hint">RTP-klok (fps)</string>
     <string name="hide_addresses">Adressen verbergen</string>
     <string name="show_addresses">Adressen tonen</string>
     <string name="logs">Logboek</string>

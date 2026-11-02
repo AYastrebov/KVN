@@ -366,6 +366,28 @@ object ShoesConfigGenerator {
         appendAddressList(indent, "allowed_ips", config.allowedIps)
         config.persistentKeepalive?.let { appendLine("${indent}persistent_keepalive: $it") }
         appendLine("${indent}mtu: ${config.mtu}")
+        config.phobos?.let { appendPhobos(it, indent) }
+    }
+
+    /**
+     * shoes' `phobos:` block (0.9.4, `PhobosClientConfig`): the reference's
+     * client keys with `-` written `_`. An unset value is written by
+     * omission, so shoes applies the reference default.
+     */
+    private fun StringBuilder.appendPhobos(
+        phobos: PhobosObfuscation,
+        indent: String,
+    ) {
+        appendLine("${indent}phobos:")
+        appendLine("$indent  key: ${yamlString(phobos.key)}")
+        appendLine("$indent  masking: ${phobos.masking.name.lowercase()}")
+        listOf(
+            "max_dummy" to phobos.maxDummy,
+            "obfuscate_bytes" to phobos.obfuscateBytes,
+            "media_pt" to phobos.mediaPt,
+            "media_ssrc" to phobos.mediaSsrc,
+            "media_clock" to phobos.mediaClock,
+        ).forEach { (key, value) -> if (value != null) appendLine("$indent  $key: $value") }
     }
 
     // --- AmneziaWG ---

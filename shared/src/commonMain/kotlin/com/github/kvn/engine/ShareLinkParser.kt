@@ -39,7 +39,8 @@ private val LINK_PARSERS: List<Pair<String, (String) -> ServerConfig>> =
  * Supported formats:
  * - Share links: `vless://`, `ss://`, `hy2://` / `hysteria2://`, `naive+https://`,
  *   `mierus://`, and KVN's own `sstp://` (see [parseSstpUrl]) and
- *   `openconnect://` (see [parseOpenConnectUrl])
+ *   `openconnect://` (see [parseOpenConnectUrl]), and a Phobos panel's
+ *   `phobos://` (see [parsePhobosLink])
  * - WireGuard/AmneziaWG INI config (`[Interface]` first, after any comments)
  * - WireGuard/AmneziaWG JSON config as the Amnezia client exports it (starts
  *   with `{`; see [parseAmneziaJsonConfig])
@@ -62,6 +63,7 @@ fun parseShareLink(link: String): ServerConfig {
     return when {
         trimmed.startsWith(SSTP_SCHEME, ignoreCase = true) -> parseSstpUrl(trimmed)
         trimmed.startsWith(OPENCONNECT_SCHEME, ignoreCase = true) -> parseOpenConnectUrl(trimmed)
+        trimmed.startsWith(PHOBOS_SCHEME, ignoreCase = true) -> parsePhobosLink(trimmed)
         trimmed.startsWith(VPN_KEY_SCHEME, ignoreCase = true) -> parseAmneziaVpnKey(trimmed)
         isIniConfig(trimmed) -> parseWireGuardConfig(trimmed)
         trimmed.startsWith("{") -> parseAmneziaJsonConfig(trimmed)
