@@ -21,7 +21,7 @@ private const val KEY_ERROR = "Must be a 32-byte base64 key"
  * telling the user which padding size is too small.
  */
 internal fun WireGuardFormInput.validate(): Map<WgField, String> =
-    identityErrors() + obfuscationErrors() + phobosErrors()
+    identityErrors() + if (protocol == FormProtocol.WIREGUARD) phobosErrors() else obfuscationErrors()
 
 private fun WireGuardFormInput.identityErrors(): Map<WgField, String> =
     buildMap {
