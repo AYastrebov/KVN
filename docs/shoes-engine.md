@@ -188,7 +188,14 @@ YAML *accepted*:
   one before the host. IPv4 only for now: shoes carries v6 when the server
   assigns an address, but KVN shapes the tunnel before it knows, and a v6
   destination on a v4-only session is refused after its handshake. A network
-  change ends the session, as for SSTP. Every shape the generator writes was
+  change ends the session, as for SSTP. A Keenetic router's OpenConnect
+  server ships with "NAT for clients" off, unlike its SSTP server: KVN sends
+  everything through the tunnel, so with the default the session comes up
+  and nothing reaches the Internet — the router's setting, not a client
+  fault. The router's own address (192.168.x) is behind the private-range
+  rules either way. The form takes the whole address the router shows
+  (`https://NNNN.name.keenetic.pro/?secret`) in Server address and spreads
+  it over host, port, path and camouflage secret. Every shape the generator writes was
   run through `shoes check` 0.9.3. Not yet run against a real server, by KVN
   or upstream.
 - shoes 0.9.3 also resets a SYN the rules block by address
