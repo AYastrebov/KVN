@@ -120,4 +120,14 @@ class VlessUrlParserTest {
         assertEquals("chrome", cfg.fingerprint)
         assertEquals("www.example.org", cfg.sni)
     }
+
+    @Test
+    fun `the name is percent-decoded as 3x-ui encodes it`() {
+        val cfg =
+            parseVlessUrl(
+                "vless://aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee@srv.example.com:443" +
+                    "?type=tcp&security=tls&sni=srv.example.com#Vless%2BTCP%2BReality-%D0%BC%D0%BE%D0%B9",
+            )
+        assertEquals("Vless+TCP+Reality-мой", cfg.tag)
+    }
 }
