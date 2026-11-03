@@ -46,6 +46,10 @@ private val WIREGUARD_V4_ONLY =
     AllowedIPs = 0.0.0.0/0, ::/0
     """.trimIndent()
 
+/** The same peer with an IPv6 side: the one kind of server KVN carries IPv6 through. */
+private val WIREGUARD_DUAL_STACK =
+    WIREGUARD_V4_ONLY.replace("Address = 10.0.0.2/32", "Address = 10.0.0.2/32, fd00::2/128")
+
 /** Real wall-clock budget for [awaitCondition]. */
 internal const val REAL_WAIT_TIMEOUT_MS = 5000L
 internal const val POLL_MS = 2L
@@ -144,12 +148,12 @@ class TunnelControllerTest {
         runTest {
             engine.capabilities = setOf(CAPABILITY_IPV6)
             val c = controller(scope = backgroundScope)
-            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            c.start(WIREGUARD_DUAL_STACK, DnsChoice.Preset(DnsProvider.Cloudflare))
             awaitCondition { engine.starts >= 1 }
 
             val yaml = assertNotNull(engine.lastPlan).yaml()
             assertTrue("\"::/1\"" in yaml && "\"8000::/1\"" in yaml, yaml)
-            assertFalse("::/0" in yaml, "carrying v6 writes no catch-all: $yaml")
+            assertFalse("- masks: \"::/0\"" in yaml, "carrying v6 writes no catch-all rule: $yaml")
             assertTrue(log.lines.any { "ipv6: carried" in it }, log.lines.toString())
         }
 
@@ -182,7 +186,7 @@ class TunnelControllerTest {
             val yaml = assertNotNull(engine.lastPlan).yaml()
             assertTrue("- masks: \"::/0\"" in yaml, yaml)
             assertFalse("\"::/1\"" in yaml, yaml)
-            assertTrue(log.lines.any { "dropped: the peer has no IPv6 side" in it }, log.lines.toString())
+            assertTrue(log.lines.any { "dropped: the server is not known to carry IPv6" in it }, log.lines.toString())
         }
 
     @Test
@@ -190,7 +194,7 @@ class TunnelControllerTest {
         runTest {
             engine.capabilities = setOf(CAPABILITY_IPV6)
             val c = controller(scope = backgroundScope)
-            c.start(VLESS, DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"))
+            c.start(WIREGUARD_DUAL_STACK, DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111"))
             awaitCondition { engine.starts >= 1 }
 
             assertEquals(listOf("2606:4700:4700::1111"), engine.lastPlan?.dnsServers)

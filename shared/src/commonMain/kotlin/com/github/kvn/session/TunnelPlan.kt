@@ -55,7 +55,7 @@ class TunnelPlan private constructor(
     fun ipv6Note(platformCarriesIpv6: Boolean): String =
         when {
             carryIpv6 -> "carried"
-            platformCarriesIpv6 -> "dropped: the peer has no IPv6 side"
+            platformCarriesIpv6 -> "dropped: the server is not known to carry IPv6"
             else -> "dropped by the platform's routes"
         }
 
@@ -112,7 +112,8 @@ class TunnelPlan private constructor(
         /**
          * Why the chosen DNS cannot be used with this tunnel, or null when it
          * can. An IPv6 resolver is unreachable wherever IPv6 is not carried —
-         * the platform's routes drop it, or the peer has no IPv6 side — yet
+         * the platform's routes drop it, or the server is not known to carry
+         * it (`supportsIpv6`) — yet
          * it would be advertised, and every lookup would then fail while the
          * session reports Connected. Decided from the parsed link alone, so
          * it waits on no lookup; the platform publishes it as the start's

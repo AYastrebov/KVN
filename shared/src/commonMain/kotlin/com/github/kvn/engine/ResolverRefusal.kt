@@ -17,7 +17,11 @@ data class ResolverRefusal(
         /** The platform's routes drop IPv6 for this session (the desktop daemon without the capability, iOS). */
         PLATFORM_DROPS_IPV6,
 
-        /** The peer has no IPv6 side: a WireGuard or AmneziaWG profile with no v6 address or allowed range. */
+        /**
+         * The server is not known to carry IPv6: a WireGuard or AmneziaWG
+         * profile with no v6 address or allowed range, SSTP, OpenConnect, or
+         * a proxy (`ServerConfig.supportsIpv6`).
+         */
         PEER_HAS_NO_IPV6,
     }
 
