@@ -189,10 +189,28 @@ class UninstallScriptTest {
     fun manualModeRefusesWithoutRoot() {
         seedSystem()
         seedUser()
-        val r = run(env = mapOf("KVN_UID" to "501"), withRoot = false)
+        val r = run(env = mapOf("KVN_UID" to "501", "SUDO_USER" to "tester"), withRoot = false)
         assertEquals(1, r.code, r.output)
         assertTrue("sudo sh" in r.output, r.output)
         assertTrue(plist.exists() && binary.exists())
+        for (f in perUser) assertTrue(f.exists(), f.path)
+    }
+
+    @Test
+    fun manualModeRefusesWithoutSudoUserEvenAsRoot() {
+        seedSystem()
+        val r = run(env = mapOf("KVN_UID" to "0"), withRoot = false)
+        assertEquals(1, r.code, r.output)
+        assertTrue(plist.exists() && binary.exists())
+        assertEquals(emptyList(), logLines())
+    }
+
+    @Test
+    fun userDataModeRefusesAnEmptyHome() {
+        seedUser()
+        val r = run("--user-data", env = mapOf("HOME" to ""))
+        assertEquals(1, r.code, r.output)
+        assertEquals(emptyList(), logLines())
         for (f in perUser) assertTrue(f.exists(), f.path)
     }
 
@@ -206,6 +224,7 @@ class UninstallScriptTest {
         assertFalse(plist.exists())
         assertFalse(binary.exists())
         for (f in perUser) assertTrue(f.exists(), f.path)
+        assertTrue(logLines().none { it.startsWith("sudo ") }, logLines().toString())
         assertTrue(app.exists())
     }
 

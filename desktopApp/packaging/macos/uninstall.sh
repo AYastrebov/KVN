@@ -121,6 +121,12 @@ case "${1-}" in
       echo "--user-data must run as the user whose data it removes, not as root" >&2
       exit 1
     fi
+    case "${HOME-}" in
+      "" | /)
+        echo "HOME is unset or the root directory; refusing to remove anything" >&2
+        exit 1
+        ;;
+    esac
     user_data_part
     finish
     ;;
