@@ -23,7 +23,10 @@ import kotlinx.coroutines.launch
  *   shoes asks for exactly that (`ShoesNative.networkChanged` KDoc) — it is
  *   cheap, safe from any thread, and rebinds a UDP tunnel's endpoint socket in
  *   place, which is the only way to recover a tunnel that has gone silent
- *   rather than errored.
+ *   rather than errored. The one exception is the replay Android delivers on
+ *   registration, held back by [RebindGate] for [REPLAY_SETTLE_MS]: it
+ *   rebound every new WireGuard-family session right after its first
+ *   handshake and cost it 5 s.
  * - [onRestartNeeded] fires debounced, and only on what [NetworkSelector]
  *   judges to be a real handover. Restarting tears down the TUN and every
  *   connection through it, so it is the fallback, not the first move.
@@ -39,11 +42,16 @@ class NetworkObserver(
 
     @Volatile private var restartJob: Job? = null
 
+    @Volatile private var settleJob: Job? = null
+
+    private val rebindGate = RebindGate(rebind = onNetworkChanged)
+
     private val selector =
         NetworkSelector<Network>(
             onAdoptInitial = { net -> log.i { "First network seen: $net" } },
             onSwitch = { oldId, newId ->
                 log.i { "Switching $oldId → $newId; scheduling restart" }
+                rebindGate.onRealChange()
                 scheduleRestart()
             },
             onLost = { log.i { "No fallback available; waiting for next onAvailable" } },
@@ -60,13 +68,13 @@ class NetworkObserver(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     log.i { "Network available: $network" }
-                    onNetworkChanged()
+                    rebindGate.onCallback()
                     selector.onAvailable(network)
                 }
 
                 override fun onLost(network: Network) {
                     log.i { "Network lost: $network" }
-                    onNetworkChanged()
+                    rebindGate.onCallback()
                     selector.onLost(network)
                 }
 
@@ -74,7 +82,7 @@ class NetworkObserver(
                     network: Network,
                     props: LinkProperties,
                 ) {
-                    onNetworkChanged()
+                    rebindGate.onCallback()
                     selector.onLinkChanged(network)
                 }
             }
@@ -84,11 +92,17 @@ class NetworkObserver(
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                 .build()
+        rebindGate.reset()
         runCatching {
             cm.registerNetworkCallback(request, cb)
             callback = cb
             log.i { "Network callback registered" }
         }.onFailure { log.w(it) { "Failed to register network callback" } }
+        settleJob =
+            scope.launch {
+                delay(REPLAY_SETTLE_MS)
+                rebindGate.settle()
+            }
     }
 
     fun stop() {
@@ -99,6 +113,8 @@ class NetworkObserver(
         callback = null
         restartJob?.cancel()
         restartJob = null
+        settleJob?.cancel()
+        settleJob = null
         selector.reset()
         log.i { "Network callback unregistered" }
     }
@@ -114,5 +130,12 @@ class NetworkObserver(
 
     companion object {
         const val NETWORK_DEBOUNCE_MS = 500L
+
+        /**
+         * How long the registration replay is held back from shoes. Android
+         * delivers it within milliseconds; a second leaves room on a slow
+         * device and is far below the 5 s the replay used to cost.
+         */
+        const val REPLAY_SETTLE_MS = 1_000L
     }
 }
