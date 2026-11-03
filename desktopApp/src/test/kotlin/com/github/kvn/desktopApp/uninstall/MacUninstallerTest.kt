@@ -82,6 +82,50 @@ class MacUninstallerTest {
         assertEquals(2, commands.size)
     }
 
+    private val keychainFailure =
+        "Could not delete KVN's Keychain item (status 51).\nSome steps failed; see the messages above."
+
+    @Test
+    fun aUserDataFailureKeepsTheFailedStepAndNotOnlyTheSummaryLine() {
+        val result =
+            runBlocking {
+                uninstaller(outcomes = listOf(RunOutcome.Exited(0), RunOutcome.Exited(2, keychainFailure)))
+                    .uninstall(UninstallChoice(keepUserData = false))
+            }
+
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertTrue("Could not delete KVN's Keychain item (status 51)." in message, message)
+        assertTrue("Some steps failed" in message, message)
+    }
+
+    @Test
+    fun aSystemFailureKeepsTheFailedStepAndNotOnlyTheSummaryLine() {
+        val output = "  The KVN helper is still loaded.  \n\n$keychainFailure\n"
+        val result =
+            runBlocking {
+                uninstaller(outcome = RunOutcome.Exited(2, output)).uninstall(UninstallChoice(keepUserData = true))
+            }
+
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertEquals(
+            "The KVN helper is still loaded.\nCould not delete KVN's Keychain item (status 51).\n" +
+                "Some steps failed; see the messages above.",
+            message,
+        )
+    }
+
+    @Test
+    fun aLongFailureKeepsOnlyTheLastEightLines() {
+        val output = (1..12).joinToString("\n") { "line $it" }
+        val result =
+            runBlocking {
+                uninstaller(outcomes = listOf(RunOutcome.Exited(0), RunOutcome.Exited(2, output)))
+                    .uninstall(UninstallChoice(keepUserData = false))
+            }
+
+        assertEquals((5..12).joinToString("\n") { "line $it" }, result.exceptionOrNull()?.message)
+    }
+
     @Test
     fun aSystemFailureThatIsNotACancelSkipsUserData() {
         val result =

@@ -107,10 +107,11 @@ internal interface Elevation {
  * failure is the last thing printed, behind however much a relabel chose to
  * narrate.
  */
-private fun installerSaid(output: String): String? =
+internal fun installerSaid(output: String): String? =
     output
         .trim()
         .lines()
+        .map { it.trim() }
         .filter { it.isNotBlank() }
         .takeLast(OUTPUT_TAIL_LINES)
         .joinToString("\n")

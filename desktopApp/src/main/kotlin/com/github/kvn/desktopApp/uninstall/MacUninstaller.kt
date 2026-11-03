@@ -6,6 +6,7 @@ import com.github.kvn.desktopApp.daemon.DaemonPaths
 import com.github.kvn.desktopApp.daemon.OsascriptElevation
 import com.github.kvn.desktopApp.daemon.RunOutcome
 import com.github.kvn.desktopApp.daemon.UNINSTALL_SCRIPT
+import com.github.kvn.desktopApp.daemon.installerSaid
 import com.github.kvn.desktopApp.daemon.runProcess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -126,10 +127,9 @@ internal class MacUninstaller(
                 if (outcome.code == 0) {
                     null
                 } else {
-                    outcome.output
-                        .trim()
-                        .lines()
-                        .lastOrNull { it.isNotBlank() }
+                    // Every line, not the last: that is the script's
+                    // "Some steps failed" summary, and the step is above it.
+                    installerSaid(outcome.output)
                         ?: "Removing your KVN data failed with code ${outcome.code}."
                 }
 
