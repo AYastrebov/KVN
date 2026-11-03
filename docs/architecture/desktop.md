@@ -488,15 +488,50 @@ the revert record of a session that never ended cleanly, from which the daemon
 restores the routes and DNS it changed; deleting it with the daemon would
 strand them. The script keeps it and prints a warning.
 
-**KSafe caveat.** Unticking "keep" removes `~/.eu_anifantakis_ksafe` and the
-Keychain item `eu.anifantakis.ksafe.shared` (account `__ksafe_master__`), plus
-`~/Library/Application Support/KVN`, the Java preferences
-(`defaults delete com.github.kvn.desktopApp`), saved state and caches. Precisely, that
-is the whole `~/.eu_anifantakis_ksafe` directory and the
-`eu.anifantakis.ksafe.shared` Keychain item: KSafe's default location, shared
-by any JVM app that uses KSafe's default directory, whatever store name it
-uses, so unticking "keep" deletes that app's data as well. Follow-up: give
-KVN's KSafe its own location, with a migration.
+**What unticking "keep" removes.** `~/Library/Application Support/KVN`, the
+Java preferences (`defaults delete com.github.kvn.desktopApp`), saved state,
+caches, and KVN's Keychain item: service `eu.anifantakis.ksafe.kvn`, account
+`kvn:__ksafe_master__`. Nothing of KSafe's shared default store is touched —
+see "Saved servers" below.
+
+### Saved servers: KVN's own KSafe store
+
+The saved servers are one `ConfigSnapshot` under the KSafe key
+`kvn.configs.v1`. `DesktopKSafe.open` builds KVN's KSafe with
+`fileName = "kvn"`, `appNamespace = "kvn"` and `baseDir` = the per-user
+directory (`DesktopPaths`), so on every OS the store lives with KVN's other
+files. KSafe 3.3.0's JVM factory turns that into (read off its bytecode, and
+confirmed by a throwaway run with a probe name):
+
+| | |
+|---|---|
+| store file | `<KVN dir>/kvn/eu_anifantakis_ksafe_datastore_kvn.preferences_pb` — macOS `~/Library/Application Support/KVN/kvn/…`, Windows `%APPDATA%\KVN\kvn\…`, Linux `~/.config/kvn/kvn/…` |
+| master key | generic password, service `eu.anifantakis.ksafe.<appNamespace>`, account `<fileName>:__ksafe_master__` — `eu.anifantakis.ksafe.kvn` / `kvn:__ksafe_master__` in the macOS Keychain; the same namespace scopes DPAPI and the Secret Service |
+
+The explicit namespace matters: without one KSafe takes it from
+`KSAFE_APP_NAMESPACE` or `-Dksafe.appNamespace`, and falls back to `shared`.
+`uninstall.sh` deletes the item by name, so a KSafe bump must re-check both
+rows.
+
+Builds before this one used `KSafe()` with no arguments: KSafe's *shared
+default*, `~/.eu_anifantakis_ksafe/eu_anifantakis_ksafe_datastore.preferences_pb`
+and Keychain item `eu.anifantakis.ksafe.shared` / `__ksafe_master__`, which
+any other JVM app on KSafe's defaults also uses. The first load moves the
+servers out (`ConfigStoreMigration`): when KVN's store has no
+`kvn.configs.v1` and the shared file exists, it copies the snapshot, reads it
+back, and only when the read-back is equal deletes the one `kvn.configs.v1`
+key from the shared store — never the file or its Keychain item. Any failure
+keeps that key, logs a `migration:` line, uses the shared store for this run
+(so the servers still show), and retries at the next launch. The shared store
+is not even opened when the file is absent — KSafe mints its master key on
+construction, and a Mac that never had it must not get one — or once KVN's
+store has data.
+
+Accepted edge: a Mac upgraded from an older build and uninstalled with "keep"
+unticked without this build ever launching keeps the old `kvn.configs.v1`
+value in KSafe's shared file (encrypted under the shared master key). The
+uninstall cannot remove one key from a store it does not own; launching this
+build once first migrates it.
 
 Unverified by a live run until the owner has done the macOS checks in
 `docs/superpowers/specs/2026-11-03-macos-distribution-design.md` (G5).

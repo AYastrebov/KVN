@@ -168,7 +168,7 @@ compose.desktop {
             // docs/build.md "Versions").
             packageVersion = kvnVersion.get().version
 
-            // KSafe (credential storage; see Main.kt's KSafe()) falls back to
+            // KSafe (credential storage; see storage/DesktopKSafe.kt) falls back to
             // unencrypted JSON-file storage without sun.misc.Unsafe
             // (jdk.unsupported) — and Jetpack DataStore, KSafe's storage
             // backend, hard-requires that module and crashes without it, so

@@ -39,6 +39,12 @@ LOG_DIR="$ROOT/var/log/shoesd"
 DB_DIR="$ROOT/var/db/shoesd"
 RECORD="$DB_DIR/applied.json"
 BUNDLE_ID=com.github.kvn.desktopApp
+# KVN's saved-servers master key, as KSafe 3.3.0 names it for
+# fileName "kvn" + appNamespace "kvn" (DesktopKSafe.kt). Its store file is
+# under Application Support/KVN. KSafe's shared default — ~/.eu_anifantakis_ksafe
+# and service eu.anifantakis.ksafe.shared — is not KVN's and is left alone.
+KEYCHAIN_SERVICE=eu.anifantakis.ksafe.kvn
+KEYCHAIN_ACCOUNT=kvn:__ksafe_master__
 
 FAILED=0
 
@@ -103,11 +109,10 @@ user_data_part() {
   defaults delete "$BUNDLE_ID" >/dev/null 2>&1
   remove \
     "$HOME/Library/Application Support/KVN" \
-    "$HOME/.eu_anifantakis_ksafe" \
     "$HOME/Library/Preferences/$BUNDLE_ID.plist" \
     "$HOME/Library/Saved Application State/$BUNDLE_ID.savedState" \
     "$HOME/Library/Caches/$BUNDLE_ID"
-  security delete-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__ >/dev/null 2>&1
+  security delete-generic-password -s "$KEYCHAIN_SERVICE" -a "$KEYCHAIN_ACCOUNT" >/dev/null 2>&1
   status=$?
   # 44 is errSecItemNotFound: there was no item, which is the goal.
   case "$status" in

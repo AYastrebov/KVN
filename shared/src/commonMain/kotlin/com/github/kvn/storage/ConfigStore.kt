@@ -43,7 +43,8 @@ class KSafeConfigStore(
             .onSuccess { log.i { "save() flushed" } }
     }
 
-    private companion object {
+    companion object {
+        /** The one key the snapshot lives under; desktop's store migration moves it. */
         const val KEY = "kvn.configs.v1"
         private val log = Logger.withTag("KVN/ConfigStore")
     }

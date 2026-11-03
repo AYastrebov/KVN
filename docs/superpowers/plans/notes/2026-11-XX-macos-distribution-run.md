@@ -56,15 +56,21 @@ for p in \
   /Applications/KVN.app \
   "$HOME/Applications/KVN.app" \
   "$HOME/Library/Application Support/KVN" \
-  "$HOME/.eu_anifantakis_ksafe" \
+  "$HOME/Library/Application Support/KVN/kvn/eu_anifantakis_ksafe_datastore_kvn.preferences_pb" \
   "$HOME/Library/Preferences/com.github.kvn.desktopApp.plist" \
   "$HOME/Library/Saved Application State/com.github.kvn.desktopApp.savedState" \
   "$HOME/Library/Caches/com.github.kvn.desktopApp" ; do
   if sudo test -e "$p"; then echo "E  $p"; else echo "-  $p"; fi
 done
+security find-generic-password -s eu.anifantakis.ksafe.kvn -a kvn:__ksafe_master__ >/dev/null 2>&1 \
+  && echo "E  Keychain eu.anifantakis.ksafe.kvn / kvn:__ksafe_master__" \
+  || echo "-  Keychain eu.anifantakis.ksafe.kvn / kvn:__ksafe_master__"
+# KSafe's shared default: not KVN's, never removed. Only its kvn.configs.v1
+# key is, by the first launch's migration (check 1).
+if test -e "$HOME/.eu_anifantakis_ksafe"; then echo "E  $HOME/.eu_anifantakis_ksafe (shared)"; else echo "-  $HOME/.eu_anifantakis_ksafe (shared)"; fi
 security find-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__ >/dev/null 2>&1 \
-  && echo "E  Keychain eu.anifantakis.ksafe.shared / __ksafe_master__" \
-  || echo "-  Keychain eu.anifantakis.ksafe.shared / __ksafe_master__"
+  && echo "E  Keychain eu.anifantakis.ksafe.shared / __ksafe_master__ (shared)" \
+  || echo "-  Keychain eu.anifantakis.ksafe.shared / __ksafe_master__ (shared)"
 sudo launchctl print system/com.shoesproxy.daemon >/dev/null 2>&1 && echo "E  launchd job" || echo "-  launchd job"
 pgrep -lx KVN; pgrep -lx shoesd
 ```
@@ -72,6 +78,11 @@ pgrep -lx KVN; pgrep -lx shoesd
 (`sudo test` because `/var/db/shoesd` is root-only. `applied.json` is the
 revert record: it exists only while a session has not ended cleanly, and
 `uninstall.sh` keeps it when it does.)
+
+The two `(shared)` lines are KSafe's default store, which any JVM app using
+KSafe's defaults shares. KVN no longer keeps anything there, and no check
+below may change them: record them in the baseline and expect the same in
+every later paths block.
 
 Routes and DNS, captured once before connecting anywhere, for check 5:
 
@@ -108,6 +119,31 @@ Open the dmg, drag KVN to Applications, and follow `Read me first.txt`.
 | `sudo launchctl print system/com.shoesproxy.daemon` | the job exists, state running, a pid | |
 | paths block | plist, `/Library/PrivilegedHelperTools/shoesd`, `/var/run/shoesd`, `/var/log/shoesd` exist | |
 | `/var/run/shoesd` and the socket | exist and are root-owned (`ls -ld /var/run/shoesd; ls -l /var/run/shoesd`); record the modes | |
+
+### 1a. The servers move out of KSafe's shared store
+
+Only on a Mac where an earlier KVN build saved servers (the baseline shows
+the `(shared)` lines as `E`). Before installing this build, count the servers
+in the old one and confirm where they are:
+
+```bash
+strings "$HOME/.eu_anifantakis_ksafe/eu_anifantakis_ksafe_datastore.preferences_pb" | grep -c kvn.configs.v1
+```
+
+Then do the first launch above, and afterwards:
+
+```bash
+strings "$HOME/.eu_anifantakis_ksafe/eu_anifantakis_ksafe_datastore.preferences_pb" | grep -c kvn.configs.v1
+strings "$HOME/Library/Application Support/KVN/kvn/eu_anifantakis_ksafe_datastore_kvn.preferences_pb" | grep -c kvn.configs.v1
+```
+
+| | Expected | Result |
+|---|---|---|
+| before: the shared file | counts `kvn.configs.v1` (not 0) | |
+| after first launch: the server list | every server, the selection and the settings as before | |
+| after: the shared file | `0`: the key moved; the file and its `(shared)` Keychain item remain | |
+| after: KVN's file | counts `kvn.configs.v1` (not 0); paths block shows it and the `eu.anifantakis.ksafe.kvn` Keychain item | |
+| the second launch | the same servers; the log has no "migration:" line | |
 
 ## 2. Crash recovery
 
@@ -179,14 +215,15 @@ create a server so there is data, then tray, Uninstall KVN…, untick
 "Keep my servers and settings".
 
 ```bash
-security find-generic-password -s eu.anifantakis.ksafe.shared    # must fail
+security find-generic-password -s eu.anifantakis.ksafe.kvn -a kvn:__ksafe_master__    # must fail
 ```
 
 | | Expected | Result |
 |---|---|---|
 | paths block before (data exists) | the per-user paths exist | |
-| every per-user path afterwards | gone: Application Support/KVN, `~/.eu_anifantakis_ksafe`, the preferences plist, saved state, caches | |
-| Keychain item | gone (`security find-generic-password` fails) | |
+| every per-user path afterwards | gone: Application Support/KVN (KVN's KSafe store with it), the preferences plist, saved state, caches | |
+| KVN's Keychain item (`eu.anifantakis.ksafe.kvn` / `kvn:__ksafe_master__`) | gone (`security find-generic-password` fails) | |
+| the `(shared)` lines | unchanged from the baseline: `~/.eu_anifantakis_ksafe` and `eu.anifantakis.ksafe.shared` are not touched | |
 | system paths | gone, as in check 5 | |
 | `KVN.app` | record whether it went to the Trash | |
 | after OK on the final dialog: `pgrep -lx KVN` | prints nothing (KVN trashed its own bundle while running, then exited) | |
@@ -205,7 +242,7 @@ the other time (reinstall in between).
 | | Expected | Result |
 |---|---|---|
 | daemon | removed: plist, `shoesd`, `/var/run/shoesd`, `/var/log/shoesd`, the job | |
-| answer `y` | the per-user paths and the Keychain item are gone | |
+| answer `y` | the per-user paths and KVN's Keychain item (`eu.anifantakis.ksafe.kvn`) are gone; the `(shared)` lines unchanged from the baseline | |
 | answer `N` | the per-user paths remain | |
 | exit code (`echo $?`) | 0 | |
 | run without sudo: `sh /Volumes/KVN/uninstall.sh; echo $?` | "This needs administrator rights." and exit 1 | |

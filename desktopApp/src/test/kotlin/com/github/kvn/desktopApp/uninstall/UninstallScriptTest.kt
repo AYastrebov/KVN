@@ -42,7 +42,6 @@ class UninstallScriptTest {
     private val perUser =
         listOf(
             library.resolve("Application Support/KVN"),
-            home.resolve(".eu_anifantakis_ksafe"),
             library.resolve("Preferences/com.github.kvn.desktopApp.plist"),
             library.resolve("Saved Application State/com.github.kvn.desktopApp.savedState"),
             library.resolve("Caches/com.github.kvn.desktopApp"),
@@ -96,14 +95,9 @@ class UninstallScriptTest {
 
     private fun seedUser() {
         for (path in perUser) {
-            if (path.name.endsWith(".plist") || path.name.startsWith(".")) {
+            if (path.name.endsWith(".plist")) {
                 path.parentFile.mkdirs()
-                if (path.name.startsWith(".")) {
-                    path.mkdirs()
-                    path.resolve("k").writeText("x")
-                } else {
-                    path.writeText("x")
-                }
+                path.writeText("x")
             } else {
                 path.mkdirs()
                 path.resolve("k").writeText("x")
@@ -183,10 +177,31 @@ class UninstallScriptTest {
         for (f in perUser) assertFalse(f.exists(), f.path)
         val lines = logLines()
         assertTrue(
-            "security delete-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__" in lines,
+            "security delete-generic-password -s eu.anifantakis.ksafe.kvn -a kvn:__ksafe_master__" in lines,
             lines.toString(),
         )
+        assertTrue(lines.none { "eu.anifantakis.ksafe.shared" in it }, lines.toString())
         assertTrue("defaults delete com.github.kvn.desktopApp" in lines, lines.toString())
+    }
+
+    @Test
+    fun userDataModeRemovesKvnsStoreAndLeavesKSafesSharedDefaultAlone() {
+        // Any JVM app on KSafe defaults shares this directory and its
+        // Keychain item; KVN keeps its own store under Application Support.
+        seedUser()
+        val own =
+            library.resolve("Application Support/KVN/kvn/eu_anifantakis_ksafe_datastore_kvn.preferences_pb").apply {
+                parentFile.mkdirs()
+                writeText("x")
+            }
+        val shared =
+            home.resolve(".eu_anifantakis_ksafe/eu_anifantakis_ksafe_datastore.preferences_pb").apply {
+                parentFile.mkdirs()
+                writeText("x")
+            }
+        assertEquals(0, run("--user-data").code)
+        assertFalse(own.exists())
+        assertTrue(shared.exists())
     }
 
     @Test

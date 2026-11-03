@@ -20,6 +20,7 @@
 - Per-user paths, observed on the development Mac:
   - `~/Library/Application Support/KVN`
   - `~/.eu_anifantakis_ksafe`, plus the Keychain generic password with service `eu.anifantakis.ksafe.shared` and account `__ksafe_master__` (KSafe 3.3.0)
+    - *Superseded after review:* that is KSafe's shared default, not KVN's. KVN now keeps its own store under `Application Support/KVN/kvn/` with Keychain item `eu.anifantakis.ksafe.kvn` / `kvn:__ksafe_master__`, migrates the old key out, and the uninstall no longer touches the shared directory or item — see `docs/architecture/desktop.md`, "Saved servers".
   - `~/Library/Preferences/com.github.kvn.desktopApp.plist`
   - `~/Library/Saved Application State/com.github.kvn.desktopApp.savedState`
   - `~/Library/Caches/com.github.kvn.desktopApp`
