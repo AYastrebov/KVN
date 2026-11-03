@@ -16,11 +16,13 @@ package com.github.kvn.androidApp.vpn
  * (`HANDSHAKE(REKEY_TIMEOUT)` in every session's log, 2026-11-03).
  *
  * So for [the settle window][settle] after registration, a callback is held
- * back when it only repeats the [snapshot][reset] taken just before
- * registering: a network that was already there announced as available, or
+ * back when it only repeats the [snapshot][reset] taken before the endpoint
+ * came up: a network that was already there announced as available, or
  * link properties equal to the ones it had. Anything else is a real change
  * and is owed, paid with one rebind when the window closes: a network the
- * snapshot did not have, link properties that differ, and any loss. This is
+ * snapshot did not have, link properties that differ, any loss, and a
+ * snapshot network the replay no longer announces, gone while the endpoint
+ * was coming up, before there was a callback to say so. This is
  * judged against what existed, not against `NetworkSelector`'s choice of
  * network, which need not be the system default shoes' socket follows: a
  * change on what the selector treats as a backup can be the default's.
@@ -39,18 +41,23 @@ internal class RebindGate<N : Any, P : Any>(
     /** Each network known in this registration, with its link properties (null: not yet known). */
     private val known = mutableMapOf<N, P?>()
 
-    /** A new registration: hold back what repeats [snapshot], the networks there just before it. */
+    /** The networks the replay has announced so far. */
+    private val announced = mutableSetOf<N>()
+
+    /** A new session: hold back what repeats [snapshot], the networks there before its endpoint. */
     @Synchronized
     fun reset(snapshot: Map<N, P?>) {
         settling = true
         owed = false
         known.clear()
         known.putAll(snapshot)
+        announced.clear()
     }
 
     @Synchronized
     fun onAvailable(network: N) {
         if (!settling) return rebind()
+        announced += network
         if (network !in known) {
             owed = true
             known[network] = null
@@ -73,6 +80,7 @@ internal class RebindGate<N : Any, P : Any>(
         if (!settling) return rebind()
         owed = true
         known.remove(network)
+        announced.remove(network)
     }
 
     /** The registration replay is over: pay what is owed, then let every callback through. */
@@ -80,6 +88,7 @@ internal class RebindGate<N : Any, P : Any>(
     fun settle() {
         if (!settling) return
         settling = false
+        if (!announced.containsAll(known.keys)) owed = true
         if (owed) {
             owed = false
             rebind()

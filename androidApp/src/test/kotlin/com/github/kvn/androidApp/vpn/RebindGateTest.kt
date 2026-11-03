@@ -61,6 +61,31 @@ class RebindGateTest {
         assertEquals(1, rebinds)
     }
 
+    /**
+     * Wi-Fi was there when the snapshot was taken, before the endpoint came
+     * up, and was gone by registration: the replay announces only cellular,
+     * and nothing reports the loss. A snapshot network not announced is owed.
+     */
+    @Test
+    fun `a network lost before registration is owed`() {
+        registerOnWifiAndCell()
+        gate.onAvailable("cell")
+        gate.onLinkChanged("cell", "cell-v1")
+        assertEquals(0, rebinds)
+        gate.settle()
+        assertEquals(1, rebinds)
+    }
+
+    /** Lost after registration, so announced and then reported: owed once, not twice. */
+    @Test
+    fun `a network lost after registration is owed once`() {
+        registerOnWifiAndCell()
+        replay()
+        gate.onLost("wifi")
+        gate.settle()
+        assertEquals(1, rebinds)
+    }
+
     @Test
     fun `changes in the window are paid once when it closes`() {
         registerOnWifiAndCell()
@@ -76,6 +101,7 @@ class RebindGateTest {
     @Test
     fun `after the window every callback rebinds`() {
         registerOnWifiAndCell()
+        replay()
         gate.settle()
         replay()
         gate.onLost("cell")
@@ -85,6 +111,7 @@ class RebindGateTest {
     @Test
     fun `a new registration holds the replay back again`() {
         registerOnWifiAndCell()
+        replay()
         gate.settle()
         gate.onAvailable("wifi")
         assertEquals(1, rebinds)

@@ -27,7 +27,9 @@ import kotlinx.coroutines.launch
  *   registration: callbacks that only repeat the networks there just before
  *   it are held back by [RebindGate] for [REPLAY_SETTLE_MS], since they
  *   rebound every new WireGuard-family session right after its first
- *   handshake and cost it 5 s. A real change in that window is owed.
+ *   handshake and cost it 5 s. A real change in that window is owed,
+ *   including one since [prepare] snapshotted the networks before the
+ *   endpoint came up.
  * - [onRestartNeeded] fires debounced, and only on what [NetworkSelector]
  *   judges to be a real handover. Restarting tears down the TUN and every
  *   connection through it, so it is the fallback, not the first move.
@@ -45,6 +47,9 @@ class NetworkObserver(
 
     @Volatile private var settleJob: Job? = null
 
+    /** Whether [prepare] took this session's snapshot, so [start] need not. */
+    @Volatile private var prepared = false
+
     private val rebindGate = RebindGate<Network, LinkProperties>(rebind = onNetworkChanged)
 
     private val selector =
@@ -56,6 +61,19 @@ class NetworkObserver(
             },
             onLost = { log.i { "No fallback available; waiting for next onAvailable" } },
         )
+
+    /**
+     * Before the session's endpoint comes up: snapshot the networks there,
+     * against which [start]'s registration replay is judged. Taken this
+     * early, a network lost while the endpoint comes up, with no callback
+     * yet to report it, shows as one the replay no longer announces.
+     */
+    fun prepare() {
+        if (callback != null) return
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        rebindGate.reset(snapshot(cm))
+        prepared = true
+    }
 
     fun start() {
         if (callback != null) return
@@ -92,9 +110,10 @@ class NetworkObserver(
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                 .build()
-        // Before registering, so the replay that registration triggers is
-        // judged against what was there, not against itself.
-        rebindGate.reset(snapshot(cm))
+        // Not prepared: a snapshot before registering at least keeps the
+        // replay from being judged against itself.
+        if (!prepared) rebindGate.reset(snapshot(cm))
+        prepared = false
         runCatching {
             cm.registerNetworkCallback(request, cb)
             callback = cb
