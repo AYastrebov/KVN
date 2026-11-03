@@ -307,3 +307,13 @@ if (org.gradle.internal.os.OperatingSystem
         }
     }
 }
+
+// The macOS dmg carries the Gatekeeper readme and the uninstaller beside
+// KVN.app. They are added to the dmg after jpackage (AddFilesToDmg), never to
+// the signed app.
+desktopPackaging {
+    dmgExtraFiles.from(
+        layout.projectDirectory.file("packaging/macos/Read me first.txt"),
+        layout.projectDirectory.file("packaging/macos/uninstall.sh"),
+    )
+}
