@@ -1,5 +1,6 @@
 package com.github.kvn.gradle
 
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.provider.Property
 
 /**
@@ -76,6 +77,9 @@ abstract class DesktopPackagingExtension {
      * [DesktopPackagingPlugin].
      */
     abstract val localDaemon: Property<Boolean>
+
+    /** Files [AddFilesToDmg] puts at the root of the macOS dmg volume. */
+    abstract val dmgExtraFiles: ConfigurableFileCollection
 
     init {
         appName.convention("KVN")

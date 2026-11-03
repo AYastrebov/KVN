@@ -29,12 +29,13 @@ data class TunRoute(
  * disclosing the exit IP, which is the single thing this project exists to
  * prevent.
  *
- * So v6 is captured rather than left alone, and carried: the generated shoes
- * config (`carryIpv6 = true` in `KVNVpnService`) proxies v6 destinations like
- * v4 — the destination travels inside the protocol, so the proxy needs no v6
- * of its own, only v6 egress. From 2026-10-06 to 2026-10-24 the config dropped
- * v6 instead, with a `::/0` block rule; carrying is the end state the
- * known-issues doc named.
+ * So v6 is always captured rather than left alone. Whether it is then carried
+ * is the session's call (`TunnelPlan.carryIpv6`): only a WireGuard or
+ * AmneziaWG peer with a v6 side carries it. Every other session drops it with
+ * a `::/0` block rule and gets no v6 address ([addresses]). Proxies carried
+ * v6 from 2026-10-24 to 2026-11-03, which broke every dual-stack site through
+ * a server without v6 egress (docs/known-issues-ipv6-leak.md, "What carrying
+ * broke").
  *
  * See `docs/known-issues-ipv6-leak.md`.
  */

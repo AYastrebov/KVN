@@ -1,8 +1,10 @@
 package com.github.kvn.desktopApp.daemon
 
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DaemonPathsTest {
@@ -47,6 +49,26 @@ class DaemonPathsTest {
         val env = mapOf("ProgramFiles" to "C:\\Program Files\\")
 
         assertEquals("C:\\Program Files\\shoesd\\shoesd.sock", socketPathFor("Windows 11", env::get))
+    }
+
+    @Test
+    fun bundledResourceFindsAFileInTheResourcesDirAndNothingElse() {
+        val key = "compose.application.resources.dir"
+        val saved = System.getProperty(key)
+        val dir = Files.createTempDirectory("kvn-resources")
+        try {
+            val script = Files.createFile(dir.resolve(UNINSTALL_SCRIPT))
+            System.setProperty(key, dir.toString())
+
+            assertEquals(script, DaemonPaths.bundledResource("uninstall.sh"))
+            assertNull(DaemonPaths.bundledResource("missing"))
+
+            System.clearProperty(key)
+            assertNull(DaemonPaths.bundledResource("uninstall.sh"))
+        } finally {
+            if (saved == null) System.clearProperty(key) else System.setProperty(key, saved)
+            dir.toFile().deleteRecursively()
+        }
     }
 
     @Test

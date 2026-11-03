@@ -18,12 +18,18 @@
       `::/0` block comes last; `ShoesConfigGeneratorTest` pins it. beta2 does
       not work and should be pulled; the next Android build is the first
       since beta1 that carries traffic. See `docs/known-issues-ipv6-leak.md`.
-- [ ] **Verify IPv6 on an Android device.** Since 2026-10-24 Android carries
-      v6 through the proxy rather than dropping it: `curl -6
-      https://ifconfig.co` with the tunnel up must show the proxy's v6 address
-      (an older build without the fix shows the real one; a dropping build
-      fails outright). Covered by unit tests, observed on Linux desktop the
-      same day, never on an Android device.
+- [ ] **Verify IPv6 on an Android device.** Since 2026-11-03 proxies drop
+      v6 (only a WireGuard/AmneziaWG peer with a v6 side carries it):
+      through a proxy `curl -6 https://ifconfig.co` must fail at once and
+      dual-stack sites load over v4; through a v6 peer it shows the peer's v6.
+      See `docs/known-issues-ipv6-leak.md`.
+- [ ] **A per-server "this server reaches IPv6" opt-in.** Proxies drop v6
+      since 2026-11-03, because carrying it broke every dual-stack site
+      through a server without v6 egress and nothing in a link says which
+      kind a server is. The cost is v6-only destinations through servers
+      that do have v6. An opt-in needs a field on the saved server (not the
+      link) threaded through `start()` on the three platforms, or a probe of
+      the server's v6 egress at connect.
 - [x] **The IPv6 fix broke a proxy whose hostname resolves to IPv6
       (Android, shipped in beta2; fixed 2026-10-24).** `resolveHost`
       pre-resolved with `InetAddress.getByName`, which on a dual-stack device
@@ -287,6 +293,10 @@ daemon that owns a real tunnel device instead.
 - [ ] The indicator on Plasma (nested-session procedure in the plan) and on
       macOS — not yet run (Windows verified 2026-10-25); macOS template
       images are a follow-up
+- [ ] macOS dmg and Uninstall KVN… (tray and Help menu), `uninstall.sh` for an
+      app already trashed, and the Gatekeeper readme in the dmg: built and
+      unit-tested, not yet run by the owner on the Mac
+      (`docs/architecture/desktop.md`, "The macOS dmg")
 - [ ] Adopted sessions show frozen counters (`WatchStats` only starts from this
       client's own `start()`)
 - [ ] A second client stopping the session leaves this UI reporting Connected
@@ -409,10 +419,12 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 |----------|--------|
 | Android | Done (MVP) |
 | iOS | Done (MVP) |
-| Desktop (macOS) | Carries traffic: verified against a live AmneziaWG tunnel on macOS 27, 2026-10-26 (`LiveTunnelTest`); installed through the app's administrator prompt; routes and DNS reverted exactly on shoes 0.8.2, 2026-10-27 |
+| Desktop (macOS) | Carries traffic: verified against a live AmneziaWG tunnel on macOS 27, 2026-10-26 (`LiveTunnelTest`); installed through the app's administrator prompt; routes and DNS reverted exactly on shoes 0.8.2, 2026-10-27; dmg, unsigned; removal through Uninstall KVN… (unverified) |
 | Desktop (Linux) | Carries traffic: verified against a live VLESS + REALITY tunnel on Fedora 44, 2026-10-23 (`LiveTunnelTest`); install via the app's dialog and adoption on relaunch not yet watched |
 | Desktop (Windows) | Carries traffic: verified against a live AmneziaWG tunnel on Windows 11, 2026-10-25 (`LiveTunnelTest`); installed through the app's UAC dialog, adoption and crash recovery observed; IPv6 dropped as a blackhole, not a refusal |
 
-"Built and packaged" is not "works". On macOS the desktop daemon has never
-carried traffic, so its route and DNS handling, and its route monitor, are
-unexercised there; Linux and Windows are the platforms where it has.
+"Built and packaged" is not "works". On macOS the desktop daemon carried
+traffic in `LiveTunnelTest` (2026-10-26, DNS re-run 2026-10-27), but crash
+recovery under launchd, adoption on relaunch, the route monitor and a connect
+from the app's own UI were not run there; Linux and Windows are the platforms
+where more of that has been observed.

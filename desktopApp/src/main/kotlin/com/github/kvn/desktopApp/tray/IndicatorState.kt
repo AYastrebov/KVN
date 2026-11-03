@@ -45,7 +45,7 @@ data class IndicatorStrings(
     val connect: String,
     val disconnect: String,
     val quit: String,
-    /** Removing the system helper; see [IndicatorController]. */
+    /** Uninstalling KVN, macOS only; see [IndicatorController]. */
     val uninstall: String,
     val tooltipDisconnected: String,
     val tooltipConnecting: (server: String) -> String,
@@ -65,15 +65,15 @@ internal const val MENU_UNINSTALL = 6
 private const val UNKNOWN_SERVER = "VPN"
 
 /**
- * [helperRemovable]: the app runs on the real daemon and has a bundled
- * `shoesd` to run `uninstall` with. Otherwise there is nothing to offer —
- * a development run, or the simulation after a missing or refused install.
+ * [uninstallOffered]: macOS with the bundled `uninstall.sh`, see
+ * [uninstallOfferedFor]. Windows and Linux leave removal to their package
+ * managers, and a development run has no script to offer.
  */
 fun indicatorStateFor(
     state: VpnState,
     serverLabel: String?,
     strings: IndicatorStrings,
-    helperRemovable: Boolean = false,
+    uninstallOffered: Boolean = false,
 ): IndicatorState {
     val server = serverLabel ?: UNKNOWN_SERVER
     val icon =
@@ -116,7 +116,7 @@ fun indicatorStateFor(
                         strings.uninstall,
                         enabled = state !is VpnState.Disconnecting,
                         action = IndicatorAction.UNINSTALL,
-                    ).takeIf { helperRemovable },
+                    ).takeIf { uninstallOffered },
                     MenuEntry(MENU_QUIT, strings.quit, enabled = true, action = IndicatorAction.QUIT),
                 ),
     )

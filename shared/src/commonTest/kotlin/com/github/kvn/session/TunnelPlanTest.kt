@@ -51,12 +51,17 @@ class TunnelPlanTest {
 
     @Test
     fun `IPv6 is carried only when the platform offers it and the peer can deliver it`() {
-        val proxy = TunnelPlan.parse(BY_NAME)
-        assertTrue(TunnelPlan.of(proxy, cloudflare, platformCarriesIpv6 = true).carryIpv6)
-        assertFalse(TunnelPlan.of(proxy, cloudflare, platformCarriesIpv6 = false).carryIpv6)
+        // A proxy's server may have no v6 egress, and nothing in the link says.
+        val proxy = TunnelPlan.of(TunnelPlan.parse(BY_NAME), cloudflare, platformCarriesIpv6 = true)
+        assertFalse(proxy.carryIpv6)
+        assertTrue("- masks: \"::/0\"" in proxy.yaml())
+        assertEquals("dropped: the server is not known to carry IPv6", proxy.ipv6Note(platformCarriesIpv6 = true))
+        val dualStack = WG_V4_ONLY.replace("Address = 10.0.0.2/32", "Address = 10.0.0.2/32, fd00::2/128")
+        assertTrue(TunnelPlan.of(TunnelPlan.parse(dualStack), cloudflare, platformCarriesIpv6 = true).carryIpv6)
+        assertFalse(TunnelPlan.of(TunnelPlan.parse(dualStack), cloudflare, platformCarriesIpv6 = false).carryIpv6)
         val v4Peer = TunnelPlan.of(TunnelPlan.parse(WG_V4_ONLY), cloudflare, platformCarriesIpv6 = true)
         assertFalse(v4Peer.carryIpv6)
-        assertEquals("dropped: the peer has no IPv6 side", v4Peer.ipv6Note(platformCarriesIpv6 = true))
+        assertEquals("dropped: the server is not known to carry IPv6", v4Peer.ipv6Note(platformCarriesIpv6 = true))
         assertEquals("dropped by the platform's routes", v4Peer.ipv6Note(platformCarriesIpv6 = false))
         assertTrue("- masks: \"::/0\"" in v4Peer.yaml())
     }
@@ -81,11 +86,18 @@ class TunnelPlanTest {
     @Test
     fun `an IPv6 resolver is refused wherever IPv6 is not carried and the reason names why`() {
         val v6 = DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111")
-        val proxy = TunnelPlan.parse(BY_NAME)
-        assertEquals(null, TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = true))
+        val dualStack =
+            TunnelPlan.parse(WG_V4_ONLY.replace("Address = 10.0.0.2/32", "Address = 10.0.0.2/32, fd00::2/128"))
+        assertEquals(null, TunnelPlan.refusedResolver(dualStack, v6, platformCarriesIpv6 = true))
         assertEquals(
             ResolverRefusal("2606:4700:4700::1111", ResolverRefusal.Reason.PLATFORM_DROPS_IPV6),
-            TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = false),
+            TunnelPlan.refusedResolver(dualStack, v6, platformCarriesIpv6 = false),
+        )
+        // A proxy's server is not known to reach v6, so its resolver must be v4.
+        val proxy = TunnelPlan.parse(BY_NAME)
+        assertEquals(
+            ResolverRefusal.Reason.PEER_HAS_NO_IPV6,
+            TunnelPlan.refusedResolver(proxy, v6, platformCarriesIpv6 = true)?.reason,
         )
         val byPeer = TunnelPlan.refusedResolver(TunnelPlan.parse(WG_V4_ONLY), v6, platformCarriesIpv6 = true)
         assertEquals(ResolverRefusal.Reason.PEER_HAS_NO_IPV6, byPeer?.reason)

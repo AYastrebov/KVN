@@ -90,6 +90,31 @@ class DesktopPackagingPlugin : Plugin<Project> {
         wireStagedDaemonCheck(project, ext, osName, requireDaemon)
         wireDaemonDownload(project)
         wireMsiDaemonService(project, ext, osName)
+        wireDmgExtraFiles(project, ext, osName)
+    }
+
+    /**
+     * Finalizes each dmg task with [AddFilesToDmg], so the volume carries the
+     * Gatekeeper readme and `uninstall.sh` beside `KVN.app`. Same shape as
+     * [wireMsiDaemonService].
+     */
+    private fun wireDmgExtraFiles(
+        project: Project,
+        ext: DesktopPackagingExtension,
+        osName: String,
+    ) {
+        val tasks =
+            dmgPackagingTargets(osName).associate { target ->
+                target.packagingTaskName to
+                    project.tasks.register(target.dmgTaskName, AddFilesToDmg::class.java) {
+                        description = "Add the readme and uninstall.sh to ${target.packagingTaskName}'s dmg"
+                        dmgDir.set(project.layout.buildDirectory.dir(target.outputPath("", osName)))
+                        extraFiles.from(ext.dmgExtraFiles)
+                    }
+            }
+        project.tasks.matching { it.name in tasks }.configureEach {
+            finalizedBy(tasks.getValue(name))
+        }
     }
 
     /**
@@ -322,6 +347,10 @@ internal data class DesktopPackagingTarget(
     /** `packageReleaseMsi` → `addDaemonServiceToPackageReleaseMsi`. */
     val msiTaskName: String
         get() = "addDaemonServiceTo" + packagingTaskName.replaceFirstChar { it.uppercaseChar() }
+
+    /** `packageReleaseDmg` → `addFilesToPackageReleaseDmg`. */
+    val dmgTaskName: String
+        get() = "addFilesTo" + packagingTaskName.replaceFirstChar { it.uppercaseChar() }
 }
 
 /**

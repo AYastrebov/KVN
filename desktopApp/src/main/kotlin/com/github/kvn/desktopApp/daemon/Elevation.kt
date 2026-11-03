@@ -4,10 +4,13 @@ import java.util.Base64
 
 /**
  * How much of a child's output is worth putting in a dialog. Enough for a
- * systemd or SELinux complaint and its context; short of a screen-filling
- * transcript nobody reads.
+ * systemd or SELinux complaint and its context, and for `uninstall.sh`, which
+ * attempts every step and so can print several failures — each with `rm`'s
+ * own line and its own "Could not remove" — before its summary: at 8 the
+ * first of them could drop out. Short of a screen-filling transcript nobody
+ * reads.
  */
-private const val OUTPUT_TAIL_LINES = 8
+private const val OUTPUT_TAIL_LINES = 20
 
 /**
  * What the elevated `shoesd` is asked to do: install — first time, or over an
@@ -107,10 +110,11 @@ internal interface Elevation {
  * failure is the last thing printed, behind however much a relabel chose to
  * narrate.
  */
-private fun installerSaid(output: String): String? =
+internal fun installerSaid(output: String): String? =
     output
         .trim()
         .lines()
+        .map { it.trim() }
         .filter { it.isNotBlank() }
         .takeLast(OUTPUT_TAIL_LINES)
         .joinToString("\n")
@@ -195,14 +199,21 @@ internal object OsascriptElevation : Elevation {
     override fun command(
         binary: String,
         action: DaemonAction,
-    ): List<String> {
-        val inner = "${shellQuote(binary)} ${action.verb}"
-        return listOf(
+    ): List<String> = elevate("${shellQuote(binary)} ${action.verb}")
+
+    /**
+     * `osascript` running [argv] as root. Every element is shell-quoted, the
+     * whole line is then AppleScript-quoted, so a path with spaces or a quote
+     * in it stays one argument at both layers.
+     */
+    fun commandFor(argv: List<String>): List<String> = elevate(argv.joinToString(" ") { shellQuote(it) })
+
+    private fun elevate(inner: String): List<String> =
+        listOf(
             "osascript",
             "-e",
             """do shell script "${appleScriptQuote(inner)}" with administrator privileges""",
         )
-    }
 
     override fun manualCommand(
         binary: String,

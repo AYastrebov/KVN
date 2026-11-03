@@ -2,6 +2,7 @@ package com.github.kvn.session
 
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.OutdatedHelperException
 import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.VpnState
 import com.github.kvn.vpn.VpnController
@@ -330,7 +331,14 @@ class TunnelController(
                     // prepare()'s parse-failure handling: both end in Error.
                     log.e(failure) { "Engine failed to start" }
                     sessionLog.append("engine failed to start: ${failure.message}")
-                    publishIfCurrent(myGeneration, VpnState.Error("$what: ${failure.message}", failure))
+                    publishIfCurrent(
+                        myGeneration,
+                        VpnState.Error(
+                            "$what: ${failure.message}",
+                            failure,
+                            outdatedHelper = (failure as? OutdatedHelperException)?.outdated,
+                        ),
+                    )
                 }
         }
     }

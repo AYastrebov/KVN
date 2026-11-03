@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.engine.ResolverRefusal
 import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.helper_outdated
 import kvn.sharedui.generated.resources.notify_adopted_body
 import kvn.sharedui.generated.resources.notify_adopted_title
 import kvn.sharedui.generated.resources.notify_connected_body
@@ -27,11 +28,17 @@ import kvn.sharedui.generated.resources.tray_tooltip_disconnected
 import kvn.sharedui.generated.resources.tray_tooltip_error
 import kvn.sharedui.generated.resources.tray_uninstall
 import kvn.sharedui.generated.resources.uninstall_body
-import kvn.sharedui.generated.resources.uninstall_body_connected
+import kvn.sharedui.generated.resources.uninstall_body_no_helper
 import kvn.sharedui.generated.resources.uninstall_confirm
+import kvn.sharedui.generated.resources.uninstall_data_failed
+import kvn.sharedui.generated.resources.uninstall_disconnect_first
 import kvn.sharedui.generated.resources.uninstall_done
 import kvn.sharedui.generated.resources.uninstall_failed
+import kvn.sharedui.generated.resources.uninstall_keep_data
+import kvn.sharedui.generated.resources.uninstall_routes_warning
 import kvn.sharedui.generated.resources.uninstall_title
+import kvn.sharedui.generated.resources.uninstall_trash_manually
+import kvn.sharedui.generated.resources.uninstall_trash_manually_no_helper
 import org.jetbrains.compose.resources.getString
 
 /** The indicator's words, resolved once at startup from the shared four-locale resources. */
@@ -55,6 +62,7 @@ internal suspend fun loadTrayStrings(): TrayStrings {
     val adoptedBody = getString(Res.string.notify_adopted_body)
     val refusedPlatform = getString(Res.string.resolver_refused_platform)
     val refusedPeer = getString(Res.string.resolver_refused_peer)
+    val helperOutdated = getString(Res.string.helper_outdated)
     return TrayStrings(
         indicator =
             IndicatorStrings(
@@ -83,6 +91,7 @@ internal suspend fun loadTrayStrings(): TrayStrings {
                         ResolverRefusal.Reason.PEER_HAS_NO_IPV6 -> refusedPeer
                     }.format(refusal.resolver)
                 },
+                outdatedHelperBody = { helperOutdated.format(it.engineVersion, it.minimum) },
             ),
         quit =
             QuitStrings(
@@ -93,15 +102,24 @@ internal suspend fun loadTrayStrings(): TrayStrings {
                 keepTunnel = getString(Res.string.quit_keep_tunnel),
                 cancel = getString(Res.string.quit_cancel),
             ),
-        uninstall =
-            UninstallStrings(
-                title = getString(Res.string.uninstall_title),
-                body = getString(Res.string.uninstall_body),
-                bodyConnected = getString(Res.string.uninstall_body_connected),
-                confirm = getString(Res.string.uninstall_confirm),
-                cancel = getString(Res.string.quit_cancel),
-                done = getString(Res.string.uninstall_done),
-                failed = getString(Res.string.uninstall_failed),
-            ),
+        uninstall = loadUninstallStrings(),
     )
 }
+
+@Suppress("RedundantSuspendModifier") // false positive: getString suspends; the rule does not credit it
+private suspend fun loadUninstallStrings() =
+    UninstallStrings(
+        title = getString(Res.string.uninstall_title),
+        body = getString(Res.string.uninstall_body),
+        bodyNoHelper = getString(Res.string.uninstall_body_no_helper),
+        disconnectFirst = getString(Res.string.uninstall_disconnect_first),
+        keepData = getString(Res.string.uninstall_keep_data),
+        confirm = getString(Res.string.uninstall_confirm),
+        cancel = getString(Res.string.quit_cancel),
+        done = getString(Res.string.uninstall_done),
+        trashManually = getString(Res.string.uninstall_trash_manually),
+        trashManuallyNoHelper = getString(Res.string.uninstall_trash_manually_no_helper),
+        failed = getString(Res.string.uninstall_failed),
+        dataFailed = getString(Res.string.uninstall_data_failed),
+        routesWarning = getString(Res.string.uninstall_routes_warning),
+    )
