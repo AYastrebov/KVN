@@ -11,6 +11,9 @@ lets any app on the device learn the VPN's exit IP. KVN exists to not do that.
   listener in a generated config. TUN-only: configs use `device_fd`.
 - Always emit the private-range deny rules: `10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16`, `::1/128`, `fc00::/7`.
+  The one exception: the home network a user set on an SSTP or OpenConnect
+  server is carved out of that list (`HomeNetwork.carveOut`); nothing else
+  is.
 - Never a `/0` mask in a generated config: in shoes a `/0` of either family
   matches every address of both, and the first matching rule wins. The allow
   rule is spelled as halves — `0.0.0.0/1` + `128.0.0.0/1`, plus `::/1` +

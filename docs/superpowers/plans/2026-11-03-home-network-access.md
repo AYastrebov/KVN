@@ -226,14 +226,14 @@ Write the YAML the first test generates (fd `0`, fake credentials) for SSTP and 
 
 **Interfaces:**
 - Consumes: `HomeNetwork.parseOrNull`, `HomeNetwork.DEFAULT`, `SstpConfig.homeNetwork`, `OpenConnectConfig.homeNetwork`.
-- Produces: `FormInput.homeNetworkOn: Boolean = false`, `FormInput.homeNetwork: String = ""`; `ConfigFormState.homeNetworkOn` / `homeNetwork` (mutable state) and `fun ConfigFormState.setHomeNetworkOn(on: Boolean)` which, turning on with a blank field, fills `HomeNetwork.DEFAULT`; `SstpField.HOME_NETWORK`, `OpenConnectField.HOME_NETWORK`, marked when `homeNetworkOn && homeNetwork.isNotBlank() && parseOrNull == null` (blank while on: Save held, field not marked, like other required fields). Links: when `homeNetworkOn` and the value parses, add `"home" to <normalized text>` as the last parameter before `#`; when off, nothing.
+- Produces: `FormInput.homeNetworkOn: Boolean = false`, `FormInput.homeNetwork: String = ""`; `ConfigFormState.homeNetworkOn` / `homeNetwork` (mutable state) and `fun ConfigFormState.switchHomeNetwork(on: Boolean)` which, turning on with a blank field, fills `HomeNetwork.DEFAULT`; `SstpField.HOME_NETWORK`, `OpenConnectField.HOME_NETWORK`, marked when `homeNetworkOn && homeNetwork.isNotBlank() && parseOrNull == null` (blank while on: Save held, field not marked, like other required fields). Links: when `homeNetworkOn` and the value parses, add `"home" to <normalized text>` as the last parameter before `#`; when off, nothing.
 - Strings: `home_network_label` = "Home network", `home_network_hint` = "Subnet", `home_network_supporting` = "Reach this subnet (the router and devices at home) through this server. On a network that uses the same subnet, iOS and desktop reach the local one instead." Translate for de, nl, ru.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```kotlin
-@Test fun switchingOnFillsTheDefault()            // state: setHomeNetworkOn(true) on a blank field → homeNetwork == "192.168.1.0/24"
-@Test fun switchingOnKeepsATypedValue()          // homeNetwork = "10.9.0.0/16"; setHomeNetworkOn(true) → unchanged
+@Test fun switchingOnFillsTheDefault()            // state: switchHomeNetwork(true) on a blank field → homeNetwork == "192.168.1.0/24"
+@Test fun switchingOnKeepsATypedValue()          // homeNetwork = "10.9.0.0/16"; switchHomeNetwork(true) → unchanged
 @Test fun theLinkCarriesHomeWhenOn()             // SSTP and OpenConnect: toShareLink() parses back with homeNetwork 192.168.1.0/24
 @Test fun theLinkHasNoHomeWhenOff()              // homeNetworkOn = false, homeNetwork = "192.168.1.0/24" → link has no "home="
 @Test fun aBadHomeNetworkIsMarkedAndHoldsSave()  // "8.8.8.0/24" → HOME_NETWORK in invalid fields; canSave false

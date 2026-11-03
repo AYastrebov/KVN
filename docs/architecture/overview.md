@@ -68,3 +68,23 @@ KVN/
 | Desktop (Windows) | `shoesd` as a `LocalSystem` Windows service, same gRPC over an AF_UNIX socket; `SimulatedEngine` only until one is installed | `shoesd-windows-<arch>.tar.gz`, published from shoes 0.5.2, plus `wintun.dll` beside it — shoes does not ship that, so `downloadWintun` fetches it with a pinned SHA-256 | desktopApp |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension: the device Release executable is 14.3 MB on disk with 7.5 MB of loadable segments (measured with shoes 0.2.16), leaving ample headroom. Main app communicates via NEVPNManager + App Group IPC.
+
+### Home network (SSTP, OpenConnect)
+
+An SSTP or OpenConnect server can carry one home network, a private IPv4
+subnet the user sets on the server's form; the generated config leaves it
+out of the private-range block (`docs/shoes-engine.md`). Whether a packet for
+it reaches shoes is each platform's routing, **not yet verified on a device
+except where noted in ROADMAP.md**:
+
+- **Android:** the TUN takes the default routes, so the subnet enters the
+  tunnel, the phone's own Wi-Fi subnet included: a phone at home on that
+  Wi-Fi reaches its router the long way, out and back in through the server.
+- **iOS:** `includedRoutes` is the default route with `includeAllNetworks`
+  and `excludeLocalNetworks` on, so the phone's own local network bypasses
+  the tunnel and any other subnet enters it.
+- **Desktop:** the daemon routes `0.0.0.0/1` and `128.0.0.0/1` into the TUN,
+  so the subnet enters it unless it is the machine's own connected subnet,
+  whose more specific route wins.
+
+Design: `docs/superpowers/specs/2026-11-03-home-network-access-design.md`.
