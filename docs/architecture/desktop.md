@@ -516,22 +516,48 @@ rows.
 Builds before this one used `KSafe()` with no arguments: KSafe's *shared
 default*, `~/.eu_anifantakis_ksafe/eu_anifantakis_ksafe_datastore.preferences_pb`
 and Keychain item `eu.anifantakis.ksafe.shared` / `__ksafe_master__`, which
-any other JVM app on KSafe's defaults also uses. The first load moves the
-servers out (`ConfigStoreMigration`): when KVN's store has no
-`kvn.configs.v1` and the shared file exists, it copies the snapshot, reads it
-back, and only when the read-back is equal deletes the one `kvn.configs.v1`
-key from the shared store — never the file or its Keychain item. Any failure
-keeps that key, logs a `migration:` line, uses the shared store for this run
-(so the servers still show), and retries at the next launch. The shared store
-is not even opened when the file is absent — KSafe mints its master key on
-construction, and a Mac that never had it must not get one — or once KVN's
-store has data.
+any other JVM app on KSafe's defaults also uses. Before the first load or
+save, `ConfigStoreMigration` moves the servers out. The app itself only ever
+reads and writes KVN's own store; the migration is the one piece that opens
+the shared store, and it never writes it.
 
-Accepted edge: a Mac upgraded from an older build and uninstalled with "keep"
-unticked without this build ever launching keeps the old `kvn.configs.v1`
-value in KSafe's shared file (encrypted under the shared master key). The
-uninstall cannot remove one key from a store it does not own; launching this
-build once first migrates it.
+- Whether to migrate is decided by a marker in KVN's own store,
+  `kvn.migration.legacyKSafe.v1`, not by whether KVN's store has data. With
+  the marker set, the shared store is not opened.
+- Without the marker, and only when the shared file exists (KSafe mints its
+  master key on construction, so opening a store that is not there would
+  create one and its Keychain item), it reads `kvn.configs.v1` from the
+  shared store.
+- When the shared store is readable and holds the key, it writes the
+  snapshot into KVN's store — merged into whatever is there: KVN's servers
+  win on an id both have, the shared store's other servers are appended,
+  KVN's selection is kept and the shared one used only when KVN's has none,
+  and KVN's settings are kept — reads it back, deletes the one
+  `kvn.configs.v1` key from the shared store (never the file or its Keychain
+  item), and sets the marker.
+- With no shared file, or a readable one without the key, it only sets the
+  marker.
+- Any failure changes nothing in the shared store, sets no marker, logs a
+  `migration:` line, and is retried at the next launch. A failed or unequal
+  copy is rolled back in KVN's store. In particular a shared store that
+  cannot be read (a denied Keychain prompt, say) leaves KVN starting on its
+  own, possibly empty, store; the old servers stay untouched in the shared
+  file and are merged in on a later launch that can read them.
+
+KSafe 3.3.0's `get` returns the default rather than throwing for a value it
+cannot decrypt, unless the failure looks transient (it rethrows only
+messages naming "Keychain", "Keystore" or "device is locked";
+`KSafeCoreReadKt.resolveFromCache`). On its own that would read as "no key"
+and get the shared store marked migrated with the servers still in it, so
+`KSafeSnapshotSlot` treats a null read of a key that `getKeyInfo` says is
+stored as a read failure: the key stays and is retried.
+
+Accepted edges. A copy left in the shared file is not removed by Uninstall
+KVN…, which cannot delete one key from a store it does not own: that is the
+case for a Mac uninstalled with "keep" unticked before this build ever
+launched, and for one whose legacy-key delete keeps failing (the marker stays
+unset and every launch retries). The value is encrypted under the shared
+master key.
 
 Unverified by a live run until the owner has done the macOS checks in
 `docs/superpowers/specs/2026-11-03-macos-distribution-design.md` (G5).

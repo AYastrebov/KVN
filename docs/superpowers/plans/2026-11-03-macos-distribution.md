@@ -63,7 +63,7 @@
   - `systemModeWithoutAnInstalledBinaryBootsOutAndRemovesThePlistItself`: no binary is seeded. The log has `launchctl bootout system/com.shoesproxy.daemon`. The plist is gone. Exit 0.
   - `aRemainingRevertRecordIsKeptAndReported`: seed `var/db/shoesd/applied.json`. That file still exists afterwards. Output contains `applied.json`. `var/log/shoesd` is gone. Exit 0.
   - `runningWithNothingInstalledSucceedsAndChangesNothing`: an empty root, run `--system` twice. Both exit 0.
-  - `userDataModeRemovesEveryPerUserPathAndTheKeychainItem`: seed each per-user path from Global Constraints under the fake `HOME`. All of them are gone. The log has `security delete-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__` and `defaults delete com.github.kvn.desktopApp`. Exit 0, even when the `security` stub exits 44.
+  - `userDataModeRemovesEveryPerUserPathAndTheKeychainItem`: seed each per-user path from Global Constraints under the fake `HOME`. All of them are gone. The log has `security delete-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__` (*superseded after review: now `-s eu.anifantakis.ksafe.kvn -a kvn:__ksafe_master__`, and the shared item and `~/.eu_anifantakis_ksafe` must survive*) and `defaults delete com.github.kvn.desktopApp`. Exit 0, even when the `security` stub exits 44.
   - `userDataModeLeavesOtherFilesAlone`: `~/Library/Application Support/Other` and `~/Library/Preferences/com.example.plist` survive.
   - `manualModeRefusesWithoutRoot`: no args, `KVN_UID=501`, no `KVN_ROOT`. Exit 1. Output contains `sudo sh`. Nothing removed.
   - `manualModeWithNoAnswersKeepsDataAndApp`: no args, `KVN_ROOT` set, `SUDO_USER` set, stdin empty, and `Applications/KVN.app` seeded under the fake root. The system part is removed. The per-user paths and `KVN.app` remain.
@@ -345,7 +345,7 @@
   - the script's three modes;
   - why the revert record is kept;
   - why nothing is added inside a finished `KVN.app`;
-  - the KSafe caveat: `~/.eu_anifantakis_ksafe` and its Keychain item are KSafe's defaults, not KVN-specific. Any other JVM app using KSafe's defaults shares them, and unticking "keep" removes theirs too.
+  - the KSafe caveat: `~/.eu_anifantakis_ksafe` and its Keychain item are KSafe's defaults, not KVN-specific. Any other JVM app using KSafe's defaults shares them, and unticking "keep" removes theirs too. (*Superseded after review: KVN now has its own store and Keychain item and the uninstall no longer touches the shared ones; desktop.md documents that instead.*)
 - Modify: `docs/build.md`. Add the readme's two ways past Gatekeeper and the `sudo sh …/uninstall.sh` line to the release steps. In "Moving from 1.0.0", replace "drag KVN to the Trash" with "Uninstall KVN…".
 - Modify: `ROADMAP.md`. Under "Desktop app", tick "Install through the app's own dialog … on macOS" only after Task 8 observes it, and add lines for the uninstall and the dmg readme. In the platform table, add "dmg, unsigned; removal through Uninstall KVN…" to macOS.
 
@@ -374,7 +374,7 @@
      - Expected: one admin prompt. Afterwards none of the system paths from Global Constraints exist, `KVN.app` is in the Trash, and `~/Library/Application Support/KVN` remains.
      - Routes and DNS are as before: compare `netstat -rn` and `scutil --dns` against the output captured before connecting.
   6. **Reinstall, then Uninstall KVN… from the tray with "keep" unticked.**
-     - Expected: every per-user path is gone, and the Keychain item is gone (`security find-generic-password -s eu.anifantakis.ksafe.shared` fails).
+     - Expected: every per-user path is gone, and the Keychain item is gone (`security find-generic-password -s eu.anifantakis.ksafe.shared` fails). (*Superseded after review: the item checked is `eu.anifantakis.ksafe.kvn` / `kvn:__ksafe_master__`; the shared item must still exist.*)
   7. **Reinstall, drag `KVN.app` to the Trash, then run `sudo sh /Volumes/KVN/uninstall.sh`.**
      - Expected: the daemon is removed; answering `y` removes the data, and answering `N` keeps it.
   8. **Uninstall from the mounted dmg** (KVN run straight from `/Volumes/KVN`).

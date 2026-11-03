@@ -144,6 +144,7 @@ strings "$HOME/Library/Application Support/KVN/kvn/eu_anifantakis_ksafe_datastor
 | after: the shared file | `0`: the key moved; the file and its `(shared)` Keychain item remain | |
 | after: KVN's file | counts `kvn.configs.v1` (not 0); paths block shows it and the `eu.anifantakis.ksafe.kvn` Keychain item | |
 | the second launch | the same servers; the log has no "migration:" line | |
+| if a launch logged a `migration: could not …` line | KVN showed its own (possibly empty) list and the shared file still counts `kvn.configs.v1`; the next launch merges the old servers in (record both launches) | |
 
 ## 2. Crash recovery
 

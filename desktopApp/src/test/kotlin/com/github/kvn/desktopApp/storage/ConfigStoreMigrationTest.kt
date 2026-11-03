@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.storage
 
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.viewmodel.ConfigSnapshot
+import com.github.kvn.viewmodel.SavedConfig
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -9,11 +10,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ConfigStoreMigrationTest {
-    private val servers = ConfigSnapshot(selectedId = "a", sortByLatency = true)
+    private fun server(
+        id: String,
+        name: String = id,
+    ) = SavedConfig(id = id, displayName = name, shareLink = "vless://$id")
+
+    private val servers = ConfigSnapshot(configs = listOf(server("a"), server("b")), selectedId = "a")
 
     /** An in-memory slot whose steps can be made to fail or to corrupt. */
     private class FakeSlot(
@@ -23,16 +28,16 @@ class ConfigStoreMigrationTest {
         var failWrite = false
         var failDelete = false
         var corruptWrites = false
-        var reads = 0
+        var writes = 0
         var deletes = 0
 
         override suspend fun read(): ConfigSnapshot? {
-            reads++
             if (failRead) error("read failed")
             return value
         }
 
         override suspend fun write(snapshot: ConfigSnapshot) {
+            writes++
             if (failWrite) error("write failed")
             value = if (corruptWrites) snapshot.copy(selectedId = "corrupt") else snapshot
         }
@@ -44,145 +49,203 @@ class ConfigStoreMigrationTest {
         }
     }
 
+    private class FakeMarker(
+        var set: Boolean = false,
+    ) : MigrationMarker {
+        override suspend fun isSet() = set
+
+        override suspend fun set() {
+            set = true
+        }
+    }
+
+    private val current = FakeSlot()
+    private val marker = FakeMarker()
+    private var opened = 0
+
+    private fun migration(legacy: FakeSlot?) =
+        ConfigStoreMigration(current, marker) {
+            opened++
+            legacy
+        }
+
+    /** Every test: the app-side migration never writes the legacy store. */
+    private fun assertLegacyNeverWritten(legacy: FakeSlot) = assertEquals(0, legacy.writes)
+
     @Test
-    fun `migrates the legacy snapshot and deletes only the legacy key`() =
+    fun `moves the legacy snapshot then deletes only the legacy key and sets the marker`() =
         runTest {
-            val current = FakeSlot()
             val legacy = FakeSlot(servers)
 
-            val choice = ConfigStoreMigration(current) { legacy }.run()
+            assertEquals(MigrationResult.MOVED, migration(legacy).run())
 
-            assertEquals(StoreChoice.CURRENT, choice)
             assertEquals(servers, current.value)
             assertNull(legacy.value)
             assertEquals(1, legacy.deletes)
+            assertTrue(marker.set)
+            assertLegacyNeverWritten(legacy)
         }
 
     @Test
-    fun `is a no-op without opening the legacy store when the current store has data`() =
+    fun `a legacy read failure leaves everything untouched without a marker and retries next run`() =
         runTest {
-            val current = FakeSlot(servers)
-            var opened = false
+            val legacy = FakeSlot(servers).apply { failRead = true }
 
-            val choice =
-                ConfigStoreMigration(current) {
-                    opened = true
-                    FakeSlot(ConfigSnapshot(selectedId = "older"))
-                }.run()
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
+            assertNull(current.value)
+            assertEquals(servers, legacy.value)
+            assertEquals(0, legacy.deletes)
+            assertFalse(marker.set)
+            assertLegacyNeverWritten(legacy)
 
-            assertEquals(StoreChoice.CURRENT, choice)
-            assertFalse(opened)
+            legacy.failRead = false
+            assertEquals(MigrationResult.MOVED, migration(legacy).run())
             assertEquals(servers, current.value)
+            assertTrue(marker.set)
         }
 
     @Test
-    fun `is a no-op when there is no legacy store`() =
+    fun `a retry merges into servers added during the failed run`() =
         runTest {
-            val current = FakeSlot()
+            val legacy = FakeSlot(servers)
+            val addedMeanwhile =
+                ConfigSnapshot(
+                    configs = listOf(server("b", "renamed"), server("c")),
+                    selectedId = null,
+                    sortByLatency = true,
+                )
+            current.value = addedMeanwhile
 
-            assertEquals(StoreChoice.CURRENT, ConfigStoreMigration(current) { null }.run())
+            assertEquals(MigrationResult.MOVED, migration(legacy).run())
+
+            val merged = current.value!!
+            assertEquals(listOf("b", "c", "a"), merged.configs.map { it.id })
+            assertEquals("renamed", merged.configs.first { it.id == "b" }.displayName, "current wins on an id conflict")
+            assertEquals("a", merged.selectedId, "falls back to the legacy selection")
+            assertTrue(merged.sortByLatency, "current's settings are kept")
+            assertNull(legacy.value)
+            assertTrue(marker.set)
+        }
+
+    @Test
+    fun `a merge keeps the current selection when there is one`() {
+        val merged =
+            ConfigStoreMigration.merge(
+                ConfigSnapshot(configs = listOf(server("c")), selectedId = "c"),
+                servers,
+            )
+        assertEquals("c", merged.selectedId)
+        assertEquals(listOf("c", "a", "b"), merged.configs.map { it.id })
+    }
+
+    @Test
+    fun `is a no-op without opening the legacy store when the marker is set even with the current store empty`() =
+        runTest {
+            marker.set = true
+
+            assertEquals(MigrationResult.ALREADY_DONE, migration(FakeSlot(servers)).run())
+            assertEquals(0, opened)
             assertNull(current.value)
         }
 
     @Test
-    fun `is a no-op when the legacy store has no snapshot`() =
+    fun `sets the marker when there is no legacy store`() =
         runTest {
-            val current = FakeSlot()
+            assertEquals(MigrationResult.NOTHING_TO_MOVE, migration(null).run())
+            assertTrue(marker.set)
+            assertNull(current.value)
+        }
+
+    @Test
+    fun `sets the marker when the legacy store is readable without the key`() =
+        runTest {
             val legacy = FakeSlot()
 
-            assertEquals(StoreChoice.CURRENT, ConfigStoreMigration(current) { legacy }.run())
-            assertNull(current.value)
+            assertEquals(MigrationResult.NOTHING_TO_MOVE, migration(legacy).run())
+            assertTrue(marker.set)
             assertEquals(0, legacy.deletes)
         }
 
     @Test
     fun `keeps the legacy key and undoes the copy when the read-back differs`() =
         runTest {
-            val current = FakeSlot().apply { corruptWrites = true }
+            current.corruptWrites = true
             val legacy = FakeSlot(servers)
 
-            val choice = ConfigStoreMigration(current) { legacy }.run()
-
-            assertEquals(StoreChoice.LEGACY, choice)
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
             assertEquals(servers, legacy.value)
             assertEquals(0, legacy.deletes)
-            assertNull(current.value, "a bad copy must not make the next launch skip the retry")
+            assertNull(current.value)
+            assertFalse(marker.set)
+            assertLegacyNeverWritten(legacy)
+        }
+
+    @Test
+    fun `restores the current servers when a merge cannot be written`() =
+        runTest {
+            val mine = ConfigSnapshot(configs = listOf(server("c")))
+            current.value = mine
+            current.corruptWrites = true
+            val legacy = FakeSlot(servers)
+
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
+            assertEquals(listOf("c"), current.value!!.configs.map { it.id }, "the merge was rolled back")
+            assertEquals(servers, legacy.value)
+            current.corruptWrites = false
+            assertEquals(MigrationResult.MOVED, migration(legacy).run())
+            assertEquals(listOf("c", "a", "b"), current.value!!.configs.map { it.id })
         }
 
     @Test
     fun `keeps the legacy key when the copy cannot be written`() =
         runTest {
-            val current = FakeSlot().apply { failWrite = true }
+            current.failWrite = true
             val legacy = FakeSlot(servers)
 
-            assertEquals(StoreChoice.LEGACY, ConfigStoreMigration(current) { legacy }.run())
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
             assertEquals(servers, legacy.value)
             assertEquals(0, legacy.deletes)
+            assertFalse(marker.set)
         }
 
     @Test
-    fun `falls back to the legacy store and leaves the current one empty when the legacy read fails`() =
+    fun `does not write over a current store it cannot read`() =
         runTest {
-            val current = FakeSlot()
-            val legacy = FakeSlot(servers).apply { failRead = true }
+            current.failRead = true
+            val legacy = FakeSlot(servers)
 
-            assertEquals(StoreChoice.LEGACY, ConfigStoreMigration(current) { legacy }.run())
-            assertNull(current.value)
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
+            assertEquals(0, current.writes)
             assertEquals(servers, legacy.value)
-            assertEquals(0, legacy.deletes)
+            assertFalse(marker.set)
         }
 
     @Test
-    fun `uses the current store and leaves legacy alone when the current store cannot be read`() =
+    fun `a failed legacy delete leaves the marker unset and the next run finishes it`() =
         runTest {
-            val current = FakeSlot().apply { failRead = true }
-            var opened = false
-
-            val choice =
-                ConfigStoreMigration(current) {
-                    opened = true
-                    FakeSlot(servers)
-                }.run()
-
-            assertEquals(StoreChoice.CURRENT, choice)
-            assertFalse(opened)
-        }
-
-    @Test
-    fun `uses the current store when only the legacy delete fails`() =
-        runTest {
-            val current = FakeSlot()
             val legacy = FakeSlot(servers).apply { failDelete = true }
 
-            assertEquals(StoreChoice.CURRENT, ConfigStoreMigration(current) { legacy }.run())
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
             assertEquals(servers, current.value)
+            assertFalse(marker.set)
+
+            legacy.failDelete = false
+            assertEquals(MigrationResult.MOVED, migration(legacy).run())
+            assertEquals(servers, current.value)
+            assertNull(legacy.value)
+            assertTrue(marker.set)
         }
 
     @Test
     fun `is idempotent across launches`() =
         runTest {
-            val current = FakeSlot()
             val legacy = FakeSlot(servers)
 
-            ConfigStoreMigration(current) { legacy }.run()
-            val second = ConfigStoreMigration(current) { legacy }.run()
-
-            assertEquals(StoreChoice.CURRENT, second)
+            migration(legacy).run()
+            assertEquals(MigrationResult.ALREADY_DONE, migration(legacy).run())
             assertEquals(servers, current.value)
             assertEquals(1, legacy.deletes)
-        }
-
-    @Test
-    fun `a failed run retries on the next launch`() =
-        runTest {
-            val current = FakeSlot()
-            val legacy = FakeSlot(servers).apply { failRead = true }
-            assertEquals(StoreChoice.LEGACY, ConfigStoreMigration(current) { legacy }.run())
-
-            legacy.failRead = false
-            assertEquals(StoreChoice.CURRENT, ConfigStoreMigration(current) { legacy }.run())
-            assertEquals(servers, current.value)
-            assertNull(legacy.value)
+            assertEquals(1, opened)
         }
 
     @Test
@@ -222,45 +285,24 @@ class ConfigStoreMigrationTest {
     }
 
     @Test
-    fun `the migrating store migrates once and then uses the chosen store`() =
+    fun `the migrating store migrates once before the first use`() =
         runTest {
-            val current = RecordingStore()
+            val store = RecordingStore()
             var runs = 0
-            var legacyOpened = false
-            val store =
-                MigratingConfigStore(
-                    current = current,
-                    legacy = {
-                        legacyOpened = true
-                        RecordingStore()
-                    },
-                    migrate = {
-                        runs++
-                        StoreChoice.CURRENT
-                    },
-                )
+            var loadsWhenMigrated = -1
+            val migrating =
+                MigratingConfigStore(store) {
+                    runs++
+                    loadsWhenMigrated = store.loads
+                }
 
-            store.load()
-            store.save(servers)
-            store.load()
+            migrating.save(servers)
+            migrating.load()
+            migrating.load()
 
             assertEquals(1, runs)
-            assertEquals(2, current.loads)
-            assertEquals(servers, current.saved)
-            assertFalse(legacyOpened)
-        }
-
-    @Test
-    fun `the migrating store writes to the legacy store after a failed migration`() =
-        runTest {
-            val current = RecordingStore()
-            val legacy = RecordingStore()
-            val store = MigratingConfigStore(current, { legacy }, { StoreChoice.LEGACY })
-
-            store.save(servers)
-
-            assertSame(servers, legacy.saved)
-            assertNull(current.saved)
-            assertEquals(0, legacy.loads)
+            assertEquals(0, loadsWhenMigrated)
+            assertEquals(2, store.loads)
+            assertEquals(servers, store.saved)
         }
 }

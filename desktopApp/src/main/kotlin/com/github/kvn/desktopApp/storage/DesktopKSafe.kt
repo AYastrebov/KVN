@@ -48,7 +48,11 @@ object DesktopKSafe {
         return LEGACY_FILES.any { File(dir, it).isFile }
     }
 
-    /** The migration wired to real KSafe stores; [legacy] is opened only if needed. */
+    /**
+     * KVN's own store, with the migration run before its first use. The app
+     * never reads or writes [legacy] through this store; only the migration
+     * opens it, and only while the marker is unset and its file exists.
+     */
     fun configStore(
         current: KSafe,
         legacy: Lazy<KSafe>,
@@ -57,13 +61,10 @@ object DesktopKSafe {
         val migration =
             ConfigStoreMigration(
                 current = KSafeSnapshotSlot(current),
+                marker = KSafeMigrationMarker(current),
                 legacy = { if (legacyExists()) KSafeSnapshotSlot(legacy.value) else null },
             )
-        return MigratingConfigStore(
-            current = KSafeConfigStore(current),
-            legacy = { KSafeConfigStore(legacy.value) },
-            migrate = migration::run,
-        )
+        return MigratingConfigStore(current = KSafeConfigStore(current), migrate = { migration.run() })
     }
 
     // The DataStore file, and the JSON file KSafe falls back to on a JVM
@@ -72,13 +73,25 @@ object DesktopKSafe {
         listOf("eu_anifantakis_ksafe_datastore.preferences_pb", "eu_anifantakis_ksafe_datastore.ksafe.json")
 }
 
-/** [SnapshotSlot] over the key [KSafeConfigStore] writes. */
+/**
+ * [SnapshotSlot] over the key [KSafeConfigStore] writes.
+ *
+ * KSafe 3.3.0's `get` returns the default, not a throw, for a value it cannot
+ * decrypt unless the failure looks transient (`KSafeCoreReadKt.resolveFromCache`:
+ * it rethrows only messages naming "Keychain", "Keystore" or "device is
+ * locked", and swallows "vault unavailable" and key misses). A swallowed
+ * failure would read as "absent" and get the legacy store marked migrated
+ * with its servers still in it, so a null read is checked against
+ * `getKeyInfo`, which is null only when the key is not stored at all.
+ */
 class KSafeSnapshotSlot(
     private val ksafe: KSafe,
 ) : SnapshotSlot {
     private val serializer = ConfigSnapshot.serializer().nullable
 
-    override suspend fun read(): ConfigSnapshot? = ksafe.get(KEY, null, serializer)
+    override suspend fun read(): ConfigSnapshot? =
+        ksafe.get(KEY, null, serializer)
+            ?: if (ksafe.getKeyInfo(KEY) == null) null else error("$KEY is stored but could not be read")
 
     override suspend fun write(snapshot: ConfigSnapshot) = ksafe.put(KEY, snapshot, serializer)
 
@@ -86,5 +99,20 @@ class KSafeSnapshotSlot(
 
     private companion object {
         const val KEY = KSafeConfigStore.KEY
+    }
+}
+
+/** [MigrationMarker] as a key in KVN's own store. */
+class KSafeMigrationMarker(
+    private val ksafe: KSafe,
+) : MigrationMarker {
+    // A false read of a set marker only reruns the migration, which is
+    // idempotent, so KSafe swallowing a failure here is harmless.
+    override suspend fun isSet(): Boolean = ksafe.get(KEY, false)
+
+    override suspend fun set() = ksafe.put(KEY, true)
+
+    companion object {
+        const val KEY = "kvn.migration.legacyKSafe.v1"
     }
 }
