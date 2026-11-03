@@ -20,7 +20,10 @@
 #   sh uninstall.sh --user-data       the invoking user's KVN data
 #
 # Exit codes: 0 success; 1 refused (wrong user or unknown argument); 2 a
-# removal step failed. Every step is attempted either way, as in shoesd.
+# removal step failed. Every step is attempted either way, as in shoesd, with
+# two exceptions: while launchd still has the job loaded, none of the system
+# files is removed; and manual mode stops after a failed system part, offering
+# neither the user data nor the app.
 #
 # Test hooks: KVN_ROOT prefixes every system path and lifts the root
 # requirement; KVN_UID replaces `id -u` in manual mode.
@@ -71,6 +74,14 @@ system_part() {
     "$BINARY" uninstall || FAILED=1
   fi
   launchctl bootout "system/$JOB" >/dev/null 2>&1
+  # Nothing is deleted from under a job launchd still has loaded: a running
+  # daemon keeps its socket and its revert record, and the app must not trash
+  # itself with it left behind.
+  if launchctl print "system/$JOB" >/dev/null 2>&1; then
+    echo "The KVN helper ($JOB) is still loaded and could not be stopped; its files were left in place." >&2
+    FAILED=1
+    return
+  fi
   remove_file "$PLIST"
   remove_file "$BINARY"
   remove "$RUN_DIR" "$LOG_DIR"
@@ -97,7 +108,15 @@ user_data_part() {
     "$HOME/Library/Saved Application State/$BUNDLE_ID.savedState" \
     "$HOME/Library/Caches/$BUNDLE_ID"
   security delete-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__ >/dev/null 2>&1
-  return 0
+  status=$?
+  # 44 is errSecItemNotFound: there was no item, which is the goal.
+  case "$status" in
+    0 | 44) ;;
+    *)
+      echo "Could not delete KVN's Keychain item (security exited $status)" >&2
+      FAILED=1
+      ;;
+  esac
 }
 
 finish() {
@@ -138,6 +157,10 @@ case "${1-}" in
     fi
     pkill -x KVN >/dev/null 2>&1
     system_part
+    if [ "$FAILED" -ne 0 ]; then
+      echo "The KVN helper could not be fully removed, so your data and the app were left in place." >&2
+      exit 2
+    fi
     if ask "Also delete $SUDO_USER's KVN servers and settings? [y/N]"; then
       sudo -H -u "$SUDO_USER" /bin/sh "$0" --user-data || FAILED=1
     fi

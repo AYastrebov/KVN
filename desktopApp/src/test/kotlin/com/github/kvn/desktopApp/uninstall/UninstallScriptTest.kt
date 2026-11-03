@@ -17,6 +17,9 @@ import kotlin.test.assertTrue
  *  - **`HOME`** is another temp directory.
  *  - **`launchctl`, `security`, `defaults`, `pkill`, `sudo`** are stubs on
  *    `PATH` that append `name args` to a log, so nothing real is touched.
+ *  - **`launchctl`** also keeps the job's state: `print` succeeds, the job
+ *    loaded, until a `bootout` unloads it. `LAUNCHCTL_STUCK` makes the
+ *    bootout leave it loaded.
  *  - **`shoesd`** is a stub that logs `shoesd uninstall` and removes the plist
  *    and itself, as the real one does.
  */
@@ -26,6 +29,7 @@ class UninstallScriptTest {
     private val home = dir.resolve("home").apply { mkdirs() }
     private val bin = dir.resolve("bin").apply { mkdirs() }
     private val log = dir.resolve("log")
+    private val unloaded = dir.resolve("unloaded")
     private val script = File("packaging/macos/uninstall.sh").absoluteFile
 
     private val plist = root.resolve("Library/LaunchDaemons/com.shoesproxy.daemon.plist")
@@ -46,7 +50,7 @@ class UninstallScriptTest {
 
     init {
         assumeTrue(File("/bin/sh").canExecute())
-        for (name in listOf("launchctl", "security", "defaults", "pkill", "sudo")) {
+        for (name in listOf("security", "defaults", "pkill", "sudo")) {
             bin.resolve(name).apply {
                 writeText(
                     "#!/bin/sh\necho \"$name \$*\" >> '${log.absolutePath}'\n" +
@@ -54,6 +58,16 @@ class UninstallScriptTest {
                 )
                 setExecutable(true)
             }
+        }
+        bin.resolve("launchctl").apply {
+            writeText(
+                "#!/bin/sh\necho \"launchctl \$*\" >> '${log.absolutePath}'\n" +
+                    "case \"\$1\" in\n" +
+                    "  bootout) [ -n \"\${LAUNCHCTL_STUCK-}\" ] || : > '${unloaded.absolutePath}' ;;\n" +
+                    "  print) [ -e '${unloaded.absolutePath}' ] && exit 113 ;;\n" +
+                    "esac\nexit 0\n",
+            )
+            setExecutable(true)
         }
     }
 
@@ -250,5 +264,48 @@ class UninstallScriptTest {
         val kill = lines.indexOf("pkill -x KVN")
         val uninstall = lines.indexOf("shoesd uninstall")
         assertTrue(kill >= 0 && uninstall > kill, lines.toString())
+    }
+
+    @Test
+    fun systemModeLeavesEverythingWhileTheJobIsStillLoaded() {
+        seedSystem(withBinary = false)
+        val r = run("--system", env = mapOf("LAUNCHCTL_STUCK" to "1"))
+        assertEquals(2, r.code, r.output)
+        assertTrue("still loaded" in r.output, r.output)
+        assertTrue("launchctl print system/com.shoesproxy.daemon" in logLines(), logLines().toString())
+        for (f in listOf(plist, runDir, logDir, dbDir)) assertTrue(f.exists(), f.path)
+    }
+
+    @Test
+    fun systemModeChecksTheJobIsGoneAfterTheBootout() {
+        seedSystem()
+        val r = run("--system")
+        assertEquals(0, r.code, r.output)
+        val lines = logLines()
+        val bootout = lines.indexOf("launchctl bootout system/com.shoesproxy.daemon")
+        val print = lines.indexOf("launchctl print system/com.shoesproxy.daemon")
+        assertTrue(bootout >= 0 && print > bootout, lines.toString())
+    }
+
+    @Test
+    fun manualModeStopsWhenTheSystemPartFailed() {
+        seedSystem(withBinary = false)
+        seedUser()
+        val app = root.resolve("Applications/KVN.app").apply { mkdirs() }
+        val r = run(env = mapOf("SUDO_USER" to "tester", "LAUNCHCTL_STUCK" to "1"), stdin = "y\ny\n")
+        assertEquals(2, r.code, r.output)
+        assertTrue("could not be fully removed" in r.output, r.output)
+        assertTrue(logLines().none { it.startsWith("sudo ") }, logLines().toString())
+        assertTrue(app.exists())
+        for (f in perUser) assertTrue(f.exists(), f.path)
+    }
+
+    @Test
+    fun userDataModeFailsOnAKeychainErrorOtherThanNotFound() {
+        seedUser()
+        val r = run("--user-data", env = mapOf("SECURITY_EXIT" to "51"))
+        assertEquals(2, r.code, r.output)
+        assertTrue("Keychain" in r.output, r.output)
+        for (f in perUser) assertFalse(f.exists(), f.path)
     }
 }
