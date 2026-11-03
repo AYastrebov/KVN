@@ -289,11 +289,22 @@ The user's Keenetic runs both servers. Its address, logins, camouflage secrets, 
 
 Run 2 is the negative check: it shows the carve-out is exactly the subnet typed, not the whole private range. For each run, note the home-network line in the session log (`adb logcat | rg KVN`, Task 3's `homeNetworkNote`).
 
-- [ ] **Step 1:** Build the SSTP link in scratch, import it, and do run 0. Expected: router blocked, Internet loads.
-- [ ] **Step 2:** Runs 1 and 2 on SSTP, editing the server through the form (the switch and the field): this also exercises Task 4 on a device. Expected: as in the table.
-- [ ] **Step 3:** Runs 0, 1 and 2 on OpenConnect, with the pin. Expected: as in the table.
+- [x] **Step 1:** Build the SSTP link in scratch, import it, and do run 0. Expected: router blocked, Internet loads.
+- [x] **Step 2:** Runs 1 and 2 on SSTP, editing the server through the form (the switch and the field): this also exercises Task 4 on a device. Expected: as in the table.
+- [x] **Step 3:** Runs 0, 1 and 2 on OpenConnect, with the pin. Expected: as in the table.
 - [ ] **Step 4:** Same-subnet behaviour. If this workstation's LAN uses the router's subnet, run 1 shows which side wins on the emulator: with the VPN on, Android is expected to send the subnet into the tunnel. Record what happened; the help text must match it.
 - [ ] **Step 5 (optional):** The Linux desktop app with an installed shoesd ≥ 0.9.3, run 1 on SSTP. Expected: the router UI loads, unless this workstation's own LAN is the same subnet, in which case its connected route wins (documented behaviour).
-- [ ] **Step 6:** Clean up: shred the scratch links, delete the imported test servers if the user wants, and report the table filled in.
+- [x] **Step 6:** Clean up: shred the scratch links, delete the imported test servers if the user wants, and report the table filled in.
+
+**Result, 2026-11-03** (Android emulator, release build `fd992e3`, a Keenetic Hopper SE; the second device was dropped in favour of the router alone, with run 2 inverted: a *different* single address of the subnet as `/32`, so the router must be refused again):
+
+| Run | SSTP | OpenConnect (pinned) |
+| --- | --- | --- |
+| VPN off | router subnet does not answer at all | (same) |
+| 0, off | `ERR_CONNECTION_REFUSED` at once | `ERR_CONNECTION_REFUSED` |
+| 1, the router's /24 | Keenetic login page loads; log `home network …/24 through the tunnel` | Keenetic page loads |
+| 2, another address as /32 | `ERR_CONNECTION_REFUSED`; Internet still loads | `ERR_CONNECTION_REFUSED` |
+
+Every run was set through the form (switch on filled the default, the field was edited, the saved server reopened with the value). The form at font scale 1.15 lays out cleanly. Step 4 was not observable: this workstation's LAN uses another subnet. Step 5 was not run.
 
 Not verifiable here, to say at hand-off: iOS in Xcode, a physical phone, and an Android device on a Wi-Fi network that uses the home subnet.
