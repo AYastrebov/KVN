@@ -1,0 +1,274 @@
+# macOS distribution and uninstall — live run (2026-11-XX)
+
+**The owner renames this file to the date of the run** (`2026-11-XX` becomes
+`2026-11-DD`), fills every empty cell, and writes the Verdict and defects.
+The cells are empty on purpose: nothing below has been run.
+
+The dmg, the Gatekeeper path, the helper install, crash recovery, adoption,
+the tray and the uninstall, on a Mac. What
+`2026-10-26-macos-daemon-live-run.md` already proved is not repeated here:
+the daemon installs through the app's dialog and the administrator prompt,
+`LiveTunnelTest` connects and carries IPv4 and IPv6, and routes and DNS revert
+exactly (shoes 0.8.2). This run adds the distribution (quarantine, dmg,
+first-run helper install), what launchd does when the daemon dies, and
+removing it all again. Mac-only: there is no Windows or Linux step.
+
+**Verdict:**
+
+## Host
+
+| | |
+|---|---|
+| OS | macOS 27, Apple silicon (record the build) |
+| Network | |
+| Other tenants (VPN or network extensions) | |
+| User | an administrator, unelevated |
+| Daemon | `shoesd` version in the dmg's KVN.app (`KVN.app/Contents/app/resources/` or `shoesd --version`) |
+| Server | AmneziaWG `.conf` or any server KVN can connect to |
+| Client | `KVN-1.4.0.dmg` from `./gradlew :desktopApp:packageDmg` (macOS version is `1.MINOR.PATCH`; the in-app label still shows 0.4.x) |
+
+## Setup
+
+Build the dmg on the Mac:
+
+```bash
+./gradlew :desktopApp:packageDmg
+ls -l desktopApp/build/compose/binaries/main/dmg/KVN-1.4.0.dmg
+```
+
+The volume is named `KVN` and holds `KVN.app`, `Read me first.txt` and
+`uninstall.sh`.
+
+### Baseline: the paths block
+
+Run it before anything, after each check that installs or removes, and
+compare. `E` means it exists, `-` means it does not. Paste each output in the
+check's row.
+
+```bash
+for p in \
+  /Library/LaunchDaemons/com.shoesproxy.daemon.plist \
+  /Library/PrivilegedHelperTools/shoesd \
+  /var/run/shoesd \
+  /var/log/shoesd \
+  /var/db/shoesd \
+  /var/db/shoesd/applied.json \
+  /Applications/KVN.app \
+  "$HOME/Applications/KVN.app" \
+  "$HOME/Library/Application Support/KVN" \
+  "$HOME/.eu_anifantakis_ksafe" \
+  "$HOME/Library/Preferences/com.github.kvn.desktopApp.plist" \
+  "$HOME/Library/Saved Application State/com.github.kvn.desktopApp.savedState" \
+  "$HOME/Library/Caches/com.github.kvn.desktopApp" ; do
+  if sudo test -e "$p"; then echo "E  $p"; else echo "-  $p"; fi
+done
+security find-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__ >/dev/null 2>&1 \
+  && echo "E  Keychain eu.anifantakis.ksafe.shared / __ksafe_master__" \
+  || echo "-  Keychain eu.anifantakis.ksafe.shared / __ksafe_master__"
+launchctl print system/com.shoesproxy.daemon >/dev/null 2>&1 && echo "E  launchd job" || echo "-  launchd job"
+pgrep -lx KVN; pgrep -lx shoesd
+```
+
+(`sudo test` because `/var/db/shoesd` is root-only. `applied.json` is the
+revert record: it exists only while a session has not ended cleanly, and
+`uninstall.sh` keeps it when it does.)
+
+Routes and DNS, captured once before connecting anywhere, for check 5:
+
+```bash
+netstat -rn > /tmp/routes-before.txt
+scutil --dns > /tmp/dns-before.txt
+```
+
+| | Result |
+|---|---|
+| paths block before anything (clean Mac: all `-`) | |
+| `netstat -rn` and `scutil --dns` captured | |
+
+## 1. Fresh install
+
+Get a quarantined dmg the way a tester does: upload it somewhere (or serve it
+from another machine) and download it in a browser. Or mark it by hand:
+
+```bash
+cd desktopApp/build/compose/binaries/main/dmg
+xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" KVN-1.4.0.dmg
+xattr -l KVN-1.4.0.dmg        # must show com.apple.quarantine
+```
+
+Open the dmg, drag KVN to Applications, and follow `Read me first.txt`.
+
+| | Expected | Result |
+|---|---|---|
+| `xattr -l` on the downloaded dmg | shows `com.apple.quarantine` | |
+| first open of `/Applications/KVN.app` | macOS refuses (not notarized) | |
+| System Settings, Privacy & Security, Open Anyway | the button is there for KVN on macOS 27; the second open then works | |
+| the `xattr -dr com.apple.quarantine /Applications/KVN.app` line, on a fresh copy | KVN opens with no refusal (record whether Open Anyway or this line was used, and try the other on a second quarantined copy) | |
+| first launch | the helper install is offered, then the administrator prompt | |
+| `launchctl print system/com.shoesproxy.daemon` | the job exists, state running, a pid | |
+| paths block | plist, `/Library/PrivilegedHelperTools/shoesd`, `/var/run/shoesd`, `/var/log/shoesd` exist | |
+| `/var/run/shoesd` and the socket | `root:admin 0750` and `0660` (`ls -ld /var/run/shoesd; ls -l /var/run/shoesd`) | |
+
+## 2. Crash recovery
+
+Connect in the app, note the pid and the routes, then:
+
+```bash
+launchctl print system/com.shoesproxy.daemon | grep -E 'pid|state'
+sudo kill -9 $(pgrep -x shoesd)
+sleep 5
+launchctl print system/com.shoesproxy.daemon | grep -E 'pid|state'
+netstat -rn | diff - /tmp/routes-before.txt
+scutil --dns | diff - /tmp/dns-before.txt
+ls -l /var/db/shoesd/applied.json
+```
+
+Record which of these happened; the brief asks for the observation, not a
+pass.
+
+| | Expected | Result |
+|---|---|---|
+| pid before and after | launchd restarts the job: a new pid | |
+| routes and DNS | reverted, or the session recovered from `applied.json` (say which) | |
+| the app | recovers (reconnects or shows Disconnected) or reports the loss | |
+| notification | | |
+| `applied.json` | gone after recovery, or present (say which) | |
+
+## 3. Adoption
+
+With the tunnel up, quit KVN and choose "Quit, keep the tunnel", then relaunch.
+
+| | Expected | Result |
+|---|---|---|
+| after quit | tunnel still up (exit address unchanged) | |
+| after relaunch | Connected, with the adopted notification | |
+
+## 4. The tray
+
+| | Expected | Result |
+|---|---|---|
+| icon | visible in the menu bar | |
+| Open, Connect, Disconnect, Quit | each works | |
+| notification | one on every state change | |
+| Close (the window's close button) | hides the window; the tray stays | |
+| Quit over a live tunnel | asks (Disconnect and quit, Quit keep the tunnel, Cancel) | |
+
+## 5. Uninstall KVN… with "keep" ticked, from the Help menu, while connected
+
+Connect first. Then Help, Uninstall KVN…. The confirmation has "Keep my
+servers and settings" ticked by default and Cancel as the default button.
+
+| | Expected | Result |
+|---|---|---|
+| administrator prompts | exactly one | |
+| paths block afterwards | none of the system paths exist (a leftover `/var/db/shoesd/applied.json` with its directory is allowed only if the session was not clean: say so); `/Applications/KVN.app` gone | |
+| `KVN.app` | in the Trash | |
+| `~/Library/Application Support/KVN` | remains | |
+| `launchctl print system/com.shoesproxy.daemon` | fails (no job) | |
+| `netstat -rn \| diff - /tmp/routes-before.txt` | no difference | |
+| `scutil --dns \| diff - /tmp/dns-before.txt` | no difference | |
+| the final message | "KVN was uninstalled." (or the Trash message if the move failed) | |
+
+## 6. Reinstall, then Uninstall KVN… from the tray with "keep" unticked
+
+Reinstall from the dmg (copy KVN.app back, open, accept the helper install),
+create a server so there is data, then tray, Uninstall KVN…, untick
+"Keep my servers and settings".
+
+```bash
+security find-generic-password -s eu.anifantakis.ksafe.shared    # must fail
+```
+
+| | Expected | Result |
+|---|---|---|
+| paths block before (data exists) | the per-user paths exist | |
+| every per-user path afterwards | gone: Application Support/KVN, `~/.eu_anifantakis_ksafe`, the preferences plist, saved state, caches | |
+| Keychain item | gone (`security find-generic-password` fails) | |
+| system paths | gone, as in check 5 | |
+
+## 7. Reinstall, drag `KVN.app` to the Trash, run `uninstall.sh`
+
+```bash
+sudo sh /Volumes/KVN/uninstall.sh
+```
+
+Run it twice: answer `y` to "Also delete ... servers and settings?" once, `N`
+the other time (reinstall in between).
+
+| | Expected | Result |
+|---|---|---|
+| daemon | removed: plist, `shoesd`, `/var/run/shoesd`, `/var/log/shoesd`, the job | |
+| answer `y` | the per-user paths and the Keychain item are gone | |
+| answer `N` | the per-user paths remain | |
+| exit code (`echo $?`) | 0 | |
+| run without sudo | "This needs administrator rights." and exit 1 | |
+
+## 8. Uninstall from the mounted dmg
+
+Mount the dmg and run KVN straight from `/Volumes/KVN/KVN.app` (do not copy
+it), accept the helper install, then Uninstall KVN… from the tray.
+
+| | Expected | Result |
+|---|---|---|
+| the helper | removed (paths block) | |
+| the "drag KVN to the Trash" dialog | appears (the app cannot trash a read-only volume) | |
+| the dmg | still mounts and ejects normally afterwards | |
+
+## 9. Help menu: Uninstall KVN… opens the confirmation
+
+| | Expected | Result |
+|---|---|---|
+| Help, Uninstall KVN… | the confirmation opens | |
+| the window while the Swing dialog is open | does not freeze (resize, move, hover the tray) | |
+| Cancel | nothing removed (paths block unchanged), the app stays | |
+| Return | the default is Cancel: nothing removed | |
+| Esc | nothing removed | |
+
+## 10. Help menu and the standard shortcuts
+
+| | Expected | Result |
+|---|---|---|
+| Cmd+C and Cmd+V in a text field (a server name, the link field) | copy and paste work | |
+| Cmd+A, Cmd+X, Cmd+Z in the same field | work | |
+| Cmd+Q | quits (and asks, over a live tunnel) | |
+| Cmd+W | closes the window as before | |
+
+## 11. `uninstall.sh` manual mode closes a running KVN
+
+The process name is `KVN`.
+
+```bash
+pgrep -lx KVN                      # before: a pid
+sudo sh /Volumes/KVN/uninstall.sh  # answer N to everything
+pgrep -lx KVN                      # after: nothing
+```
+
+| | Expected | Result |
+|---|---|---|
+| `pgrep -lx KVN` before | one pid | |
+| `pgrep -lx KVN` after | nothing; the app window is gone | |
+
+## 12. Cancel at the administrator prompt
+
+Installed, with KVN running. Help, Uninstall KVN…, Uninstall, and at the
+administrator prompt press Cancel.
+
+| | Expected | Result |
+|---|---|---|
+| paths block | identical to before: nothing removed, the job still runs | |
+| `KVN.app` | not in the Trash | |
+| the app | stays open | |
+| the message | says the uninstall was cancelled (record the exact wording; if it says "could not be uninstalled" instead, that is a defect or a wording gap) | |
+| the VPN | if it was connected, record whether it was disconnected | |
+
+## Verdict
+
+(Owner: one paragraph.)
+
+## Defects
+
+(Owner: one heading per defect, with the command and the observed output.)
+
+## Not run
+
+(Owner: anything skipped, and why.)
