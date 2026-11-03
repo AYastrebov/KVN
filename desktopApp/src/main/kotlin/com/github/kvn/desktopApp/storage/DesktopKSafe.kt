@@ -62,6 +62,7 @@ object DesktopKSafe {
             ConfigStoreMigration(
                 current = KSafeSnapshotSlot(current),
                 marker = KSafeMigrationMarker(current),
+                copied = KSafeMigrationMarker(current, KSafeMigrationMarker.COPIED_KEY),
                 legacy = { if (legacyExists()) KSafeSnapshotSlot(legacy.value) else null },
             )
         return MigratingConfigStore(current = KSafeConfigStore(current), migrate = { migration.run() })
@@ -102,17 +103,25 @@ class KSafeSnapshotSlot(
     }
 }
 
-/** [MigrationMarker] as a key in KVN's own store. */
+/** [MigrationMarker] as a boolean [key] in KVN's own store. */
 class KSafeMigrationMarker(
     private val ksafe: KSafe,
+    private val key: String = KEY,
 ) : MigrationMarker {
-    // A false read of a set marker only reruns the migration, which is
-    // idempotent, so KSafe swallowing a failure here is harmless.
-    override suspend fun isSet(): Boolean = ksafe.get(KEY, false)
+    // A false read of a set completion marker only reruns the migration,
+    // which then finds the copied marker or no legacy key. A false read of a
+    // set copied marker would merge again; KSafe swallows a failure only for
+    // a value it cannot decrypt, and a boolean next to a readable one is not
+    // expected to be that.
+    override suspend fun isSet(): Boolean = ksafe.get(key, false)
 
-    override suspend fun set() = ksafe.put(KEY, true)
+    override suspend fun set() = ksafe.put(key, true)
 
     companion object {
+        /** Set once the legacy key is gone: the migration is finished. */
         const val KEY = "kvn.migration.legacyKSafe.v1"
+
+        /** Set once the copy into KVN's store is verified, before the legacy key is deleted. */
+        const val COPIED_KEY = "kvn.migration.legacyKSafe.copied.v1"
     }
 }

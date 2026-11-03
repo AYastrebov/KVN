@@ -61,10 +61,11 @@ class ConfigStoreMigrationTest {
 
     private val current = FakeSlot()
     private val marker = FakeMarker()
+    private val copied = FakeMarker()
     private var opened = 0
 
     private fun migration(legacy: FakeSlot?) =
-        ConfigStoreMigration(current, marker) {
+        ConfigStoreMigration(current, marker, copied) {
             opened++
             legacy
         }
@@ -227,13 +228,91 @@ class ConfigStoreMigrationTest {
 
             assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
             assertEquals(servers, current.value)
+            assertTrue(copied.set)
             assertFalse(marker.set)
 
             legacy.failDelete = false
-            assertEquals(MigrationResult.MOVED, migration(legacy).run())
+            assertEquals(MigrationResult.LEGACY_KEY_DELETED, migration(legacy).run())
             assertEquals(servers, current.value)
             assertNull(legacy.value)
             assertTrue(marker.set)
+        }
+
+    @Test
+    fun `a server deleted after a copy whose legacy delete failed does not come back`() =
+        runTest {
+            val legacy = FakeSlot(servers).apply { failDelete = true }
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
+            assertEquals(servers, current.value)
+
+            // The user deletes "b" before the next launch.
+            val afterDelete = ConfigSnapshot(configs = listOf(server("a")), selectedId = "a")
+            current.value = afterDelete
+            val writesBefore = current.writes
+            legacy.failDelete = false
+
+            assertEquals(MigrationResult.LEGACY_KEY_DELETED, migration(legacy).run())
+            assertEquals(afterDelete, current.value, "the deleted server stays deleted")
+            assertEquals(writesBefore, current.writes, "the current store is not written again")
+            assertNull(legacy.value)
+            assertEquals(2, legacy.deletes)
+            assertTrue(marker.set)
+            assertLegacyNeverWritten(legacy)
+        }
+
+    @Test
+    fun `with the copied marker set a failing delete still merges nothing and is retried next launch`() =
+        runTest {
+            copied.set = true
+            val mine = ConfigSnapshot(configs = listOf(server("c")))
+            current.value = mine
+            val legacy = FakeSlot(servers).apply { failDelete = true }
+
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
+            assertEquals(mine, current.value)
+            assertEquals(0, current.writes)
+            assertEquals(servers, legacy.value)
+            assertFalse(marker.set)
+
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, migration(legacy).run())
+            assertEquals(mine, current.value)
+            assertEquals(2, legacy.deletes)
+
+            legacy.failDelete = false
+            assertEquals(MigrationResult.LEGACY_KEY_DELETED, migration(legacy).run())
+            assertEquals(mine, current.value)
+            assertEquals(0, current.writes)
+            assertNull(legacy.value)
+            assertTrue(marker.set)
+            assertLegacyNeverWritten(legacy)
+        }
+
+    @Test
+    fun `with the copied marker set and no legacy store it only sets the marker`() =
+        runTest {
+            copied.set = true
+
+            assertEquals(MigrationResult.LEGACY_KEY_DELETED, migration(null).run())
+            assertTrue(marker.set)
+            assertEquals(0, current.writes)
+        }
+
+    @Test
+    fun `an unreadable copied marker changes nothing and retries`() =
+        runTest {
+            val unreadable =
+                object : MigrationMarker {
+                    override suspend fun isSet(): Boolean = error("unreadable")
+
+                    override suspend fun set() = Unit
+                }
+            val legacy = FakeSlot(servers)
+            val result = ConfigStoreMigration(current, marker, unreadable) { legacy }.run()
+
+            assertEquals(MigrationResult.RETRY_NEXT_LAUNCH, result)
+            assertEquals(0, current.writes)
+            assertEquals(0, legacy.deletes)
+            assertFalse(marker.set)
         }
 
     @Test

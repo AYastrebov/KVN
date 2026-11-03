@@ -535,9 +535,14 @@ the shared store, and it never writes it.
   snapshot into KVN's store — merged into whatever is there: KVN's servers
   win on an id both have, the shared store's other servers are appended,
   KVN's selection is kept and the shared one used only when KVN's has none,
-  and KVN's settings are kept — reads it back, deletes the one
-  `kvn.configs.v1` key from the shared store (never the file or its Keychain
-  item), and sets the marker.
+  and KVN's settings are kept — reads it back, sets a second marker,
+  `kvn.migration.legacyKSafe.copied.v1`, deletes the one `kvn.configs.v1`
+  key from the shared store (never the file or its Keychain item), and sets
+  the completion marker.
+- With the copied marker set and the completion marker not (the legacy-key
+  delete failed), a launch only retries that delete and then sets the
+  completion marker. It never reads or merges the shared snapshot again, so
+  a server the user deleted after the copy does not come back.
 - With no shared file, or a readable one without the key, it only sets the
   marker.
 - Any failure changes nothing in the shared store, sets no marker, logs a
@@ -558,8 +563,8 @@ stored as a read failure: the key stays and is retried.
 Accepted edges. A copy left in the shared file is not removed by Uninstall
 KVN…, which cannot delete one key from a store it does not own: that is the
 case for a Mac uninstalled with "keep" unticked before this build ever
-launched, and for one whose legacy-key delete keeps failing (the marker stays
-unset and every launch retries). The value is encrypted under the shared
+launched, and for one whose legacy-key delete keeps failing (the completion
+marker stays unset and every launch retries the delete alone). The value is encrypted under the shared
 master key.
 
 Unverified by a live run until the owner has done the macOS checks in

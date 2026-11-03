@@ -22,7 +22,7 @@ interface SnapshotSlot {
     suspend fun delete()
 }
 
-/** "The migration is finished", kept in KVN's own store. */
+/** A flag kept in KVN's own store: "the migration is finished", or "the copy is verified". */
 interface MigrationMarker {
     suspend fun isSet(): Boolean
 
@@ -38,6 +38,13 @@ enum class MigrationResult {
 
     /** Copied (or merged), verified, the legacy key deleted, marked done. */
     MOVED,
+
+    /**
+     * An earlier launch had copied and verified the servers but could not
+     * delete the legacy key; this one deleted it, without reading or merging
+     * the legacy snapshot again, and marked done.
+     */
+    LEGACY_KEY_DELETED,
 
     /** A step failed; nothing in the legacy store was changed. Retried next launch. */
     RETRY_NEXT_LAUNCH,
@@ -59,6 +66,11 @@ enum class MigrationResult {
  * store, and the user may add servers before a later run can read the legacy
  * ones. That later run merges ([merge]) instead of skipping.
  *
+ * Once a copy is verified, [copied] is set, before the legacy key is deleted.
+ * A launch that finds [copied] set without [marker] only retries that delete:
+ * it never reads or merges the legacy snapshot again, which would bring back
+ * servers the user deleted since the copy.
+ *
  * @param legacy opens the legacy store, or answers null when there is none on
  *   disk. Called only when the marker is unset, so a Mac that never had the
  *   shared store does not get one created, and a migrated one is not reopened.
@@ -66,6 +78,7 @@ enum class MigrationResult {
 class ConfigStoreMigration(
     private val current: SnapshotSlot,
     private val marker: MigrationMarker,
+    private val copied: MigrationMarker,
     private val legacy: () -> SnapshotSlot?,
 ) {
     suspend fun run(): MigrationResult {
@@ -73,7 +86,31 @@ class ConfigStoreMigration(
         return when {
             done.isFailure -> MigrationResult.RETRY_NEXT_LAUNCH
             done.getOrThrow() -> MigrationResult.ALREADY_DONE
+            else -> afterCopy()
+        }
+    }
+
+    private suspend fun afterCopy(): MigrationResult {
+        val wasCopied = attempt("read the copied marker") { copied.isSet() }
+        return when {
+            wasCopied.isFailure -> MigrationResult.RETRY_NEXT_LAUNCH
+            wasCopied.getOrThrow() -> deleteLegacyKey()
             else -> fromLegacy()
+        }
+    }
+
+    /** The servers are already in [current]: only the legacy key is left to delete. */
+    private suspend fun deleteLegacyKey(): MigrationResult {
+        val opened = attempt("open the legacy store") { legacy() }
+        val source = opened.getOrNull()
+        return when {
+            opened.isFailure -> MigrationResult.RETRY_NEXT_LAUNCH
+            source != null && attempt("delete the legacy key") { source.delete() }.isFailure ->
+                MigrationResult.RETRY_NEXT_LAUNCH
+            else -> {
+                log.i { "migration: deleted the legacy key left by an earlier copy" }
+                finish(MigrationResult.LEGACY_KEY_DELETED)
+            }
         }
     }
 
@@ -102,14 +139,23 @@ class ConfigStoreMigration(
             // Unreadable is not empty: writing over it could destroy data.
             read.isFailure -> MigrationResult.RETRY_NEXT_LAUNCH
             !copyInto(read.getOrNull(), legacySnapshot) -> MigrationResult.RETRY_NEXT_LAUNCH
-            // A failed delete leaves the marker unset: the next launch merges
-            // again (a no-op by then) and retries the delete.
-            attempt("delete the legacy key") { source.delete() }.isFailure -> MigrationResult.RETRY_NEXT_LAUNCH
-            else -> {
-                log.i { "migration: moved ${legacySnapshot.configs.size} configs into KVN's own store" }
-                finish(MigrationResult.MOVED)
-            }
+            else -> deleteAfterCopy(source, legacySnapshot.configs.size)
         }
+    }
+
+    private suspend fun deleteAfterCopy(
+        source: SnapshotSlot,
+        count: Int,
+    ): MigrationResult {
+        // The delete is tried even when the copied marker could not be set:
+        // once the key is gone, nothing can be merged twice.
+        attempt("set the copied marker") { copied.set() }
+        // A failed delete leaves the completion marker unset: the next launch
+        // finds the copied marker and only retries the delete.
+        val deleted = attempt("delete the legacy key") { source.delete() }
+        if (deleted.isFailure) return MigrationResult.RETRY_NEXT_LAUNCH
+        log.i { "migration: moved $count configs into KVN's own store" }
+        return finish(MigrationResult.MOVED)
     }
 
     /** Writes [legacySnapshot] merged into [before], verified; on failure puts [before] back. */
