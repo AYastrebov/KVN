@@ -287,6 +287,10 @@ daemon that owns a real tunnel device instead.
 - [ ] The indicator on Plasma (nested-session procedure in the plan) and on
       macOS — not yet run (Windows verified 2026-10-25); macOS template
       images are a follow-up
+- [ ] macOS dmg and Uninstall KVN… (tray and Help menu), `uninstall.sh` for an
+      app already trashed, and the Gatekeeper readme in the dmg: built and
+      unit-tested, not yet run by the owner on the Mac
+      (`docs/architecture/desktop.md`, "The macOS dmg")
 - [ ] Adopted sessions show frozen counters (`WatchStats` only starts from this
       client's own `start()`)
 - [ ] A second client stopping the session leaves this UI reporting Connected
@@ -409,10 +413,12 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 |----------|--------|
 | Android | Done (MVP) |
 | iOS | Done (MVP) |
-| Desktop (macOS) | Carries traffic: verified against a live AmneziaWG tunnel on macOS 27, 2026-10-26 (`LiveTunnelTest`); installed through the app's administrator prompt; routes and DNS reverted exactly on shoes 0.8.2, 2026-10-27 |
+| Desktop (macOS) | Carries traffic: verified against a live AmneziaWG tunnel on macOS 27, 2026-10-26 (`LiveTunnelTest`); installed through the app's administrator prompt; routes and DNS reverted exactly on shoes 0.8.2, 2026-10-27; dmg, unsigned; removal through Uninstall KVN… (unverified) |
 | Desktop (Linux) | Carries traffic: verified against a live VLESS + REALITY tunnel on Fedora 44, 2026-10-23 (`LiveTunnelTest`); install via the app's dialog and adoption on relaunch not yet watched |
 | Desktop (Windows) | Carries traffic: verified against a live AmneziaWG tunnel on Windows 11, 2026-10-25 (`LiveTunnelTest`); installed through the app's UAC dialog, adoption and crash recovery observed; IPv6 dropped as a blackhole, not a refusal |
 
-"Built and packaged" is not "works". On macOS the desktop daemon has never
-carried traffic, so its route and DNS handling, and its route monitor, are
-unexercised there; Linux and Windows are the platforms where it has.
+"Built and packaged" is not "works". On macOS the desktop daemon carried
+traffic in `LiveTunnelTest` (2026-10-26, DNS re-run 2026-10-27), but crash
+recovery under launchd, adoption on relaunch, the route monitor and a connect
+from the app's own UI were not run there; Linux and Windows are the platforms
+where more of that has been observed.

@@ -31,8 +31,11 @@ import com.github.kvn.desktopApp.daemon.reportInstallFailure
 import com.github.kvn.desktopApp.daemon.shouldLookForUpdate
 import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
+import com.github.kvn.desktopApp.storage.DesktopKSafe
+import com.github.kvn.desktopApp.tray.HelpMenu
 import com.github.kvn.desktopApp.tray.IndicatorAction
 import com.github.kvn.desktopApp.tray.StatusIndicatorHost
+import com.github.kvn.desktopApp.tray.macUninstallerFor
 import com.github.kvn.desktopApp.tray.setUpIndicator
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.EngineLog
@@ -40,7 +43,6 @@ import com.github.kvn.desktopApp.vpn.SimulatedEngine
 import com.github.kvn.engine.LogFileStore
 import com.github.kvn.session.TunnelController
 import com.github.kvn.session.TunnelEngine
-import com.github.kvn.storage.KSafeConfigStore
 import eu.anifantakis.lib.ksafe.KSafe
 import io.grpc.ManagedChannel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -329,9 +331,13 @@ fun main() {
         )
     val engineLog = EngineLog(store)
     val controller = TunnelController(engine, engineLog, scope)
-    val configStore = KSafeConfigStore(KSafe())
+    // KVN's own KSafe store, not KSafe's shared default; the first use moves
+    // the servers an older build kept there — see DesktopKSafe.
+    val configStore = DesktopKSafe.configStore(current = DesktopKSafe.open(paths), legacy = lazy { KSafe() })
     val diagnostics = DesktopDiagnosticsLog(store)
     val appIcon = loadAppIcon()
+
+    val uninstaller = macUninstallerFor(osName)
 
     // The status indicator — see setUpIndicator for the choice it makes.
     val indicator =
@@ -341,9 +347,11 @@ fun main() {
             configStore,
             engineLog,
             scope,
-            helperRemovable = engine is ShoesDaemonEngine && DaemonPaths.bundledBinary() != null,
+            uninstaller = uninstaller,
         )
     instance.onActivation { indicator.controller.onAction(IndicatorAction.OPEN) }
+    // uninstall.sh --user-data left the lock it could not unlink while held.
+    indicator.controller.removeInstanceLock = instance::releaseAndRemoveDirectory
 
     application {
         indicator.controller.exit = ::exitApplication
@@ -358,6 +366,7 @@ fun main() {
             icon = appIcon,
         ) {
             window.minimumSize = Dimension(MIN_WIDTH_PX, MIN_HEIGHT_PX)
+            HelpMenu(offered = uninstaller != null) { indicator.controller.onAction(IndicatorAction.UNINSTALL) }
             LaunchedEffect(openRequests) {
                 if (openRequests > 0) {
                     // toFront() alone leaves a minimized frame minimized.

@@ -407,3 +407,191 @@ consumers. Losing that race used to be sticky: Gradle fingerprints file
 content, not POSIX modes, so a later chmod leaves the built artifact
 `UP-TO-DATE` and the bad copy in place. A build directory that predates this
 wiring will not repair itself — run `clean` once.
+
+### The macOS dmg
+
+The dmg is unsigned and not notarized (no Developer ID), and the app is
+installed by dragging it to Applications. The administrator prompt at first
+run installs `shoesd`, as before. Apart from `KVN.app` the dmg, volume name
+`KVN`, holds two files at its root:
+
+- **`Read me first.txt`**: the two ways past Gatekeeper — System Settings →
+  Privacy & Security → Open Anyway, or `xattr -dr com.apple.quarantine
+  /Applications/KVN.app` — and how to remove KVN.
+- **`uninstall.sh`**, for someone who has already trashed the app.
+
+Both live in `desktopApp/packaging/macos/`. The `AddFilesToDmg` finalizer of
+`packageDmg`/`packageReleaseDmg` (build-logic) adds them to the finished dmg
+with `hdiutil`. It never touches `KVN.app`: any edit inside a finished bundle
+breaks the ad-hoc signature jpackage gave it, and a bundle with a broken
+signature is refused by Gatekeeper with a worse message. So the dmg is
+post-processed and the app is not. A copy of `uninstall.sh` is also staged
+into the app through Compose's `prepareAppResources`, at
+`KVN.app/Contents/app/resources/uninstall.sh`. jpackage drops its execute bit,
+so the app always runs it as `/bin/sh uninstall.sh`.
+
+**Uninstall KVN…** is offered on macOS only, from the tray menu and from the
+Help menu ("Help → Uninstall KVN…"; Help because the macOS application menu
+takes no custom items through a public JVM API). Windows and Linux have no
+entry: the MSI and the `.deb`/`.rpm` remove the daemon themselves, and the old
+"Remove system helper…" is gone. `MacUninstaller`
+(`desktopApp/.../uninstall/MacUninstaller.kt`) runs, in this order, and stops
+at the first failure:
+
+1. The system part: `uninstall.sh --system` behind one `osascript`
+   administrator prompt, only while system cleanup is pending
+   (`macSystemCleanupPending`): the plist or the binary is present, or
+   `/var/run/shoesd` or `/var/log/shoesd` is, or `/var/db/shoesd` holds
+   anything besides `applied.json` (or cannot be listed). So a retry after an
+   attempt that removed the helper's files but failed on a directory runs the
+   system part again rather than going straight to the Trash. The dialog's
+   wording and the Trash guard still go by the plist and the binary alone.
+   Before `MacUninstaller` runs,
+   `IndicatorController.uninstall()` stops a tunnel that is up and waits for the
+   stop to be confirmed; if it is not confirmed, nothing is removed.
+   Exit 3 (the revert record was kept, below) is a success with a warning,
+   not a failure: under `osascript` it arrives as osascript's 1 with
+   `execution error: … (3)`, which `MacUninstaller` reads itself before
+   `OsascriptElevation.describe` (install semantics unchanged). A retry that
+   skips the system part because only `applied.json` is left still warns,
+   from the file's presence.
+2. The user data, unless "Keep my servers and settings" stayed ticked (it is
+   by default): `uninstall.sh --user-data --keep-instance-lock`, as the user.
+   The flag leaves `instance.lock`, which this KVN holds (`SingleInstance`):
+   unlinking a held lock would let a second KVN start beside it, and the first
+   stays open if a later step fails.
+3. `KVN.app` to the Trash (`Desktop.moveToTrash`), refused while the helper is
+   still installed, so the app is never deleted with the daemon left behind.
+   A step that cannot even be launched (the runner throws) is a failure like
+   an exit code, never an escaped exception, so the controller's in-progress
+   guard is always released; a failed user-data step is reported as "helper
+   removed" only when there was a helper to remove.
+   Where the bundle cannot be moved (run from the dmg, App Translocation, not
+   writable) the dialog says to drag it to the Trash.
+4. The final dialog, with `uninstall_routes_warning` appended when the
+   revert record was kept ("Routes or DNS settings from the last VPN session
+   may not have been restored. Restarting your Mac clears them."). Then, if
+   the data was removed, `SingleInstance.releaseAndRemoveDirectory()` releases
+   the lock and deletes `Application Support/KVN` — with anything the app
+   wrote after the script ran — best-effort, and KVN quits.
+
+KVN trashes its own bundle with `Desktop.moveToTrash` while still running (no
+Finder or permission prompt), then shows the final dialog and exits. That
+departs from the design's "temp script waits for the PID"; if the live run
+shows a crash or a hang at exit, the fallback is that temp-script pattern.
+
+`uninstall.sh` has three modes. `--system` runs as root: `launchctl bootout
+system/com.shoesproxy.daemon`, then `launchctl print` of the job to confirm it
+is gone. A job still loaded leaves every file in place and exits 2, so the
+app never trashes itself with a running daemon. Only once it is gone does the
+script run the installed `shoesd uninstall` if present (its own bootout is
+then a no-op), then remove the plist and the binary if still there,
+`/var/run/shoesd` and `/var/log/shoesd`. The order matters: shoes 0.9.4's
+`shoesd uninstall` ignores a failed bootout and deletes the plist and the
+binary anyway, which would leave a running helper without its files.
+`--user-data` runs as the user and refuses an empty or `/` `HOME`; with
+`--keep-instance-lock` it removes everything in `Application Support/KVN`
+(dotfiles included) except `instance.lock`, without, the whole directory;
+`security
+delete-generic-password` exiting other than 0 or 44 (item not found) is a
+failure, so a Keychain item that could not be deleted exits 2. With no
+arguments (`sudo sh uninstall.sh`) it is the manual mode: it refuses without
+root or `SUDO_USER`, runs `pkill -x -U "$SUDO_USER" KVN` (as root a bare
+`pkill` would close every account's KVN), runs the system part, and stops
+there with exit 2 if that failed, offering neither the data nor the app.
+Otherwise it asks [y/N] before the data and before each `KVN.app` it finds
+(EOF is No) — `/Applications` and `<home>/Applications`, where the home is
+the account's `NFSHomeDirectory` from `dscl . -read /Users/$SUDO_USER`
+(falling back to `~$SUDO_USER`, for a plain account name only), used only as
+an existing absolute directory, never a built `/Users/<name>` — and runs the
+user part as `$SUDO_USER` through `sudo -H -u`, without the lock flag (KVN
+is closed). Exit codes: 0 done, 1 refused, 2 a step failed (every step is
+still attempted, except as just described), 3 done but the revert record was
+kept. Manual mode treats 3 as success: it goes on to the data and the app,
+prints the routes warning at the end, and exits 3 itself; 2 outranks 3.
+
+`/var/db/shoesd` is removed unless `applied.json` is still in it. That file is
+the revert record of a session that never ended cleanly, from which the daemon
+restores the routes and DNS it changed; deleting it with the daemon would
+strand them. The script keeps it, prints a warning, and exits 3: the routes
+or DNS may still need a restart to clear, and the daemon that would have
+restored them is gone, so the app's final dialog says so.
+
+**What unticking "keep" removes.** `~/Library/Application Support/KVN`, the
+Java preferences (`defaults delete com.github.kvn.desktopApp`), saved state,
+caches, and KVN's Keychain item: service `eu.anifantakis.ksafe.kvn`, account
+`kvn:__ksafe_master__`. Nothing of KSafe's shared default store is touched —
+see "Saved servers" below.
+
+### Saved servers: KVN's own KSafe store
+
+The saved servers are one `ConfigSnapshot` under the KSafe key
+`kvn.configs.v1`. `DesktopKSafe.open` builds KVN's KSafe with
+`fileName = "kvn"`, `appNamespace = "kvn"` and `baseDir` = the per-user
+directory (`DesktopPaths`), so on every OS the store lives with KVN's other
+files. KSafe 3.3.0's JVM factory turns that into (read off its bytecode, and
+confirmed by a throwaway run with a probe name):
+
+| | |
+|---|---|
+| store file | `<KVN dir>/kvn/eu_anifantakis_ksafe_datastore_kvn.preferences_pb` — macOS `~/Library/Application Support/KVN/kvn/…`, Windows `%APPDATA%\KVN\kvn\…`, Linux `~/.config/kvn/kvn/…` |
+| master key | generic password, service `eu.anifantakis.ksafe.<appNamespace>`, account `<fileName>:__ksafe_master__` — `eu.anifantakis.ksafe.kvn` / `kvn:__ksafe_master__` in the macOS Keychain; the same namespace scopes DPAPI and the Secret Service |
+
+The explicit namespace matters: without one KSafe takes it from
+`KSAFE_APP_NAMESPACE` or `-Dksafe.appNamespace`, and falls back to `shared`.
+`uninstall.sh` deletes the item by name, so a KSafe bump must re-check both
+rows.
+
+Builds before this one used `KSafe()` with no arguments: KSafe's *shared
+default*, `~/.eu_anifantakis_ksafe/eu_anifantakis_ksafe_datastore.preferences_pb`
+and Keychain item `eu.anifantakis.ksafe.shared` / `__ksafe_master__`, which
+any other JVM app on KSafe's defaults also uses. Before the first load or
+save, `ConfigStoreMigration` moves the servers out. The app itself only ever
+reads and writes KVN's own store; the migration is the one piece that opens
+the shared store, and it never writes it.
+
+- Whether to migrate is decided by a marker in KVN's own store,
+  `kvn.migration.legacyKSafe.v1`, not by whether KVN's store has data. With
+  the marker set, the shared store is not opened.
+- Without the marker, and only when the shared file exists (KSafe mints its
+  master key on construction, so opening a store that is not there would
+  create one and its Keychain item), it reads `kvn.configs.v1` from the
+  shared store.
+- When the shared store is readable and holds the key, it writes the
+  snapshot into KVN's store — merged into whatever is there: KVN's servers
+  win on an id both have, the shared store's other servers are appended,
+  KVN's selection is kept and the shared one used only when KVN's has none,
+  and KVN's settings are kept — reads it back, sets a second marker,
+  `kvn.migration.legacyKSafe.copied.v1`, deletes the one `kvn.configs.v1`
+  key from the shared store (never the file or its Keychain item), and sets
+  the completion marker.
+- With the copied marker set and the completion marker not (the legacy-key
+  delete failed), a launch only retries that delete and then sets the
+  completion marker. It never reads or merges the shared snapshot again, so
+  a server the user deleted after the copy does not come back.
+- With no shared file, or a readable one without the key, it only sets the
+  marker.
+- Any failure changes nothing in the shared store, sets no marker, logs a
+  `migration:` line, and is retried at the next launch. A failed or unequal
+  copy is rolled back in KVN's store. In particular a shared store that
+  cannot be read (a denied Keychain prompt, say) leaves KVN starting on its
+  own, possibly empty, store; the old servers stay untouched in the shared
+  file and are merged in on a later launch that can read them.
+
+KSafe 3.3.0's `get` returns the default rather than throwing for a value it
+cannot decrypt, unless the failure looks transient (it rethrows only
+messages naming "Keychain", "Keystore" or "device is locked";
+`KSafeCoreReadKt.resolveFromCache`). On its own that would read as "no key"
+and get the shared store marked migrated with the servers still in it, so
+`KSafeSnapshotSlot` treats a null read of a key that `getKeyInfo` says is
+stored as a read failure: the key stays and is retried.
+
+Accepted edges. A copy left in the shared file is not removed by Uninstall
+KVN…, which cannot delete one key from a store it does not own: that is the
+case for a Mac uninstalled with "keep" unticked before this build ever
+launched, and for one whose legacy-key delete keeps failing (the completion
+marker stays unset and every launch retries the delete alone). The value is encrypted under the shared
+master key.
+
+Unverified by a live run until the owner has done the macOS checks in
+`docs/superpowers/specs/2026-11-03-macos-distribution-design.md` (G5).

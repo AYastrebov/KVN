@@ -43,13 +43,6 @@ internal class DaemonInstaller(
     suspend fun install(): Result<Unit> = run(DaemonAction.INSTALL)
 
     /**
-     * `shoesd uninstall` through the same prompt. Run from the bundled copy:
-     * the verb removes the *installed* daemon, its job and its files, and any
-     * copy of the binary can ask for that.
-     */
-    suspend fun uninstall(): Result<Unit> = run(DaemonAction.UNINSTALL)
-
-    /**
      * `RedundantSuspendModifier` is a false positive here: the body's only
      * statement is a call to `withContext`, which is itself `suspend` — the
      * rule does not use full type resolution and does not credit calls

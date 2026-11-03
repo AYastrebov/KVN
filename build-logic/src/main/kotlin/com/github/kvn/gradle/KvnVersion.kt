@@ -6,7 +6,7 @@ package com.github.kvn.gradle
  * - [version] is `MAJOR.MINOR.PATCH`, numbers only, from the catalog's `kvn`
  *   entry: what every store and package field carries, since Apple's
  *   `CFBundleShortVersionString`, the MSI and the RPM all refuse a suffix.
- *   `0.x` is how alpha is said.
+ *   `0.x` is how alpha is said. The macOS app is the exception, [macVersion].
  * - [build] is the commit count: the one number every platform needs to rise
  *   with each build — Android `versionCode`, Apple `CFBundleVersion`, the
  *   `.rpm` release and `.deb` revision, the MSI's third field.
@@ -41,6 +41,18 @@ data class KvnVersion(
             check(build <= MSI_MAX_BUILD) { "build $build exceeds the MSI's limit of $MSI_MAX_BUILD" }
             val (major, minor) = version.split('.')
             return "$major.$minor.$build"
+        }
+
+    /**
+     * The macOS app's version, its `CFBundleShortVersionString`. jpackage
+     * refuses an app version whose first number is 0 on macOS, and Compose
+     * gives it and Info.plist the same value, so an alpha `0.MINOR.PATCH`
+     * goes out as `1.MINOR.PATCH`. From `1.0.0` on it is [version] itself.
+     */
+    val macVersion: String
+        get() {
+            val (major, minor, patch) = version.split('.')
+            return if (major == "0") "1.$minor.$patch" else version
         }
 
     /** The line that tells a reader what this build is, for logs and Gradle output. */

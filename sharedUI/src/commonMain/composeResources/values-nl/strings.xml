@@ -191,7 +191,8 @@
     <string name="quit_disconnect_and_quit">Verbreken en afsluiten</string>
     <string name="quit_keep_tunnel">Afsluiten, tunnel behouden</string>
     <string name="quit_cancel">Annuleren</string>
-    <string name="tray_uninstall">Systeemhelper verwijderen…</string>
+    <string name="tray_uninstall">KVN verwijderen…</string>
+    <string name="menu_help">Help</string>
     <string name="helper_update_title">KVN-systeemhelper bijwerken</string>
     <string name="helper_update_body">Deze KVN bevat een nieuwere systeemhelper (%2$s) dan de geïnstalleerde (%1$s). Bijwerken vraagt om toestemming van een beheerder.</string>
     <string name="helper_update_body_connected">Deze KVN bevat een nieuwere systeemhelper (%2$s) dan de geïnstalleerde (%1$s). Bijwerken vraagt om toestemming van een beheerder, en de VPN wordt verbroken terwijl de helper herstart.</string>
@@ -199,12 +200,18 @@
     <string name="helper_update_later">Later</string>
     <string name="helper_update_failed">De systeemhelper kon niet worden bijgewerkt.</string>
     <string name="helper_update_not_running">De systeemhelper is bijgewerkt, maar de nieuwe versie is niet gestart. KVN draait voorlopig zonder; start KVN opnieuw om het nog eens te proberen.</string>
-    <string name="uninstall_title">KVN-systeemhelper verwijderen</string>
-    <string name="uninstall_body">KVN verwijdert zijn systeemhelper en sluit af. Zonder de helper kan KVN geen verbinding maken; als je KVN opnieuw opent, biedt het aan hem te installeren. Verwijderen vraagt om toestemming van een beheerder.</string>
-    <string name="uninstall_body_connected">De VPN wordt eerst verbroken. Daarna verwijdert KVN zijn systeemhelper en sluit af. Zonder de helper kan KVN geen verbinding maken; als je KVN opnieuw opent, biedt het aan hem te installeren. Verwijderen vraagt om toestemming van een beheerder.</string>
-    <string name="uninstall_confirm">Verwijderen en afsluiten</string>
-    <string name="uninstall_done">De KVN-systeemhelper is verwijderd. Open KVN opnieuw om hem opnieuw te installeren.</string>
-    <string name="uninstall_failed">De systeemhelper kon niet worden verwijderd.</string>
+    <string name="uninstall_title">KVN verwijderen</string>
+    <string name="uninstall_body">KVN en zijn systeemhelper worden verwijderd en KVN wordt naar de Prullenmand verplaatst. Voor het verwijderen van de helper is toestemming van een beheerder nodig.</string>
+    <string name="uninstall_confirm">Verwijderen</string>
+    <string name="uninstall_body_no_helper">KVN wordt naar de Prullenmand verplaatst.</string>
+    <string name="uninstall_disconnect_first">De VPN wordt eerst verbroken.</string>
+    <string name="uninstall_keep_data">Mijn servers en instellingen bewaren</string>
+    <string name="uninstall_trash_manually">De systeemhelper van KVN is verwijderd, maar KVN kon zichzelf niet naar de Prullenmand verplaatsen. Sleep KVN naar de Prullenmand om het af te ronden.</string>
+    <string name="uninstall_trash_manually_no_helper">KVN kon zichzelf niet naar de Prullenmand verplaatsen. Sleep KVN naar de Prullenmand om het af te ronden.</string>
+    <string name="uninstall_done">KVN is verwijderd.</string>
+    <string name="uninstall_failed">KVN kon niet worden verwijderd. Er is niets naar de Prullenmand verplaatst.</string>
+    <string name="uninstall_data_failed">De systeemhelper van KVN is verwijderd, maar je servers en instellingen konden niet allemaal worden gewist. Er is niets naar de Prullenmand verplaatst.</string>
+    <string name="uninstall_routes_warning">Routes of DNS-instellingen van de laatste VPN-sessie zijn mogelijk niet hersteld. Herstart je Mac om ze te wissen.</string>
     <string name="device_release_unconfirmed">De vorige VPN-sessie is beëindigd, maar de systeemhelper kon niet bevestigen dat hij het netwerkapparaat heeft vrijgegeven. De volgende verbinding ruimt dit eerst op.</string>
     <string name="ok">OK</string>
 </resources>

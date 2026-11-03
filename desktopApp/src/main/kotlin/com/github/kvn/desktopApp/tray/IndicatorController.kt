@@ -1,11 +1,15 @@
 package com.github.kvn.desktopApp.tray
 
+import com.github.kvn.desktopApp.uninstall.UninstallChoice
+import com.github.kvn.desktopApp.uninstall.UninstallReport
+import com.github.kvn.desktopApp.uninstall.UserDataRemovalException
 import com.github.kvn.engine.VpnState
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.viewmodel.displayNameMasked
 import com.github.kvn.viewmodel.dnsChoice
 import com.github.kvn.viewmodel.selectedConfig
 import com.github.kvn.vpn.VpnController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
@@ -26,7 +30,7 @@ private const val QUIT_STOP_TIMEOUT_MS = 10_000L
 /**
  * Ties the VPN controller's state to whatever shows it, and owns what the
  * indicator can do: open the window, connect the selected server, disconnect,
- * remove the system helper, quit. Platform-free — both renderers collect
+ * uninstall KVN, quit. Platform-free — both renderers collect
  * [state] and call [onAction].
  *
  * Close hides the window when an indicator is live and quits when none is,
@@ -48,12 +52,12 @@ class IndicatorController(
     private val kind: IndicatorKind,
     words: TrayStrings,
     private val scope: CoroutineScope,
-    /** Whether Remove system helper is offered; see [indicatorStateFor]. */
-    private val helperRemovable: Boolean = false,
+    /** Whether Uninstall KVN is offered; see [indicatorStateFor]. */
+    private val uninstallOffered: Boolean = false,
 ) {
     private val strings = words.indicator
     private val announcements = words.announcements
-    private val _state = MutableStateFlow(indicatorStateFor(vpn.state.value, null, strings, helperRemovable))
+    private val _state = MutableStateFlow(indicatorStateFor(vpn.state.value, null, strings, uninstallOffered))
     val state: StateFlow<IndicatorState> = _state.asStateFlow()
 
     val windowVisible = MutableStateFlow(true)
@@ -76,24 +80,46 @@ class IndicatorController(
     var quitPrompt: (confirmedLive: Boolean) -> QuitChoice = { QuitChoice.CANCEL }
 
     /**
-     * Asks before removing the system helper; true to go ahead. The argument
-     * says a tunnel is, or may be, up and will be stopped first. No until
-     * something real is installed.
+     * Asks before uninstalling; the user's choice, or null for Cancel. The
+     * arguments say a tunnel is, or may be, up and will be stopped first, and
+     * whether the system helper is installed. Cancel until something real is
+     * installed.
      */
     @Volatile
-    var uninstallPrompt: (tunnelUp: Boolean) -> Boolean = { false }
+    var uninstallPrompt: (tunnelUp: Boolean, helperInstalled: Boolean) -> UninstallChoice? = { _, _ -> null }
 
-    /** Runs the elevated `shoesd uninstall`. */
+    /** Runs the elevated system step of the uninstall. */
     @Volatile
-    var removeHelper: suspend () -> Result<Unit> = { Result.failure(IllegalStateException("no helper to remove")) }
+    var performUninstall: suspend (UninstallChoice) -> Result<UninstallReport> =
+        { Result.failure(IllegalStateException("nothing to uninstall")) }
 
-    /** Tells the user the helper is gone, before the app quits. */
+    /**
+     * Trashes the bundle and tells the user how it went, before the app quits.
+     * The first argument says whether a system helper was installed, which
+     * words the message when the move fails; the second, that the last
+     * session's routes or DNS may remain, which adds a warning.
+     */
     @Volatile
-    var helperRemoved: () -> Unit = {}
+    var uninstalled: (helperWasInstalled: Boolean, routesMayRemain: Boolean) -> Unit = { _, _ -> }
 
-    /** Tells the user why the helper is still there. */
+    /**
+     * Run last before the app quits after an uninstall that removed the
+     * user's data: releases the single-instance lock and deletes the
+     * directory the uninstall had to leave it in.
+     */
     @Volatile
-    var helperRemovalFailed: (detail: String) -> Unit = {}
+    var removeInstanceLock: () -> Unit = {}
+
+    /**
+     * Tells the user why everything is still in place, or, when
+     * [helperRemoved], what was left after the helper went.
+     */
+    @Volatile
+    var uninstallFailed: (detail: String, helperRemoved: Boolean) -> Unit = { _, _ -> }
+
+    /** Whether the system helper is installed; the prompt words itself from it. */
+    @Volatile
+    var helperInstalled: () -> Boolean = { false }
 
     /**
      * Whether an indicator is on screen *now*, not whether one was chosen at
@@ -121,8 +147,8 @@ class IndicatorController(
     private val connectRequests = Mutex()
 
     /**
-     * Set from a Remove the user confirmed until it fails or the app exits.
-     * While it is, a second Remove and a Connect from here are refused: the
+     * Set from an Uninstall the user confirmed until it fails or the app exits.
+     * While it is, a second Uninstall and a Connect from here are refused: the
      * elevated uninstall can wait minutes on a password, and a tunnel started
      * meanwhile would be torn down by it, behind the controller's back.
      */
@@ -141,7 +167,7 @@ class IndicatorController(
             if (current is VpnState.Connecting || (current is VpnState.Connected && previous !is VpnState.Connected)) {
                 serverLabel = selectedLabel()
             }
-            _state.value = indicatorStateFor(current, serverLabel, strings, helperRemovable)
+            _state.value = indicatorStateFor(current, serverLabel, strings, uninstallOffered)
             announcementFor(previous, current, serverLabel, announcements, adopted.value)?.let { outbox.trySend(it) }
             previous = current
         }
@@ -219,10 +245,8 @@ class IndicatorController(
     }
 
     /**
-     * Removes the system helper and quits: the app cannot connect without it,
-     * and staying open on the simulation — a switch that reports Connected and
-     * carries nothing — is the one outcome worse than quitting. Opening KVN
-     * again offers the install.
+     * Uninstalls KVN and quits: the system step runs first, and only when it
+     * succeeds is the bundle trashed, so a failure leaves everything in place.
      *
      * A tunnel is stopped through the controller first, so the UI follows the
      * stop as it would any other; `shoesd uninstall` would revert it anyway,
@@ -231,7 +255,9 @@ class IndicatorController(
      */
     private fun uninstall() {
         if (vpn.state.value is VpnState.Disconnecting || !removing.compareAndSet(false, true)) return
-        if (!uninstallPrompt(vpn.state.value !is VpnState.Disconnected)) {
+        val hadHelper = helperInstalled()
+        val choice = uninstallPrompt(vpn.state.value !is VpnState.Disconnected, hadHelper)
+        if (choice == null) {
             removing.set(false)
             return
         }
@@ -245,13 +271,18 @@ class IndicatorController(
                 open()
                 return@launch
             }
-            removeHelper()
-                .onSuccess {
-                    helperRemoved()
+            // A throw from the removal is a failure like any other, so the
+            // guard is released either way; only a cancellation goes on up.
+            runCatching { performUninstall(choice).getOrThrow() }
+                .onSuccess { report ->
+                    uninstalled(hadHelper, report.routesMayRemain)
+                    if (!choice.keepUserData) removeInstanceLock()
                     exit()
                 }.onFailure {
                     removing.set(false)
-                    helperRemovalFailed(it.message.orEmpty())
+                    if (it is CancellationException) throw it
+                    // With no helper there was none to remove, whatever step failed.
+                    uninstallFailed(it.message.orEmpty(), it is UserDataRemovalException && hadHelper)
                 }
         }
     }
