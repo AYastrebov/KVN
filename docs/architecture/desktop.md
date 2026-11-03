@@ -440,7 +440,9 @@ at the first failure:
 
 1. The system part: `uninstall.sh --system` behind one `osascript`
    administrator prompt, only if the helper is installed (the plist or the
-   binary is present). A tunnel that is up is stopped first.
+   binary is present). Before `MacUninstaller` runs,
+   `IndicatorController.uninstall()` stops a tunnel that is up and waits for the
+   stop to be confirmed; if it is not confirmed, nothing is removed.
 2. The user data, unless "Keep my servers and settings" stayed ticked (it is
    by default): `uninstall.sh --user-data`, as the user.
 3. `KVN.app` to the Trash (`Desktop.moveToTrash`), refused while the helper is

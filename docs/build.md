@@ -182,8 +182,9 @@ upgraded to it — this once. Saved servers are kept: the app stores them in the
 user's own directory (`~/.config/kvn`, `%APPDATA%\KVN`,
 `~/Library/Application Support/KVN`), not in the install. Uninstall `1.0.0`
 first (Windows: Settings → Apps; Fedora: `sudo dnf remove kvn`; Debian and
-Ubuntu: `sudo apt remove kvn`; macOS: Uninstall KVN… from the menu-bar icon or the Help menu), or on Linux
-install over it as a downgrade: `sudo dnf downgrade ./kvn-0.4.0-*.rpm`,
+Ubuntu: `sudo apt remove kvn`; macOS: drag the 1.0.0 KVN to the Trash, then run
+`sudo sh /Volumes/KVN/uninstall.sh` from the new dmg to remove the helper 1.0.0
+installed), or on Linux install over it as a downgrade: `sudo dnf downgrade ./kvn-0.4.0-*.rpm`,
 `sudo apt install --allow-downgrades ./kvn_0.4.0-*.deb`. Android needs nothing:
 its `versionCode` rises from 4 to the commit count. iOS has not shipped.
 

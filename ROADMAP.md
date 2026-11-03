@@ -413,7 +413,7 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 |----------|--------|
 | Android | Done (MVP) |
 | iOS | Done (MVP) |
-| Desktop (macOS) | Carries traffic: verified against a live AmneziaWG tunnel on macOS 27, 2026-10-26 (`LiveTunnelTest`); installed through the app's administrator prompt; routes and DNS reverted exactly on shoes 0.8.2, 2026-10-27; dmg, unsigned; removal through Uninstall KVN… |
+| Desktop (macOS) | Carries traffic: verified against a live AmneziaWG tunnel on macOS 27, 2026-10-26 (`LiveTunnelTest`); installed through the app's administrator prompt; routes and DNS reverted exactly on shoes 0.8.2, 2026-10-27; dmg, unsigned; removal through Uninstall KVN… (unverified) |
 | Desktop (Linux) | Carries traffic: verified against a live VLESS + REALITY tunnel on Fedora 44, 2026-10-23 (`LiveTunnelTest`); install via the app's dialog and adoption on relaunch not yet watched |
 | Desktop (Windows) | Carries traffic: verified against a live AmneziaWG tunnel on Windows 11, 2026-10-25 (`LiveTunnelTest`); installed through the app's UAC dialog, adoption and crash recovery observed; IPv6 dropped as a blackhole, not a refusal |
 
