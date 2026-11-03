@@ -165,13 +165,24 @@ a dev build of that very commit would see the release as the same package —
 platform can tell the two apart. A release commit of its own (notes, a
 changelog line) avoids it.
 
+A macOS release is the dmg from `./gradlew :desktopApp:packageDmg`, unsigned
+and not notarized, so its release notes carry what `Read me first.txt` in the
+dmg says: the first launch is refused; either open System Settings → Privacy &
+Security and click "Open Anyway" next to the message about KVN, or run
+`xattr -dr com.apple.quarantine /Applications/KVN.app`. To remove KVN after
+trashing it, run `sudo sh /Volumes/KVN/uninstall.sh` with the dmg mounted
+(`docs/architecture/desktop.md`, "The macOS dmg"). Known issue: the
+`packageRelease*` tasks, `packageReleaseDmg` included, fail in
+`proguardReleaseJars` because `desktopApp` has no ProGuard configuration; that
+predates the dmg work and is not fixed.
+
 **Moving from 1.0.0.** Desktop builds before this scheme were `1.0.0`, and
 `0.4.0` is lower whatever its build number, so an installed `1.0.0` is not
 upgraded to it — this once. Saved servers are kept: the app stores them in the
 user's own directory (`~/.config/kvn`, `%APPDATA%\KVN`,
 `~/Library/Application Support/KVN`), not in the install. Uninstall `1.0.0`
 first (Windows: Settings → Apps; Fedora: `sudo dnf remove kvn`; Debian and
-Ubuntu: `sudo apt remove kvn`; macOS: drag KVN to the Trash), or on Linux
+Ubuntu: `sudo apt remove kvn`; macOS: Uninstall KVN… from the menu-bar icon or the Help menu), or on Linux
 install over it as a downgrade: `sudo dnf downgrade ./kvn-0.4.0-*.rpm`,
 `sudo apt install --allow-downgrades ./kvn_0.4.0-*.deb`. Android needs nothing:
 its `versionCode` rises from 4 to the commit count. iOS has not shipped.

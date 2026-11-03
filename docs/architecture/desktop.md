@@ -407,3 +407,70 @@ consumers. Losing that race used to be sticky: Gradle fingerprints file
 content, not POSIX modes, so a later chmod leaves the built artifact
 `UP-TO-DATE` and the bad copy in place. A build directory that predates this
 wiring will not repair itself — run `clean` once.
+
+### The macOS dmg
+
+The dmg is unsigned and not notarized (no Developer ID), and the app is
+installed by dragging it to Applications. The administrator prompt at first
+run installs `shoesd`, as before. Apart from `KVN.app` the dmg, volume name
+`KVN`, holds two files at its root:
+
+- **`Read me first.txt`**: the two ways past Gatekeeper — System Settings →
+  Privacy & Security → Open Anyway, or `xattr -dr com.apple.quarantine
+  /Applications/KVN.app` — and how to remove KVN.
+- **`uninstall.sh`**, for someone who has already trashed the app.
+
+Both live in `desktopApp/packaging/macos/`. The `AddFilesToDmg` finalizer of
+`packageDmg`/`packageReleaseDmg` (build-logic) adds them to the finished dmg
+with `hdiutil`. It never touches `KVN.app`: any edit inside a finished bundle
+breaks the ad-hoc signature jpackage gave it, and a bundle with a broken
+signature is refused by Gatekeeper with a worse message. So the dmg is
+post-processed and the app is not. A copy of `uninstall.sh` is also staged
+into the app through Compose's `prepareAppResources`, at
+`KVN.app/Contents/app/resources/uninstall.sh`. jpackage drops its execute bit,
+so the app always runs it as `/bin/sh uninstall.sh`.
+
+**Uninstall KVN…** is offered on macOS only, from the tray menu and from the
+Help menu ("Help → Uninstall KVN…"; Help because the macOS application menu
+takes no custom items through a public JVM API). Windows and Linux have no
+entry: the MSI and the `.deb`/`.rpm` remove the daemon themselves, and the old
+"Remove system helper…" is gone. `MacUninstaller`
+(`desktopApp/.../uninstall/MacUninstaller.kt`) runs, in this order, and stops
+at the first failure:
+
+1. The system part: `uninstall.sh --system` behind one `osascript`
+   administrator prompt, only if the helper is installed (the plist or the
+   binary is present). A tunnel that is up is stopped first.
+2. The user data, unless "Keep my servers and settings" stayed ticked (it is
+   by default): `uninstall.sh --user-data`, as the user.
+3. `KVN.app` to the Trash (`Desktop.moveToTrash`), refused while the helper is
+   still installed, so the app is never deleted with the daemon left behind.
+   Where the bundle cannot be moved (run from the dmg, App Translocation, not
+   writable) the dialog says to drag it to the Trash.
+4. The final dialog, and KVN quits.
+
+`uninstall.sh` has three modes. `--system` runs as root: the installed
+`shoesd uninstall` if present, then `launchctl bootout
+system/com.shoesproxy.daemon`, and it removes the plist, the binary,
+`/var/run/shoesd` and `/var/log/shoesd`. `--user-data` runs as the user and
+refuses an empty or `/` `HOME`. With no arguments (`sudo sh uninstall.sh`) it
+is the manual mode: it refuses without root or `SUDO_USER`, runs `pkill -x
+KVN`, asks [y/N] before the data and before each `KVN.app` it finds (EOF is
+No), and runs the user part as `$SUDO_USER` through `sudo -H -u`. Exit codes:
+0 done, 1 refused, 2 a step failed (every step is still attempted).
+
+`/var/db/shoesd` is removed unless `applied.json` is still in it. That file is
+the revert record of a session that never ended cleanly, from which the daemon
+restores the routes and DNS it changed; deleting it with the daemon would
+strand them. The script keeps it and prints a warning.
+
+**KSafe caveat.** Unticking "keep" removes `~/.eu_anifantakis_ksafe` and the
+Keychain item `eu.anifantakis.ksafe.shared` (account `__ksafe_master__`), plus
+`~/Library/Application Support/KVN`, the Java preferences
+(`defaults delete com.github.kvn.desktopApp`), saved state and caches. The KSafe
+paths are KSafe's defaults, not KVN-specific: any other JVM app that uses
+KSafe with its defaults shares them, and unticking "keep" deletes that app's
+data as well.
+
+Unverified by a live run until the owner has done the macOS checks in
+`docs/superpowers/specs/2026-11-03-macos-distribution-design.md` (G5).
