@@ -116,6 +116,40 @@ class MacUninstallerTest {
 
     @Test
     fun trashBundleReportsAFailedMove() {
-        assertFalse(uninstaller(trash = { false }).trashBundle())
+        var asked = false
+        val result =
+            uninstaller(helper = false, trash = {
+                asked = true
+                false
+            }).trashBundle()
+
+        assertTrue(asked)
+        assertFalse(result)
+    }
+
+    @Test
+    fun trashBundleMovesTheAppBundle() {
+        val received = mutableListOf<File>()
+        val result =
+            uninstaller(helper = false, trash = {
+                received += it
+                true
+            }).trashBundle()
+
+        assertTrue(result)
+        assertEquals(listOf(File("/Applications/KVN.app")), received)
+    }
+
+    @Test
+    fun trashBundleDoesNothingWhileTheHelperIsStillInstalled() {
+        var asked = false
+        val result =
+            uninstaller(helper = true, trash = {
+                asked = true
+                true
+            }).trashBundle()
+
+        assertFalse(result)
+        assertFalse(asked)
     }
 }

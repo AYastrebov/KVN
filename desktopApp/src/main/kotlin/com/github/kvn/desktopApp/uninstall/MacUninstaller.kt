@@ -78,10 +78,14 @@ internal class MacUninstaller(
             Result.success(Unit)
         }
 
-    /** Moves the running app's bundle to the Trash. False when there is none or the move fails. */
+    /**
+     * Moves the running app's bundle to the Trash. False when there is none,
+     * the move fails, or the root daemon is still installed: the class never
+     * trashes the app with the daemon left behind.
+     */
     fun trashBundle(): Boolean {
-        val bundle = appBundle(DaemonPaths.bundledResource(UNINSTALL_SCRIPT)?.parent) ?: return false
-        return trash(bundle.toFile())
+        val bundle = appBundle(script()?.parent)
+        return !helperInstalled() && bundle != null && trash(bundle.toFile())
     }
 
     private fun userDataFailure(outcome: RunOutcome): String? =

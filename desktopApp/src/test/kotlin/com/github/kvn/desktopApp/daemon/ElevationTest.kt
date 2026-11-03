@@ -73,6 +73,30 @@ class ElevationTest {
     }
 
     @Test
+    fun aQuoteAndABackslashInAnArgumentSurviveTheAppleScriptLayer() {
+        val last = OsascriptElevation.commandFor(listOf("/tmp/a\"b\\c/uninstall.sh")).last()
+        val prefix = "do shell script \""
+        val suffix = "\" with administrator privileges"
+        assertTrue(last.startsWith(prefix) && last.endsWith(suffix), last)
+        val literal = last.removePrefix(prefix).removeSuffix(suffix)
+
+        val out = StringBuilder()
+        var i = 0
+        while (i < literal.length) {
+            if (literal[i] == '\\') {
+                i++
+                assertTrue(i < literal.length && literal[i] in "\\\"", "dangling or unknown escape in $literal")
+            } else {
+                assertTrue(literal[i] != '"', "unescaped quote in $literal")
+            }
+            out.append(literal[i])
+            i++
+        }
+
+        assertEquals("'/tmp/a\"b\\c/uninstall.sh'", out.toString())
+    }
+
+    @Test
     fun successIsNotDescribedAsAFailure() {
         assertNull(PkexecElevation.describe(RunOutcome.Exited(0)))
         assertNull(OsascriptElevation.describe(RunOutcome.Exited(0)))
