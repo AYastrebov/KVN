@@ -42,6 +42,9 @@ internal class RebindGate<N : Any, P : Any>(
     private var settling = true
     private var owed = false
 
+    /** Which [reset] the window belongs to; a [settle] for an earlier one is stale. */
+    private var generation = 0L
+
     /** Each network known in this registration, with its link properties (null: not yet known). */
     private val known = mutableMapOf<N, P?>()
 
@@ -54,6 +57,7 @@ internal class RebindGate<N : Any, P : Any>(
     /** A new session: hold back what repeats [snapshot], the networks there before its endpoint. */
     @Synchronized
     fun reset(snapshot: Map<N, Seen<P>>) {
+        generation++
         settling = true
         owed = false
         known.clear()
@@ -106,10 +110,18 @@ internal class RebindGate<N : Any, P : Any>(
         announced.remove(network)
     }
 
-    /** The registration replay is over: pay what is owed, then let every callback through. */
+    /** The window now open, to hand back to [settle] when it closes. */
     @Synchronized
-    fun settle() {
-        if (!settling) return
+    fun window(): Long = generation
+
+    /**
+     * The registration replay of [window] is over: pay what is owed, then
+     * let every callback through. A timer of an earlier session, cancelled
+     * too late to stop it, settles nothing: its window is not this one.
+     */
+    @Synchronized
+    fun settle(window: Long) {
+        if (window != generation || !settling) return
         settling = false
         if (!announced.containsAll(known.keys)) owed = true
         if (owed) {

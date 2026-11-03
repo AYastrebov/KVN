@@ -25,7 +25,7 @@ class RebindGateTest {
     fun `the registration replay never rebinds`() {
         registerOnWifiAndCell()
         replay()
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(0, rebinds)
     }
 
@@ -40,7 +40,7 @@ class RebindGateTest {
         replay()
         gate.onLinkChanged("wifi", "wifi-v2")
         assertEquals(0, rebinds)
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
     }
 
@@ -58,7 +58,7 @@ class RebindGateTest {
         gate.onAvailable("cell")
         gate.onValidation("cell", isValidated = true)
         gate.onLinkChanged("cell", "cell-v1")
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
     }
 
@@ -67,7 +67,7 @@ class RebindGateTest {
         gate.reset(mapOf("wifi" to Seen("wifi-v1", validated = false)))
         gate.onAvailable("wifi")
         gate.onValidation("wifi", isValidated = true)
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
     }
 
@@ -76,7 +76,7 @@ class RebindGateTest {
     fun `after the window a validation change passes unseen`() {
         registerOnWifiAndCell()
         replay()
-        gate.settle()
+        gate.settle(gate.window())
         gate.onValidation("wifi", isValidated = false)
         assertEquals(0, rebinds)
     }
@@ -87,7 +87,7 @@ class RebindGateTest {
         registerOnWifiAndCell()
         replay()
         gate.onAvailable("ethernet")
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
     }
 
@@ -97,7 +97,7 @@ class RebindGateTest {
         replay()
         gate.onLost("wifi")
         assertEquals(0, rebinds)
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
     }
 
@@ -112,7 +112,7 @@ class RebindGateTest {
         gate.onAvailable("cell")
         gate.onLinkChanged("cell", "cell-v1")
         assertEquals(0, rebinds)
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
     }
 
@@ -122,7 +122,7 @@ class RebindGateTest {
         registerOnWifiAndCell()
         replay()
         gate.onLost("wifi")
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
     }
 
@@ -132,9 +132,9 @@ class RebindGateTest {
         gate.onLinkChanged("wifi", "wifi-v2")
         gate.onLost("cell")
         gate.onAvailable("ethernet")
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds, "settling twice pays nothing twice")
     }
 
@@ -142,7 +142,7 @@ class RebindGateTest {
     fun `after the window every callback rebinds`() {
         registerOnWifiAndCell()
         replay()
-        gate.settle()
+        gate.settle(gate.window())
         replay()
         gate.onLost("cell")
         assertEquals(5, rebinds, "even a callback that repeats the snapshot, validation aside")
@@ -152,13 +152,30 @@ class RebindGateTest {
     fun `a new registration holds the replay back again`() {
         registerOnWifiAndCell()
         replay()
-        gate.settle()
+        gate.settle(gate.window())
         gate.onAvailable("wifi")
         assertEquals(1, rebinds)
         registerOnWifiAndCell()
         replay()
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
+    }
+
+    /**
+     * The previous session's timer, past its delay when stop() cancelled it,
+     * settles after the next session's reset: that window stays open, and
+     * the new replay is still held back.
+     */
+    @Test
+    fun `a stale timer cannot close the next window`() {
+        registerOnWifiAndCell()
+        val stale = gate.window()
+        registerOnWifiAndCell()
+        gate.settle(stale)
+        replay()
+        assertEquals(0, rebinds)
+        gate.settle(gate.window())
+        assertEquals(0, rebinds)
     }
 
     /** A snapshot that could not be read leaves nothing to match: the replay rebinds once. */
@@ -166,7 +183,7 @@ class RebindGateTest {
     fun `with no snapshot the replay is paid once`() {
         gate.reset(emptyMap())
         replay()
-        gate.settle()
+        gate.settle(gate.window())
         assertEquals(1, rebinds)
     }
 }

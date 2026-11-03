@@ -133,10 +133,11 @@ class NetworkObserver(
         // No replay will come of a failed registration, nor any callback,
         // so no window to time.
         if (register(cm, cb)) {
+            val window = rebindGate.window()
             settleJob =
                 scope.launch {
                     delay(REPLAY_SETTLE_MS)
-                    rebindGate.settle()
+                    rebindGate.settle(window)
                 }
         }
     }
