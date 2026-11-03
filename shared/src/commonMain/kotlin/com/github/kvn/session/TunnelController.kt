@@ -298,7 +298,8 @@ class TunnelController(
         val plan = prepare(myGeneration, shareLink, dns, carriesIpv6, what) ?: return
 
         sessionLog.append(
-            "start requested for ${plan.named}:${plan.config.port} (ipv6: ${plan.ipv6Note(carriesIpv6)})",
+            "start requested for ${plan.named}:${plan.config.port} (ipv6: ${plan.ipv6Note(carriesIpv6)})" +
+                plan.homeNetworkNote?.let { ", $it" }.orEmpty(),
         )
         engineLock.withLock {
             // A stop() can be queued right behind this start() and win the

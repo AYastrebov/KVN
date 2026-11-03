@@ -89,7 +89,10 @@ class IosVpnController(
             val plan = TunnelPlan.of(parsed, dns, platformCarriesIpv6 = false)
             bridge.writeConfig(plan.yaml(), plan.dnsServers.joinToString(","))
             bridge.startTunnel()
-            log.i { "Tunnel start requested for ${plan.config.host}:${plan.config.port}" }
+            log.i {
+                "Tunnel start requested for ${plan.config.host}:${plan.config.port}" +
+                    plan.homeNetworkNote?.let { ", $it" }.orEmpty()
+            }
         } catch (e: Exception) {
             log.e(e) { "Failed to start tunnel" }
             _state.value = VpnState.Error("Failed to start: ${e.message}")

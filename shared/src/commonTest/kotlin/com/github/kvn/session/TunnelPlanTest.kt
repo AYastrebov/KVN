@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val BY_NAME = "vless://00000000-0000-0000-0000-000000000000@proxy.example:443?security=tls"
@@ -108,5 +109,15 @@ class TunnelPlanTest {
     @Test
     fun `a link that does not parse throws from parse and not later`() {
         assertFailsWith<IllegalArgumentException> { TunnelPlan.parse("not a share link") }
+    }
+
+    @Test
+    fun `the log names a home network when one is set`() {
+        val sstp = TunnelPlan.parse("sstp://u:p@203.0.113.9?home=192.168.1.0/24#n")
+        assertEquals(
+            "home network 192.168.1.0/24 through the tunnel",
+            TunnelPlan.of(sstp, cloudflare, platformCarriesIpv6 = true).homeNetworkNote,
+        )
+        assertNull(TunnelPlan.of(TunnelPlan.parse(BY_NAME), cloudflare, platformCarriesIpv6 = true).homeNetworkNote)
     }
 }
