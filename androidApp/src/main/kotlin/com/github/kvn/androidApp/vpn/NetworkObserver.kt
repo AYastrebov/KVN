@@ -24,9 +24,10 @@ import kotlinx.coroutines.launch
  *   cheap, safe from any thread, and rebinds a UDP tunnel's endpoint socket in
  *   place, which is the only way to recover a tunnel that has gone silent
  *   rather than errored. The one exception is the replay Android delivers on
- *   registration, held back by [RebindGate] for [REPLAY_SETTLE_MS]: it
+ *   registration: callbacks that only repeat the networks there just before
+ *   it are held back by [RebindGate] for [REPLAY_SETTLE_MS], since they
  *   rebound every new WireGuard-family session right after its first
- *   handshake and cost it 5 s.
+ *   handshake and cost it 5 s. A real change in that window is owed.
  * - [onRestartNeeded] fires debounced, and only on what [NetworkSelector]
  *   judges to be a real handover. Restarting tears down the TUN and every
  *   connection through it, so it is the fallback, not the first move.
@@ -44,14 +45,13 @@ class NetworkObserver(
 
     @Volatile private var settleJob: Job? = null
 
-    private val rebindGate = RebindGate(rebind = onNetworkChanged)
+    private val rebindGate = RebindGate<Network, LinkProperties>(rebind = onNetworkChanged)
 
     private val selector =
         NetworkSelector<Network>(
             onAdoptInitial = { net -> log.i { "First network seen: $net" } },
             onSwitch = { oldId, newId ->
                 log.i { "Switching $oldId → $newId; scheduling restart" }
-                rebindGate.onRealChange()
                 scheduleRestart()
             },
             onLost = { log.i { "No fallback available; waiting for next onAvailable" } },
@@ -68,19 +68,22 @@ class NetworkObserver(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     log.i { "Network available: $network" }
-                    rebindGate.onCallback { selector.onAvailable(network) }
+                    rebindGate.onAvailable(network)
+                    selector.onAvailable(network)
                 }
 
                 override fun onLost(network: Network) {
                     log.i { "Network lost: $network" }
-                    rebindGate.onLost { selector.onLost(network) }
+                    rebindGate.onLost(network)
+                    selector.onLost(network)
                 }
 
                 override fun onLinkPropertiesChanged(
                     network: Network,
                     props: LinkProperties,
                 ) {
-                    rebindGate.onCallback { selector.onLinkChanged(network) }
+                    rebindGate.onLinkChanged(network, props)
+                    selector.onLinkChanged(network)
                 }
             }
         val request =
@@ -89,7 +92,9 @@ class NetworkObserver(
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                 .build()
-        rebindGate.reset()
+        // Before registering, so the replay that registration triggers is
+        // judged against what was there, not against itself.
+        rebindGate.reset(snapshot(cm))
         runCatching {
             cm.registerNetworkCallback(request, cb)
             callback = cb
@@ -115,6 +120,27 @@ class NetworkObserver(
         selector.reset()
         log.i { "Network callback unregistered" }
     }
+
+    /**
+     * The networks a callback would be told about, with their link
+     * properties, read synchronously: what the registration replay will
+     * repeat. `allNetworks` is deprecated for listening, which the callback
+     * does; for a one-off snapshot it is the only synchronous source.
+     */
+    @Suppress("DEPRECATION")
+    private fun snapshot(cm: ConnectivityManager): Map<Network, LinkProperties?> =
+        runCatching {
+            cm.allNetworks
+                .filter { network ->
+                    cm.getNetworkCapabilities(network)?.let {
+                        it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                            it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    } == true
+                }.associateWith { cm.getLinkProperties(it) }
+        }.getOrElse {
+            log.w(it) { "Could not read the networks before registering; the replay will rebind once" }
+            emptyMap()
+        }
 
     private fun scheduleRestart() {
         restartJob?.cancel()
