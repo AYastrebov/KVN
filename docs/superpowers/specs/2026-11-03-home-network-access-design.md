@@ -178,9 +178,9 @@ Keenetic address (`PastedAddress`) leaves the setting alone. Strings through
   the router's own address as `/32` the router loads and the second device is
   blocked. The `/32` run is the negative check: the carve-out is exactly what
   was typed. Pages are identified by content, since the test machine's own
-  LAN may use the same subnet. OpenConnect to the Keenetic needs a
-  certificate pin until shoes#154 ships (its server sends the leaf without
-  the intermediate). No shoes change is needed for the feature itself: no
+  LAN may use the same subnet. OpenConnect to the Keenetic needed a
+  certificate pin on shoes 0.9.4 (its server sends the leaf without the
+  intermediate); from 0.9.5 it connects unpinned. No shoes change is needed for the feature itself: no
   shoes code filters private destinations, and rules match any CIDR list.
   Plan, Task 6.
 
