@@ -192,6 +192,7 @@
     <string name="quit_keep_tunnel">Afsluiten, tunnel behouden</string>
     <string name="quit_cancel">Annuleren</string>
     <string name="tray_uninstall">KVN verwijderen…</string>
+    <string name="menu_help">Help</string>
     <string name="helper_update_title">KVN-systeemhelper bijwerken</string>
     <string name="helper_update_body">Deze KVN bevat een nieuwere systeemhelper (%2$s) dan de geïnstalleerde (%1$s). Bijwerken vraagt om toestemming van een beheerder.</string>
     <string name="helper_update_body_connected">Deze KVN bevat een nieuwere systeemhelper (%2$s) dan de geïnstalleerde (%1$s). Bijwerken vraagt om toestemming van een beheerder, en de VPN wordt verbroken terwijl de helper herstart.</string>

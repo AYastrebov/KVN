@@ -192,6 +192,7 @@
     <string name="quit_keep_tunnel">Выйти, оставить туннель</string>
     <string name="quit_cancel">Отмена</string>
     <string name="tray_uninstall">Удалить KVN…</string>
+    <string name="menu_help">Справка</string>
     <string name="helper_update_title">Обновление системного помощника KVN</string>
     <string name="helper_update_body">В этой версии KVN есть более новый системный помощник (%2$s), чем установленный (%1$s). Для обновления нужно подтверждение администратора.</string>
     <string name="helper_update_body_connected">В этой версии KVN есть более новый системный помощник (%2$s), чем установленный (%1$s). Для обновления нужно подтверждение администратора, а VPN отключится, пока помощник перезапускается.</string>

@@ -192,6 +192,7 @@
     <string name="quit_keep_tunnel">Beenden, Tunnel behalten</string>
     <string name="quit_cancel">Abbrechen</string>
     <string name="tray_uninstall">KVN deinstallieren…</string>
+    <string name="menu_help">Hilfe</string>
     <string name="helper_update_title">KVN-Systemhelfer aktualisieren</string>
     <string name="helper_update_body">Dieses KVN bringt einen neueren Systemhelfer (%2$s) mit als den installierten (%1$s). Für die Aktualisierung ist eine Administratorfreigabe nötig.</string>
     <string name="helper_update_body_connected">Dieses KVN bringt einen neueren Systemhelfer (%2$s) mit als den installierten (%1$s). Für die Aktualisierung ist eine Administratorfreigabe nötig, und das VPN wird getrennt, während der Helfer neu startet.</string>

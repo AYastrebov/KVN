@@ -31,6 +31,7 @@ import com.github.kvn.desktopApp.daemon.reportInstallFailure
 import com.github.kvn.desktopApp.daemon.shouldLookForUpdate
 import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
+import com.github.kvn.desktopApp.tray.HelpMenu
 import com.github.kvn.desktopApp.tray.IndicatorAction
 import com.github.kvn.desktopApp.tray.StatusIndicatorHost
 import com.github.kvn.desktopApp.tray.macUninstallerFor
@@ -334,6 +335,8 @@ fun main() {
     val diagnostics = DesktopDiagnosticsLog(store)
     val appIcon = loadAppIcon()
 
+    val uninstaller = macUninstallerFor(osName)
+
     // The status indicator — see setUpIndicator for the choice it makes.
     val indicator =
         setUpIndicator(
@@ -342,7 +345,7 @@ fun main() {
             configStore,
             engineLog,
             scope,
-            uninstaller = macUninstallerFor(osName),
+            uninstaller = uninstaller,
         )
     instance.onActivation { indicator.controller.onAction(IndicatorAction.OPEN) }
 
@@ -359,6 +362,7 @@ fun main() {
             icon = appIcon,
         ) {
             window.minimumSize = Dimension(MIN_WIDTH_PX, MIN_HEIGHT_PX)
+            HelpMenu(offered = uninstaller != null) { indicator.controller.onAction(IndicatorAction.UNINSTALL) }
             LaunchedEffect(openRequests) {
                 if (openRequests > 0) {
                     // toFront() alone leaves a minimized frame minimized.

@@ -193,6 +193,7 @@
     <string name="quit_keep_tunnel">Quit, keep the tunnel</string>
     <string name="quit_cancel">Cancel</string>
     <string name="tray_uninstall">Uninstall KVN…</string>
+    <string name="menu_help">Help</string>
     <string name="helper_update_title">Update the KVN system helper</string>
     <string name="helper_update_body">This KVN brings a newer system helper (%2$s) than the one installed (%1$s). Updating it needs administrator approval.</string>
     <string name="helper_update_body_connected">This KVN brings a newer system helper (%2$s) than the one installed (%1$s). Updating it needs administrator approval, and the VPN is disconnected while the helper restarts.</string>
