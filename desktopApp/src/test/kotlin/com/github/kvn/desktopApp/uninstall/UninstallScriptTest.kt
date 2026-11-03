@@ -1,0 +1,235 @@
+package com.github.kvn.desktopApp.uninstall
+
+import org.junit.Assume.assumeTrue
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * `uninstall.sh` runs on a user's Mac once, as root, and deletes things. These
+ * run it here against a fake root and a fake home.
+ *
+ *  - **`KVN_ROOT`** is a temp directory every system path is prefixed with.
+ *  - **`HOME`** is another temp directory.
+ *  - **`launchctl`, `security`, `defaults`, `pkill`, `sudo`** are stubs on
+ *    `PATH` that append `name args` to a log, so nothing real is touched.
+ *  - **`shoesd`** is a stub that logs `shoesd uninstall` and removes the plist
+ *    and itself, as the real one does.
+ */
+class UninstallScriptTest {
+    private val dir: File = Files.createTempDirectory("kvn-uninstall").toFile()
+    private val root = dir.resolve("root").apply { mkdirs() }
+    private val home = dir.resolve("home").apply { mkdirs() }
+    private val bin = dir.resolve("bin").apply { mkdirs() }
+    private val log = dir.resolve("log")
+    private val script = File("packaging/macos/uninstall.sh").absoluteFile
+
+    private val plist = root.resolve("Library/LaunchDaemons/com.shoesproxy.daemon.plist")
+    private val binary = root.resolve("Library/PrivilegedHelperTools/shoesd")
+    private val runDir = root.resolve("var/run/shoesd")
+    private val logDir = root.resolve("var/log/shoesd")
+    private val dbDir = root.resolve("var/db/shoesd")
+
+    private val library = home.resolve("Library")
+    private val perUser =
+        listOf(
+            library.resolve("Application Support/KVN"),
+            home.resolve(".eu_anifantakis_ksafe"),
+            library.resolve("Preferences/com.github.kvn.desktopApp.plist"),
+            library.resolve("Saved Application State/com.github.kvn.desktopApp.savedState"),
+            library.resolve("Caches/com.github.kvn.desktopApp"),
+        )
+
+    init {
+        assumeTrue(File("/bin/sh").canExecute())
+        for (name in listOf("launchctl", "security", "defaults", "pkill", "sudo")) {
+            bin.resolve(name).apply {
+                writeText(
+                    "#!/bin/sh\necho \"$name \$*\" >> '${log.absolutePath}'\n" +
+                        "exit \${${name.uppercase()}_EXIT:-0}\n",
+                )
+                setExecutable(true)
+            }
+        }
+    }
+
+    @AfterTest
+    fun cleanUp() {
+        dir.deleteRecursively()
+    }
+
+    private fun seedSystem(withBinary: Boolean = true) {
+        plist.parentFile.mkdirs()
+        plist.writeText("plist")
+        if (withBinary) {
+            binary.parentFile.mkdirs()
+            binary.writeText(
+                "#!/bin/sh\necho \"shoesd \$*\" >> '${log.absolutePath}'\n" +
+                    "rm -f '${plist.absolutePath}' '${binary.absolutePath}'\n",
+            )
+            binary.setExecutable(true)
+        }
+        runDir.mkdirs()
+        runDir.resolve("shoesd.sock").writeText("")
+        logDir.mkdirs()
+        logDir.resolve("shoesd.log").writeText("log")
+        dbDir.mkdirs()
+    }
+
+    private fun seedUser() {
+        for (path in perUser) {
+            if (path.name.endsWith(".plist") || path.name.startsWith(".")) {
+                path.parentFile.mkdirs()
+                if (path.name.startsWith(".")) {
+                    path.mkdirs()
+                    path.resolve("k").writeText("x")
+                } else {
+                    path.writeText("x")
+                }
+            } else {
+                path.mkdirs()
+                path.resolve("k").writeText("x")
+            }
+        }
+    }
+
+    private class Result(
+        val code: Int,
+        val output: String,
+    )
+
+    private fun run(
+        vararg args: String,
+        env: Map<String, String> = emptyMap(),
+        stdin: String = "",
+        withRoot: Boolean = true,
+    ): Result {
+        val builder = ProcessBuilder(listOf("/bin/sh", script.path) + args)
+        builder.redirectErrorStream(true)
+        val e = builder.environment()
+        e["PATH"] = "${bin.absolutePath}:/usr/bin:/bin"
+        e["HOME"] = home.absolutePath
+        e.remove("KVN_ROOT")
+        e.remove("KVN_UID")
+        e.remove("SUDO_USER")
+        if (withRoot) e["KVN_ROOT"] = root.absolutePath
+        e.putAll(env)
+        val process = builder.start()
+        process.outputStream.use { it.write(stdin.toByteArray()) }
+        val output = process.inputStream.readBytes().decodeToString()
+        return Result(process.waitFor(), output)
+    }
+
+    private fun logLines(): List<String> = if (log.exists()) log.readLines() else emptyList()
+
+    @Test
+    fun systemModeRunsTheInstalledShoesdUninstallThenRemovesItsDirectories() {
+        seedSystem()
+        val r = run("--system")
+        assertEquals(0, r.code, r.output)
+        assertTrue("shoesd uninstall" in logLines())
+        for (f in listOf(plist, binary, runDir, logDir, dbDir)) assertFalse(f.exists(), f.path)
+    }
+
+    @Test
+    fun systemModeWithoutAnInstalledBinaryBootsOutAndRemovesThePlistItself() {
+        seedSystem(withBinary = false)
+        val r = run("--system")
+        assertEquals(0, r.code, r.output)
+        assertTrue("launchctl bootout system/com.shoesproxy.daemon" in logLines())
+        assertFalse(plist.exists())
+    }
+
+    @Test
+    fun aRemainingRevertRecordIsKeptAndReported() {
+        seedSystem()
+        dbDir.resolve("applied.json").writeText("{}")
+        val r = run("--system")
+        assertEquals(0, r.code, r.output)
+        assertTrue(dbDir.resolve("applied.json").exists())
+        assertTrue("applied.json" in r.output)
+        assertFalse(logDir.exists())
+    }
+
+    @Test
+    fun runningWithNothingInstalledSucceedsAndChangesNothing() {
+        assertEquals(0, run("--system").code)
+        assertEquals(0, run("--system").code)
+    }
+
+    @Test
+    fun userDataModeRemovesEveryPerUserPathAndTheKeychainItem() {
+        seedUser()
+        val r = run("--user-data", env = mapOf("SECURITY_EXIT" to "44"))
+        assertEquals(0, r.code, r.output)
+        for (f in perUser) assertFalse(f.exists(), f.path)
+        val lines = logLines()
+        assertTrue(
+            "security delete-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__" in lines,
+            lines.toString(),
+        )
+        assertTrue("defaults delete com.github.kvn.desktopApp" in lines, lines.toString())
+    }
+
+    @Test
+    fun userDataModeLeavesOtherFilesAlone() {
+        seedUser()
+        val other = library.resolve("Application Support/Other").apply { mkdirs() }
+        val pref = library.resolve("Preferences/com.example.plist").apply { writeText("x") }
+        assertEquals(0, run("--user-data").code)
+        assertTrue(other.exists())
+        assertTrue(pref.exists())
+    }
+
+    @Test
+    fun manualModeRefusesWithoutRoot() {
+        seedSystem()
+        seedUser()
+        val r = run(env = mapOf("KVN_UID" to "501"), withRoot = false)
+        assertEquals(1, r.code, r.output)
+        assertTrue("sudo sh" in r.output, r.output)
+        assertTrue(plist.exists() && binary.exists())
+        for (f in perUser) assertTrue(f.exists(), f.path)
+    }
+
+    @Test
+    fun manualModeWithNoAnswersKeepsDataAndApp() {
+        seedSystem()
+        seedUser()
+        val app = root.resolve("Applications/KVN.app").apply { mkdirs() }
+        val r = run(env = mapOf("SUDO_USER" to "tester"))
+        assertEquals(0, r.code, r.output)
+        assertFalse(plist.exists())
+        assertFalse(binary.exists())
+        for (f in perUser) assertTrue(f.exists(), f.path)
+        assertTrue(app.exists())
+    }
+
+    @Test
+    fun manualModeWithYesAnswersRemovesDataAsTheUserAndTheApp() {
+        seedSystem()
+        val app = root.resolve("Applications/KVN.app").apply { mkdirs() }
+        val r = run(env = mapOf("SUDO_USER" to "tester"), stdin = "y\ny\n")
+        assertEquals(0, r.code, r.output)
+        assertTrue(
+            "sudo -H -u tester /bin/sh ${script.path} --user-data" in logLines(),
+            logLines().toString(),
+        )
+        assertFalse(app.exists())
+    }
+
+    @Test
+    fun manualModeClosesARunningKvnFirst() {
+        seedSystem()
+        val r = run(env = mapOf("SUDO_USER" to "tester"))
+        assertEquals(0, r.code, r.output)
+        val lines = logLines()
+        val kill = lines.indexOf("pkill -x KVN")
+        val uninstall = lines.indexOf("shoesd uninstall")
+        assertTrue(kill >= 0 && uninstall > kill, lines.toString())
+    }
+}
