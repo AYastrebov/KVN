@@ -130,7 +130,11 @@ class AndroidTunnelEngine(
 
     override suspend fun start(plan: TunnelPlan) {
         sessions.start(
-            bringUp = { Session(plan, bringUp(plan)) },
+            bringUp = {
+                // Before the endpoint, so a network lost while it comes up is noticed.
+                networkObserver.prepare()
+                Session(plan, bringUp(plan))
+            },
             started = { _events.emit(EngineEvent.Running) },
         )
     }
