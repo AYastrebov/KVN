@@ -57,6 +57,22 @@ class ElevationTest {
     }
 
     @Test
+    fun aScriptPathWithSpacesAndAQuoteIsQuotedForBothLayers() {
+        val argv = listOf("/bin/sh", "/Users/a/My Apps/KVN's.app/Contents/app/resources/uninstall.sh", "--system")
+        val shell =
+            """'/bin/sh' '/Users/a/My Apps/KVN'\''s.app/Contents/app/resources/uninstall.sh' '--system'"""
+
+        val last = OsascriptElevation.commandFor(argv).last()
+
+        val prefix = "do shell script \""
+        val suffix = "\" with administrator privileges"
+        assertTrue(last.startsWith(prefix) && last.endsWith(suffix), last)
+        val literal = last.removePrefix(prefix).removeSuffix(suffix)
+        val unescaped = literal.replace("\\\"", "\"").replace("\\\\", "\\")
+        assertEquals(shell, unescaped)
+    }
+
+    @Test
     fun successIsNotDescribedAsAFailure() {
         assertNull(PkexecElevation.describe(RunOutcome.Exited(0)))
         assertNull(OsascriptElevation.describe(RunOutcome.Exited(0)))

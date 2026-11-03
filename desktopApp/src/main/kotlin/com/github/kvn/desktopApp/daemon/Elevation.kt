@@ -195,14 +195,21 @@ internal object OsascriptElevation : Elevation {
     override fun command(
         binary: String,
         action: DaemonAction,
-    ): List<String> {
-        val inner = "${shellQuote(binary)} ${action.verb}"
-        return listOf(
+    ): List<String> = elevate("${shellQuote(binary)} ${action.verb}")
+
+    /**
+     * `osascript` running [argv] as root. Every element is shell-quoted, the
+     * whole line is then AppleScript-quoted, so a path with spaces or a quote
+     * in it stays one argument at both layers.
+     */
+    fun commandFor(argv: List<String>): List<String> = elevate(argv.joinToString(" ") { shellQuote(it) })
+
+    private fun elevate(inner: String): List<String> =
+        listOf(
             "osascript",
             "-e",
             """do shell script "${appleScriptQuote(inner)}" with administrator privileges""",
         )
-    }
 
     override fun manualCommand(
         binary: String,
