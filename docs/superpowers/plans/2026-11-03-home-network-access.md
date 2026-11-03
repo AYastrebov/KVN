@@ -10,6 +10,10 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-03-home-network-access-design.md`
 
+**Base:** this branch was cut from `cb9ce60`. Rebase it on `master` before Task 1, and onto #64 (proxies drop IPv6) if that has not merged yet: #64 changes `ShoesConfigGenerator`, `TunnelPlan`, `ShoesConfigGeneratorTest` and `TunnelPlanTest`, the files Task 3 edits, and its tests show how to check a rule line rather than a bare CIDR.
+
+**shoes:** no change needed. No shoes code filters private destinations (checked in `src/sstp`, `src/openconnect`, `src/tun`, `src/client_proxy_selector.rs` at v0.9.4), and rules match any CIDR list. shoes ≥ 0.9.3 resets a blocked SYN, which makes Task 6's run 2 fail fast; shoes#154 removes the OpenConnect pin Task 6 needs today.
+
 ## Global Constraints
 
 - Only `SstpConfig` and `OpenConnectConfig` get the field; no other protocol, form or link changes.
@@ -19,7 +23,9 @@
 - A config without a home network generates YAML byte-identical to today's.
 - User-visible strings through `Res.string`, in `values`, `values-de`, `values-nl`, `values-ru`.
 - Backtick test names: no commas. This codebase names tests in camelCase; follow it.
-- Format per module only: `./gradlew :shared:ktlintFormat`, `./gradlew :sharedUI:ktlintFormat`.
+- Fix style findings by hand. Do not run `ktlintFormat`, not even per module: on 2026-11-02 a per-module run rewrote 11 files nobody had touched. If it is ever run, `git checkout` every file outside the change.
+- Run Gradle checks and `git commit` (the pre-commit hook runs the gate) under JDK 17: detekt fails on a newer JDK with a bare version string as its message (`docs/static-analysis.md`).
+- A test that checks a rule's absence matches the rule line (`- "192.168.0.0/16"` inside the block list), never a bare CIDR string: a WireGuard `allowed_ips` or a v6 list can name the same CIDR legitimately.
 - Done = `:shared:allTests`, `:sharedUI:build`, `:sharedUI:desktopTest`, and both gate invocations pass (`./gradlew ktlintCheck detekt && ./gradlew -p build-logic ktlintCheck detekt`).
 
 ## Review Focus
@@ -102,7 +108,7 @@ Also add a coverage property test `carveOutCoversEverythingElse`: for home netwo
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `./gradlew :shared:jvmTest --tests 'com.github.kvn.engine.HomeNetworkTest'` (use the module's JVM test task name if it differs: `./gradlew :shared:tasks --all | grep -i test`)
+Run: `./gradlew :shared:desktopTest --tests 'com.github.kvn.engine.HomeNetworkTest'` (`shared`'s JVM target is `desktop`; there is no `jvmTest`)
 Expected: FAIL, `HomeNetwork` unresolved.
 
 - [ ] **Step 3: Implement `HomeNetwork`**
@@ -145,11 +151,11 @@ git commit -m "feat: HomeNetwork, a private IPv4 subnet the block rules can carv
 }
 ```
 
-- [ ] **Step 2: Run to verify they fail** — `./gradlew :shared:jvmTest --tests '*SstpConfigTest' --tests '*OpenConnectConfigTest'`. Expected: FAIL, `homeNetwork` unresolved.
+- [ ] **Step 2: Run to verify they fail** — `./gradlew :shared:desktopTest --tests '*SstpConfigTest' --tests '*OpenConnectConfigTest'`. Expected: FAIL, `homeNetwork` unresolved.
 
 - [ ] **Step 3: Add the field and read `home`** in both parsers via `HomeNetwork.parse`; an empty `home=` is treated as absent. Update both KDoc link shapes to end `…&home=#name`.
 
-- [ ] **Step 4: Run to verify they pass**, plus the whole engine suite: `./gradlew :shared:jvmTest`. Expected: PASS.
+- [ ] **Step 4: Run to verify they pass**, plus the whole suite: `./gradlew :shared:desktopTest`. Expected: PASS.
 
 - [ ] **Step 5: Commit** — `git commit -m "feat: SSTP and OpenConnect carry a home network, as home= in their links"`
 
@@ -172,9 +178,11 @@ git commit -m "feat: HomeNetwork, a private IPv4 subnet the block rules can carv
 @Test fun aHomeNetworkIsCarvedOutOfTheBlockRule() {
     val yaml = ShoesConfigGenerator.generate(SstpConfig("u", "p", "h.example", homeNetwork = HomeNetwork.parse("192.168.1.0/24")), tunFd = 3)
     val block = yaml.substringAfter("  rules:").substringBefore("action: block")
-    assertFalse("\"192.168.0.0/16\"" in block)
-    assertTrue("\"192.168.0.0/24\"" in block && "\"192.168.128.0/17\"" in block)
-    assertFalse("/0\"" in yaml.substringBefore("::/0") .substringAfter("  rules:"))   // no /0 before the trailing v6 drop
+    assertFalse("- \"192.168.0.0/16\"" in block, block)
+    assertTrue("- \"192.168.0.0/24\"" in block && "- \"192.168.128.0/17\"" in block, block)
+    // Only the trailing v6 drop may be a /0, and it must come last.
+    assertEquals(listOf("::/0"), Regex("\"([0-9a-f.:]+/0)\"").findAll(yaml).map { it.groupValues[1] }.toList())
+    assertTrue(yaml.trimEnd().endsWith("action: block"), yaml)
     assertEquals(1, Regex("client_chain:").findAll(yaml).count())
 }
 @Test fun withoutAHomeNetworkTheYamlIsUnchanged() {
@@ -187,13 +195,20 @@ git commit -m "feat: HomeNetwork, a private IPv4 subnet the block rules can carv
 
 Add the OpenConnect twin of the first test with `172.20.5.0/24` (asserts `"172.16.0.0/12"` gone, `"192.168.0.0/16"` still present). In the `TunnelPlan` test: `homeNetworkNote` is `"home network 192.168.1.0/24 through the tunnel"` for such a config and `null` for a VLESS one.
 
-- [ ] **Step 2: Run to verify they fail** — `./gradlew :shared:jvmTest --tests '*ShoesConfigGeneratorTest' --tests '*TunnelPlanTest'`.
+- [ ] **Step 2: Run to verify they fail** — `./gradlew :shared:desktopTest --tests '*ShoesConfigGeneratorTest' --tests '*TunnelPlanTest'`.
 
 - [ ] **Step 3: Implement**: at line 86, pass `config.homeNetwork?.carveOut(list) ?: list` for the block list (both the v4-only and the carried-v6 list). Add `homeNetworkNote` to `TunnelPlan`, and append `, ${it}` to the start log at `TunnelController.kt:300` when it is non-null. If `IosVpnController` logs its own start line, append it there too.
 
 - [ ] **Step 4: Run to verify they pass**, then `./gradlew :shared:allTests` (iOS targets included). Expected: PASS.
 
-- [ ] **Step 5: Check the new shape with shoes 0.9.4**: write the YAML from the first test (fd `0`) to a scratch file and run `desktopApp/daemon/macos/shoesd check <file>` (fetch it with `./gradlew downloadShoesDaemon` if absent; if `check` is not that binary's subcommand, use the `shoes` CLI as `docs/shoes-engine.md` describes). Expected: accepted. Record the command and result in the commit message body.
+- [ ] **Step 5: Check the new shape with shoes 0.9.4.** `check` is a subcommand of the `shoes` CLI, not of `shoesd` (which has no dry run). Fetch the CLI from the pinned release into the scratchpad, never the repo:
+
+```bash
+gh release download v0.9.4 -R AYastrebov/shoes -p shoes-linux-x86_64.tar.gz -D "$SCRATCH/shoes-cli"
+tar -xzf "$SCRATCH/shoes-cli/shoes-linux-x86_64.tar.gz" -C "$SCRATCH/shoes-cli"
+```
+
+Write the YAML the first test generates (fd `0`, fake credentials) for SSTP and for OpenConnect to scratch files and run `"$SCRATCH/shoes-cli/shoes" check <file>`. Expected: `config parsed successfully`, exit 0 (a refused config exits 1 and names the field; checked 2026-11-03). As a control, add a field shoes does not know and confirm exit 1. Record the commands and results in the commit message body.
 
 - [ ] **Step 6: Commit** — `git commit -m "feat: carve an SSTP or OpenConnect home network out of the private-range block"`
 
@@ -253,4 +268,32 @@ Each comment is the test's assertion; use the existing helpers in these test fil
 - [ ] **Step 3: Run the gate** — `./gradlew ktlintCheck detekt && ./gradlew -p build-logic ktlintCheck detekt`. Expected: BUILD SUCCESSFUL. Fix findings at their cause (see `docs/static-analysis.md`); no baseline regeneration.
 - [ ] **Step 4: Commit** — `git commit -m "docs: the home network exception to the private-range rules"`
 
-Not verifiable here, to say at hand-off: iOS in Xcode, a real device, and a live session to a Keenetic (`192.168.1.1` loads, another home device answers, another private range still blocked).
+---
+
+### Task 6: Live check against the Keenetic's SSTP and OpenConnect servers
+
+The user's Keenetic runs both servers. Its address, logins, camouflage secrets, LAN subnet and device addresses come from the chat and live only in owner-only scratch files (`umask 077`): never in the repo, a commit, a PR, a doc or memory, and never printed. Build the links locally (`sstp://…` and `openconnect://…`, with `home=`), push each to the emulator's `Download` folder, import it with **Add Server → Import from File**, then delete it on the device and `shred -u` it here. Neither scheme is registered for intents, by design.
+
+**Preconditions:**
+- "NAT for clients" is on for both servers on the router. Keenetic ships OpenConnect with it off; without it the session has no Internet, which is a router setting, not this feature.
+- OpenConnect needs the server's certificate pin until shoes#154 (preloaded intermediates) is released and pinned here: the router's OpenConnect server sends its Let's Encrypt leaf without YR1, and webpki refuses it with `UnknownIssuer`. Compute the pin from the leaf the server sends: `openssl s_client -connect <host>:443 -servername <host> </dev/null | openssl x509 -outform der | sha256sum`.
+- The router's LAN subnet and two targets on it: the router's own web UI, and a second device with a port that answers (a NAS, a printer's page). Identify each page by its **content**, not by the fact that something answered: this workstation's own LAN may use the same subnet (OpenWrt also defaults to `192.168.1.1`), and the emulator's traffic leaves through the host, so a page that loads with the VPN off came from here, not from the Keenetic. Load both targets once with the VPN off and note what answers.
+
+**Runs** (Android emulator, Chrome), for SSTP and for OpenConnect:
+
+| Run | Home network | Router UI | Second home device | Internet |
+| --- | --- | --- | --- | --- |
+| 0 | off | blocked: today's behaviour, the testers' report | blocked | loads, exit is the router |
+| 1 | the router's `/24` | loads, Keenetic content | loads | loads |
+| 2 | the router's address as `/32` | loads | **blocked**, and fast (shoes ≥ 0.9.3 resets a blocked SYN) | loads |
+
+Run 2 is the negative check: it shows the carve-out is exactly the subnet typed, not the whole private range. For each run, note the home-network line in the session log (`adb logcat | rg KVN`, Task 3's `homeNetworkNote`).
+
+- [ ] **Step 1:** Build the SSTP link in scratch, import it, and do run 0. Expected: router blocked, Internet loads.
+- [ ] **Step 2:** Runs 1 and 2 on SSTP, editing the server through the form (the switch and the field): this also exercises Task 4 on a device. Expected: as in the table.
+- [ ] **Step 3:** Runs 0, 1 and 2 on OpenConnect, with the pin. Expected: as in the table.
+- [ ] **Step 4:** Same-subnet behaviour. If this workstation's LAN uses the router's subnet, run 1 shows which side wins on the emulator: with the VPN on, Android is expected to send the subnet into the tunnel. Record what happened; the help text must match it.
+- [ ] **Step 5 (optional):** The Linux desktop app with an installed shoesd ≥ 0.9.3, run 1 on SSTP. Expected: the router UI loads, unless this workstation's own LAN is the same subnet, in which case its connected route wins (documented behaviour).
+- [ ] **Step 6:** Clean up: shred the scratch links, delete the imported test servers if the user wants, and report the table filled in.
+
+Not verifiable here, to say at hand-off: iOS in Xcode, a physical phone, and an Android device on a Wi-Fi network that uses the home subnet.
