@@ -168,6 +168,9 @@ servers and settings" ticked by default and Cancel as the default button.
 | `netstat -rn \| diff - /tmp/routes-before.txt` | no difference | |
 | `scutil --dns \| diff - /tmp/dns-before.txt` | no difference | |
 | the final message | "KVN was uninstalled." (or the Trash message if the move failed) | |
+| after OK on the final dialog: `pgrep -lx KVN` | prints nothing (KVN trashed its own bundle while running, then exited) | |
+| "KVN quit unexpectedly" dialog | none | |
+| new `KVN*` file in `~/Library/Logs/DiagnosticReports` (`ls -t ~/Library/Logs/DiagnosticReports \| head`) | none | |
 
 ## 6. Reinstall, then Uninstall KVN… from the tray with "keep" unticked
 
@@ -186,6 +189,9 @@ security find-generic-password -s eu.anifantakis.ksafe.shared    # must fail
 | Keychain item | gone (`security find-generic-password` fails) | |
 | system paths | gone, as in check 5 | |
 | `KVN.app` | record whether it went to the Trash | |
+| after OK on the final dialog: `pgrep -lx KVN` | prints nothing (KVN trashed its own bundle while running, then exited) | |
+| "KVN quit unexpectedly" dialog | none | |
+| new `KVN*` file in `~/Library/Logs/DiagnosticReports` (`ls -t ~/Library/Logs/DiagnosticReports \| head`) | none | |
 
 ## 7. Reinstall, drag `KVN.app` to the Trash, run `uninstall.sh`
 

@@ -451,6 +451,11 @@ at the first failure:
    writable) the dialog says to drag it to the Trash.
 4. The final dialog, and KVN quits.
 
+KVN trashes its own bundle with `Desktop.moveToTrash` while still running (no
+Finder or permission prompt), then shows the final dialog and exits. That
+departs from the design's "temp script waits for the PID"; if the live run
+shows a crash or a hang at exit, the fallback is that temp-script pattern.
+
 `uninstall.sh` has three modes. `--system` runs as root: the installed
 `shoesd uninstall` if present, then `launchctl bootout
 system/com.shoesproxy.daemon`, and it removes the plist, the binary,
@@ -469,10 +474,12 @@ strand them. The script keeps it and prints a warning.
 **KSafe caveat.** Unticking "keep" removes `~/.eu_anifantakis_ksafe` and the
 Keychain item `eu.anifantakis.ksafe.shared` (account `__ksafe_master__`), plus
 `~/Library/Application Support/KVN`, the Java preferences
-(`defaults delete com.github.kvn.desktopApp`), saved state and caches. The KSafe
-paths are KSafe's defaults, not KVN-specific: any other JVM app that uses
-KSafe with its defaults shares them, and unticking "keep" deletes that app's
-data as well.
+(`defaults delete com.github.kvn.desktopApp`), saved state and caches. Precisely, that
+is the whole `~/.eu_anifantakis_ksafe` directory and the
+`eu.anifantakis.ksafe.shared` Keychain item: KSafe's default location, shared
+by any JVM app that uses KSafe's default directory, whatever store name it
+uses, so unticking "keep" deletes that app's data as well. Follow-up: give
+KVN's KSafe its own location, with a migration.
 
 Unverified by a live run until the owner has done the macOS checks in
 `docs/superpowers/specs/2026-11-03-macos-distribution-design.md` (G5).

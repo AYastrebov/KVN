@@ -147,7 +147,10 @@ Compose hands jpackage and the app's `CFBundleShortVersionString` the same
 value, with no way to set the plist key apart from it (`infoPlist`'s extra
 keys would only add a second one). So while `kvn` is `0.x` the macOS app and
 its dmg say `1.MINOR.PATCH`; from `1.0.0` on they carry the version as it is.
-The in-app label still reads `0.4.0 (385)`.
+The in-app label still reads `0.4.0 (385)`. This means 0.9.x ships to macOS
+as 1.9.x, so the first real 1.0.0 would rank lower there; nothing on macOS
+compares versions today, but revisit the mapping when 1.0.0 ships or an
+updater is added.
 
 The values come from the `com.github.kvn.version` plugin in `build-logic`,
 applied to the root, `sharedUI`, `androidApp` and `desktopApp`; `sharedUI`

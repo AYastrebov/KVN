@@ -417,6 +417,8 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 | Desktop (Linux) | Carries traffic: verified against a live VLESS + REALITY tunnel on Fedora 44, 2026-10-23 (`LiveTunnelTest`); install via the app's dialog and adoption on relaunch not yet watched |
 | Desktop (Windows) | Carries traffic: verified against a live AmneziaWG tunnel on Windows 11, 2026-10-25 (`LiveTunnelTest`); installed through the app's UAC dialog, adoption and crash recovery observed; IPv6 dropped as a blackhole, not a refusal |
 
-"Built and packaged" is not "works". On macOS the desktop daemon has never
-carried traffic, so its route and DNS handling, and its route monitor, are
-unexercised there; Linux and Windows are the platforms where it has.
+"Built and packaged" is not "works". On macOS the desktop daemon carried
+traffic in `LiveTunnelTest` (2026-10-26, DNS re-run 2026-10-27), but crash
+recovery under launchd, adoption on relaunch, the route monitor and a connect
+from the app's own UI were not run there; Linux and Windows are the platforms
+where more of that has been observed.
