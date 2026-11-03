@@ -126,4 +126,19 @@ class HomeNetworkFormTest {
             assertEquals("1234.name.keenetic.pro", state.address, "$protocol")
         }
     }
+
+    /** The field says which rule a value breaks, so a red field is never left unexplained. */
+    @Test
+    fun theFieldNamesTheRuleARefusedValueBreaks() {
+        val state = state(FormProtocol.OPENCONNECT).apply { switchHomeNetwork(true) }
+        state.homeNetwork = "10.0.0.0/24"
+        assertEquals(HomeNetwork.Refusal.TUNNEL_OVERLAP, state.toInput().homeNetworkRefusal())
+        state.homeNetwork = "172.16.0.0/12"
+        assertEquals(HomeNetwork.Refusal.TOO_WIDE, state.toInput().homeNetworkRefusal())
+        state.homeNetwork = "192.168.7.0/24"
+        assertNull(state.toInput().homeNetworkRefusal())
+        state.homeNetwork = "10.0.0.0/24"
+        state.switchHomeNetwork(false)
+        assertNull(state.toInput().homeNetworkRefusal(), "nothing is refused while the switch is off")
+    }
 }

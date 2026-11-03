@@ -52,24 +52,42 @@ class HomeNetwork private constructor(
 
         private const val WIDEST_PREFIX = 16
 
-        private const val NOT_A_SUBNET = "Home network must be an IPv4 subnet such as 192.168.1.0/24"
-        private const val NOT_PRIVATE = "Home network must lie inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16"
-        private const val TOO_WIDE = "Home network must be no wider than /16"
-        private const val TUNNEL_OVERLAP = "Home network must not overlap 10.0.0.0/24, the tunnel's own addresses"
-
         private val PRIVATE_RANGES = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16").map(Cidr::parse)
         private val TUNNEL_SUBNET = Cidr.parse("10.0.0.0/24")
 
-        /** The value for [text], or a throw with the message the form and the link parser show. */
-        fun parse(text: String): HomeNetwork {
-            val cidr = Cidr.parseOrNull(text.trim()) ?: throw IllegalArgumentException(NOT_A_SUBNET)
-            require(PRIVATE_RANGES.any { it.containsAll(cidr) }) { NOT_PRIVATE }
-            require(cidr.prefix >= WIDEST_PREFIX) { TOO_WIDE }
-            require(!cidr.overlaps(TUNNEL_SUBNET)) { TUNNEL_OVERLAP }
-            return HomeNetwork(cidr)
+        /**
+         * Which rule [text] breaks, checked in this order, or null when it is
+         * a home network. The form words the refusal in the user's language
+         * from this; [parse] throws [Refusal.message] for logs and links.
+         */
+        fun refusalOf(text: String): Refusal? {
+            val cidr = Cidr.parseOrNull(text.trim())
+            return when {
+                cidr == null -> Refusal.NOT_A_SUBNET
+                PRIVATE_RANGES.none { it.containsAll(cidr) } -> Refusal.NOT_PRIVATE
+                cidr.prefix < WIDEST_PREFIX -> Refusal.TOO_WIDE
+                cidr.overlaps(TUNNEL_SUBNET) -> Refusal.TUNNEL_OVERLAP
+                else -> null
+            }
         }
 
-        fun parseOrNull(text: String): HomeNetwork? = runCatching { parse(text) }.getOrNull()
+        /** The value for [text], or a throw with its [Refusal]'s English message. */
+        fun parse(text: String): HomeNetwork {
+            refusalOf(text)?.let { throw IllegalArgumentException(it.message) }
+            return HomeNetwork(Cidr.parse(text.trim()))
+        }
+
+        fun parseOrNull(text: String): HomeNetwork? = if (refusalOf(text) == null) parse(text) else null
+    }
+
+    /** The rule a typed value breaks, with the English message links and logs carry. */
+    enum class Refusal(
+        val message: String,
+    ) {
+        NOT_A_SUBNET("Home network must be an IPv4 subnet such as 192.168.1.0/24"),
+        NOT_PRIVATE("Home network must lie inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16"),
+        TOO_WIDE("Home network must be no wider than /16"),
+        TUNNEL_OVERLAP("Home network must not overlap 10.0.0.0/24, the tunnel's own addresses"),
     }
 }
 

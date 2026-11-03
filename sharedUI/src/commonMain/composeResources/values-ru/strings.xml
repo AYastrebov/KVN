@@ -93,6 +93,11 @@
     <string name="home_network_label">Домашняя сеть</string>
     <string name="home_network_hint">Подсеть</string>
     <string name="home_network_supporting">Доступ к этой подсети — роутеру и устройствам дома — через этот сервер. В сети с той же подсетью iOS и компьютер обращаются к локальной сети, а Android — через сервер.</string>
+    <string name="home_network_accepted">Частная подсеть IPv4, /16 или уже: внутри 10.0.0.0/8, 172.16.0.0/12 или 192.168.0.0/16.</string>
+    <string name="home_network_not_a_subnet">Введите подсеть IPv4, например 192.168.1.0/24.</string>
+    <string name="home_network_not_private">Подсеть должна лежать внутри 10.0.0.0/8, 172.16.0.0/12 или 192.168.0.0/16.</string>
+    <string name="home_network_too_wide">Слишком широкая: используйте /16 или уже.</string>
+    <string name="home_network_tunnel_overlap">Пересекается с 10.0.0.0/24 — эти адреса занимает сам туннель.</string>
     <string name="pap_label">Разрешить PAP</string>
     <string name="pap_supporting">Только если сервер не предлагает ничего другого: PAP передаёт пароль внутри TLS без хеширования.</string>
     <string name="not_editable_title">Этот сервер нельзя изменить здесь</string>
