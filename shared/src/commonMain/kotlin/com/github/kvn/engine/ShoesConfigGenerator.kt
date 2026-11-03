@@ -83,7 +83,12 @@ object ShoesConfigGenerator {
             }
             appendLine("  rules:")
 
-            appendMaskRule(if (carryIpv6) PRIVATE_CIDRS + IPV6_LOCAL_CIDRS else PRIVATE_CIDRS, action = "block")
+            // A home network set on an SSTP or OpenConnect server is carved
+            // out of this list and so falls through to the allow rule below:
+            // one rule order, one client_chain, no new mask shape. Nothing
+            // else is ever removed from it (HomeNetwork, AGENTS.md).
+            val blocked = if (carryIpv6) PRIVATE_CIDRS + IPV6_LOCAL_CIDRS else PRIVATE_CIDRS
+            appendMaskRule(config.homeNetwork?.carveOut(blocked) ?: blocked, action = "block")
 
             // All of IPv4, as two halves, never as `0.0.0.0/0`. In shoes a
             // zero-length prefix is special: `AddressMask::from` makes both
@@ -551,3 +556,18 @@ private val ESCAPED_CODE_POINTS = setOf('\u007f', '\u0085', '\u2028', '\u2029')
 
 private const val HEX_RADIX = 16
 private const val UNICODE_ESCAPE_WIDTH = 4
+
+/**
+ * The home network a server carries: SSTP and OpenConnect hold one when the
+ * user set it; no other protocol can. Exhaustive on purpose, so a protocol
+ * added to [ServerConfig] must say which side it is on.
+ */
+val ServerConfig.homeNetwork: HomeNetwork?
+    get() =
+        when (this) {
+            is SstpConfig -> homeNetwork
+            is OpenConnectConfig -> homeNetwork
+            is VlessConfig, is Hysteria2Config, is ShadowsocksConfig, is NaiveProxyConfig, is MieruConfig,
+            is WireGuardConfig, is AmneziaWgConfig,
+            -> null
+        }
