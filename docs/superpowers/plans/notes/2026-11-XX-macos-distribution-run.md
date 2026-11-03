@@ -65,7 +65,7 @@ done
 security find-generic-password -s eu.anifantakis.ksafe.shared -a __ksafe_master__ >/dev/null 2>&1 \
   && echo "E  Keychain eu.anifantakis.ksafe.shared / __ksafe_master__" \
   || echo "-  Keychain eu.anifantakis.ksafe.shared / __ksafe_master__"
-launchctl print system/com.shoesproxy.daemon >/dev/null 2>&1 && echo "E  launchd job" || echo "-  launchd job"
+sudo launchctl print system/com.shoesproxy.daemon >/dev/null 2>&1 && echo "E  launchd job" || echo "-  launchd job"
 pgrep -lx KVN; pgrep -lx shoesd
 ```
 
@@ -105,20 +105,20 @@ Open the dmg, drag KVN to Applications, and follow `Read me first.txt`.
 | System Settings, Privacy & Security, Open Anyway | the button is there for KVN on macOS 27; the second open then works | |
 | the `xattr -dr com.apple.quarantine /Applications/KVN.app` line, on a fresh copy | KVN opens with no refusal (record whether Open Anyway or this line was used, and try the other on a second quarantined copy) | |
 | first launch | the helper install is offered, then the administrator prompt | |
-| `launchctl print system/com.shoesproxy.daemon` | the job exists, state running, a pid | |
+| `sudo launchctl print system/com.shoesproxy.daemon` | the job exists, state running, a pid | |
 | paths block | plist, `/Library/PrivilegedHelperTools/shoesd`, `/var/run/shoesd`, `/var/log/shoesd` exist | |
-| `/var/run/shoesd` and the socket | `root:admin 0750` and `0660` (`ls -ld /var/run/shoesd; ls -l /var/run/shoesd`) | |
+| `/var/run/shoesd` and the socket | exist and are root-owned (`ls -ld /var/run/shoesd; ls -l /var/run/shoesd`); record the modes | |
 
 ## 2. Crash recovery
 
 Connect in the app, note the pid and the routes, then:
 
 ```bash
-launchctl print system/com.shoesproxy.daemon | grep -E 'pid|state'
+sudo launchctl print system/com.shoesproxy.daemon | grep -E 'pid|state'
 sudo kill -9 $(pgrep -x shoesd)
 sleep 5
-launchctl print system/com.shoesproxy.daemon | grep -E 'pid|state'
-netstat -rn | diff - /tmp/routes-before.txt
+sudo launchctl print system/com.shoesproxy.daemon | grep -E 'pid|state'
+netstat -rn | diff - /tmp/routes-before.txt   # only route entries matter; Expire and timing columns differ
 scutil --dns | diff - /tmp/dns-before.txt
 ls -l /var/db/shoesd/applied.json
 ```
@@ -164,7 +164,7 @@ servers and settings" ticked by default and Cancel as the default button.
 | paths block afterwards | none of the system paths exist (a leftover `/var/db/shoesd/applied.json` with its directory is allowed only if the session was not clean: say so); `/Applications/KVN.app` gone | |
 | `KVN.app` | in the Trash | |
 | `~/Library/Application Support/KVN` | remains | |
-| `launchctl print system/com.shoesproxy.daemon` | fails (no job) | |
+| `sudo launchctl print system/com.shoesproxy.daemon` | fails (no job) | |
 | `netstat -rn \| diff - /tmp/routes-before.txt` | no difference | |
 | `scutil --dns \| diff - /tmp/dns-before.txt` | no difference | |
 | the final message | "KVN was uninstalled." (or the Trash message if the move failed) | |
@@ -185,11 +185,12 @@ security find-generic-password -s eu.anifantakis.ksafe.shared    # must fail
 | every per-user path afterwards | gone: Application Support/KVN, `~/.eu_anifantakis_ksafe`, the preferences plist, saved state, caches | |
 | Keychain item | gone (`security find-generic-password` fails) | |
 | system paths | gone, as in check 5 | |
+| `KVN.app` | record whether it went to the Trash | |
 
 ## 7. Reinstall, drag `KVN.app` to the Trash, run `uninstall.sh`
 
 ```bash
-sudo sh /Volumes/KVN/uninstall.sh
+sudo sh /Volumes/KVN/uninstall.sh; echo $?
 ```
 
 Run it twice: answer `y` to "Also delete ... servers and settings?" once, `N`
@@ -201,7 +202,7 @@ the other time (reinstall in between).
 | answer `y` | the per-user paths and the Keychain item are gone | |
 | answer `N` | the per-user paths remain | |
 | exit code (`echo $?`) | 0 | |
-| run without sudo | "This needs administrator rights." and exit 1 | |
+| run without sudo: `sh /Volumes/KVN/uninstall.sh; echo $?` | "This needs administrator rights." and exit 1 | |
 
 ## 8. Uninstall from the mounted dmg
 
@@ -238,10 +239,15 @@ it), accept the helper install, then Uninstall KVN… from the tray.
 The process name is `KVN`.
 
 ```bash
-pgrep -lx KVN                      # before: a pid
-sudo sh /Volumes/KVN/uninstall.sh  # answer N to everything
-pgrep -lx KVN                      # after: nothing
+pgrep -lx KVN                                   # before: a pid
+sudo sh /Volumes/KVN/uninstall.sh; echo $?      # answer N to everything
+pgrep -lx KVN                                   # after: nothing
 ```
+
+Manual mode always removes the daemon: `pkill -x KVN` runs first, then the
+system part. The `N` answers only skip the user data and the app. So this
+check leaves the Mac without the helper; open KVN again (and accept the helper
+install) before any later check that needs it. Run it last, or reinstall after.
 
 | | Expected | Result |
 |---|---|---|
@@ -258,7 +264,7 @@ administrator prompt press Cancel.
 | paths block | identical to before: nothing removed, the job still runs | |
 | `KVN.app` | not in the Trash | |
 | the app | stays open | |
-| the message | says the uninstall was cancelled (record the exact wording; if it says "could not be uninstalled" instead, that is a defect or a wording gap) | |
+| the message | "KVN could not be uninstalled. Nothing was moved to the Trash." with the detail "Removal was cancelled." | |
 | the VPN | if it was connected, record whether it was disconnected | |
 
 ## Verdict
