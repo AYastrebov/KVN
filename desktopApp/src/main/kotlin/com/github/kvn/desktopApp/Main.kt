@@ -33,6 +33,7 @@ import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.diagnostics.DesktopDiagnosticsLog
 import com.github.kvn.desktopApp.tray.IndicatorAction
 import com.github.kvn.desktopApp.tray.StatusIndicatorHost
+import com.github.kvn.desktopApp.tray.macUninstallerFor
 import com.github.kvn.desktopApp.tray.setUpIndicator
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.EngineLog
@@ -341,7 +342,7 @@ fun main() {
             configStore,
             engineLog,
             scope,
-            helperRemovable = engine is ShoesDaemonEngine && DaemonPaths.bundledBinary() != null,
+            uninstaller = macUninstallerFor(osName),
         )
     instance.onActivation { indicator.controller.onAction(IndicatorAction.OPEN) }
 

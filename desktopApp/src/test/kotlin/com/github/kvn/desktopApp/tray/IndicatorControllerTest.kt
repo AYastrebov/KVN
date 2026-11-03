@@ -1,5 +1,6 @@
 package com.github.kvn.desktopApp.tray
 
+import com.github.kvn.desktopApp.uninstall.UninstallChoice
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
@@ -36,7 +37,18 @@ private val announcementStrings =
 private val quitStrings = QuitStrings("Quit", "body", "body uncertain", "Disconnect and quit", "Keep", "Cancel")
 
 private val uninstallStrings =
-    UninstallStrings("Remove", "body", "body connected", "Remove and quit", "Cancel", "done", "failed")
+    UninstallStrings(
+        "Uninstall",
+        "body",
+        "no helper",
+        "disconnect first",
+        "keep",
+        "Uninstall",
+        "Cancel",
+        "done",
+        "trash",
+        "failed",
+    )
 
 private val server = SavedConfig(id = "one", displayName = "Berlin", shareLink = "vless://u@h:443#Berlin")
 
@@ -100,8 +112,11 @@ class IndicatorControllerTest {
     private var quitChoice = QuitChoice.CANCEL
     private val prompts = mutableListOf<Boolean>()
     private var exits = 0
-    private var uninstallAnswer = false
-    private val uninstallPrompts = mutableListOf<Boolean>()
+    private var uninstallAnswer: UninstallChoice? = null
+    private val uninstallPrompts = mutableListOf<Pair<Boolean, Boolean>>()
+    private val uninstallChoices = mutableListOf<UninstallChoice>()
+    private var helperIsInstalled = false
+    private val order = mutableListOf<String>()
     private var removal: Result<Unit> = Result.success(Unit)
 
     /** When set, the removal waits on it — an administrator prompt still open. */
@@ -117,7 +132,7 @@ class IndicatorControllerTest {
         kind: IndicatorKind = IndicatorKind.SNI,
         notifier: Notifier = this.notifier,
         scope: CoroutineScope = testScope,
-        helperRemovable: Boolean = false,
+        uninstallOffered: Boolean = false,
     ): IndicatorController =
         IndicatorController(
             vpn = vpn,
@@ -127,25 +142,33 @@ class IndicatorControllerTest {
             kind = kind,
             words = TrayStrings(testStrings, announcementStrings, quitStrings, uninstallStrings),
             scope = scope,
-            helperRemovable = helperRemovable,
+            uninstallOffered = uninstallOffered,
         ).also {
-            it.exit = { exits += 1 }
+            it.exit = {
+                order += "exit"
+                exits += 1
+            }
             it.quitPrompt = { confirmedLive ->
                 prompts += confirmedLive
                 quitChoice
             }
-            it.uninstallPrompt = { tunnelUp ->
-                uninstallPrompts += tunnelUp
+            it.helperInstalled = { helperIsInstalled }
+            it.uninstallPrompt = { tunnelUp, helperInstalled ->
+                uninstallPrompts += tunnelUp to helperInstalled
                 whileConfirming()
                 uninstallAnswer
             }
-            it.removeHelper = {
+            it.performUninstall = { choice ->
+                uninstallChoices += choice
                 removals += 1
                 removalGate?.await()
                 removal
             }
-            it.helperRemoved = { removedNotices += 1 }
-            it.helperRemovalFailed = { removalFailures += it }
+            it.uninstalled = {
+                order += "uninstalled"
+                removedNotices += 1
+            }
+            it.uninstallFailed = { removalFailures += it }
         }
 
     @Test
@@ -293,28 +316,66 @@ class IndicatorControllerTest {
     }
 
     @Test
-    fun theRemoveEntryIsOfferedOnlyWhenTheHelperIsRemovable() {
+    fun theUninstallEntryIsOfferedOnlyWhenOffered() {
         val offered = { c: IndicatorController ->
             val menu = c.state.value.menu
             menu.any { it.id == MENU_UNINSTALL }
         }
         assertFalse(offered(controller()))
-        assertTrue(offered(controller(helperRemovable = true)))
+        assertTrue(offered(controller(uninstallOffered = true)))
     }
 
     @Test
-    fun removingTheHelperAsksFirstAndDoesNothingOnCancel() {
-        uninstallAnswer = false
-        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
-        assertEquals(listOf(false), uninstallPrompts)
+    fun cancelLeavesEverything() {
+        uninstallAnswer = null
+        val c = controller(uninstallOffered = true)
+        c.onAction(IndicatorAction.UNINSTALL)
         assertEquals(0, removals)
         assertEquals(0, exits)
     }
 
     @Test
-    fun removingTheHelperWhileDisconnectedRemovesItTellsTheUserAndQuits() {
-        uninstallAnswer = true
-        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
+    fun theKeepChoiceReachesTheUninstall() {
+        uninstallAnswer = UninstallChoice(false)
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(UninstallChoice(false)), uninstallChoices)
+    }
+
+    @Test
+    fun thePromptIsToldWhetherTheHelperIsInstalled() {
+        helperIsInstalled = true
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(false to true), uninstallPrompts)
+    }
+
+    @Test
+    fun uninstalledIsCalledBeforeExit() {
+        uninstallAnswer = UninstallChoice(true)
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf("uninstalled", "exit"), order)
+    }
+
+    @Test
+    fun uninstallOfferedForIsMacWithTheScriptOnly() {
+        assertFalse(uninstallOfferedFor("Linux", true))
+        assertFalse(uninstallOfferedFor("Windows 11", true))
+        assertFalse(uninstallOfferedFor("Mac OS X", false))
+        assertTrue(uninstallOfferedFor("Mac OS X", true))
+    }
+
+    @Test
+    fun uninstallingAsksFirstAndDoesNothingOnCancel() {
+        uninstallAnswer = null
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(false to false), uninstallPrompts)
+        assertEquals(0, removals)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    fun uninstallingWhileDisconnectedRemovesItTellsTheUserAndQuits() {
+        uninstallAnswer = UninstallChoice(true)
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
         assertEquals(0, vpn.stops)
         assertEquals(1, removals)
         assertEquals(1, removedNotices)
@@ -323,11 +384,11 @@ class IndicatorControllerTest {
 
     /** The tunnel goes down through the controller first, so the UI follows it as it would any stop. */
     @Test
-    fun removingTheHelperWhileConnectedStopsTheTunnelFirst() {
+    fun uninstallingWhileConnectedStopsTheTunnelFirst() {
         vpn.state.value = VpnState.Connected()
-        uninstallAnswer = true
-        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
-        assertEquals(listOf(true), uninstallPrompts)
+        uninstallAnswer = UninstallChoice(true)
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(true to false), uninstallPrompts)
         assertEquals(1, vpn.stops)
         assertEquals(1, removals)
         assertEquals(1, exits)
@@ -338,8 +399,8 @@ class IndicatorControllerTest {
     fun aStopThatDoesNotConfirmLeavesTheHelperAndShowsTheWindow() {
         vpn.state.value = VpnState.Connected()
         vpn.stopResult = VpnState.Error("the daemon refused")
-        uninstallAnswer = true
-        val c = controller(helperRemovable = true)
+        uninstallAnswer = UninstallChoice(true)
+        val c = controller(uninstallOffered = true)
         c.windowVisible.value = false
         c.onAction(IndicatorAction.UNINSTALL)
         assertEquals(0, removals)
@@ -354,10 +415,10 @@ class IndicatorControllerTest {
      */
     @Test
     fun aTunnelThatCameUpWhileConfirmingIsStoppedBeforeRemoval() {
-        uninstallAnswer = true
+        uninstallAnswer = UninstallChoice(true)
         whileConfirming = { vpn.state.value = VpnState.Connected() }
-        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
-        assertEquals(listOf(false), uninstallPrompts)
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(false to false), uninstallPrompts)
         assertEquals(1, vpn.stops)
         assertEquals(1, removals)
     }
@@ -369,9 +430,9 @@ class IndicatorControllerTest {
      */
     @Test
     fun aRemovalInProgressRefusesAnotherRemoveAndAConnect() {
-        uninstallAnswer = true
+        uninstallAnswer = UninstallChoice(true)
         removalGate = CompletableDeferred()
-        val c = controller(helperRemovable = true)
+        val c = controller(uninstallOffered = true)
         c.onAction(IndicatorAction.UNINSTALL)
         c.onAction(IndicatorAction.UNINSTALL)
         c.onAction(IndicatorAction.CONNECT)
@@ -385,9 +446,9 @@ class IndicatorControllerTest {
     /** A removal that failed lets the user try again, and connect. */
     @Test
     fun aFailedRemovalCanBeRetried() {
-        uninstallAnswer = true
+        uninstallAnswer = UninstallChoice(true)
         removal = Result.failure(IllegalStateException("Removal was cancelled."))
-        val c = controller(helperRemovable = true)
+        val c = controller(uninstallOffered = true)
         c.onAction(IndicatorAction.UNINSTALL)
         c.onAction(IndicatorAction.UNINSTALL)
         assertEquals(2, uninstallPrompts.size)
@@ -397,9 +458,9 @@ class IndicatorControllerTest {
 
     @Test
     fun aFailedRemovalIsShownAndTheAppStays() {
-        uninstallAnswer = true
+        uninstallAnswer = UninstallChoice(true)
         removal = Result.failure(IllegalStateException("Removal was cancelled."))
-        controller(helperRemovable = true).onAction(IndicatorAction.UNINSTALL)
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
         assertEquals(listOf("Removal was cancelled."), removalFailures)
         assertEquals(0, removedNotices)
         assertEquals(0, exits)

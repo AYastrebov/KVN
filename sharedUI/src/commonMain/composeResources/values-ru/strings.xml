@@ -191,7 +191,7 @@
     <string name="quit_disconnect_and_quit">Отключить и выйти</string>
     <string name="quit_keep_tunnel">Выйти, оставить туннель</string>
     <string name="quit_cancel">Отмена</string>
-    <string name="tray_uninstall">Удалить системного помощника…</string>
+    <string name="tray_uninstall">Удалить KVN…</string>
     <string name="helper_update_title">Обновление системного помощника KVN</string>
     <string name="helper_update_body">В этой версии KVN есть более новый системный помощник (%2$s), чем установленный (%1$s). Для обновления нужно подтверждение администратора.</string>
     <string name="helper_update_body_connected">В этой версии KVN есть более новый системный помощник (%2$s), чем установленный (%1$s). Для обновления нужно подтверждение администратора, а VPN отключится, пока помощник перезапускается.</string>
@@ -199,12 +199,15 @@
     <string name="helper_update_later">Позже</string>
     <string name="helper_update_failed">Не удалось обновить системного помощника.</string>
     <string name="helper_update_not_running">Системный помощник обновлён, но новая версия не запустилась. Пока KVN будет работать без него; перезапустите KVN, чтобы попробовать снова.</string>
-    <string name="uninstall_title">Удаление системного помощника KVN</string>
-    <string name="uninstall_body">KVN удалит своего системного помощника и закроется. Без помощника KVN не сможет подключаться; при следующем запуске KVN предложит установить его снова. Для удаления нужно подтверждение администратора.</string>
-    <string name="uninstall_body_connected">Сначала VPN будет отключён. Затем KVN удалит своего системного помощника и закроется. Без помощника KVN не сможет подключаться; при следующем запуске KVN предложит установить его снова. Для удаления нужно подтверждение администратора.</string>
-    <string name="uninstall_confirm">Удалить и выйти</string>
-    <string name="uninstall_done">Системный помощник KVN удалён. Откройте KVN снова, чтобы установить его заново.</string>
-    <string name="uninstall_failed">Не удалось удалить системного помощника.</string>
+    <string name="uninstall_title">Удаление KVN</string>
+    <string name="uninstall_body">KVN и его системный помощник будут удалены, а KVN будет перемещён в Корзину. Для удаления помощника нужно подтверждение администратора.</string>
+    <string name="uninstall_confirm">Удалить</string>
+    <string name="uninstall_body_no_helper">KVN будет перемещён в Корзину.</string>
+    <string name="uninstall_disconnect_first">Сначала VPN будет отключён.</string>
+    <string name="uninstall_keep_data">Сохранить мои серверы и настройки</string>
+    <string name="uninstall_trash_manually">Системный помощник KVN удалён, но KVN не смог переместить себя в Корзину. Перетащите KVN в Корзину, чтобы завершить удаление.</string>
+    <string name="uninstall_done">KVN удалён.</string>
+    <string name="uninstall_failed">Не удалось удалить KVN. В Корзину ничего не перемещено.</string>
     <string name="device_release_unconfirmed">Предыдущий сеанс VPN завершён, но системный помощник не смог подтвердить, что освободил сетевое устройство. Следующее подключение сначала устранит это.</string>
     <string name="ok">ОК</string>
 </resources>
