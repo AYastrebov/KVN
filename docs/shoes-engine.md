@@ -170,7 +170,7 @@ YAML *accepted*:
   writes the two only together: a pin is how a self-signed server is reached, and there
   is no other way to turn verification off. `camouflage_secret` is Keenetic's
   camouflage mode, the part after `?` in the address the router shows. `mtu` is left
-  to shoes' 1280. SSTP has no share link, so `sstp://user:password@host[:port]?sni=&pin=&camouflage=&pap=1#name`
+  to shoes' 1280. SSTP has no share link, so `sstp://user:password@host[:port]?sni=&pin=&camouflage=&pap=1&home=#name`
   is KVN's own, written by the form and accepted by paste; it is deliberately not
   registered as a URL scheme, since an import prompt shows the host but not a pin or
   `pap=1`. `Host` follows `sni_hostname` since 0.9.2; 0.9.1 took it from the dialled
@@ -178,12 +178,23 @@ YAML *accepted*:
   (`docs/shoes-upstream-issues.md` §11). IPv4 only (shoes refuses IPv6CP), so the
   generator drops v6 for it whatever the platform carries; a network change ends the
   session rather than rebinding it.
+- A home network (`home=` in both KVN links, `HomeNetwork`): one IPv4 subnet
+  inside `10/8`, `172.16/12` or `192.168/16`, no wider than `/16` and clear of
+  the tunnel's `10.0.0.0/24`, that an SSTP or OpenConnect server reaches for
+  the user (the router and the devices at home). The generator writes the
+  private block list **minus** that subnet, as the fewest CIDRs covering the
+  rest (`192.168.0.0/16` without `192.168.1.0/24` is eight entries), so the
+  subnet falls through to the allow rule and its one `client_chain`: no rule
+  is added and no mask shape is new. A rule of its own ahead of the block
+  would need a second `client_chain`, which in shoes is a second session to
+  the server. No shoes change was needed; every shape was run through
+  `shoes check` 0.9.4.
 - OpenConnect (shoes 0.9.3: Cisco AnyConnect's protocol as ocserv speaks it,
   TLS/CSTP only, no DTLS) is written like SSTP and shares its `tls:` block,
   `camouflage_secret` and default `mtu`; there is no `auth` list, only the
   password login. `group` and `path` are written only when they differ from
   shoes' defaults (unset, `/`). KVN's link is
-  `openconnect://user:password@host[:port][/path]?group=&sni=&pin=&camouflage=#name`,
+  `openconnect://user:password@host[:port][/path]?group=&sni=&pin=&camouflage=&home=#name`,
   with each path segment percent-encoded so an `@` in it is never read as the
   one before the host. IPv4 only for now: shoes carries v6 when the server
   assigns an address, but KVN shapes the tunnel before it knows, and a v6

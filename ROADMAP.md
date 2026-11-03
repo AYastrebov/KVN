@@ -44,6 +44,16 @@
       `includeAllNetworks`, and whether that alone prevents a v6 leak is not
       known either way. See `docs/known-issues-ipv6-leak.md`.
 
+- [ ] **Home network over SSTP and OpenConnect: live check.** The feature is
+      in code (2026-11-03): a server's home subnet is carved out of the
+      private-range block, so the router and home devices are reached
+      through the tunnel; the two Keenetic testers' "cannot reach
+      192.168.1.1" report. Still owed: the live runs of the plan's Task 6
+      against a Keenetic (off: router blocked; the router's /24: router and
+      a second device load; its /32: the second device blocked), the same
+      on iOS and on a phone sitting on the home Wi-Fi. Plan:
+      `docs/superpowers/plans/2026-11-03-home-network-access.md`.
+
 ## Priorities
 
 Ordered by what is most wrong, not by what is most fun. The sections below
