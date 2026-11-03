@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -39,6 +40,25 @@ class SingleInstanceTest {
 
         // Generous: the JDK's watch service polls on macOS.
         assertTrue(shown.await(WATCH_TIMEOUT_S, TimeUnit.SECONDS), "the first copy was never asked to show its window")
+    }
+
+    /** The end of an uninstall that removed the user's data: the lock goes, then the directory. */
+    @Test
+    fun releasingAfterAnUninstallFreesTheLockAndRemovesTheDirectory() {
+        val parent = Files.createTempDirectory("kvn-instance")
+        val dir = Files.createDirectories(parent.resolve("KVN"))
+        val claim = assertNotNull(SingleInstance.acquire(dir))
+        // Written after uninstall.sh ran: the running app logs on.
+        Files.writeString(dir.resolve("kvn.log"), "late line")
+        val outside = Files.writeString(parent.resolve("outside"), "x")
+        Files.createSymbolicLink(dir.resolve("link"), outside)
+
+        claim.releaseAndRemoveDirectory()
+
+        assertFalse(Files.exists(dir), "the KVN directory must be gone")
+        assertTrue(Files.exists(outside), "a link out of the directory must not be followed")
+        Files.createDirectories(dir)
+        assertNotNull(SingleInstance.acquire(dir), "the lock must have been released")
     }
 
     @Test

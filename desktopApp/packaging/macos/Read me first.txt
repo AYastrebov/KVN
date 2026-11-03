@@ -1,0 +1,18 @@
+KVN is not notarized by Apple, so the first time you open it macOS will
+refuse. To open it:
+
+  1. Drag KVN to Applications, then open it once. macOS says it cannot be
+     opened. Click Done.
+  2. Open System Settings → Privacy & Security, scroll down, and click
+     "Open Anyway" next to the message about KVN. Enter your password.
+  3. Open KVN again and click "Open".
+
+Or, in Terminal:
+
+  xattr -dr com.apple.quarantine /Applications/KVN.app
+
+KVN installs a system helper the first time it runs, which asks for your
+password. To remove KVN and its helper, choose Uninstall KVN… from the
+KVN menu-bar icon or the Help menu. If you already deleted KVN, run:
+
+  sudo sh /Volumes/KVN/uninstall.sh

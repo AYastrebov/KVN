@@ -23,6 +23,9 @@ private const val DEFAULT_PROGRAM_FILES = "C:\\Program Files"
 private const val SHOESD_DIR = "shoesd"
 private const val SOCKET_NAME = "shoesd.sock"
 
+/** The macOS uninstaller, shipped beside `shoesd` in the app's resources. */
+const val UNINSTALL_SCRIPT = "uninstall.sh"
+
 private const val RESOURCES_PROPERTY = "compose.application.resources.dir"
 
 /** Where the daemon's socket is, and where its binary rides. */
@@ -38,10 +41,15 @@ object DaemonPaths {
      * Never executed from this path: `shoesd install` copies it somewhere
      * only an administrator can write first.
      */
-    fun bundledBinary(): Path? {
+    fun bundledBinary(): Path? = bundledResource(daemonBinaryNameFor(osName))
+
+    /**
+     * [name] in the app's resources directory, or null when Compose sets
+     * none (a development build) or there is no regular file of that name.
+     */
+    fun bundledResource(name: String): Path? {
         val dir = System.getProperty(RESOURCES_PROPERTY) ?: return null
-        val binary = Paths.get(dir).resolve(daemonBinaryNameFor(osName))
-        return binary.takeIf { Files.isRegularFile(it) }
+        return Paths.get(dir).resolve(name).takeIf { Files.isRegularFile(it) }
     }
 }
 

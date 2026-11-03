@@ -118,7 +118,7 @@ which commit it is.
 - **The build number** is the commit count, `git rev-list --count HEAD`. Every
   platform needs one number that rises with each build, and this is the same
   one everywhere: Android `versionCode`, Apple `CFBundleVersion` (iOS and the
-  macOS dmg), the `.rpm` release and `.deb` revision, the MSI's third field.
+  macOS app), the `.rpm` release and `.deb` revision, the MSI's third field.
   Build anything handed to a tester from master: a branch counts its own
   commits and can number past a later master build. A CI checkout needs full
   history (`fetch-depth: 0`) or the count comes out low.
@@ -131,7 +131,8 @@ What each place carries, with `kvn = "0.4.0"` at commit 385:
 |---|---|---|
 | In-app label (Settings, bug reports), every platform | `0.4.0 (385)` | `0.4.0-dev+933d06d (385)` |
 | Android `versionName` / `versionCode` | `0.4.0` / 385 | `0.4.0-dev+933d06d` / 385 |
-| iOS and macOS short version / build | `0.4.0` / 385 | `0.4.0` / 385 |
+| iOS short version / build | `0.4.0` / 385 | `0.4.0` / 385 |
+| macOS short version / build, dmg name | `1.4.0` / 385, `KVN-1.4.0.dmg` | `1.4.0` / 385, `KVN-1.4.0.dmg` |
 | `.rpm`, `.deb` | `0.4.0-385` | `0.4.0-385` |
 | MSI | `0.4.385` | `0.4.385` |
 
@@ -139,6 +140,17 @@ Apple's and the packages' fields take numbers only, so the dev marker lives in
 the label and in Android's `versionName`; the build number is what tells two
 builds apart there. The MSI is `MAJOR.MINOR.BUILD` and Windows upgrades only to
 a higher one, so its third field is the build number, not the patch.
+
+macOS carries `1.4.0`, not `0.4.0`: jpackage refuses an app version whose first
+number is 0 on macOS ("The first number in an app-version cannot be zero"), and
+Compose hands jpackage and the app's `CFBundleShortVersionString` the same
+value, with no way to set the plist key apart from it (`infoPlist`'s extra
+keys would only add a second one). So while `kvn` is `0.x` the macOS app and
+its dmg say `1.MINOR.PATCH`; from `1.0.0` on they carry the version as it is.
+The in-app label still reads `0.4.0 (385)`. This means 0.9.x ships to macOS
+as 1.9.x, so the first real 1.0.0 would rank lower there; nothing on macOS
+compares versions today, but revisit the mapping when 1.0.0 ships or an
+updater is added.
 
 The values come from the `com.github.kvn.version` plugin in `build-logic`,
 applied to the root, `sharedUI`, `androidApp` and `desktopApp`; `sharedUI`
@@ -156,14 +168,26 @@ a dev build of that very commit would see the release as the same package —
 platform can tell the two apart. A release commit of its own (notes, a
 changelog line) avoids it.
 
+A macOS release is the dmg from `./gradlew :desktopApp:packageDmg`, unsigned
+and not notarized, so its release notes carry what `Read me first.txt` in the
+dmg says: the first launch is refused; either open System Settings → Privacy &
+Security and click "Open Anyway" next to the message about KVN, or run
+`xattr -dr com.apple.quarantine /Applications/KVN.app`. To remove KVN after
+trashing it, run `sudo sh /Volumes/KVN/uninstall.sh` with the dmg mounted
+(`docs/architecture/desktop.md`, "The macOS dmg"). Known issue: the
+`packageRelease*` tasks, `packageReleaseDmg` included, fail in
+`proguardReleaseJars` because `desktopApp` has no ProGuard configuration; that
+predates the dmg work and is not fixed.
+
 **Moving from 1.0.0.** Desktop builds before this scheme were `1.0.0`, and
 `0.4.0` is lower whatever its build number, so an installed `1.0.0` is not
 upgraded to it — this once. Saved servers are kept: the app stores them in the
 user's own directory (`~/.config/kvn`, `%APPDATA%\KVN`,
 `~/Library/Application Support/KVN`), not in the install. Uninstall `1.0.0`
 first (Windows: Settings → Apps; Fedora: `sudo dnf remove kvn`; Debian and
-Ubuntu: `sudo apt remove kvn`; macOS: drag KVN to the Trash), or on Linux
-install over it as a downgrade: `sudo dnf downgrade ./kvn-0.4.0-*.rpm`,
+Ubuntu: `sudo apt remove kvn`; macOS: drag the 1.0.0 KVN to the Trash, then run
+`sudo sh /Volumes/KVN/uninstall.sh` from the new dmg to remove the helper 1.0.0
+installed), or on Linux install over it as a downgrade: `sudo dnf downgrade ./kvn-0.4.0-*.rpm`,
 `sudo apt install --allow-downgrades ./kvn_0.4.0-*.deb`. Android needs nothing:
 its `versionCode` rises from 4 to the commit count. iOS has not shipped.
 

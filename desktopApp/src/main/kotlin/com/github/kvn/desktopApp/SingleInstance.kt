@@ -2,11 +2,13 @@ package com.github.kvn.desktopApp
 
 import co.touchlab.kermit.Logger
 import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.ClosedWatchServiceException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.nio.file.StandardWatchEventKinds
@@ -32,8 +34,27 @@ import java.nio.file.WatchService
 class SingleInstance private constructor(
     private val dir: Path,
     /** Held for the life of the process; null for a claim granted without a lock. */
-    @Suppress("unused") private val lock: FileLock?,
+    private val lock: FileLock?,
 ) {
+    /**
+     * The last thing an uninstall that removed the user's data does before
+     * the process exits: releases the lock, then deletes the KVN directory
+     * that held it. `uninstall.sh --user-data --keep-instance-lock` left the
+     * lock file there, since unlinking it while held would let a second KVN
+     * start beside this one; anything written after the script ran, a log
+     * line, goes with it. Best-effort: a failure is logged, and the process
+     * is exiting either way.
+     */
+    fun releaseAndRemoveDirectory() {
+        try {
+            lock?.channel()?.close()
+        } catch (e: IOException) {
+            log.w(e) { "cannot release the instance lock in $dir" }
+        }
+        if (held === this) held = null
+        removeTree(dir)
+    }
+
     /**
      * Calls [onActivated] from a daemon thread each time a later launch asks
      * for this copy's window. Never returns an error: a directory that cannot
@@ -170,6 +191,18 @@ class SingleInstance private constructor(
          */
         @Volatile
         private var held: SingleInstance? = null
+
+        /** Deletes [dir] and everything under it, without following a link out of it. */
+        internal fun removeTree(dir: Path) {
+            try {
+                if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) return
+                Files.walk(dir).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists) }
+            } catch (e: IOException) {
+                log.w(e) { "cannot remove $dir" }
+            } catch (e: UncheckedIOException) {
+                log.w(e) { "cannot remove $dir" }
+            }
+        }
 
         private fun askForWindow(dir: Path) {
             try {

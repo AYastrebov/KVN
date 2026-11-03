@@ -191,7 +191,8 @@
     <string name="quit_disconnect_and_quit">Trennen und beenden</string>
     <string name="quit_keep_tunnel">Beenden, Tunnel behalten</string>
     <string name="quit_cancel">Abbrechen</string>
-    <string name="tray_uninstall">Systemhelfer entfernen…</string>
+    <string name="tray_uninstall">KVN deinstallieren…</string>
+    <string name="menu_help">Hilfe</string>
     <string name="helper_update_title">KVN-Systemhelfer aktualisieren</string>
     <string name="helper_update_body">Dieses KVN bringt einen neueren Systemhelfer (%2$s) mit als den installierten (%1$s). Für die Aktualisierung ist eine Administratorfreigabe nötig.</string>
     <string name="helper_update_body_connected">Dieses KVN bringt einen neueren Systemhelfer (%2$s) mit als den installierten (%1$s). Für die Aktualisierung ist eine Administratorfreigabe nötig, und das VPN wird getrennt, während der Helfer neu startet.</string>
@@ -199,12 +200,18 @@
     <string name="helper_update_later">Später</string>
     <string name="helper_update_failed">Der Systemhelfer konnte nicht aktualisiert werden.</string>
     <string name="helper_update_not_running">Der Systemhelfer wurde aktualisiert, aber die neue Version ist nicht gestartet. KVN läuft vorerst ohne ihn; starte KVN neu, um es erneut zu versuchen.</string>
-    <string name="uninstall_title">KVN-Systemhelfer entfernen</string>
-    <string name="uninstall_body">KVN entfernt seinen Systemhelfer und wird beendet. Ohne den Helfer kann KVN keine Verbindung herstellen; beim nächsten Öffnen bietet KVN an, ihn zu installieren. Für das Entfernen ist eine Administratorfreigabe nötig.</string>
-    <string name="uninstall_body_connected">Das VPN wird zuerst getrennt. Danach entfernt KVN seinen Systemhelfer und wird beendet. Ohne den Helfer kann KVN keine Verbindung herstellen; beim nächsten Öffnen bietet KVN an, ihn zu installieren. Für das Entfernen ist eine Administratorfreigabe nötig.</string>
-    <string name="uninstall_confirm">Entfernen und beenden</string>
-    <string name="uninstall_done">Der KVN-Systemhelfer wurde entfernt. Öffne KVN erneut, um ihn neu zu installieren.</string>
-    <string name="uninstall_failed">Der Systemhelfer konnte nicht entfernt werden.</string>
+    <string name="uninstall_title">KVN deinstallieren</string>
+    <string name="uninstall_body">KVN und sein Systemhelfer werden entfernt, und KVN wird in den Papierkorb gelegt. Für das Entfernen des Helfers ist eine Administratorfreigabe nötig.</string>
+    <string name="uninstall_confirm">Deinstallieren</string>
+    <string name="uninstall_body_no_helper">KVN wird in den Papierkorb gelegt.</string>
+    <string name="uninstall_disconnect_first">Das VPN wird zuerst getrennt.</string>
+    <string name="uninstall_keep_data">Meine Server und Einstellungen behalten</string>
+    <string name="uninstall_trash_manually">Der Systemhelfer von KVN wurde entfernt, aber KVN konnte sich nicht selbst in den Papierkorb legen. Ziehe KVN in den Papierkorb, um den Vorgang abzuschließen.</string>
+    <string name="uninstall_trash_manually_no_helper">KVN konnte sich nicht selbst in den Papierkorb legen. Ziehe KVN in den Papierkorb, um den Vorgang abzuschließen.</string>
+    <string name="uninstall_done">KVN wurde deinstalliert.</string>
+    <string name="uninstall_failed">KVN konnte nicht deinstalliert werden. Es wurde nichts in den Papierkorb gelegt.</string>
+    <string name="uninstall_data_failed">Der Systemhelfer von KVN wurde entfernt, aber deine Server und Einstellungen konnten nicht alle gelöscht werden. Es wurde nichts in den Papierkorb gelegt.</string>
+    <string name="uninstall_routes_warning">Routen oder DNS-Einstellungen aus der letzten VPN-Sitzung wurden möglicherweise nicht wiederhergestellt. Ein Neustart deines Mac setzt sie zurück.</string>
     <string name="device_release_unconfirmed">Die vorherige VPN-Sitzung wurde beendet, aber der Systemhelfer konnte nicht bestätigen, dass er das Netzwerkgerät freigegeben hat. Die nächste Verbindung räumt das zuerst auf.</string>
     <string name="ok">OK</string>
 </resources>

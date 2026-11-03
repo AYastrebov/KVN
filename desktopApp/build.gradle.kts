@@ -163,11 +163,12 @@ compose.desktop {
             // registry key the MSI writes under (`Software\KVN\KVN`). Left
             // unset it was "Unknown".
             vendor = "KVN"
-            // KVN's version and build number, the same on every platform
-            // (the `com.github.kvn.version` plugin, docs/build.md "Versions").
+            // KVN's version and build number, the same on every platform but
+            // macOS's version, below (the `com.github.kvn.version` plugin,
+            // docs/build.md "Versions").
             packageVersion = kvnVersion.get().version
 
-            // KSafe (credential storage; see Main.kt's KSafe()) falls back to
+            // KSafe (credential storage; see storage/DesktopKSafe.kt) falls back to
             // unencrypted JSON-file storage without sun.misc.Unsafe
             // (jdk.unsupported) — and Jetpack DataStore, KSafe's storage
             // backend, hard-requires that module and crashes without it, so
@@ -217,6 +218,10 @@ compose.desktop {
             macOS {
                 iconFile.set(project.file("appIcons/MacosIcon.icns"))
                 bundleID = "com.github.kvn.desktopApp"
+                // CFBundleShortVersionString and jpackage's --app-version are
+                // one value, and jpackage refuses one starting with 0 on
+                // macOS: an alpha 0.4.0 goes out as 1.4.0. The dmg inherits it.
+                packageVersion = kvnVersion.get().macVersion
                 // CFBundleVersion: the build number, as on iOS.
                 packageBuildVersion = kvnVersion.get().build.toString()
             }
@@ -284,4 +289,31 @@ ktlint {
 
 tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
     exclude { it.file.invariantSeparatorsPath.contains("/build/generated/sources/proto/") }
+}
+
+// The macOS uninstaller rides in the app's resources beside `shoesd`, so the
+// app can run it from the installed bundle. It has to enter here, before
+// jpackage signs the image: adding a file to a finished KVN.app would break
+// its ad-hoc signature. Not into `daemon/`, which `downloadShoesDaemon` wipes
+// on every download. `prepareAppResources` flattens `common/`, `<os>/` and
+// `<os>-<arch>/` into the resources root, so the script lands next to `shoesd`.
+if (org.gradle.internal.os.OperatingSystem
+        .current()
+        .isMacOsX
+) {
+    tasks.matching { it.name == "prepareAppResources" }.configureEach {
+        (this as org.gradle.api.tasks.AbstractCopyTask).from(layout.projectDirectory.dir("packaging/macos")) {
+            include("uninstall.sh")
+        }
+    }
+}
+
+// The macOS dmg carries the Gatekeeper readme and the uninstaller beside
+// KVN.app. They are added to the dmg after jpackage (AddFilesToDmg), never to
+// the signed app.
+desktopPackaging {
+    dmgExtraFiles.from(
+        layout.projectDirectory.file("packaging/macos/Read me first.txt"),
+        layout.projectDirectory.file("packaging/macos/uninstall.sh"),
+    )
 }

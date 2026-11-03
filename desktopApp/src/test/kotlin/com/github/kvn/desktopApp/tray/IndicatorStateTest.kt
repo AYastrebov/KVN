@@ -12,7 +12,7 @@ internal val testStrings =
         connect = "Connect",
         disconnect = "Disconnect",
         quit = "Quit",
-        uninstall = "Remove system helper",
+        uninstall = "Uninstall KVN",
         tooltipDisconnected = "not connected",
         tooltipConnecting = { "connecting to $it" },
         tooltipConnected = { "connected to $it" },
@@ -28,17 +28,17 @@ class IndicatorStateTest {
     private fun IndicatorState.entry(id: Int) = menu.single { it.id == id }
 
     @Test
-    fun theRemoveEntrySitsAboveQuitOnlyWhenTheHelperIsRemovable() {
+    fun uninstallEntryIsOfferedOnlyWhenOffered() {
         assertFalse(stateFor(VpnState.Disconnected).menu.any { it.id == MENU_UNINSTALL })
-        val menu = indicatorStateFor(VpnState.Disconnected, "srv", testStrings, helperRemovable = true).menu
+        val menu = indicatorStateFor(VpnState.Disconnected, "srv", testStrings, uninstallOffered = true).menu
         assertEquals(listOf(MENU_UNINSTALL, MENU_QUIT), menu.takeLast(2).map { it.id })
         assertTrue(menu.single { it.id == MENU_UNINSTALL }.enabled)
     }
 
     /** The removal stops the tunnel itself; it does not start while another stop is still settling. */
     @Test
-    fun theRemoveEntryWaitsOutAStopInFlight() {
-        val removable = { state: VpnState -> indicatorStateFor(state, "srv", testStrings, helperRemovable = true) }
+    fun theUninstallEntryWaitsOutAStopInFlight() {
+        val removable = { state: VpnState -> indicatorStateFor(state, "srv", testStrings, uninstallOffered = true) }
         assertFalse(removable(VpnState.Disconnecting).entry(MENU_UNINSTALL).enabled)
         assertTrue(removable(VpnState.Connected()).entry(MENU_UNINSTALL).enabled)
     }
