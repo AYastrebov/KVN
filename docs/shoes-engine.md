@@ -196,8 +196,13 @@ YAML *accepted*:
   rules either way. The form takes the whole address the router shows
   (`https://NNNN.name.keenetic.pro/?secret`) in Server address and spreads
   it over host, port, path and camouflage secret. Every shape the generator writes was
-  run through `shoes check` 0.9.3. Not yet run against a real server, by KVN
-  or upstream.
+  run through `shoes check` 0.9.3. Run live from the Android app against
+  ocserv 1.6.0 with camouflage (2026-11-02) and against a Keenetic Hopper SE
+  (2026-11-03). The Keenetic's OpenConnect server sends its Let's Encrypt
+  leaf without the YR1 intermediate (its SSTP server sends the whole chain),
+  which shoes before 0.9.5 refused as `UnknownIssuer` unless the leaf was
+  pinned, and a pin breaks at every renewal; 0.9.5 completes the chain from
+  Let's Encrypt's intermediates it ships, and the Keenetic connects unpinned.
 - shoes 0.9.3 also resets a SYN the rules block by address
   (`docs/shoes-upstream-issues.md` §13) and bounds a daemon stop at 2 s for open
   streams (§12). No FFI or daemon proto change, and no existing config struct
@@ -224,6 +229,20 @@ YAML *accepted*:
   as one. Run against a real Phobos server under MEDIA masking on 2026-11-02,
   through shoes' `tests/live_socks.rs`: by name, by literal, UDP and a burst
   all passed, and a wrong key failed every check.
+- shoes 0.9.5 completes a certificate chain a server sent short, from Let's
+  Encrypt's intermediates shipped in the binary (YR1-YR3, YE1-YE3, R10-R14,
+  E5-E9 and the Root YR/YE cross-signs), retried only on `UnknownIssuer` and
+  adding no root; that is what lets a Keenetic's OpenConnect server be
+  reached without a pin (the OpenConnect note above). It also refuses, by
+  SPKI hash, the eight eMudhra intermediates whose private keys turned out to
+  be public (October 2026), on any chain the server presents. Both apply to
+  every TLS client, DoH and DoT included. Its fake IP on listeners is not
+  something KVN generates; the one config it newly refuses that is near
+  KVN's, a `dns:` block with neither servers nor `fake_ip`, KVN never
+  writes. No FFI or daemon proto change: `javap` on the AAR is identical to
+  0.9.4's, `daemon.proto` matches the tag, and every config KVN generates
+  (12 server types × 7 DNS choices × IPv6 carried or dropped, 168 in all)
+  passes the released `shoes check`.
 - shoes 0.2.14 reports runtime counters as JSON via `shoes_get_stats()` /
   `ShoesNative.getStats()`, freed with `shoes_free_string`. The one figure the traffic
   callback does not already deliver is a live connection count; the per-outbound entries
