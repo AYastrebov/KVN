@@ -212,6 +212,7 @@
     <string name="uninstall_done">KVN was uninstalled.</string>
     <string name="uninstall_failed">KVN could not be uninstalled. Nothing was moved to the Trash.</string>
     <string name="uninstall_data_failed">KVN's system helper was removed, but your servers and settings could not all be deleted. Nothing was moved to the Trash.</string>
+    <string name="uninstall_routes_warning">Routes or DNS settings from the last VPN session may not have been restored. Restarting your Mac clears them.</string>
     <string name="device_release_unconfirmed">The previous VPN session ended, but the system helper could not confirm it released the network device. The next connection cleans this up first.</string>
     <string name="ok">OK</string>
 </resources>

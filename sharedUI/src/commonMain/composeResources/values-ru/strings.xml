@@ -211,6 +211,7 @@
     <string name="uninstall_done">KVN удалён.</string>
     <string name="uninstall_failed">Не удалось удалить KVN. В Корзину ничего не перемещено.</string>
     <string name="uninstall_data_failed">Системный помощник KVN удалён, но не все ваши серверы и настройки удалось стереть. В Корзину ничего не перемещено.</string>
+    <string name="uninstall_routes_warning">Маршруты или настройки DNS последнего сеанса VPN могли не восстановиться. Перезагрузка Mac сбросит их.</string>
     <string name="device_release_unconfirmed">Предыдущий сеанс VPN завершён, но системный помощник не смог подтвердить, что освободил сетевое устройство. Следующее подключение сначала устранит это.</string>
     <string name="ok">ОК</string>
 </resources>

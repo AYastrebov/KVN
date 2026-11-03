@@ -22,6 +22,8 @@ data class UninstallStrings(
     val failed: String,
     /** Replaces [failed] when the helper was removed but the user's data was not. */
     val dataFailed: String,
+    /** Appended to the closing message when the last session's routes or DNS may remain. */
+    val routesWarning: String,
 )
 
 /**
@@ -71,15 +73,26 @@ object UninstallPrompt {
         strings: UninstallStrings,
         trashed: Boolean,
         helperWasInstalled: Boolean,
+        routesMayRemain: Boolean = false,
     ) {
-        onEventThread {
-            if (trashed) {
-                JOptionPane.showMessageDialog(null, strings.done, strings.title, JOptionPane.INFORMATION_MESSAGE)
-            } else {
-                val text = if (helperWasInstalled) strings.trashManually else strings.trashManuallyNoHelper
-                JOptionPane.showMessageDialog(null, text, strings.title, JOptionPane.WARNING_MESSAGE)
+        val text = finishedMessage(strings, trashed, helperWasInstalled, routesMayRemain)
+        val kind = if (trashed && !routesMayRemain) JOptionPane.INFORMATION_MESSAGE else JOptionPane.WARNING_MESSAGE
+        onEventThread { JOptionPane.showMessageDialog(null, text, strings.title, kind) }
+    }
+
+    internal fun finishedMessage(
+        strings: UninstallStrings,
+        trashed: Boolean,
+        helperWasInstalled: Boolean,
+        routesMayRemain: Boolean,
+    ): String {
+        val text =
+            when {
+                trashed -> strings.done
+                helperWasInstalled -> strings.trashManually
+                else -> strings.trashManuallyNoHelper
             }
-        }
+        return if (routesMayRemain) "$text\n\n${strings.routesWarning}" else text
     }
 
     fun failed(

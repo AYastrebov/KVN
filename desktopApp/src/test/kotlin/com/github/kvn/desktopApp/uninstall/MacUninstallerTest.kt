@@ -26,12 +26,15 @@ class MacUninstallerTest {
     private val commands = mutableListOf<List<String>>()
     private val unsetHooks = listOf("/usr/bin/env", "-u", "KVN_ROOT", "-u", "KVN_UID")
 
-    private fun withoutHooks(mode: String) = unsetHooks + listOf("/bin/sh", script.toString(), mode)
+    private fun withoutHooks(vararg args: String) = unsetHooks + listOf("/bin/sh", script.toString()) + args
+
+    private val userData = withoutHooks("--user-data", "--keep-instance-lock")
 
     private fun uninstaller(
         scriptPath: Path? = script,
         helper: Boolean = true,
         pending: Boolean = helper,
+        recordKept: Boolean = false,
         outcome: RunOutcome = RunOutcome.Exited(0),
         outcomes: List<RunOutcome>? = null,
         throwOnCall: Int? = null,
@@ -40,6 +43,7 @@ class MacUninstallerTest {
         script = { scriptPath },
         helperInstalled = { helper },
         systemCleanupPending = { pending },
+        revertRecordKept = { recordKept },
         runner = {
             commands += it
             if (commands.size == throwOnCall) throw IOException("Cannot run program")
@@ -57,7 +61,7 @@ class MacUninstallerTest {
         assertEquals(2, commands.size)
         assertEquals("osascript", commands[0].first())
         assertTrue("--system" in commands[0].last(), commands[0].last())
-        assertEquals(withoutHooks("--user-data"), commands[1])
+        assertEquals(userData, commands[1])
     }
 
     @Test
@@ -115,15 +119,15 @@ class MacUninstallerTest {
     }
 
     @Test
-    fun aLongFailureKeepsOnlyTheLastEightLines() {
-        val output = (1..12).joinToString("\n") { "line $it" }
+    fun aLongFailureKeepsOnlyTheLastTwentyLines() {
+        val output = (1..30).joinToString("\n") { "line $it" }
         val result =
             runBlocking {
                 uninstaller(outcomes = listOf(RunOutcome.Exited(0), RunOutcome.Exited(2, output)))
                     .uninstall(UninstallChoice(keepUserData = false))
             }
 
-        assertEquals((5..12).joinToString("\n") { "line $it" }, result.exceptionOrNull()?.message)
+        assertEquals((11..30).joinToString("\n") { "line $it" }, result.exceptionOrNull()?.message)
     }
 
     @Test
@@ -154,7 +158,7 @@ class MacUninstallerTest {
 
         assertTrue(result.isSuccess)
         assertTrue(commands.none { it.first() == "osascript" }, commands.toString())
-        assertEquals(listOf(withoutHooks("--user-data")), commands)
+        assertEquals(listOf(userData), commands)
     }
 
     @Test
@@ -350,5 +354,78 @@ class MacUninstallerTest {
         Files.createDirectories(root.resolve("var/db"))
         Files.createFile(root.resolve("var/db/shoesd"))
         assertTrue(macSystemCleanupPending(root))
+    }
+
+    /** What osascript prints when `uninstall.sh --system` exits 3: its own status is 1. */
+    private val recordKeptByOsascript =
+        RunOutcome.Exited(
+            1,
+            "0:49: execution error: Note: routes or DNS from the last session may not have been restored (3)\n",
+        )
+
+    @Test
+    fun aKeptRevertRecordIsASuccessWithAWarningAndTheUserDataStillGoes() {
+        for (outcome in listOf(recordKeptByOsascript, RunOutcome.Exited(RECORD_KEPT_EXIT))) {
+            commands.clear()
+            val result =
+                runBlocking {
+                    uninstaller(outcomes = listOf(outcome, RunOutcome.Exited(0)))
+                        .uninstall(UninstallChoice(keepUserData = false))
+                }
+
+            assertEquals(UninstallReport(routesMayRemain = true), result.getOrNull(), outcome.toString())
+            assertEquals(userData, commands[1])
+        }
+    }
+
+    @Test
+    fun aCleanRemovalCarriesNoWarning() {
+        val result = runBlocking { uninstaller().uninstall(UninstallChoice(keepUserData = true)) }
+
+        assertEquals(UninstallReport(routesMayRemain = false), result.getOrNull())
+    }
+
+    @Test
+    fun aFailedStepUnderOsascriptIsStillAFailure() {
+        val result =
+            runBlocking {
+                uninstaller(
+                    outcome = RunOutcome.Exited(1, "0:49: execution error: Could not remove: /var/log/shoesd (2)"),
+                ).uninstall(UninstallChoice(keepUserData = false))
+            }
+
+        assertTrue(result.isFailure)
+        assertEquals(1, commands.size)
+    }
+
+    /** A retry after a kept record finds nothing pending and skips --system, and still warns. */
+    @Test
+    fun aRetryThatSkipsTheSystemPartStillWarnsOfAKeptRecord() {
+        val result =
+            runBlocking {
+                uninstaller(helper = false, pending = false, recordKept = true)
+                    .uninstall(UninstallChoice(keepUserData = false))
+            }
+
+        assertEquals(UninstallReport(routesMayRemain = true), result.getOrNull())
+        assertEquals(listOf(userData), commands)
+    }
+
+    @Test
+    fun shellStatusReadsTheExitStatusDoShellScriptReports() {
+        assertEquals(3, shellStatus("0:49: execution error: warn (3)\n"))
+        assertEquals(2, shellStatus("0:48: execution error: a\rb (2)"))
+        assertEquals(-128, shellStatus("0:0: execution error: User canceled. (-128)"))
+        assertNull(shellStatus("rm: busy (3) and more"))
+        assertNull(shellStatus(""))
+    }
+
+    @Test
+    fun theRevertRecordIsSeenUnderTheRoot() {
+        val root = Files.createTempDirectory("kvn-root")
+        assertFalse(macRevertRecordKept(root))
+        Files.createDirectories(root.resolve("var/db/shoesd"))
+        Files.createFile(root.resolve("var/db/shoesd/applied.json"))
+        assertTrue(macRevertRecordKept(root))
     }
 }

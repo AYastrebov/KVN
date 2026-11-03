@@ -34,6 +34,7 @@ import kvn.sharedui.generated.resources.uninstall_disconnect_first
 import kvn.sharedui.generated.resources.uninstall_done
 import kvn.sharedui.generated.resources.uninstall_failed
 import kvn.sharedui.generated.resources.uninstall_keep_data
+import kvn.sharedui.generated.resources.uninstall_routes_warning
 import kvn.sharedui.generated.resources.uninstall_title
 import kvn.sharedui.generated.resources.uninstall_trash_manually
 import kvn.sharedui.generated.resources.uninstall_trash_manually_no_helper
@@ -117,4 +118,5 @@ private suspend fun loadUninstallStrings() =
         trashManuallyNoHelper = getString(Res.string.uninstall_trash_manually_no_helper),
         failed = getString(Res.string.uninstall_failed),
         dataFailed = getString(Res.string.uninstall_data_failed),
+        routesWarning = getString(Res.string.uninstall_routes_warning),
     )

@@ -204,7 +204,7 @@ servers and settings" ticked by default and Cancel as the default button.
 | `sudo launchctl print system/com.shoesproxy.daemon` | fails (no job) | |
 | `netstat -rn \| diff - /tmp/routes-before.txt` | no difference | |
 | `scutil --dns \| diff - /tmp/dns-before.txt` | no difference | |
-| the final message | "KVN was uninstalled." (or the Trash message if the move failed) | |
+| the final message | "KVN was uninstalled." (or the Trash message if the move failed); with the routes warning appended only if `applied.json` was left (check 13) | |
 | after OK on the final dialog: `pgrep -lx KVN` | prints nothing (KVN trashed its own bundle while running, then exited) | |
 | "KVN quit unexpectedly" dialog | none | |
 | new `KVN*` file in `~/Library/Logs/DiagnosticReports` (`ls -t ~/Library/Logs/DiagnosticReports \| head`) | none | |
@@ -222,7 +222,9 @@ security find-generic-password -s eu.anifantakis.ksafe.kvn -a kvn:__ksafe_master
 | | Expected | Result |
 |---|---|---|
 | paths block before (data exists) | the per-user paths exist | |
-| every per-user path afterwards | gone: Application Support/KVN (KVN's KSafe store with it), the preferences plist, saved state, caches | |
+| with the final dialog still open: `ls -A "$HOME/Library/Application Support/KVN"` | only `instance.lock` (the running KVN still holds it) | |
+| with the final dialog still open: `open -n ~/.Trash/KVN.app` (or wherever the bundle went) | no second KVN: `pgrep -lx KVN` still shows one pid, and the first window comes forward | |
+| every per-user path afterwards (after OK) | gone: Application Support/KVN (KVN's KSafe store and `instance.lock` with it), the preferences plist, saved state, caches | |
 | KVN's Keychain item (`eu.anifantakis.ksafe.kvn` / `kvn:__ksafe_master__`) | gone (`security find-generic-password` fails) | |
 | the `(shared)` lines | unchanged from the baseline: `~/.eu_anifantakis_ksafe` and `eu.anifantakis.ksafe.shared` are not touched | |
 | system paths | gone, as in check 5 | |
@@ -245,7 +247,8 @@ the other time (reinstall in between).
 | daemon | removed: plist, `shoesd`, `/var/run/shoesd`, `/var/log/shoesd`, the job | |
 | answer `y` | the per-user paths and KVN's Keychain item (`eu.anifantakis.ksafe.kvn`) are gone; the `(shared)` lines unchanged from the baseline | |
 | answer `N` | the per-user paths remain | |
-| exit code (`echo $?`) | 0 | |
+| exit code (`echo $?`) | 0 (3, with the routes warning as the last line, if `applied.json` was left: see check 13) | |
+| with a copy at `~/Applications/KVN.app` too | asked "Delete <home>/Applications/KVN.app?", where `<home>` is `dscl . -read /Users/$USER NFSHomeDirectory`; `y` deletes it | |
 | run without sudo: `sh /Volumes/KVN/uninstall.sh; echo $?` | "This needs administrator rights." and exit 1 | |
 
 ## 8. Uninstall from the mounted dmg
@@ -288,7 +291,7 @@ sudo sh /Volumes/KVN/uninstall.sh; echo $?      # answer N to everything
 pgrep -lx KVN                                   # after: nothing
 ```
 
-Manual mode always removes the daemon: `pkill -x KVN` runs first, then the
+Manual mode always removes the daemon: `pkill -x -U "$SUDO_USER" KVN` runs first, then the
 system part. The `N` answers only skip the user data and the app. So this
 check leaves the Mac without the helper; open KVN again (and accept the helper
 install) before any later check that needs it. Run it last, or reinstall after.
@@ -297,6 +300,7 @@ install) before any later check that needs it. Run it last, or reinstall after.
 |---|---|---|
 | `pgrep -lx KVN` before | one pid | |
 | `pgrep -lx KVN` after | nothing; the app window is gone | |
+| with a second account logged in (fast user switching) running KVN: `pgrep -lx -U <other> KVN` after | still its pid: only the invoking user's KVN is closed | |
 
 ## 12. Cancel at the administrator prompt
 
@@ -310,6 +314,27 @@ administrator prompt press Cancel.
 | the app | stays open | |
 | the message | "KVN could not be uninstalled. Nothing was moved to the Trash." with the detail "Removal was cancelled." | |
 | the VPN | if it was connected, record whether it was disconnected | |
+
+## 13. A kept revert record
+
+Simulates a session that never ended cleanly. KVN disconnected, the helper
+installed:
+
+```bash
+sudo touch /var/db/shoesd/applied.json
+```
+
+Then tray, Uninstall KVN…, "keep" unticked. Afterwards `sudo ls -l /var/db/shoesd`.
+If the daemon consumed the file on its way out, the check is moot: say so.
+
+| | Expected | Result |
+|---|---|---|
+| `applied.json` afterwards | still there, alone in `/var/db/shoesd` | |
+| the final message | "KVN was uninstalled." followed by "Routes or DNS settings from the last VPN session may not have been restored. Restarting your Mac clears them." | |
+| user data and `KVN.app` | removed and trashed as in check 6 (3 is not a failure) | |
+| manual mode instead (`sudo sh /Volumes/KVN/uninstall.sh; echo $?`) | goes on to the data and app questions, prints the same warning last, exit 3 | |
+
+Remove the file afterwards: `sudo rm -rf /var/db/shoesd`.
 
 ## Verdict
 

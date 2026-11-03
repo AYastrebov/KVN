@@ -211,6 +211,7 @@
     <string name="uninstall_done">KVN wurde deinstalliert.</string>
     <string name="uninstall_failed">KVN konnte nicht deinstalliert werden. Es wurde nichts in den Papierkorb gelegt.</string>
     <string name="uninstall_data_failed">Der Systemhelfer von KVN wurde entfernt, aber deine Server und Einstellungen konnten nicht alle gelöscht werden. Es wurde nichts in den Papierkorb gelegt.</string>
+    <string name="uninstall_routes_warning">Routen oder DNS-Einstellungen aus der letzten VPN-Sitzung wurden möglicherweise nicht wiederhergestellt. Ein Neustart deines Mac setzt sie zurück.</string>
     <string name="device_release_unconfirmed">Die vorherige VPN-Sitzung wurde beendet, aber der Systemhelfer konnte nicht bestätigen, dass er das Netzwerkgerät freigegeben hat. Die nächste Verbindung räumt das zuerst auf.</string>
     <string name="ok">OK</string>
 </resources>

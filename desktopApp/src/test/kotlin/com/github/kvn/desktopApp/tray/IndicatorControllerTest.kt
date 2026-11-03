@@ -1,6 +1,7 @@
 package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.desktopApp.uninstall.UninstallChoice
+import com.github.kvn.desktopApp.uninstall.UninstallReport
 import com.github.kvn.desktopApp.uninstall.UserDataRemovalException
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
@@ -51,6 +52,7 @@ private val uninstallStrings =
         "trash no helper",
         "failed",
         "data failed",
+        "routes warning",
     )
 
 private val server = SavedConfig(id = "one", displayName = "Berlin", shareLink = "vless://u@h:443#Berlin")
@@ -120,7 +122,8 @@ class IndicatorControllerTest {
     private val uninstallChoices = mutableListOf<UninstallChoice>()
     private var helperIsInstalled = false
     private val order = mutableListOf<String>()
-    private var removal: Result<Unit> = Result.success(Unit)
+    private var removal: Result<UninstallReport> = Result.success(UninstallReport())
+    private val noticeRouteFlags = mutableListOf<Boolean>()
 
     /** When set, the removal throws it instead of returning [removal]. */
     private var removalThrows: Exception? = null
@@ -173,11 +176,13 @@ class IndicatorControllerTest {
                 removalThrows?.let { e -> throw e }
                 removal
             }
-            it.uninstalled = { hadHelper ->
+            it.uninstalled = { hadHelper, routesMayRemain ->
                 order += "uninstalled"
                 removedNotices += 1
                 noticeHelperFlags += hadHelper
+                noticeRouteFlags += routesMayRemain
             }
+            it.removeInstanceLock = { order += "lock removed" }
             it.uninstallFailed = { detail, helperRemoved ->
                 removalFailures += detail
                 failureHelperFlags += helperRemoved
@@ -366,6 +371,38 @@ class IndicatorControllerTest {
         uninstallAnswer = UninstallChoice(true)
         controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
         assertEquals(listOf("uninstalled", "exit"), order)
+    }
+
+    @Test
+    fun aKeptRevertRecordReachesTheClosingMessage() {
+        uninstallAnswer = UninstallChoice(true)
+        removal = Result.success(UninstallReport(routesMayRemain = true))
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(true), noticeRouteFlags)
+        assertEquals(1, exits)
+    }
+
+    @Test
+    fun removingTheDataReleasesTheInstanceLockLastBeforeExit() {
+        uninstallAnswer = UninstallChoice(false)
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf("uninstalled", "lock removed", "exit"), order)
+    }
+
+    @Test
+    fun aFailedRemovalKeepsTheInstanceLock() {
+        uninstallAnswer = UninstallChoice(false)
+        removal = Result.failure(UserDataRemovalException("rm failed"))
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertTrue("lock removed" !in order, order.toString())
+    }
+
+    @Test
+    fun theClosingMessageAppendsTheRoutesWarningOnlyWhenTheRecordWasKept() {
+        assertEquals("done", UninstallPrompt.finishedMessage(uninstallStrings, true, true, false))
+        assertEquals("done\n\nroutes warning", UninstallPrompt.finishedMessage(uninstallStrings, true, true, true))
+        assertEquals("trash\n\nroutes warning", UninstallPrompt.finishedMessage(uninstallStrings, false, true, true))
+        assertEquals("trash no helper", UninstallPrompt.finishedMessage(uninstallStrings, false, false, false))
     }
 
     @Test

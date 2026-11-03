@@ -350,6 +350,8 @@ fun main() {
             uninstaller = uninstaller,
         )
     instance.onActivation { indicator.controller.onAction(IndicatorAction.OPEN) }
+    // uninstall.sh --user-data left the lock it could not unlink while held.
+    indicator.controller.removeInstanceLock = instance::releaseAndRemoveDirectory
 
     application {
         indicator.controller.exit = ::exitApplication

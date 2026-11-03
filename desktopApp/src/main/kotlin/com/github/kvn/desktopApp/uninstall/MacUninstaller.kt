@@ -27,6 +27,21 @@ private const val DB_DIR = "var/db/shoesd"
 /** The revert record `uninstall.sh` keeps on purpose; see the script's header. */
 private const val REVERT_RECORD = "applied.json"
 
+/**
+ * `uninstall.sh --system`'s exit code for a removal that succeeded but kept
+ * the revert record; see the script's header.
+ */
+internal const val RECORD_KEPT_EXIT = 3
+
+/** `osascript`'s exit code for any AppleScript error, a failed `do shell script` among them. */
+private const val OSASCRIPT_ERROR = 1
+
+/**
+ * How `do shell script` reports a non-zero exit: osascript prints
+ * `<pos>: execution error: <the command's stderr, or stdout> (<status>)`.
+ */
+private val SHELL_STATUS = Regex("""execution error:[\s\S]*\((-?\d+)\)\s*$""")
+
 /** `…/KVN.app/Contents/app/resources` is three levels below the bundle. */
 private const val BUNDLE_DEPTH = 3
 
@@ -37,6 +52,15 @@ private const val BUNDLE_DEPTH = 3
 class UserDataRemovalException(
     message: String,
 ) : IllegalStateException(message)
+
+/** What a successful uninstall leaves the user to know. */
+data class UninstallReport(
+    /**
+     * The revert record was kept: routes or DNS from the last session may
+     * not have been restored, and the daemon that would restore them is gone.
+     */
+    val routesMayRemain: Boolean = false,
+)
 
 /** Whether the user keeps their saved configs and settings through the removal. */
 data class UninstallChoice(
@@ -60,6 +84,7 @@ internal class MacUninstaller(
     private val script: () -> Path? = { DaemonPaths.bundledResource(UNINSTALL_SCRIPT) },
     private val helperInstalled: () -> Boolean = { macHelperInstalled(Paths.get("/")) },
     private val systemCleanupPending: () -> Boolean = { macSystemCleanupPending(Paths.get("/")) },
+    private val revertRecordKept: () -> Boolean = { macRevertRecordKept(Paths.get("/")) },
     private val runner: (List<String>) -> RunOutcome = ::runProcess,
     private val trash: (File) -> Boolean = ::moveToTrash,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -71,7 +96,7 @@ internal class MacUninstaller(
     // withContext is the suspension; detekt's RedundantSuspendModifier does not
     // see through the lambda and flags it.
     @Suppress("RedundantSuspendModifier")
-    suspend fun uninstall(choice: UninstallChoice): Result<Unit> =
+    suspend fun uninstall(choice: UninstallChoice): Result<UninstallReport> =
         withContext(dispatcher) {
             val path =
                 script()?.toString()
@@ -81,6 +106,9 @@ internal class MacUninstaller(
             // Not helperInstalled(): an earlier attempt can have removed the
             // plist and the binary and then failed on a directory, and a retry
             // must finish that rather than trash the app over it.
+            // A retry after a kept record skips --system, so the record is
+            // looked for directly then: the warning must not be lost on it.
+            val routesMayRemain: Boolean
             if (systemCleanupPending()) {
                 val outcome =
                     attempt { runner(OsascriptElevation.commandFor(scriptCommand(path, "--system"))) }
@@ -90,21 +118,30 @@ internal class MacUninstaller(
                                 IllegalStateException("The uninstaller could not be started: ${it.message}", it),
                             )
                         }
-                OsascriptElevation.describe(outcome, DaemonAction.UNINSTALL)?.let {
-                    log.w { "uninstall.sh --system failed: $it" }
-                    return@withContext Result.failure(IllegalStateException(it))
+                // Not describe() first: exit 3 is a success here, and only here.
+                routesMayRemain = recordKept(outcome)
+                if (routesMayRemain) {
+                    log.w { "uninstall.sh --system kept the revert record; routes or DNS may remain" }
+                } else {
+                    OsascriptElevation.describe(outcome, DaemonAction.UNINSTALL)?.let {
+                        log.w { "uninstall.sh --system failed: $it" }
+                        return@withContext Result.failure(IllegalStateException(it))
+                    }
                 }
+            } else {
+                routesMayRemain = revertRecordKept()
             }
             if (!choice.keepUserData) {
                 val failure =
-                    attempt { runner(scriptCommand(path, "--user-data")) }
+                    // The running app holds instance.lock and removes it itself on exit.
+                    attempt { runner(scriptCommand(path, "--user-data", "--keep-instance-lock")) }
                         .fold(::userDataFailure) { "Removing your KVN data could not be started: ${it.message}" }
                 failure?.let {
                     log.w { "uninstall.sh --user-data failed: $it" }
                     return@withContext Result.failure(UserDataRemovalException(it))
                 }
             }
-            Result.success(Unit)
+            Result.success(UninstallReport(routesMayRemain))
         }
 
     /**
@@ -120,6 +157,14 @@ internal class MacUninstaller(
     /** Runs one step, turning a launch error into a failure; a cancellation still propagates. */
     private inline fun attempt(step: () -> RunOutcome): Result<RunOutcome> =
         runCatching(step).onFailure { if (it is CancellationException) throw it }
+
+    private fun recordKept(outcome: RunOutcome): Boolean =
+        outcome is RunOutcome.Exited &&
+            (
+                outcome.code == RECORD_KEPT_EXIT ||
+                    outcome.code == OSASCRIPT_ERROR &&
+                    shellStatus(outcome.output) == RECORD_KEPT_EXIT
+            )
 
     private fun userDataFailure(outcome: RunOutcome): String? =
         when (outcome) {
@@ -144,8 +189,16 @@ internal class MacUninstaller(
  */
 internal fun scriptCommand(
     path: String,
-    mode: String,
-): List<String> = listOf("/usr/bin/env", "-u", "KVN_ROOT", "-u", "KVN_UID", "/bin/sh", path, mode)
+    vararg args: String,
+): List<String> = listOf("/usr/bin/env", "-u", "KVN_ROOT", "-u", "KVN_UID", "/bin/sh", path) + args
+
+/** The exit status of the command behind a failed `do shell script`, or null when [output] is not one. */
+internal fun shellStatus(output: String): Int? =
+    SHELL_STATUS
+        .find(output.trim())
+        ?.groupValues
+        ?.get(1)
+        ?.toIntOrNull()
 
 /** True if either of the root daemon's files exists under [root]. */
 internal fun macHelperInstalled(root: Path): Boolean =
@@ -163,6 +216,14 @@ internal fun macSystemCleanupPending(root: Path): Boolean =
         Files.exists(root.resolve(SOCKET_DIR)) ||
         Files.exists(root.resolve(LOG_DIR)) ||
         databaseCleanupPending(root.resolve(DB_DIR))
+
+/**
+ * True when the revert record `uninstall.sh` keeps is under [root]. One that
+ * cannot be seen counts as absent: an unreadable `var/db/shoesd` is already
+ * pending cleanup, so `--system` runs and reports the record itself.
+ */
+internal fun macRevertRecordKept(root: Path): Boolean =
+    runCatching { Files.exists(root.resolve(DB_DIR).resolve(REVERT_RECORD)) }.getOrDefault(false)
 
 private fun databaseCleanupPending(db: Path): Boolean =
     Files.exists(db) &&

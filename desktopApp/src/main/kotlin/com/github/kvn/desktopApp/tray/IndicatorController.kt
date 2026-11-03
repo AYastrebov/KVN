@@ -1,6 +1,7 @@
 package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.desktopApp.uninstall.UninstallChoice
+import com.github.kvn.desktopApp.uninstall.UninstallReport
 import com.github.kvn.desktopApp.uninstall.UserDataRemovalException
 import com.github.kvn.engine.VpnState
 import com.github.kvn.storage.ConfigStore
@@ -89,16 +90,25 @@ class IndicatorController(
 
     /** Runs the elevated system step of the uninstall. */
     @Volatile
-    var performUninstall: suspend (UninstallChoice) -> Result<Unit> =
+    var performUninstall: suspend (UninstallChoice) -> Result<UninstallReport> =
         { Result.failure(IllegalStateException("nothing to uninstall")) }
 
     /**
      * Trashes the bundle and tells the user how it went, before the app quits.
-     * The argument says whether a system helper was installed, which words the
-     * message when the move fails.
+     * The first argument says whether a system helper was installed, which
+     * words the message when the move fails; the second, that the last
+     * session's routes or DNS may remain, which adds a warning.
      */
     @Volatile
-    var uninstalled: (helperWasInstalled: Boolean) -> Unit = {}
+    var uninstalled: (helperWasInstalled: Boolean, routesMayRemain: Boolean) -> Unit = { _, _ -> }
+
+    /**
+     * Run last before the app quits after an uninstall that removed the
+     * user's data: releases the single-instance lock and deletes the
+     * directory the uninstall had to leave it in.
+     */
+    @Volatile
+    var removeInstanceLock: () -> Unit = {}
 
     /**
      * Tells the user why everything is still in place, or, when
@@ -264,8 +274,9 @@ class IndicatorController(
             // A throw from the removal is a failure like any other, so the
             // guard is released either way; only a cancellation goes on up.
             runCatching { performUninstall(choice).getOrThrow() }
-                .onSuccess {
-                    uninstalled(hadHelper)
+                .onSuccess { report ->
+                    uninstalled(hadHelper, report.routesMayRemain)
+                    if (!choice.keepUserData) removeInstanceLock()
                     exit()
                 }.onFailure {
                     removing.set(false)

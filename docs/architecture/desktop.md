@@ -449,8 +449,17 @@ at the first failure:
    Before `MacUninstaller` runs,
    `IndicatorController.uninstall()` stops a tunnel that is up and waits for the
    stop to be confirmed; if it is not confirmed, nothing is removed.
+   Exit 3 (the revert record was kept, below) is a success with a warning,
+   not a failure: under `osascript` it arrives as osascript's 1 with
+   `execution error: … (3)`, which `MacUninstaller` reads itself before
+   `OsascriptElevation.describe` (install semantics unchanged). A retry that
+   skips the system part because only `applied.json` is left still warns,
+   from the file's presence.
 2. The user data, unless "Keep my servers and settings" stayed ticked (it is
-   by default): `uninstall.sh --user-data`, as the user.
+   by default): `uninstall.sh --user-data --keep-instance-lock`, as the user.
+   The flag leaves `instance.lock`, which this KVN holds (`SingleInstance`):
+   unlinking a held lock would let a second KVN start beside it, and the first
+   stays open if a later step fails.
 3. `KVN.app` to the Trash (`Desktop.moveToTrash`), refused while the helper is
    still installed, so the app is never deleted with the daemon left behind.
    A step that cannot even be launched (the runner throws) is a failure like
@@ -459,7 +468,12 @@ at the first failure:
    removed" only when there was a helper to remove.
    Where the bundle cannot be moved (run from the dmg, App Translocation, not
    writable) the dialog says to drag it to the Trash.
-4. The final dialog, and KVN quits.
+4. The final dialog, with `uninstall_routes_warning` appended when the
+   revert record was kept ("Routes or DNS settings from the last VPN session
+   may not have been restored. Restarting your Mac clears them."). Then, if
+   the data was removed, `SingleInstance.releaseAndRemoveDirectory()` releases
+   the lock and deletes `Application Support/KVN` — with anything the app
+   wrote after the script ran — best-effort, and KVN quits.
 
 KVN trashes its own bundle with `Desktop.moveToTrash` while still running (no
 Finder or permission prompt), then shows the final dialog and exits. That
@@ -475,21 +489,33 @@ then a no-op), then remove the plist and the binary if still there,
 `/var/run/shoesd` and `/var/log/shoesd`. The order matters: shoes 0.9.4's
 `shoesd uninstall` ignores a failed bootout and deletes the plist and the
 binary anyway, which would leave a running helper without its files.
-`--user-data` runs as the user and refuses an empty or `/` `HOME`; `security
+`--user-data` runs as the user and refuses an empty or `/` `HOME`; with
+`--keep-instance-lock` it removes everything in `Application Support/KVN`
+(dotfiles included) except `instance.lock`, without, the whole directory;
+`security
 delete-generic-password` exiting other than 0 or 44 (item not found) is a
 failure, so a Keychain item that could not be deleted exits 2. With no
 arguments (`sudo sh uninstall.sh`) it is the manual mode: it refuses without
-root or `SUDO_USER`, runs `pkill -x KVN`, runs the system part, and stops
+root or `SUDO_USER`, runs `pkill -x -U "$SUDO_USER" KVN` (as root a bare
+`pkill` would close every account's KVN), runs the system part, and stops
 there with exit 2 if that failed, offering neither the data nor the app.
 Otherwise it asks [y/N] before the data and before each `KVN.app` it finds
-(EOF is No), and runs the user part as `$SUDO_USER` through `sudo -H -u`. Exit
-codes: 0 done, 1 refused, 2 a step failed (every step is still attempted,
-except as just described).
+(EOF is No) — `/Applications` and `<home>/Applications`, where the home is
+the account's `NFSHomeDirectory` from `dscl . -read /Users/$SUDO_USER`
+(falling back to `~$SUDO_USER`, for a plain account name only), used only as
+an existing absolute directory, never a built `/Users/<name>` — and runs the
+user part as `$SUDO_USER` through `sudo -H -u`, without the lock flag (KVN
+is closed). Exit codes: 0 done, 1 refused, 2 a step failed (every step is
+still attempted, except as just described), 3 done but the revert record was
+kept. Manual mode treats 3 as success: it goes on to the data and the app,
+prints the routes warning at the end, and exits 3 itself; 2 outranks 3.
 
 `/var/db/shoesd` is removed unless `applied.json` is still in it. That file is
 the revert record of a session that never ended cleanly, from which the daemon
 restores the routes and DNS it changed; deleting it with the daemon would
-strand them. The script keeps it and prints a warning.
+strand them. The script keeps it, prints a warning, and exits 3: the routes
+or DNS may still need a restart to clear, and the daemon that would have
+restored them is gone, so the app's final dialog says so.
 
 **What unticking "keep" removes.** `~/Library/Application Support/KVN`, the
 Java preferences (`defaults delete com.github.kvn.desktopApp`), saved state,

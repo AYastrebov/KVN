@@ -211,6 +211,7 @@
     <string name="uninstall_done">KVN is verwijderd.</string>
     <string name="uninstall_failed">KVN kon niet worden verwijderd. Er is niets naar de Prullenmand verplaatst.</string>
     <string name="uninstall_data_failed">De systeemhelper van KVN is verwijderd, maar je servers en instellingen konden niet allemaal worden gewist. Er is niets naar de Prullenmand verplaatst.</string>
+    <string name="uninstall_routes_warning">Routes of DNS-instellingen van de laatste VPN-sessie zijn mogelijk niet hersteld. Herstart je Mac om ze te wissen.</string>
     <string name="device_release_unconfirmed">De vorige VPN-sessie is beëindigd, maar de systeemhelper kon niet bevestigen dat hij het netwerkapparaat heeft vrijgegeven. De volgende verbinding ruimt dit eerst op.</string>
     <string name="ok">OK</string>
 </resources>

@@ -4,10 +4,13 @@ import java.util.Base64
 
 /**
  * How much of a child's output is worth putting in a dialog. Enough for a
- * systemd or SELinux complaint and its context; short of a screen-filling
- * transcript nobody reads.
+ * systemd or SELinux complaint and its context, and for `uninstall.sh`, which
+ * attempts every step and so can print several failures — each with `rm`'s
+ * own line and its own "Could not remove" — before its summary: at 8 the
+ * first of them could drop out. Short of a screen-filling transcript nobody
+ * reads.
  */
-private const val OUTPUT_TAIL_LINES = 8
+private const val OUTPUT_TAIL_LINES = 20
 
 /**
  * What the elevated `shoesd` is asked to do: install — first time, or over an

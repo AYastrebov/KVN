@@ -98,8 +98,8 @@ internal fun setUpIndicator(
         controller.performUninstall = uninstaller::uninstall
         controller.helperInstalled = uninstaller::helperInstalled
         // Trash first, then the dialog: the Swing classes it needs are already loaded by the confirmation.
-        controller.uninstalled = { hadHelper ->
-            UninstallPrompt.finished(words.uninstall, uninstaller.trashBundle(), hadHelper)
+        controller.uninstalled = { hadHelper, routesMayRemain ->
+            UninstallPrompt.finished(words.uninstall, uninstaller.trashBundle(), hadHelper, routesMayRemain)
         }
     }
     controller.uninstallFailed = { detail, helperRemoved ->

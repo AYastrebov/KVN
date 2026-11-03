@@ -20,6 +20,8 @@ import kotlin.test.assertTrue
  *  - **`launchctl`** also keeps the job's state: `print` succeeds, the job
  *    loaded, until a `bootout` unloads it. `LAUNCHCTL_STUCK` makes the
  *    bootout leave it loaded.
+ *  - **`dscl`** logs too, and answers `NFSHomeDirectory: $DSCL_HOME` when
+ *    that is set; unset, it fails as for an unknown account.
  *  - **`shoesd`** is a stub that logs `shoesd uninstall` and removes the plist
  *    and itself, as the real one does.
  */
@@ -57,6 +59,14 @@ class UninstallScriptTest {
                 )
                 setExecutable(true)
             }
+        }
+        bin.resolve("dscl").apply {
+            writeText(
+                "#!/bin/sh\necho \"dscl \$*\" >> '${log.absolutePath}'\n" +
+                    "[ -n \"\${DSCL_HOME-}\" ] || exit 56\n" +
+                    "echo \"NFSHomeDirectory: \$DSCL_HOME\"\n",
+            )
+            setExecutable(true)
         }
         bin.resolve("launchctl").apply {
             writeText(
@@ -157,7 +167,8 @@ class UninstallScriptTest {
         seedSystem()
         dbDir.resolve("applied.json").writeText("{}")
         val r = run("--system")
-        assertEquals(0, r.code, r.output)
+        // 3, not 0: the app must tell the user the routes may need a restart.
+        assertEquals(3, r.code, r.output)
         assertTrue(dbDir.resolve("applied.json").exists())
         assertTrue("applied.json" in r.output)
         assertFalse(logDir.exists())
@@ -276,7 +287,8 @@ class UninstallScriptTest {
         val r = run(env = mapOf("SUDO_USER" to "tester"))
         assertEquals(0, r.code, r.output)
         val lines = logLines()
-        val kill = lines.indexOf("pkill -x KVN")
+        // Only the invoking user's KVN: as root, a bare pkill closes every account's.
+        val kill = lines.indexOf("pkill -x -U tester KVN")
         val uninstall = lines.indexOf("shoesd uninstall")
         assertTrue(kill >= 0 && uninstall > kill, lines.toString())
     }
@@ -328,5 +340,75 @@ class UninstallScriptTest {
         assertEquals(2, r.code, r.output)
         assertTrue("Keychain" in r.output, r.output)
         for (f in perUser) assertFalse(f.exists(), f.path)
+    }
+
+    @Test
+    fun userDataModeWithTheLockFlagKeepsOnlyTheInstanceLock() {
+        seedUser()
+        val kvn = library.resolve("Application Support/KVN")
+        val lock = kvn.resolve("instance.lock").apply { writeText("") }
+        val hidden = kvn.resolve(".hidden").apply { writeText("x") }
+        val nested =
+            kvn.resolve("kvn/store.preferences_pb").apply {
+                parentFile.mkdirs()
+                writeText("x")
+            }
+        val r = run("--user-data", "--keep-instance-lock")
+        assertEquals(0, r.code, r.output)
+        assertTrue(lock.exists())
+        assertEquals(listOf("instance.lock"), kvn.list()?.toList(), kvn.list()?.toList().toString())
+        assertFalse(hidden.exists())
+        assertFalse(nested.exists())
+        for (f in perUser.drop(1)) assertFalse(f.exists(), f.path)
+    }
+
+    @Test
+    fun userDataModeWithoutTheLockFlagRemovesTheWholeKvnDirectory() {
+        seedUser()
+        val kvn = library.resolve("Application Support/KVN")
+        kvn.resolve("instance.lock").writeText("")
+        assertEquals(0, run("--user-data").code)
+        assertFalse(kvn.exists())
+    }
+
+    @Test
+    fun userDataModeRefusesAnUnknownSecondArgument() {
+        seedUser()
+        val r = run("--user-data", "--keep")
+        assertEquals(1, r.code, r.output)
+        for (f in perUser) assertTrue(f.exists(), f.path)
+    }
+
+    @Test
+    fun manualModeStillFinishesWhenTheRevertRecordIsKeptAndExitsThree() {
+        seedSystem()
+        dbDir.resolve("applied.json").writeText("{}")
+        val app = root.resolve("Applications/KVN.app").apply { mkdirs() }
+        val r = run(env = mapOf("SUDO_USER" to "tester"), stdin = "y\ny\n")
+        assertEquals(3, r.code, r.output)
+        assertTrue("sudo -H -u tester /bin/sh ${script.path} --user-data" in logLines(), logLines().toString())
+        assertFalse(app.exists())
+        assertTrue("Restarting your Mac clears them." in r.output, r.output)
+    }
+
+    @Test
+    fun manualModeFindsTheUsersAppsInTheHomeDirectoryServicesNames() {
+        seedSystem()
+        val userHome = "/Volumes/Data/home/tester"
+        val app = root.resolve("${userHome.drop(1)}/Applications/KVN.app").apply { mkdirs() }
+        val r = run(env = mapOf("SUDO_USER" to "tester", "DSCL_HOME" to userHome), stdin = "n\ny\n")
+        assertEquals(0, r.code, r.output)
+        assertTrue("dscl . -read /Users/tester NFSHomeDirectory" in logLines(), logLines().toString())
+        assertTrue("Delete ${root.path}$userHome/Applications/KVN.app?" in r.output, r.output)
+        assertFalse(app.exists())
+    }
+
+    @Test
+    fun manualModeOffersNoHomeAppWhenTheHomeCannotBeFound() {
+        seedSystem()
+        root.resolve("Users/tester/Applications/KVN.app").mkdirs()
+        val r = run(env = mapOf("SUDO_USER" to "tester"), stdin = "n\ny\n")
+        assertEquals(0, r.code, r.output)
+        assertTrue("Users/tester/Applications" !in r.output, r.output)
     }
 }
