@@ -6,6 +6,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,6 +50,20 @@ class NetworkObserver(
 
     /** Whether [prepare] took this session's snapshot, so [start] need not. */
     @Volatile private var prepared = false
+
+    /**
+     * What the callback listens for. The builder adds its defaults too —
+     * `TRUSTED`, `NOT_RESTRICTED`, and from Android 12 `NOT_VCN_MANAGED` —
+     * which [snapshot] must match, or a network the callback never announces
+     * would look lost when the window closes.
+     */
+    private val request: NetworkRequest by lazy {
+        NetworkRequest
+            .Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+    }
 
     private val rebindGate = RebindGate<Network, LinkProperties>(rebind = onNetworkChanged)
 
@@ -104,12 +119,6 @@ class NetworkObserver(
                     selector.onLinkChanged(network)
                 }
             }
-        val request =
-            NetworkRequest
-                .Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                .build()
         // Not prepared: a snapshot before registering at least keeps the
         // replay from being judged against itself.
         if (!prepared) rebindGate.reset(snapshot(cm))
@@ -143,22 +152,37 @@ class NetworkObserver(
     /**
      * The networks a callback would be told about, with their link
      * properties, read synchronously: what the registration replay will
-     * repeat. `allNetworks` is deprecated for listening, which the callback
-     * does; for a one-off snapshot it is the only synchronous source.
+     * repeat, so filtered by the callback's own [request]. `allNetworks` is
+     * deprecated for listening, which the callback does; for a one-off
+     * snapshot it is the only synchronous source.
      */
     @Suppress("DEPRECATION")
     private fun snapshot(cm: ConnectivityManager): Map<Network, LinkProperties?> =
         runCatching {
             cm.allNetworks
-                .filter { network ->
-                    cm.getNetworkCapabilities(network)?.let {
-                        it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                            it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    } == true
-                }.associateWith { cm.getLinkProperties(it) }
+                .filter { network -> cm.getNetworkCapabilities(network)?.let(::matchesRequest) == true }
+                .associateWith { cm.getLinkProperties(it) }
         }.getOrElse {
             log.w(it) { "Could not read the networks before registering; the replay will rebind once" }
             emptyMap()
+        }
+
+    /**
+     * Whether the callback would be told about a network with [caps]. Before
+     * Android 11 there is no `canBeSatisfiedBy`, so the request's
+     * capabilities are spelled out: the two it adds and the builder's
+     * defaults of that era (`NOT_VCN_MANAGED` came with Android 12).
+     */
+    private fun matchesRequest(caps: NetworkCapabilities): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            request.canBeSatisfiedBy(caps)
+        } else {
+            listOf(
+                NetworkCapabilities.NET_CAPABILITY_INTERNET,
+                NetworkCapabilities.NET_CAPABILITY_NOT_VPN,
+                NetworkCapabilities.NET_CAPABILITY_TRUSTED,
+                NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED,
+            ).all(caps::hasCapability)
         }
 
     private fun scheduleRestart() {
