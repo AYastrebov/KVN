@@ -527,6 +527,8 @@ data class SstpConfig(
     val certificatePins: List<String> = emptyList(),
     val camouflageSecret: String? = null,
     val allowPap: Boolean = false,
+    /** The user's home subnet, reached through this server; null when off. See [HomeNetwork]. */
+    val homeNetwork: HomeNetwork? = null,
     override val tag: String? = null,
 ) : ServerConfig {
     override val security: ServerConfig.Security = ServerConfig.Security.Tls
@@ -651,6 +653,8 @@ data class OpenConnectConfig(
     /** SHA-256 of the server certificate, as 64 lowercase hex digits. */
     val certificatePins: List<String> = emptyList(),
     val camouflageSecret: String? = null,
+    /** The user's home subnet, reached through this server; null when off. See [HomeNetwork]. */
+    val homeNetwork: HomeNetwork? = null,
     override val tag: String? = null,
 ) : ServerConfig {
     override val security: ServerConfig.Security = ServerConfig.Security.Tls
