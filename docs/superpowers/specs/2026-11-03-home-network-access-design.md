@@ -123,7 +123,12 @@ from the code, not yet on a device:
 
 - **Android:** the TUN takes the default routes (`TunInterface.routes`), so a
   home-subnet packet enters the tunnel. To verify on a device: that a
-  directly connected Wi-Fi subnet does not win over the VPN's routes.
+  directly connected Wi-Fi subnet does not win over the VPN's routes. If it
+  does not, a phone at home on the same Wi-Fi reaches its own router the long
+  way, out through the Internet and back in through the tunnel: it works,
+  slowly, and the router sees the VPN client rather than the Wi-Fi one.
+  Letting the local network bypass the tunnel (`excludeRoute`) is a separate
+  feature.
 - **iOS:** `includedRoutes` is the default route, with `includeAllNetworks`
   and `excludeLocalNetworks` on (`VPNManagerBridge.swift`). A home subnet
   that is not the phone's local network enters the tunnel; the local network
@@ -167,8 +172,17 @@ Keenetic address (`PastedAddress`) leaves the setting alone. Strings through
   address as `/32`.
 - Links: round trip with and without `home=`; an old link parses with
   `null`; a bad `home=` is refused with the validation's message.
-- Live, on Android against a Keenetic over SSTP: `192.168.1.1` loads, another
-  home device answers, a different private range is still blocked.
+- Live, on Android against the user's Keenetic, over SSTP and over
+  OpenConnect: with the home network off the router is blocked (the reported
+  behaviour); with its `/24` the router and a second home device load; with
+  the router's own address as `/32` the router loads and the second device is
+  blocked. The `/32` run is the negative check: the carve-out is exactly what
+  was typed. Pages are identified by content, since the test machine's own
+  LAN may use the same subnet. OpenConnect to the Keenetic needs a
+  certificate pin until shoes#154 ships (its server sends the leaf without
+  the intermediate). No shoes change is needed for the feature itself: no
+  shoes code filters private destinations, and rules match any CIDR list.
+  Plan, Task 6.
 
 ## Left to the builder
 
