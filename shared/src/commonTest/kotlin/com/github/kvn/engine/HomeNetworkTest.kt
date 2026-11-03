@@ -142,4 +142,19 @@ class HomeNetworkTest {
             }
         }
     }
+
+    @Test
+    fun refusalOfNamesTheRuleParseThrows() {
+        mapOf(
+            "nonsense" to HomeNetwork.Refusal.NOT_A_SUBNET,
+            "8.8.8.0/24" to HomeNetwork.Refusal.NOT_PRIVATE,
+            "172.16.0.0/12" to HomeNetwork.Refusal.TOO_WIDE,
+            "10.0.0.0/24" to HomeNetwork.Refusal.TUNNEL_OVERLAP,
+        ).forEach { (text, refusal) ->
+            assertEquals(refusal, HomeNetwork.refusalOf(text), text)
+            val error = assertFailsWith<IllegalArgumentException>(text) { HomeNetwork.parse(text) }
+            assertEquals(refusal.message, error.message, text)
+        }
+        assertNull(HomeNetwork.refusalOf("192.168.2.0/24"))
+    }
 }

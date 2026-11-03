@@ -93,6 +93,11 @@
     <string name="home_network_label">Thuisnetwerk</string>
     <string name="home_network_hint">Subnet</string>
     <string name="home_network_supporting">Bereik dit subnet – de router en de apparaten thuis – via deze server. Op een netwerk met hetzelfde subnet bereiken iOS en de computer het lokale, Android gaat via de server.</string>
+    <string name="home_network_accepted">Een privé IPv4-subnet, /16 of smaller: binnen 10.0.0.0/8, 172.16.0.0/12 of 192.168.0.0/16.</string>
+    <string name="home_network_not_a_subnet">Voer een IPv4-subnet in, zoals 192.168.1.0/24.</string>
+    <string name="home_network_not_private">Moet binnen 10.0.0.0/8, 172.16.0.0/12 of 192.168.0.0/16 liggen.</string>
+    <string name="home_network_too_wide">Te breed: gebruik /16 of smaller.</string>
+    <string name="home_network_tunnel_overlap">Overlapt met 10.0.0.0/24, dat de tunnel zelf gebruikt.</string>
     <string name="pap_label">PAP toestaan</string>
     <string name="pap_supporting">Alleen voor een server die niets anders biedt: PAP verstuurt het wachtwoord ongehasht binnen TLS.</string>
     <string name="not_editable_title">Deze server kan hier niet worden bewerkt</string>
