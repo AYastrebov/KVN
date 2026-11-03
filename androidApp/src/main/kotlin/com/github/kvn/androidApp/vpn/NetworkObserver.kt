@@ -68,22 +68,19 @@ class NetworkObserver(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     log.i { "Network available: $network" }
-                    rebindGate.onCallback()
-                    selector.onAvailable(network)
+                    rebindGate.onCallback { selector.onAvailable(network) }
                 }
 
                 override fun onLost(network: Network) {
                     log.i { "Network lost: $network" }
-                    rebindGate.onCallback()
-                    selector.onLost(network)
+                    rebindGate.onLost { selector.onLost(network) }
                 }
 
                 override fun onLinkPropertiesChanged(
                     network: Network,
                     props: LinkProperties,
                 ) {
-                    rebindGate.onCallback()
-                    selector.onLinkChanged(network)
+                    rebindGate.onCallback { selector.onLinkChanged(network) }
                 }
             }
         val request =

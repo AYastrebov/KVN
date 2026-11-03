@@ -22,8 +22,16 @@ package com.github.kvn.androidApp.vpn
  * callback is what keeps a mismatch between the two from leaving the tunnel
  * silent.
  *
+ * A lost network is never part of the replay (registration announces what
+ * exists, not what went away), so [onLost] is always owed, whether or not
+ * the selector was using that network: shoes' socket follows the system's
+ * default, which need not be the selector's choice.
+ *
  * Callbacks come from the system's callback thread and [settle] from a
- * coroutine, so every method is synchronised.
+ * coroutine. A callback's classification (the selector deciding whether it
+ * is a real change) runs inside the same lock as the gating, so [settle]
+ * cannot fall between a held-back callback and the change it turns out to
+ * be, which would leave that change neither rebound nor owed.
  */
 internal class RebindGate(
     private val rebind: () -> Unit,
@@ -31,10 +39,22 @@ internal class RebindGate(
     private var settling = true
     private var owed = false
 
-    /** Any network callback: rebinds, unless the registration is still settling. */
+    /**
+     * Any network callback. [classify] hands it to the selector, which calls
+     * [onRealChange] for a real change; both happen under this lock. Then it
+     * rebinds, unless the registration is still settling.
+     */
     @Synchronized
-    fun onCallback() {
+    fun onCallback(classify: () -> Unit) {
+        classify()
         if (!settling) rebind()
+    }
+
+    /** A network went away: never replay, so owed while settling, and rebound after. */
+    @Synchronized
+    fun onLost(classify: () -> Unit) {
+        onRealChange()
+        onCallback(classify)
     }
 
     /** A change [NetworkSelector] judged real; during the settle window it is owed. */
