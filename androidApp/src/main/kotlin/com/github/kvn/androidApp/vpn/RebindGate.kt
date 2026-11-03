@@ -18,15 +18,19 @@ package com.github.kvn.androidApp.vpn
  * So for [the settle window][settle] after registration, a callback is held
  * back when it only repeats the [snapshot][reset] taken before the endpoint
  * came up: a network that was already there announced as available, or
- * link properties equal to the ones it had. Anything else is a real change
- * and is owed, paid with one rebind when the window closes: a network the
- * snapshot did not have, link properties that differ, any loss, and a
- * snapshot network the replay no longer announces, gone while the endpoint
- * was coming up, before there was a callback to say so. This is
+ * link properties and validation equal to the ones it had. Anything else is
+ * a real change and is owed, paid with one rebind when the window closes: a
+ * network the snapshot did not have, link properties that differ, a network
+ * that gained or lost validation (the system default moves with it, and the
+ * socket with the default), any loss, and a snapshot network the replay no
+ * longer announces, gone while the endpoint was coming up, before there was
+ * a callback to say so. This is
  * judged against what existed, not against `NetworkSelector`'s choice of
  * network, which need not be the system default shoes' socket follows: a
  * change on what the selector treats as a backup can be the default's.
- * After the window every callback rebinds, undebounced, as before.
+ * After the window every availability, link-properties and loss callback
+ * rebinds, undebounced, as before; validation changes then pass unseen, as
+ * they always have.
  *
  * Callbacks come from the system's callback thread and [settle] from a
  * coroutine; every method is synchronised, and each callback is judged and
@@ -41,16 +45,23 @@ internal class RebindGate<N : Any, P : Any>(
     /** Each network known in this registration, with its link properties (null: not yet known). */
     private val known = mutableMapOf<N, P?>()
 
+    /** Whether each known network was validated. */
+    private val validated = mutableMapOf<N, Boolean>()
+
     /** The networks the replay has announced so far. */
     private val announced = mutableSetOf<N>()
 
     /** A new session: hold back what repeats [snapshot], the networks there before its endpoint. */
     @Synchronized
-    fun reset(snapshot: Map<N, P?>) {
+    fun reset(snapshot: Map<N, Seen<P>>) {
         settling = true
         owed = false
         known.clear()
-        known.putAll(snapshot)
+        validated.clear()
+        snapshot.forEach { (network, seen) ->
+            known[network] = seen.props
+            validated[network] = seen.validated
+        }
         announced.clear()
     }
 
@@ -74,12 +85,24 @@ internal class RebindGate<N : Any, P : Any>(
         known[network] = props
     }
 
+    /** Only judged in the window, where the replay must repeat the snapshot; after it, ignored as ever. */
+    @Synchronized
+    fun onValidation(
+        network: N,
+        isValidated: Boolean,
+    ) {
+        if (!settling) return
+        if (validated[network] != isValidated) owed = true
+        validated[network] = isValidated
+    }
+
     /** A loss is never replay: registration announces what exists, not what went away. */
     @Synchronized
     fun onLost(network: N) {
         if (!settling) return rebind()
         owed = true
         known.remove(network)
+        validated.remove(network)
         announced.remove(network)
     }
 
@@ -95,3 +118,9 @@ internal class RebindGate<N : Any, P : Any>(
         }
     }
 }
+
+/** A network as the snapshot saw it: its link properties (null: not read) and whether it was validated. */
+internal data class Seen<P : Any>(
+    val props: P?,
+    val validated: Boolean,
+)

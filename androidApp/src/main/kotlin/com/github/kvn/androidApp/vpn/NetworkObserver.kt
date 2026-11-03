@@ -111,6 +111,13 @@ class NetworkObserver(
                     selector.onLost(network)
                 }
 
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    caps: NetworkCapabilities,
+                ) {
+                    rebindGate.onValidation(network, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                }
+
                 override fun onLinkPropertiesChanged(
                     network: Network,
                     props: LinkProperties,
@@ -123,45 +130,68 @@ class NetworkObserver(
         // replay from being judged against itself.
         if (!prepared) rebindGate.reset(snapshot(cm))
         prepared = false
+        // No replay will come of a failed registration, nor any callback,
+        // so no window to time.
+        if (register(cm, cb)) {
+            settleJob =
+                scope.launch {
+                    delay(REPLAY_SETTLE_MS)
+                    rebindGate.settle()
+                }
+        }
+    }
+
+    private fun register(
+        cm: ConnectivityManager,
+        cb: ConnectivityManager.NetworkCallback,
+    ): Boolean =
         runCatching {
             cm.registerNetworkCallback(request, cb)
             callback = cb
             log.i { "Network callback registered" }
         }.onFailure { log.w(it) { "Failed to register network callback" } }
-        settleJob =
-            scope.launch {
-                delay(REPLAY_SETTLE_MS)
-                rebindGate.settle()
-            }
-    }
+            .isSuccess
 
     fun stop() {
+        // The timers first, whether or not a callback was registered: left
+        // running, they would act on the next session.
+        restartJob?.cancel()
+        restartJob = null
+        settleJob?.cancel()
+        settleJob = null
+        prepared = false
         val cb = callback ?: return
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         runCatching { cm?.unregisterNetworkCallback(cb) }
             .onFailure { log.w(it) { "Failed to unregister network callback" } }
         callback = null
-        restartJob?.cancel()
-        restartJob = null
-        settleJob?.cancel()
-        settleJob = null
         selector.reset()
         log.i { "Network callback unregistered" }
     }
 
     /**
      * The networks a callback would be told about, with their link
-     * properties, read synchronously: what the registration replay will
+     * properties and validation, read synchronously: what the registration replay will
      * repeat, so filtered by the callback's own [request]. `allNetworks` is
      * deprecated for listening, which the callback does; for a one-off
      * snapshot it is the only synchronous source.
      */
     @Suppress("DEPRECATION")
-    private fun snapshot(cm: ConnectivityManager): Map<Network, LinkProperties?> =
+    private fun snapshot(cm: ConnectivityManager): Map<Network, Seen<LinkProperties>> =
         runCatching {
             cm.allNetworks
-                .filter { network -> cm.getNetworkCapabilities(network)?.let(::matchesRequest) == true }
-                .associateWith { cm.getLinkProperties(it) }
+                .mapNotNull { network ->
+                    cm
+                        .getNetworkCapabilities(network)
+                        ?.takeIf(::matchesRequest)
+                        ?.let { caps ->
+                            network to
+                                Seen(
+                                    props = cm.getLinkProperties(network),
+                                    validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                                )
+                        }
+                }.toMap()
         }.getOrElse {
             log.w(it) { "Could not read the networks before registering; the replay will rebind once" }
             emptyMap()

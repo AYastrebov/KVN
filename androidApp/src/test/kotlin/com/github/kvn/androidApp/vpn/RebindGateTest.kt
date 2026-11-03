@@ -8,13 +8,16 @@ class RebindGateTest {
     private val gate = RebindGate<String, String> { rebinds++ }
 
     /** Wi-Fi and cellular were there just before registering, as Android will replay them. */
-    private fun registerOnWifiAndCell() = gate.reset(mapOf("wifi" to "wifi-v1", "cell" to "cell-v1"))
+    private fun registerOnWifiAndCell() =
+        gate.reset(mapOf("wifi" to Seen("wifi-v1", validated = true), "cell" to Seen("cell-v1", validated = true)))
 
-    /** What Android replays on registration: available, then link properties, for each network. */
+    /** What Android replays on registration: available, capabilities, link properties, for each network. */
     private fun replay() {
         gate.onAvailable("wifi")
+        gate.onValidation("wifi", isValidated = true)
         gate.onLinkChanged("wifi", "wifi-v1")
         gate.onAvailable("cell")
+        gate.onValidation("cell", isValidated = true)
         gate.onLinkChanged("cell", "cell-v1")
     }
 
@@ -39,6 +42,43 @@ class RebindGateTest {
         assertEquals(0, rebinds)
         gate.settle()
         assertEquals(1, rebinds)
+    }
+
+    /**
+     * Wi-Fi lost validation between the snapshot and registration, so the
+     * system default moved to cellular, the socket with it, while both
+     * networks and their link properties stayed as they were: owed.
+     */
+    @Test
+    fun `a network that lost validation before the replay is owed`() {
+        registerOnWifiAndCell()
+        gate.onAvailable("wifi")
+        gate.onValidation("wifi", isValidated = false)
+        gate.onLinkChanged("wifi", "wifi-v1")
+        gate.onAvailable("cell")
+        gate.onValidation("cell", isValidated = true)
+        gate.onLinkChanged("cell", "cell-v1")
+        gate.settle()
+        assertEquals(1, rebinds)
+    }
+
+    @Test
+    fun `a network validated since the snapshot is owed`() {
+        gate.reset(mapOf("wifi" to Seen("wifi-v1", validated = false)))
+        gate.onAvailable("wifi")
+        gate.onValidation("wifi", isValidated = true)
+        gate.settle()
+        assertEquals(1, rebinds)
+    }
+
+    /** Validation was never a rebind outside the window, and still is not. */
+    @Test
+    fun `after the window a validation change passes unseen`() {
+        registerOnWifiAndCell()
+        replay()
+        gate.settle()
+        gate.onValidation("wifi", isValidated = false)
+        assertEquals(0, rebinds)
     }
 
     /** Its link properties may only arrive after the window: the announcement alone is owed. */
@@ -105,7 +145,7 @@ class RebindGateTest {
         gate.settle()
         replay()
         gate.onLost("cell")
-        assertEquals(5, rebinds, "even a callback that repeats the snapshot")
+        assertEquals(5, rebinds, "even a callback that repeats the snapshot, validation aside")
     }
 
     @Test
