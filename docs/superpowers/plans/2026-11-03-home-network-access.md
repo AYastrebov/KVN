@@ -12,7 +12,7 @@
 
 **Base:** this branch was cut from `cb9ce60`. Rebase it on `master` before Task 1, and onto #64 (proxies drop IPv6) if that has not merged yet: #64 changes `ShoesConfigGenerator`, `TunnelPlan`, `ShoesConfigGeneratorTest` and `TunnelPlanTest`, the files Task 3 edits, and its tests show how to check a rule line rather than a bare CIDR.
 
-**shoes:** no change needed. No shoes code filters private destinations (checked in `src/sstp`, `src/openconnect`, `src/tun`, `src/client_proxy_selector.rs` at v0.9.4), and rules match any CIDR list. shoes ≥ 0.9.3 resets a blocked SYN, which makes Task 6's run 2 fail fast; shoes#154 removes the OpenConnect pin Task 6 needs today.
+**shoes:** no change needed. No shoes code filters private destinations (checked in `src/sstp`, `src/openconnect`, `src/tun`, `src/client_proxy_selector.rs` at v0.9.4), and rules match any CIDR list. shoes ≥ 0.9.3 resets a blocked SYN, which makes Task 6's run 2 fail fast; shoes#154, released in 0.9.5 (#67), removes the OpenConnect pin Task 6 needed on 0.9.4.
 
 ## Global Constraints
 
@@ -276,7 +276,7 @@ The user's Keenetic runs both servers. Its address, logins, camouflage secrets, 
 
 **Preconditions:**
 - "NAT for clients" is on for both servers on the router. Keenetic ships OpenConnect with it off; without it the session has no Internet, which is a router setting, not this feature.
-- OpenConnect needs the server's certificate pin until shoes#154 (preloaded intermediates) is released and pinned here: the router's OpenConnect server sends its Let's Encrypt leaf without YR1, and webpki refuses it with `UnknownIssuer`. Compute the pin from the leaf the server sends: `openssl s_client -connect <host>:443 -servername <host> </dev/null | openssl x509 -outform der | sha256sum`.
+- On shoes 0.9.4, OpenConnect needs the server's certificate pin: the router's OpenConnect server sends its Let's Encrypt leaf without YR1, and webpki refuses it with `UnknownIssuer`. Compute the pin from the leaf the server sends: `openssl s_client -connect <host>:443 -servername <host> </dev/null | openssl x509 -outform der | sha256sum`. From shoes 0.9.5 (#67, shoes#154) no pin is needed: the chain is completed from Let's Encrypt's intermediates. Run 1 was repeated unpinned on 0.9.5, 2026-11-03: the router page and the Internet loaded.
 - The router's LAN subnet and two targets on it: the router's own web UI, and a second device with a port that answers (a NAS, a printer's page). Identify each page by its **content**, not by the fact that something answered: this workstation's own LAN may use the same subnet (OpenWrt also defaults to `192.168.1.1`), and the emulator's traffic leaves through the host, so a page that loads with the VPN off came from here, not from the Keenetic. Load both targets once with the VPN off and note what answers.
 
 **Runs** (Android emulator, Chrome), for SSTP and for OpenConnect:
