@@ -8,6 +8,7 @@ import com.github.kvn.viewmodel.displayNameMasked
 import com.github.kvn.viewmodel.dnsChoice
 import com.github.kvn.viewmodel.selectedConfig
 import com.github.kvn.vpn.VpnController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
@@ -260,13 +261,17 @@ class IndicatorController(
                 open()
                 return@launch
             }
-            performUninstall(choice)
+            // A throw from the removal is a failure like any other, so the
+            // guard is released either way; only a cancellation goes on up.
+            runCatching { performUninstall(choice).getOrThrow() }
                 .onSuccess {
                     uninstalled(hadHelper)
                     exit()
                 }.onFailure {
                     removing.set(false)
-                    uninstallFailed(it.message.orEmpty(), it is UserDataRemovalException)
+                    if (it is CancellationException) throw it
+                    // With no helper there was none to remove, whatever step failed.
+                    uninstallFailed(it.message.orEmpty(), it is UserDataRemovalException && hadHelper)
                 }
         }
     }

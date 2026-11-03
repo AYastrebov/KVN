@@ -122,6 +122,9 @@ class IndicatorControllerTest {
     private val order = mutableListOf<String>()
     private var removal: Result<Unit> = Result.success(Unit)
 
+    /** When set, the removal throws it instead of returning [removal]. */
+    private var removalThrows: Exception? = null
+
     /** When set, the removal waits on it — an administrator prompt still open. */
     private var removalGate: CompletableDeferred<Unit>? = null
 
@@ -167,6 +170,7 @@ class IndicatorControllerTest {
                 uninstallChoices += choice
                 removals += 1
                 removalGate?.await()
+                removalThrows?.let { e -> throw e }
                 removal
             }
             it.uninstalled = { hadHelper ->
@@ -478,10 +482,35 @@ class IndicatorControllerTest {
     @Test
     fun aFailureAfterTheHelperWentIsFlaggedAsSuch() {
         uninstallAnswer = UninstallChoice(false)
+        helperIsInstalled = true
         removal = Result.failure(UserDataRemovalException("rm failed"))
         controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
         assertEquals(listOf("rm failed"), removalFailures)
         assertEquals(listOf(true), failureHelperFlags)
+        assertEquals(0, exits)
+    }
+
+    /** Final review on #63: with no helper installed there was none to remove. */
+    @Test
+    fun aUserDataFailureWithNoHelperIsNotFlaggedAsHelperRemoved() {
+        uninstallAnswer = UninstallChoice(false)
+        helperIsInstalled = false
+        removal = Result.failure(UserDataRemovalException("rm failed"))
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf("rm failed"), removalFailures)
+        assertEquals(listOf(false), failureHelperFlags)
+    }
+
+    /** Review on #63: a removal that throws must not leave the guard set. */
+    @Test
+    fun aRemovalThatThrowsIsShownAndCanBeRetried() {
+        uninstallAnswer = UninstallChoice(true)
+        removalThrows = IllegalStateException("could not start")
+        val c = controller(uninstallOffered = true)
+        c.onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf("could not start"), removalFailures)
+        c.onAction(IndicatorAction.UNINSTALL)
+        assertEquals(2, uninstallPrompts.size)
         assertEquals(0, exits)
     }
 

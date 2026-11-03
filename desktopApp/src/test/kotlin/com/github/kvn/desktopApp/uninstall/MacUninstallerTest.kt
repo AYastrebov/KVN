@@ -1,14 +1,17 @@
 package com.github.kvn.desktopApp.uninstall
 
 import com.github.kvn.desktopApp.daemon.RunOutcome
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -28,14 +31,18 @@ class MacUninstallerTest {
     private fun uninstaller(
         scriptPath: Path? = script,
         helper: Boolean = true,
+        pending: Boolean = helper,
         outcome: RunOutcome = RunOutcome.Exited(0),
         outcomes: List<RunOutcome>? = null,
+        throwOnCall: Int? = null,
         trash: (File) -> Boolean = { true },
     ) = MacUninstaller(
         script = { scriptPath },
         helperInstalled = { helper },
+        systemCleanupPending = { pending },
         runner = {
             commands += it
+            if (commands.size == throwOnCall) throw IOException("Cannot run program")
             outcomes?.getOrNull(commands.size - 1) ?: outcome
         },
         trash = trash,
@@ -190,5 +197,114 @@ class MacUninstallerTest {
 
         assertFalse(result)
         assertFalse(asked)
+    }
+
+    /** An earlier attempt removed the helper's files and then failed on a directory. */
+    @Test
+    fun aPendingSystemCleanupRunsTheSystemPartWithNoHelperLeft() {
+        val result =
+            runBlocking {
+                uninstaller(helper = false, pending = true).uninstall(UninstallChoice(keepUserData = true))
+            }
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, commands.size)
+        assertEquals("osascript", commands[0].first())
+    }
+
+    @Test
+    fun aSystemStepThatCannotStartIsAFailureNotAThrow() {
+        val result =
+            runBlocking { uninstaller(throwOnCall = 1).uninstall(UninstallChoice(keepUserData = false)) }
+
+        assertTrue(result.isFailure)
+        assertFalse(result.exceptionOrNull() is UserDataRemovalException)
+        assertEquals(1, commands.size)
+    }
+
+    @Test
+    fun aUserDataStepThatCannotStartIsAUserDataFailure() {
+        val result =
+            runBlocking { uninstaller(throwOnCall = 2).uninstall(UninstallChoice(keepUserData = false)) }
+
+        assertTrue(result.exceptionOrNull() is UserDataRemovalException, result.toString())
+        assertEquals(2, commands.size)
+    }
+
+    @Test
+    fun aCancellationFromAStepIsRethrown() {
+        val cancelling =
+            MacUninstaller(
+                script = { script },
+                helperInstalled = { true },
+                systemCleanupPending = { true },
+                runner = { throw CancellationException("cancelled") },
+                trash = { true },
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        assertFailsWith<CancellationException> {
+            runBlocking { cancelling.uninstall(UninstallChoice(keepUserData = false)) }
+        }
+    }
+
+    @Test
+    fun systemCleanupIsNotPendingOnACleanRoot() {
+        assertFalse(macSystemCleanupPending(Files.createTempDirectory("kvn-root")))
+    }
+
+    @Test
+    fun systemCleanupIsPendingWhileThePlistOrTheBinaryIsLeft() {
+        for (file in listOf(
+            "Library/LaunchDaemons/com.shoesproxy.daemon.plist",
+            "Library/PrivilegedHelperTools/shoesd",
+        )) {
+            val root = Files.createTempDirectory("kvn-root")
+            Files.createDirectories(root.resolve(file).parent)
+            Files.createFile(root.resolve(file))
+            assertTrue(macSystemCleanupPending(root), file)
+        }
+    }
+
+    @Test
+    fun systemCleanupIsPendingWhileTheSocketOrLogDirectoryIsLeft() {
+        for (dir in listOf("var/run/shoesd", "var/log/shoesd")) {
+            val root = Files.createTempDirectory("kvn-root")
+            Files.createDirectories(root.resolve(dir))
+            assertTrue(macSystemCleanupPending(root), dir)
+        }
+    }
+
+    @Test
+    fun anEmptyDatabaseDirectoryIsNotPending() {
+        val root = Files.createTempDirectory("kvn-root")
+        Files.createDirectories(root.resolve("var/db/shoesd"))
+        assertFalse(macSystemCleanupPending(root))
+    }
+
+    @Test
+    fun systemCleanupIsPendingForAnythingInTheDatabaseBesidesTheRecord() {
+        val root = Files.createTempDirectory("kvn-root")
+        val db = Files.createDirectories(root.resolve("var/db/shoesd"))
+        Files.createFile(db.resolve("applied.json"))
+        Files.createFile(db.resolve("other"))
+        assertTrue(macSystemCleanupPending(root))
+    }
+
+    @Test
+    fun onlyTheKeptRevertRecordIsNotPending() {
+        val root = Files.createTempDirectory("kvn-root")
+        val db = Files.createDirectories(root.resolve("var/db/shoesd"))
+        Files.createFile(db.resolve("applied.json"))
+        assertFalse(macSystemCleanupPending(root))
+    }
+
+    @Test
+    fun anUnreadableDatabaseDirectoryIsPending() {
+        val root = Files.createTempDirectory("kvn-root")
+        // A file where the directory should be: listing it fails, as an unreadable one does.
+        Files.createDirectories(root.resolve("var/db"))
+        Files.createFile(root.resolve("var/db/shoesd"))
+        assertTrue(macSystemCleanupPending(root))
     }
 }

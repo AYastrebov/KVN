@@ -439,14 +439,24 @@ entry: the MSI and the `.deb`/`.rpm` remove the daemon themselves, and the old
 at the first failure:
 
 1. The system part: `uninstall.sh --system` behind one `osascript`
-   administrator prompt, only if the helper is installed (the plist or the
-   binary is present). Before `MacUninstaller` runs,
+   administrator prompt, only while system cleanup is pending
+   (`macSystemCleanupPending`): the plist or the binary is present, or
+   `/var/run/shoesd` or `/var/log/shoesd` is, or `/var/db/shoesd` holds
+   anything besides `applied.json` (or cannot be listed). So a retry after an
+   attempt that removed the helper's files but failed on a directory runs the
+   system part again rather than going straight to the Trash. The dialog's
+   wording and the Trash guard still go by the plist and the binary alone.
+   Before `MacUninstaller` runs,
    `IndicatorController.uninstall()` stops a tunnel that is up and waits for the
    stop to be confirmed; if it is not confirmed, nothing is removed.
 2. The user data, unless "Keep my servers and settings" stayed ticked (it is
    by default): `uninstall.sh --user-data`, as the user.
 3. `KVN.app` to the Trash (`Desktop.moveToTrash`), refused while the helper is
    still installed, so the app is never deleted with the daemon left behind.
+   A step that cannot even be launched (the runner throws) is a failure like
+   an exit code, never an escaped exception, so the controller's in-progress
+   guard is always released; a failed user-data step is reported as "helper
+   removed" only when there was a helper to remove.
    Where the bundle cannot be moved (run from the dmg, App Translocation, not
    writable) the dialog says to drag it to the Trash.
 4. The final dialog, and KVN quits.
@@ -458,13 +468,20 @@ shows a crash or a hang at exit, the fallback is that temp-script pattern.
 
 `uninstall.sh` has three modes. `--system` runs as root: the installed
 `shoesd uninstall` if present, then `launchctl bootout
-system/com.shoesproxy.daemon`, and it removes the plist, the binary,
-`/var/run/shoesd` and `/var/log/shoesd`. `--user-data` runs as the user and
-refuses an empty or `/` `HOME`. With no arguments (`sudo sh uninstall.sh`) it
-is the manual mode: it refuses without root or `SUDO_USER`, runs `pkill -x
-KVN`, asks [y/N] before the data and before each `KVN.app` it finds (EOF is
-No), and runs the user part as `$SUDO_USER` through `sudo -H -u`. Exit codes:
-0 done, 1 refused, 2 a step failed (every step is still attempted).
+system/com.shoesproxy.daemon`, then `launchctl print` of the job to confirm it
+is gone. Only then does it remove the plist, the binary, `/var/run/shoesd` and
+`/var/log/shoesd`; a job still loaded leaves every file in place and exits 2,
+so the app never trashes itself with a running daemon. `--user-data` runs as
+the user and refuses an empty or `/` `HOME`; `security
+delete-generic-password` exiting other than 0 or 44 (item not found) is a
+failure, so a Keychain item that could not be deleted exits 2. With no
+arguments (`sudo sh uninstall.sh`) it is the manual mode: it refuses without
+root or `SUDO_USER`, runs `pkill -x KVN`, runs the system part, and stops
+there with exit 2 if that failed, offering neither the data nor the app.
+Otherwise it asks [y/N] before the data and before each `KVN.app` it finds
+(EOF is No), and runs the user part as `$SUDO_USER` through `sudo -H -u`. Exit
+codes: 0 done, 1 refused, 2 a step failed (every step is still attempted,
+except as just described).
 
 `/var/db/shoesd` is removed unless `applied.json` is still in it. That file is
 the revert record of a session that never ended cleanly, from which the daemon
