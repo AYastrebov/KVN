@@ -466,13 +466,16 @@ Finder or permission prompt), then shows the final dialog and exits. That
 departs from the design's "temp script waits for the PID"; if the live run
 shows a crash or a hang at exit, the fallback is that temp-script pattern.
 
-`uninstall.sh` has three modes. `--system` runs as root: the installed
-`shoesd uninstall` if present, then `launchctl bootout
+`uninstall.sh` has three modes. `--system` runs as root: `launchctl bootout
 system/com.shoesproxy.daemon`, then `launchctl print` of the job to confirm it
-is gone. Only then does it remove the plist, the binary, `/var/run/shoesd` and
-`/var/log/shoesd`; a job still loaded leaves every file in place and exits 2,
-so the app never trashes itself with a running daemon. `--user-data` runs as
-the user and refuses an empty or `/` `HOME`; `security
+is gone. A job still loaded leaves every file in place and exits 2, so the
+app never trashes itself with a running daemon. Only once it is gone does the
+script run the installed `shoesd uninstall` if present (its own bootout is
+then a no-op), then remove the plist and the binary if still there,
+`/var/run/shoesd` and `/var/log/shoesd`. The order matters: shoes 0.9.4's
+`shoesd uninstall` ignores a failed bootout and deletes the plist and the
+binary anyway, which would leave a running helper without its files.
+`--user-data` runs as the user and refuses an empty or `/` `HOME`; `security
 delete-generic-password` exiting other than 0 or 44 (item not found) is a
 failure, so a Keychain item that could not be deleted exits 2. With no
 arguments (`sudo sh uninstall.sh`) it is the manual mode: it refuses without

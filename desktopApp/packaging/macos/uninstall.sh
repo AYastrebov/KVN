@@ -9,7 +9,9 @@
 #   log dir          /var/log/shoesd
 #   revert record    /var/db/shoesd/applied.json
 #
-# `shoesd uninstall` removes only the job, the plist and the binary, so this
+# Order: `launchctl bootout` the job, then confirm with `launchctl print`
+# that launchd no longer has it; only then run the installed `shoesd
+# uninstall`, which removes only the job, the plist and the binary, so this
 # script removes the directories. The revert record is KEPT when it exists:
 # it is what the daemon would use to put back the routes and DNS of a session
 # that never ended cleanly, and deleting it would strand them.
@@ -76,17 +78,20 @@ ask() {
 }
 
 system_part() {
-  if [ -x "$BINARY" ]; then
-    "$BINARY" uninstall || FAILED=1
-  fi
+  # Unload first, and confirm it. `shoesd uninstall` ignores a failed bootout
+  # and deletes the plist and binary anyway, which would leave a running
+  # helper without its files; so it runs only once the job is gone, when its
+  # own bootout is a no-op. Nothing is deleted from under a job launchd still
+  # has loaded: a running daemon keeps its socket and its revert record, and
+  # the app must not trash itself with it left behind.
   launchctl bootout "system/$JOB" >/dev/null 2>&1
-  # Nothing is deleted from under a job launchd still has loaded: a running
-  # daemon keeps its socket and its revert record, and the app must not trash
-  # itself with it left behind.
   if launchctl print "system/$JOB" >/dev/null 2>&1; then
     echo "The KVN helper ($JOB) is still loaded and could not be stopped; its files were left in place." >&2
     FAILED=1
     return
+  fi
+  if [ -x "$BINARY" ]; then
+    "$BINARY" uninstall || FAILED=1
   fi
   remove_file "$PLIST"
   remove_file "$BINARY"

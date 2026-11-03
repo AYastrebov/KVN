@@ -283,12 +283,15 @@ class UninstallScriptTest {
 
     @Test
     fun systemModeLeavesEverythingWhileTheJobIsStillLoaded() {
-        seedSystem(withBinary = false)
+        // shoesd 0.9.4's own uninstall ignores a failed bootout and deletes
+        // the plist and binary anyway, so it must not run while still loaded.
+        seedSystem()
         val r = run("--system", env = mapOf("LAUNCHCTL_STUCK" to "1"))
         assertEquals(2, r.code, r.output)
         assertTrue("still loaded" in r.output, r.output)
         assertTrue("launchctl print system/com.shoesproxy.daemon" in logLines(), logLines().toString())
-        for (f in listOf(plist, runDir, logDir, dbDir)) assertTrue(f.exists(), f.path)
+        assertTrue(logLines().none { it.startsWith("shoesd ") }, logLines().toString())
+        for (f in listOf(plist, binary, runDir, logDir, dbDir)) assertTrue(f.exists(), f.path)
     }
 
     @Test
@@ -299,12 +302,14 @@ class UninstallScriptTest {
         val lines = logLines()
         val bootout = lines.indexOf("launchctl bootout system/com.shoesproxy.daemon")
         val print = lines.indexOf("launchctl print system/com.shoesproxy.daemon")
+        val uninstall = lines.indexOf("shoesd uninstall")
         assertTrue(bootout >= 0 && print > bootout, lines.toString())
+        assertTrue(uninstall > print, "shoesd uninstall runs only after the job is confirmed gone: $lines")
     }
 
     @Test
     fun manualModeStopsWhenTheSystemPartFailed() {
-        seedSystem(withBinary = false)
+        seedSystem()
         seedUser()
         val app = root.resolve("Applications/KVN.app").apply { mkdirs() }
         val r = run(env = mapOf("SUDO_USER" to "tester", "LAUNCHCTL_STUCK" to "1"), stdin = "y\ny\n")
@@ -312,6 +317,7 @@ class UninstallScriptTest {
         assertTrue("could not be fully removed" in r.output, r.output)
         assertTrue(logLines().none { it.startsWith("sudo ") }, logLines().toString())
         assertTrue(app.exists())
+        assertTrue(plist.exists() && binary.exists())
         for (f in perUser) assertTrue(f.exists(), f.path)
     }
 
