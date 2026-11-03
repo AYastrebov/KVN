@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.engine.ResolverRefusal
 import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.helper_outdated
 import kvn.sharedui.generated.resources.notify_adopted_body
 import kvn.sharedui.generated.resources.notify_adopted_title
 import kvn.sharedui.generated.resources.notify_connected_body
@@ -61,6 +62,7 @@ internal suspend fun loadTrayStrings(): TrayStrings {
     val adoptedBody = getString(Res.string.notify_adopted_body)
     val refusedPlatform = getString(Res.string.resolver_refused_platform)
     val refusedPeer = getString(Res.string.resolver_refused_peer)
+    val helperOutdated = getString(Res.string.helper_outdated)
     return TrayStrings(
         indicator =
             IndicatorStrings(
@@ -89,6 +91,7 @@ internal suspend fun loadTrayStrings(): TrayStrings {
                         ResolverRefusal.Reason.PEER_HAS_NO_IPV6 -> refusedPeer
                     }.format(refusal.resolver)
                 },
+                outdatedHelperBody = { helperOutdated.format(it.engineVersion, it.minimum) },
             ),
         quit =
             QuitStrings(

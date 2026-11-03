@@ -3,6 +3,8 @@ package com.github.kvn.desktopApp.daemon
 import co.touchlab.kermit.Logger
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.restrictToOwner
+import com.github.kvn.engine.OutdatedHelper
+import com.github.kvn.engine.OutdatedHelperException
 import com.github.kvn.session.CAPABILITY_IPV6
 import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.EngineState
@@ -232,13 +234,8 @@ class ShoesDaemonEngine(
         val routesIpv6In = CAPABILITY_IPV6 in hello.capabilitiesList
         if (!routesIpv6In || plan.carryIpv6) return
         if (isNewerVersion(MIN_ENGINE_FOR_DROPPED_IPV6, hello.engineVersion) != true) return
-        throw DaemonFailure(
-            DaemonFailure.Kind.INTERNAL,
-            "The VPN helper runs shoes ${hello.engineVersion}, which routes IPv6 into the tunnel but cannot " +
-                "refuse it cleanly for this server, so every site with an IPv6 address would fail to load. " +
-                "Update the helper to shoes $MIN_ENGINE_FOR_DROPPED_IPV6 or later: restart KVN and accept " +
-                "its offer to update the helper, or reinstall KVN.",
-        )
+        // Structured, so each surface words it in the user's language.
+        throw OutdatedHelperException(OutdatedHelper(hello.engineVersion, MIN_ENGINE_FOR_DROPPED_IPV6))
     }
 
     override suspend fun stop() {

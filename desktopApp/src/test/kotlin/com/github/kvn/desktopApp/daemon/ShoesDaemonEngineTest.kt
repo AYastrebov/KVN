@@ -3,6 +3,8 @@ package com.github.kvn.desktopApp.daemon
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.OutdatedHelper
+import com.github.kvn.engine.OutdatedHelperException
 import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.TunnelPlan
 import com.github.kvn.vpn.VpnWarning
@@ -559,11 +561,10 @@ class ShoesDaemonEngineTest {
             helloReply = daemonWith("0.9.2", "routes", "dns", "ipv6")
             val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
 
-            val failure = assertFailsWith<DaemonFailure> { engine.start(session()) }
+            val failure = assertFailsWith<OutdatedHelperException> { engine.start(session()) }
 
-            val message = failure.message.orEmpty()
-            assertTrue("0.9.2" in message && "0.9.3" in message, message)
-            assertTrue("Update the helper" in message, message)
+            // Structured, so each surface words it in the user's language.
+            assertEquals(OutdatedHelper("0.9.2", "0.9.3"), failure.outdated)
             assertEquals(null, startRequest, "no config may reach an engine that would break every v6 site")
         }
 

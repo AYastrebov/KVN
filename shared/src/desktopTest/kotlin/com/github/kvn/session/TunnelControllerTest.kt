@@ -3,6 +3,8 @@ package com.github.kvn.session
 import com.github.kvn.engine.CustomDnsType
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.OutdatedHelper
+import com.github.kvn.engine.OutdatedHelperException
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.vpn.VpnWarning
@@ -404,6 +406,21 @@ class TunnelControllerTest {
             scope.cancel()
         }
     }
+
+    /** An engine's structured refusal reaches the error, so each surface can word it. */
+    @Test
+    fun anOutdatedHelperRefusalIsPublishedStructured() =
+        runTest {
+            val outdated = OutdatedHelper("0.9.2", "0.9.3")
+            engine.startFailure = OutdatedHelperException(outdated)
+            val c = controller(scope = backgroundScope)
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { c.state.value is VpnState.Error }
+
+            val error = assertIs<VpnState.Error>(c.state.value)
+            assertEquals(outdated, error.outdatedHelper)
+            assertTrue("0.9.3" in error.reason, error.reason)
+        }
 
     /**
      * The same reentrant order, but the engine rejects the second start — a
