@@ -18,13 +18,15 @@ sealed class VpnState {
 
     /**
      * [reason] is English, for the log and for a surface with no string
-     * bundle; a surface that has one formats [refusal] or [startFailure] in
-     * the user's language when one is set, and shows [reason] otherwise.
+     * bundle; a surface that has one formats [refusal], [startFailure] or
+     * [outdatedHelper] in the user's language when one is set, and shows
+     * [reason] otherwise.
      */
     data class Error(
         val reason: String,
         val cause: Throwable? = null,
         val refusal: ResolverRefusal? = null,
         val startFailure: StartFailure? = null,
+        val outdatedHelper: OutdatedHelper? = null,
     ) : VpnState()
 }

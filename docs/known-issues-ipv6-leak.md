@@ -90,6 +90,35 @@ leak discloses the same fact by a different route.
    the check at the bottom of this file now expects `curl -6` to show the
    proxy's v6 address rather than fail.
 
+   **Withdrawn for proxies on 2026-11-03** — see "What carrying broke" below.
+   Only a WireGuard or AmneziaWG peer with a v6 side still carries v6.
+
+## What carrying broke
+
+**Every dual-stack site through a proxy server with no IPv6 egress, on
+Android, from 2026-10-24 to 2026-11-03.** Reported by a tester against an
+Xray VLESS + REALITY server on an IPv4-only VPS: everything with an AAAA
+record failed after 5-12 s with `ERR_CONNECTION_CLOSED` (Wikipedia, heise,
+Cloudflare), IPv4-only sites loaded, and the session showed Connected with
+moving counters. The tunnel held `fd00::2`, so apps preferred v6; shoes
+accepted the app's connection and sent the v6 destination to the server,
+which could not reach it and closed the stream. The app saw an open
+connection close, not a failed connect, so Happy Eyeballs never fell back.
+
+The engine cannot turn this into a refused connect: VLESS, Shadowsocks and
+mieru have no "destination reached" reply (Xray answers with its first
+downlink bytes), and an HTTP or TLS client speaks first, so holding the
+app's handshake until the server answers would deadlock. Only Hysteria2 and
+NaiveProxy report a connect result.
+
+**Fixed 2026-11-03** in `ServerConfig.supportsIpv6()`: proxies are no
+longer assumed to reach v6, so they take the dropping shape the SSTP fix
+already built. The tunnel offers apps no v6 address, v6 is still captured
+(no leak), and a v6 connect that comes anyway is reset at once. The cost is
+v6-only destinations through a server that does have v6; a per-server
+opt-in is in `ROADMAP.md`. A proxy's IPv6 DNS resolver is refused for the
+same reason (`TunnelPlan.refusedResolver`).
+
 ## What fix 1 broke
 
 **Every connection, on every platform, from 2026-10-06 to 2026-10-23.** The
@@ -164,11 +193,11 @@ curl -4 https://ifconfig.co     # must show the proxy's address
 curl -6 https://ifconfig.co     # must now fail outright; before the fix it showed the real address
 ```
 
-With fix 2 in place the v6 request should show the **proxy's** v6 address.
-If it returns the real address, the route is not being installed — check
-`establish()` did not throw and that the v6 address was accepted. If it fails
-outright, the proxy server has no v6 egress, and Happy Eyeballs will have
-fallen back to v4 for everything that has an A record.
+Through a proxy, and through any peer without a v6 side, the v6 request must
+fail at once (since 2026-11-03), while dual-stack sites load over v4. If it
+returns the real address, the route is not being installed — check
+`establish()` did not throw. Through a WireGuard or AmneziaWG peer with a v6
+side it should show the **peer's** v6 address.
 
 ## Related
 

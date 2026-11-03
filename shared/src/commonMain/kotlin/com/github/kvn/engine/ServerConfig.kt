@@ -47,18 +47,31 @@ val ServerConfig.isUdpTransport: Boolean
         }
 
 /**
- * Whether this config can serve an IPv6 destination when the platform
- * routes IPv6 into the tunnel. Proxies (VLESS, Hysteria2, Shadowsocks,
- * NaiveProxy, mieru) carry the destination address in the protocol and the
- * server connects to it, so they can. WireGuard and AmneziaWG are IP
- * tunnels: a v6 packet inside them needs a v6 interface address on this
- * side and a v6 entry in `AllowedIPs`, and a peer configured without either
- * would blackhole every v6 destination while the session reports healthy.
- * SSTP is IPv4 only in shoes, so it never can, and OpenConnect is IPv4 only
- * in KVN until it can learn whether the server assigns a v6 address
- * ([OpenConnectConfig]).
- * The generator drops v6 for such a peer whatever the platform offers, and
- * the desktop controller keeps refusing a v6 resolver for it.
+ * Whether this config is known to serve an IPv6 destination when the
+ * platform routes IPv6 into the tunnel. Only a WireGuard or AmneziaWG peer
+ * with an IPv6 side says so: a v6 address on this side and a v6 entry in
+ * `AllowedIPs`. Without either it would blackhole every v6 destination
+ * while the session reports healthy.
+ *
+ * Proxies (VLESS, Hysteria2, Shadowsocks, NaiveProxy, mieru) carry the
+ * destination in the protocol and the server dials it, so they *can* reach
+ * IPv6, but only if the server has IPv6 egress, and nothing in the link
+ * says whether it does. Assuming it did broke every dual-stack site through
+ * an IPv4-only server (2026-11-03): apps preferred the tunnel's v6, the
+ * server could not reach the destination and closed the stream, and since
+ * shoes had already accepted the app's connection, the browser saw an open
+ * connection close rather than a failed connect and never fell back to v4.
+ * VLESS and its kin have no "destination reached" reply, so the engine
+ * cannot turn that into a refused connect. Dropped instead, v6 is still
+ * captured (no leak), the tunnel offers apps no v6 address, and a v6
+ * connection that comes anyway is reset at once, which Happy Eyeballs does
+ * fall back from. The cost is v6-only destinations through a server that
+ * does have v6; a per-server opt-in is in ROADMAP.md.
+ *
+ * SSTP is IPv4 only in shoes, and OpenConnect is IPv4 only in KVN until it
+ * can learn whether the server assigns a v6 address ([OpenConnectConfig]).
+ * The generator drops v6 wherever this is false, whatever the platform
+ * offers, and the controller refuses a v6 resolver for such a tunnel.
  */
 fun ServerConfig.supportsIpv6(): Boolean =
     when (this) {
@@ -67,7 +80,8 @@ fun ServerConfig.supportsIpv6(): Boolean =
         // shoes refuses the server's IPv6CP: the tunnel has no v6 address.
         is SstpConfig -> false
         is OpenConnectConfig -> false
-        else -> true
+        // Whether the server has v6 egress is not in the link; see above.
+        is VlessConfig, is Hysteria2Config, is ShadowsocksConfig, is NaiveProxyConfig, is MieruConfig -> false
     }
 
 private fun hasIpv6Side(

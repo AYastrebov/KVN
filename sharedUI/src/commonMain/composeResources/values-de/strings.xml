@@ -185,6 +185,7 @@
     <string name="quit_body_connected">Das VPN ist verbunden. Den Tunnel betreibt der Systemhelfer; er bleibt bestehen, wenn KVN ohne Trennen beendet wird — und kein Symbol zeigt ihn mehr an.</string>
     <string name="resolver_refused_platform">Dieser Tunnel trägt hier kein IPv6, daher wäre ein IPv6-DNS-Server (%1$s) durch ihn nicht erreichbar. Wählen Sie in den Einstellungen einen IPv4-Resolver.</string>
     <string name="resolver_refused_peer">Dieser Tunnel hat keine IPv6-Adresse, daher wäre ein IPv6-DNS-Server (%1$s) durch ihn nicht erreichbar. Wählen Sie in den Einstellungen einen IPv4-Resolver.</string>
+    <string name="helper_outdated">Der VPN-Helfer verwendet shoes %1$s: Er leitet IPv6 in den Tunnel, kann es für diesen Server aber nicht sauber abweisen, sodass jede Website mit IPv6-Adresse nicht lädt. Aktualisieren Sie den Helfer auf shoes %2$s oder neuer: Starten Sie KVN neu und nehmen Sie das Angebot zur Aktualisierung an, oder installieren Sie KVN neu.</string>
     <string name="start_failure_no_server">Es gibt keinen Server, mit dem verbunden werden kann. Öffnen Sie KVN und fügen Sie einen hinzu.</string>
     <string name="start_failure_no_vpn_consent">KVN darf kein VPN mehr einrichten. Öffnen Sie KVN und verbinden Sie sich einmal, um es wieder zu erlauben.</string>
     <string name="quit_body_uncertain">KVN konnte nicht bestätigen, dass das VPN getrennt ist. Den Tunnel betreibt der Systemhelfer; er bleibt womöglich bestehen, wenn KVN beendet wird — und kein Symbol zeigt ihn mehr an.</string>

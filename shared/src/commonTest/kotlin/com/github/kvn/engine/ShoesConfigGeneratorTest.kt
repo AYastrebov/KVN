@@ -92,14 +92,23 @@ class ShoesConfigGeneratorTest {
 
     @Test
     fun `carrying IPv6 allows both families as halves and writes no catch-all`() {
-        val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, carryIpv6 = true)
+        val dualStack =
+            WireGuardConfig(
+                privateKey = "priv",
+                peerPublicKey = "pub",
+                localAddresses = listOf("10.8.0.2/32", "fd00:8::2/128"),
+                host = "wg.example.com",
+                port = 51820,
+            )
+        val yaml = ShoesConfigGenerator.generate(dualStack, tunFd = 1, carryIpv6 = true)
         val allow = yaml.indexOf("      action: allow")
         val allowMasks = yaml.substring(yaml.lastIndexOf("    - masks:", allow), allow)
         listOf("0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1").forEach {
             assertTrue("\"$it\"" in allowMasks, "$it missing from the allow rule: $allowMasks")
         }
-        assertFalse("::/0" in yaml, "carrying v6 leaves nothing for a ::/0 catch-all")
-        assertFalse("0.0.0.0/0" in yaml)
+        // The peer's allowed_ips legitimately names ::/0; only a *rule* on it is a catch-all.
+        assertFalse("- masks: \"::/0\"" in yaml, "carrying v6 leaves nothing for a ::/0 catch-all")
+        assertFalse("- masks: \"0.0.0.0/0\"" in yaml)
         assertTrue("\"fe80::/10\"" in yaml && "\"ff00::/8\"" in yaml, "link-local and multicast v6 must be blocked")
     }
 
@@ -134,7 +143,10 @@ class ShoesConfigGeneratorTest {
 
         val noV6Route = dualStack.copy(allowedIps = listOf("0.0.0.0/0"))
         assertFalse(noV6Route.supportsIpv6(), "a v6 address with no v6 AllowedIPs still cannot carry")
-        assertTrue(plainConfig.supportsIpv6(), "a proxy carries whatever its server can reach")
+        assertFalse(plainConfig.supportsIpv6(), "a proxy's server may have no v6 egress")
+        val proxyAsked = ShoesConfigGenerator.generate(plainConfig, tunFd = 1, carryIpv6 = true)
+        assertTrue("- masks: \"::/0\"" in proxyAsked, proxyAsked)
+        assertFalse("\"::/1\"" in proxyAsked, proxyAsked)
     }
 
     @Test

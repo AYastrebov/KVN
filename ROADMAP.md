@@ -18,12 +18,18 @@
       `::/0` block comes last; `ShoesConfigGeneratorTest` pins it. beta2 does
       not work and should be pulled; the next Android build is the first
       since beta1 that carries traffic. See `docs/known-issues-ipv6-leak.md`.
-- [ ] **Verify IPv6 on an Android device.** Since 2026-10-24 Android carries
-      v6 through the proxy rather than dropping it: `curl -6
-      https://ifconfig.co` with the tunnel up must show the proxy's v6 address
-      (an older build without the fix shows the real one; a dropping build
-      fails outright). Covered by unit tests, observed on Linux desktop the
-      same day, never on an Android device.
+- [ ] **Verify IPv6 on an Android device.** Since 2026-11-03 proxies drop
+      v6 (only a WireGuard/AmneziaWG peer with a v6 side carries it):
+      through a proxy `curl -6 https://ifconfig.co` must fail at once and
+      dual-stack sites load over v4; through a v6 peer it shows the peer's v6.
+      See `docs/known-issues-ipv6-leak.md`.
+- [ ] **A per-server "this server reaches IPv6" opt-in.** Proxies drop v6
+      since 2026-11-03, because carrying it broke every dual-stack site
+      through a server without v6 egress and nothing in a link says which
+      kind a server is. The cost is v6-only destinations through servers
+      that do have v6. An opt-in needs a field on the saved server (not the
+      link) threaded through `start()` on the three platforms, or a probe of
+      the server's v6 egress at connect.
 - [x] **The IPv6 fix broke a proxy whose hostname resolves to IPv6
       (Android, shipped in beta2; fixed 2026-10-24).** `resolveHost`
       pre-resolved with `InetAddress.getByName`, which on a dual-stack device

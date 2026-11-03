@@ -122,7 +122,7 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   is recorded and carried out when the call returns; a stop shoes does not
   confirm within its bound leaks the descriptor rather than closing it, and
   a process-wide latch then refuses every start until the app is restarted.
-- The tunnel's addressing (both families, carried) lives in `TunInterface.kt`.
+- The tunnel's addressing (both families captured; v6 carried only through a WireGuard or AmneziaWG peer with a v6 side) lives in `TunInterface.kt`.
 
 ## Descriptor ownership
 

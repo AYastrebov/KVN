@@ -5,6 +5,7 @@ import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.StartFailure
 import com.github.kvn.engine.VpnState
 import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.helper_outdated
 import kvn.sharedui.generated.resources.resolver_refused_peer
 import kvn.sharedui.generated.resources.resolver_refused_platform
 import kvn.sharedui.generated.resources.start_failure_no_server
@@ -32,6 +33,7 @@ fun StartFailure.resource(): StringResource =
 fun VpnState.Error.localizedReason(): String =
     refusal?.let { stringResource(it.resource(), it.resolver) }
         ?: startFailure?.let { stringResource(it.resource()) }
+        ?: outdatedHelper?.let { stringResource(Res.string.helper_outdated, it.engineVersion, it.minimum) }
         ?: reason
 
 /** The same, for a surface outside composition — a notification or a tray — that loads its strings once. */
