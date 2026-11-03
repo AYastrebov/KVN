@@ -4,7 +4,7 @@ import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.percentEncode
 
 /** The SSTP fields whose value SstpConfig would refuse, for the form to mark. */
-internal enum class SstpField { USERNAME, PASSWORD, SNI, PIN, SECRET }
+internal enum class SstpField { USERNAME, PASSWORD, SNI, PIN, SECRET, HOME_NETWORK }
 
 /**
  * Which SSTP fields hold something [SstpConfig] refuses. An empty field is
@@ -26,6 +26,7 @@ internal fun FormInput.sstpInvalidFields(): Set<SstpField> =
         if (camouflageSecret.isNotBlank() && !SstpConfig.isValidCamouflageSecret(secretFromField())) {
             add(SstpField.SECRET)
         }
+        if (homeNetworkInvalid()) add(SstpField.HOME_NETWORK)
     }
 
 /** [valid], and short enough for PAP when PAP is on. */
@@ -55,6 +56,7 @@ internal fun FormInput.sstpLink(tag: String): String {
             if (pins.isNotEmpty()) add("pin" to pins.joinToString(","))
             if (secret.isNotEmpty()) add("camouflage" to percentEncode(secret))
             if (allowPap) add("pap" to "1")
+            homeNetworkParam()?.let(::add)
         }
     val query = if (params.isEmpty()) "" else "?${params.toQuery()}"
     // The credentials as typed or imported: a space at either end is part of

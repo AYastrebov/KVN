@@ -90,6 +90,9 @@
     <string name="openconnect_path_hint">Путь входа</string>
     <string name="openconnect_path_supporting">Необязательно. Куда отправлять вход, например /group; пусто — /. Только если сервер его требует.</string>
     <string name="openconnect_camouflage_supporting">Только для режима маскировки (Keenetic, ocserv): часть после ? в адресе, который показывает сервер.</string>
+    <string name="home_network_label">Домашняя сеть</string>
+    <string name="home_network_hint">Подсеть</string>
+    <string name="home_network_supporting">Доступ к этой подсети — роутеру и устройствам дома — через этот сервер. В сети с той же подсетью iOS и компьютер обращаются к локальной сети, а Android — через сервер.</string>
     <string name="pap_label">Разрешить PAP</string>
     <string name="pap_supporting">Только если сервер не предлагает ничего другого: PAP передаёт пароль внутри TLS без хеширования.</string>
     <string name="not_editable_title">Этот сервер нельзя изменить здесь</string>

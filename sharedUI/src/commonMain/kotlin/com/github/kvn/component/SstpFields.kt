@@ -54,4 +54,5 @@ internal fun SstpFields(state: ConfigFormState) {
         onCheckedChange = { state.allowPap = it },
         supporting = stringResource(Res.string.pap_supporting),
     )
+    HomeNetworkFields(state, isError = SstpField.HOME_NETWORK in invalid)
 }

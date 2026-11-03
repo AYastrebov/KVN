@@ -90,6 +90,9 @@
     <string name="openconnect_path_hint">Inlogpad</string>
     <string name="openconnect_path_supporting">Optioneel. Waar het inloggen heen gaat, zoals /group; leeg is /. Alleen als de server er een vraagt.</string>
     <string name="openconnect_camouflage_supporting">Alleen voor de camouflagemodus (Keenetic, ocserv): het deel na ? in het adres dat de server toont.</string>
+    <string name="home_network_label">Thuisnetwerk</string>
+    <string name="home_network_hint">Subnet</string>
+    <string name="home_network_supporting">Bereik dit subnet – de router en de apparaten thuis – via deze server. Op een netwerk met hetzelfde subnet bereiken iOS en de computer het lokale, Android gaat via de server.</string>
     <string name="pap_label">PAP toestaan</string>
     <string name="pap_supporting">Alleen voor een server die niets anders biedt: PAP verstuurt het wachtwoord ongehasht binnen TLS.</string>
     <string name="not_editable_title">Deze server kan hier niet worden bewerkt</string>
