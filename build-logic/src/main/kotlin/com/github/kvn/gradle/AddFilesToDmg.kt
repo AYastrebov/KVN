@@ -50,7 +50,7 @@ abstract class AddFilesToDmg
                     .orEmpty()
             val files = extraFiles.files.toList()
             for (dmg in dmgs) {
-                addFilesToDmg(dmg, files) { command ->
+                addFilesToDmg(dmg, files, exec = { command ->
                     val out = ByteArrayOutputStream()
                     val result =
                         execOperations.exec {
@@ -60,7 +60,7 @@ abstract class AddFilesToDmg
                             isIgnoreExitValue = true
                         }
                     check(result.exitValue == 0) { "${command.joinToString(" ")} failed:\n$out" }
-                }
+                })
                 logger.lifecycle("${dmg.name}: added ${files.joinToString { it.name }}")
             }
         }
@@ -73,18 +73,24 @@ private const val MB = 1024L * 1024L
  * Rewrites [dmg] with [files] copied to the volume root under their own names.
  *
  * Steps: convert to a read-write image, grow it by [EXTRA_MB], attach it at a
- * private mount point, copy, detach (always), convert back to a compressed
- * image over the original. The read-write copy and the mount point live in a
- * temporary directory beside the dmg, removed afterwards even on failure.
+ * private mount point, copy, detach (always), convert to a compressed image
+ * inside the work directory and move that over the original atomically, so the
+ * only copy of the dmg is never half-written. The work directory is beside the
+ * dmg (same filesystem) and is removed afterwards, except when the volume could
+ * not be detached: deleting through a live mount would reach into the volume,
+ * so the directory is left and named in the error.
  */
 internal fun addFilesToDmg(
     dmg: File,
     files: List<File>,
+    pause: (Long) -> Unit = { Thread.sleep(it) },
     exec: (List<String>) -> Unit,
 ) {
     val work = Files.createTempDirectory(dmg.absoluteFile.parentFile.toPath(), ".dmgwork").toFile()
+    var mountLive = false
     try {
         val rw = File(work, "rw.dmg")
+        val out = File(work, "out.dmg")
         val mount = File(work, "mnt").apply { mkdirs() }
         exec(listOf("hdiutil", "convert", dmg.path, "-format", "UDRW", "-o", rw.path))
         val megabytes = (rw.length() + EXTRA_MB * MB + MB - 1) / MB
@@ -101,22 +107,51 @@ internal fun addFilesToDmg(
                 mount.path,
             ),
         )
-        try {
-            for (file in files) {
-                Files.copy(
-                    file.toPath(),
-                    File(mount, file.name).toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.COPY_ATTRIBUTES,
-                )
+        mountLive = true
+        val copied =
+            runCatching {
+                for (file in files) {
+                    Files.copy(
+                        file.toPath(),
+                        File(mount, file.name).toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.COPY_ATTRIBUTES,
+                    )
+                }
             }
-        } finally {
-            exec(listOf("hdiutil", "detach", mount.path))
+        val detachFailure = detach(mount, pause, exec)
+        if (detachFailure == null) mountLive = false
+        copied.exceptionOrNull()?.let { primary ->
+            // The copy's own failure is the one to read; a detach failure rides along.
+            if (detachFailure != null) primary.addSuppressed(detachFailure)
+            throw primary
         }
-        exec(listOf("hdiutil", "convert", rw.path, "-format", "UDZO", "-ov", "-o", dmg.path))
+        check(detachFailure == null) { "Could not detach ${mount.path}; left $work in place" }
+        exec(listOf("hdiutil", "convert", rw.path, "-format", "UDZO", "-o", out.path))
+        Files.move(out.toPath(), dmg.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     } finally {
-        work.deleteRecursively()
+        if (!mountLive) work.deleteRecursively()
     }
+}
+
+private const val DETACH_ATTEMPTS = 3
+private const val DETACH_PAUSE_MS = 1000L
+
+/** Detaches [mount], retrying a busy volume, then forcing. Returns the failure, or null. */
+private fun detach(
+    mount: File,
+    pause: (Long) -> Unit,
+    exec: (List<String>) -> Unit,
+): Throwable? {
+    var last: Throwable? = null
+    for (attempt in 0 until DETACH_ATTEMPTS) {
+        val result = runCatching { exec(listOf("hdiutil", "detach", mount.path)) }
+        if (result.isSuccess) return null
+        last = result.exceptionOrNull()
+        if (attempt < DETACH_ATTEMPTS - 1) pause(DETACH_PAUSE_MS)
+    }
+    val forced = runCatching { exec(listOf("hdiutil", "detach", "-force", mount.path)) }
+    return forced.exceptionOrNull()?.also { last?.let(it::addSuppressed) }
 }
 
 /** The dmg tasks [AddFilesToDmg] finalizes: macOS hosts only. */
