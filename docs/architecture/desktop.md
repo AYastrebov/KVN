@@ -170,26 +170,36 @@ shown. Plasma, macOS and Windows have not been run — see the notes under
 
 ## IPv6
 
-Carried or dropped, per session, on the daemon's word. `Hello.capabilities`
-lists `ipv6` where the daemon routes v6 into the tunnel — shoes ≥ 0.8.1, on
-Linux and macOS — and the controller asks
-`TunnelEngine.capabilities()` before it generates the config:
+Carried or dropped, per session, on the daemon's word and the server's.
+`Hello.capabilities` lists `ipv6` where the daemon routes v6 into the
+tunnel — shoes ≥ 0.8.1, on Linux and macOS — and the controller asks
+`TunnelEngine.capabilities()` before it generates the config. Only a
+WireGuard or AmneziaWG peer with a v6 side is carried
+(`ServerConfig.supportsIpv6()`); a proxy is dropped like SSTP, since its
+server may have no v6 egress (`docs/known-issues-ipv6-leak.md`, "What
+carrying broke"):
 
 - **Carried:** the allow rule is the four `/1` halves (`0.0.0.0/1`,
   `128.0.0.0/1`, `::/1`, `8000::/1`), link-local and multicast v6 join the
   private block, no `::/0` is written anywhere, and a custom v6 resolver is
   accepted. The daemon puts a ULA (`fd00:6b76:6e00::2/64`) on the device and
   routes the two v6 halves via it, so a v6 destination exits at the proxy.
-- **Dropped:** today's shape — `::/0 block` last, reject routes for the two
-  halves, a v6 resolver refused with the setting to change. Also what a
-  daemon that does not answer `Hello` gets: nothing promised, nothing
-  assumed.
+- **Dropped:** `::/0 block` last and a v6 resolver refused with the
+  setting to change. Without the capability the daemon also installs reject
+  routes for the two halves; with it the daemon still routes v6 in, and
+  shoes resets a blocked connection at its SYN (≥ 0.9.3,
+  `docs/shoes-upstream-issues.md` §13), so apps fall back to v4 at once.
+  An older engine with the capability accepts the connection and then
+  closes it, failing every dual-stack site, so `ShoesDaemonEngine` refuses
+  such a session before `Start` and says to update the helper.
+  Also what a daemon that does not answer `Hello` gets: nothing promised,
+  nothing assumed.
 
 The proxy's own address stays IPv4 either way: `exclude` goes through the
 IPv4 default gateway, the desktop resolver prefers A records, and a v6-only
 proxy is refused by the daemon with that reason. The engine log says which
 shape a session got (`ipv6: carried` / `dropped by the platform's routes` /
-`dropped: the peer has no IPv6 side`).
+`dropped: the server is not known to carry IPv6`).
 The YAML's chain address is the **resolved literal**, never the link's
 hostname (`ServerConfig.withResolvedHost`, shared with Android): the daemon's
 host route excludes that literal, and a hostname left in the YAML makes

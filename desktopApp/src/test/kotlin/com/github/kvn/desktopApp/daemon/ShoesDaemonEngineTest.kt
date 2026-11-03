@@ -3,6 +3,8 @@ package com.github.kvn.desktopApp.daemon
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.OutdatedHelper
+import com.github.kvn.engine.OutdatedHelperException
 import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.TunnelPlan
 import com.github.kvn.vpn.VpnWarning
@@ -53,6 +55,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import io.grpc.Status as GrpcStatus
 import java.nio.file.Paths as NioPaths
@@ -511,6 +514,87 @@ class ShoesDaemonEngineTest {
                 SystemFileSystem.exists(paths.configYaml),
                 "a refused handshake must leave no credential-bearing diagnostic copy behind",
             )
+        }
+
+    private fun daemonWith(
+        engineVersion: String,
+        vararg capabilities: String,
+    ): () -> HelloReply =
+        {
+            HelloReply
+                .newBuilder()
+                .setProtocol(PROTOCOL_VERSION)
+                .setDaemonVersion(engineVersion)
+                .setEngineVersion(engineVersion)
+                .addAllCapabilities(capabilities.toList())
+                .build()
+        }
+
+    /** A dual-stack WireGuard peer: the one kind of session that carries v6. */
+    private fun carryingSession() =
+        TunnelPlan.of(
+            TunnelPlan.parse(
+                """
+                [Interface]
+                PrivateKey = AAAAbbbbCCCCdddd1111222233334444555566667777888=
+                Address = 10.0.0.2/32, fd00::2/128
+
+                [Peer]
+                PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
+                Endpoint = 203.0.113.7:51820
+                AllowedIPs = 0.0.0.0/0, ::/0
+                """.trimIndent(),
+            ),
+            DnsChoice.Preset(DnsProvider.Cloudflare),
+            platformCarriesIpv6 = true,
+        )
+
+    /**
+     * shoes before 0.9.3 accepts a blocked connection and then closes it, so
+     * on a daemon that routes v6 in, a session that drops v6 would fail every
+     * dual-stack site. Refused before Start, with the version and the way
+     * out named, and no config handed over.
+     */
+    @Test
+    fun aSessionThatDropsIpv6IsRefusedOnAnOldEngineThatRoutesIpv6In() =
+        runTest {
+            helloReply = daemonWith("0.9.2", "routes", "dns", "ipv6")
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
+
+            val failure = assertFailsWith<OutdatedHelperException> { engine.start(session()) }
+
+            // Structured, so each surface words it in the user's language.
+            assertEquals(OutdatedHelper("0.9.2", "0.9.3"), failure.outdated)
+            assertEquals(null, startRequest, "no config may reach an engine that would break every v6 site")
+        }
+
+    @Test
+    fun aSessionThatDropsIpv6StartsOnAnEngineThatResetsTheSyn() =
+        runTest {
+            helloReply = daemonWith("0.9.3", "routes", "dns", "ipv6")
+            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
+
+            engine.start(session())
+            runCurrent()
+
+            assertNotNull(startRequest)
+        }
+
+    @Test
+    fun anOldEngineIsFineWhereItRejectsIpv6OrTheSessionCarriesIt() =
+        runTest {
+            // Without the capability the daemon installs reject routes: v6 fails fast.
+            helloReply = daemonWith("0.8.0", "routes", "dns")
+            ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths).start(session())
+            runCurrent()
+            assertNotNull(startRequest)
+
+            // A carried session never meets the ::/0 block.
+            startRequest = null
+            helloReply = daemonWith("0.9.2", "routes", "dns", "ipv6")
+            ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths).start(carryingSession())
+            runCurrent()
+            assertNotNull(startRequest)
         }
 
     @Test
