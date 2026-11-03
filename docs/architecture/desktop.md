@@ -189,6 +189,9 @@ carrying broke"):
   routes for the two halves; with it the daemon still routes v6 in, and
   shoes resets a blocked connection at its SYN (≥ 0.9.3,
   `docs/shoes-upstream-issues.md` §13), so apps fall back to v4 at once.
+  An older engine with the capability accepts the connection and then
+  closes it, failing every dual-stack site, so `ShoesDaemonEngine` refuses
+  such a session before `Start` and says to update the helper.
   Also what a daemon that does not answer `Hello` gets: nothing promised,
   nothing assumed.
 

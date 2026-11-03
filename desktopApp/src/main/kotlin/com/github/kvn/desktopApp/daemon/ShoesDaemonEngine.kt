@@ -3,6 +3,7 @@ package com.github.kvn.desktopApp.daemon
 import co.touchlab.kermit.Logger
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.restrictToOwner
+import com.github.kvn.session.CAPABILITY_IPV6
 import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.EngineState
 import com.github.kvn.session.TunnelEngine
@@ -51,6 +52,9 @@ private fun nextBackoff(current: Long): Long = (current * BACKOFF_MULTIPLIER).co
  * not a thing to find out by trying.
  */
 internal const val PROTOCOL_VERSION = 1
+
+/** The first shoes that resets a SYN its rules block by address (`docs/shoes-upstream-issues.md` §13). */
+internal const val MIN_ENGINE_FOR_DROPPED_IPV6 = "0.9.3"
 private val log = Logger.withTag("KVN/Desktop/Daemon")
 
 /**
@@ -134,7 +138,7 @@ class ShoesDaemonEngine(
         stopRequested = false
         sessionJob?.cancelAndJoin()
         val yaml = plan.yaml()
-        handshake()
+        handshake(plan)
         // A copy for diagnosis: the daemon takes the YAML in the Start
         // request, and this file is what a user can paste into a bug report —
         // the only thing that makes a rejected config readable after the
@@ -189,7 +193,7 @@ class ShoesDaemonEngine(
      * by a dead daemon reports a routing problem. This call is what makes it
      * sound; do not remove it without also removing that.
      */
-    private suspend fun handshake() {
+    private suspend fun handshake(plan: TunnelPlan) {
         val hello = client.hello()
         if (hello.protocol != PROTOCOL_VERSION) {
             throw DaemonFailure(
@@ -203,6 +207,38 @@ class ShoesDaemonEngine(
             "shoesd ${hello.daemonVersion} (shoes ${hello.engineVersion}), " +
                 "protocol ${hello.protocol}, capabilities ${hello.capabilitiesList}"
         }
+        refuseDroppedIpv6OnAnOldEngine(hello, plan)
+    }
+
+    /**
+     * A daemon with the `ipv6` capability routes v6 into the tunnel for every
+     * session; nothing in `Start` turns that off. A session that drops v6
+     * (a proxy, SSTP, OpenConnect, a WireGuard peer with no v6 side) then
+     * relies on the engine to refuse a blocked connection at its SYN, so the
+     * app falls back to v4 at once. shoes before [MIN_ENGINE_FOR_DROPPED_IPV6]
+     * accepted the connection first and then closed it, which a browser reads
+     * as a reset to give up on, not a failure to fall back from: every
+     * dual-stack site fails (`docs/shoes-upstream-issues.md` §13). Such an
+     * engine stays installed when the update offer is declined, so the start
+     * is refused here, before any config reaches it, with the way out named.
+     *
+     * A version that does not parse is not refused: the check is a guard for
+     * a known-old engine, not a reason to strand an unknown one.
+     */
+    private fun refuseDroppedIpv6OnAnOldEngine(
+        hello: HelloReply,
+        plan: TunnelPlan,
+    ) {
+        val routesIpv6In = CAPABILITY_IPV6 in hello.capabilitiesList
+        if (!routesIpv6In || plan.carryIpv6) return
+        if (isNewerVersion(MIN_ENGINE_FOR_DROPPED_IPV6, hello.engineVersion) != true) return
+        throw DaemonFailure(
+            DaemonFailure.Kind.INTERNAL,
+            "The VPN helper runs shoes ${hello.engineVersion}, which routes IPv6 into the tunnel but cannot " +
+                "refuse it cleanly for this server, so every site with an IPv6 address would fail to load. " +
+                "Update the helper to shoes $MIN_ENGINE_FOR_DROPPED_IPV6 or later: restart KVN and accept " +
+                "its offer to update the helper, or reinstall KVN.",
+        )
     }
 
     override suspend fun stop() {
