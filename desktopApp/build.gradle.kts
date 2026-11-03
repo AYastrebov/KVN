@@ -285,3 +285,20 @@ ktlint {
 tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
     exclude { it.file.invariantSeparatorsPath.contains("/build/generated/sources/proto/") }
 }
+
+// The macOS uninstaller rides in the app's resources beside `shoesd`, so the
+// app can run it from the installed bundle. It has to enter here, before
+// jpackage signs the image: adding a file to a finished KVN.app would break
+// its ad-hoc signature. Not into `daemon/`, which `downloadShoesDaemon` wipes
+// on every download. `prepareAppResources` flattens `common/`, `<os>/` and
+// `<os>-<arch>/` into the resources root, so the script lands next to `shoesd`.
+if (org.gradle.internal.os.OperatingSystem
+        .current()
+        .isMacOsX
+) {
+    tasks.matching { it.name == "prepareAppResources" }.configureEach {
+        (this as org.gradle.api.tasks.AbstractCopyTask).from(layout.projectDirectory.dir("packaging/macos")) {
+            include("uninstall.sh")
+        }
+    }
+}
