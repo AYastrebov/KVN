@@ -44,15 +44,20 @@
       `includeAllNetworks`, and whether that alone prevents a v6 leak is not
       known either way. See `docs/known-issues-ipv6-leak.md`.
 
-- [ ] **Home network over SSTP and OpenConnect: live check.** The feature is
-      in code (2026-11-03): a server's home subnet is carved out of the
-      private-range block, so the router and home devices are reached
-      through the tunnel; the two Keenetic testers' "cannot reach
-      192.168.1.1" report. Still owed: the live runs of the plan's Task 6
-      against a Keenetic (off: router blocked; the router's /24: router and
-      a second device load; its /32: the second device blocked), the same
-      on iOS and on a phone sitting on the home Wi-Fi. Plan:
-      `docs/superpowers/plans/2026-11-03-home-network-access.md`.
+- [ ] **Home network over SSTP and OpenConnect: iOS, desktop and a phone.**
+      The feature is in code (2026-11-03): a server's home subnet is carved
+      out of the private-range block, so the router and home devices are
+      reached through the tunnel; the two Keenetic testers' "cannot reach
+      192.168.1.1" report. **Live on the Android emulator, 2026-11-03,**
+      against a Keenetic Hopper SE over SSTP and over OpenConnect, set
+      through the form each time: off, the router's admin page is refused at
+      once (the reported behaviour); the router's /24, the page loads; a
+      different single address as /32, the router is refused again, so the
+      carve-out is exactly what was typed. Internet traffic loaded in every
+      run, and with the VPN off the router's subnet does not answer at all.
+      Still owed: iOS, the desktop app, and a phone on the home Wi-Fi itself
+      (the help text says Android then goes through the server; unobserved).
+      Plan: `docs/superpowers/plans/2026-11-03-home-network-access.md`.
 
 ## Priorities
 
