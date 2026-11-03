@@ -109,6 +109,10 @@ internal data class FormInput(
     val ocGroup: String = "",
     /** OpenConnect: where the login is posted. Blank is `/`. */
     val ocPath: String = "",
+    /** SSTP, OpenConnect: whether the home network is reached through this server. */
+    val homeNetworkOn: Boolean = false,
+    /** SSTP, OpenConnect: the home subnet as typed; written only while [homeNetworkOn]. */
+    val homeNetwork: String = "",
 )
 
 /**
@@ -129,7 +133,9 @@ internal fun FormInput.isComplete(): Boolean {
         FormProtocol.NAIVEPROXY, FormProtocol.MIERU ->
             username.isNotBlank() && password.isNotBlank()
         FormProtocol.SSTP ->
-            sstpInvalidFields().isEmpty() && runCatching { parseSstpUrl(toShareLink()) }.isSuccess
+            sstpInvalidFields().isEmpty() &&
+                !homeNetworkMissing() &&
+                runCatching { parseSstpUrl(toShareLink()) }.isSuccess
         FormProtocol.OPENCONNECT -> openConnectComplete()
         // Served by WireGuardFormInput; this input never carries their fields.
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> false
@@ -150,6 +156,7 @@ internal fun FormInput.isComplete(): Boolean {
  */
 private fun FormInput.openConnectComplete(): Boolean =
     openConnectInvalidFields().isEmpty() &&
+        !homeNetworkMissing() &&
         runCatching { parseOpenConnectUrl(toShareLink()) }
             .getOrNull()
             ?.let { it.host == host.trim().removeSurrounding("[", "]") && it.port == port } == true

@@ -5,7 +5,7 @@ import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.percentEncode
 
 /** The OpenConnect fields whose value OpenConnectConfig would refuse, for the form to mark. */
-internal enum class OpenConnectField { USERNAME, PASSWORD, SNI, PIN, SECRET, GROUP, PATH }
+internal enum class OpenConnectField { USERNAME, PASSWORD, SNI, PIN, SECRET, GROUP, PATH, HOME_NETWORK }
 
 /**
  * Which OpenConnect fields hold something [OpenConnectConfig] refuses. As
@@ -21,8 +21,15 @@ internal fun FormInput.openConnectInvalidFields(): Set<OpenConnectField> =
         if (camouflageSecret.isNotBlank() && !SstpConfig.isValidCamouflageSecret(secretFromField())) {
             add(OpenConnectField.SECRET)
         }
+        addAll(optionalInvalidFields())
+    }
+
+/** The optional fields: the group, the path and the home network. */
+private fun FormInput.optionalInvalidFields(): Set<OpenConnectField> =
+    buildSet {
         if (ocGroup.isNotEmpty() && !OpenConnectConfig.isValidGroup(ocGroup)) add(OpenConnectField.GROUP)
         if (ocPath.isNotBlank() && !OpenConnectConfig.isValidPath(openConnectPath())) add(OpenConnectField.PATH)
+        if (homeNetworkInvalid()) add(OpenConnectField.HOME_NETWORK)
     }
 
 /** Blank is the default, `/`; a path typed without its leading `/` gets one. */
@@ -46,6 +53,7 @@ internal fun FormInput.openConnectLink(tag: String): String {
             if (sni.isNotBlank()) add("sni" to percentEncode(sni.trim()))
             if (pins.isNotEmpty()) add("pin" to pins.joinToString(","))
             if (secret.isNotEmpty()) add("camouflage" to percentEncode(secret))
+            homeNetworkParam()?.let(::add)
         }
     val query = if (params.isEmpty()) "" else "?${params.toQuery()}"
     // Each segment encoded, so an '@' in the path cannot be taken for the

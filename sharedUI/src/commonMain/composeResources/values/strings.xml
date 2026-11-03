@@ -53,6 +53,9 @@
     <string name="openconnect_path_hint">Login path</string>
     <string name="openconnect_path_supporting">Optional. Where the login goes, such as /group; blank is /. Only for a server that asks for one.</string>
     <string name="openconnect_camouflage_supporting">Camouflage mode only (Keenetic, ocserv): the part after ? in the address the server shows.</string>
+    <string name="home_network_label">Home network</string>
+    <string name="home_network_hint">Subnet</string>
+    <string name="home_network_supporting">Reach this subnet, the router and the devices at home, through this server. On a network that uses the same subnet, iOS and desktop reach the local one instead; Android goes through the server.</string>
     <string name="pap_label">Allow PAP</string>
     <string name="pap_supporting">Only for a server that offers nothing else: PAP sends the password unhashed inside TLS.</string>
     <string name="not_editable_title">Can't edit this server here</string>

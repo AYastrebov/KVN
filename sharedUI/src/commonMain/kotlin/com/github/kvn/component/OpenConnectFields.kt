@@ -63,4 +63,5 @@ internal fun OpenConnectFields(state: ConfigFormState) {
         supporting = stringResource(Res.string.openconnect_path_supporting),
         isError = OpenConnectField.PATH in invalid,
     )
+    HomeNetworkFields(state, isError = OpenConnectField.HOME_NETWORK in invalid)
 }
