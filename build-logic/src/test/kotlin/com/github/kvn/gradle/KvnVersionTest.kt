@@ -44,6 +44,18 @@ class KvnVersionTest {
     }
 
     @Test
+    fun macOsCarriesAnAlphaVersionWithAFirstNumberOfOne() {
+        assertEquals("1.4.0", kvnVersionOf("0.4.0", "385", "x", "").macVersion)
+        assertEquals("1.12.3", kvnVersionOf("0.12.3", "385", "x", "").macVersion)
+    }
+
+    @Test
+    fun macOsCarriesAVersionPastAlphaUnchanged() {
+        assertEquals("1.0.0", kvnVersionOf("1.0.0", "385", "x", "").macVersion)
+        assertEquals("2.3.4", kvnVersionOf("2.3.4", "385", "x", "").macVersion)
+    }
+
+    @Test
     fun theVersionIsNumbersOnly() {
         listOf("0.4", "0.4.0-alpha", "v0.4.0", "0.04.0", "256.0.0", "0.256.0").forEach {
             assertFailsWith<IllegalArgumentException>(it) { requireNumericVersion(it) }

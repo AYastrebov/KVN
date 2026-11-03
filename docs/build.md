@@ -118,7 +118,7 @@ which commit it is.
 - **The build number** is the commit count, `git rev-list --count HEAD`. Every
   platform needs one number that rises with each build, and this is the same
   one everywhere: Android `versionCode`, Apple `CFBundleVersion` (iOS and the
-  macOS dmg), the `.rpm` release and `.deb` revision, the MSI's third field.
+  macOS app), the `.rpm` release and `.deb` revision, the MSI's third field.
   Build anything handed to a tester from master: a branch counts its own
   commits and can number past a later master build. A CI checkout needs full
   history (`fetch-depth: 0`) or the count comes out low.
@@ -131,7 +131,8 @@ What each place carries, with `kvn = "0.4.0"` at commit 385:
 |---|---|---|
 | In-app label (Settings, bug reports), every platform | `0.4.0 (385)` | `0.4.0-dev+933d06d (385)` |
 | Android `versionName` / `versionCode` | `0.4.0` / 385 | `0.4.0-dev+933d06d` / 385 |
-| iOS and macOS short version / build | `0.4.0` / 385 | `0.4.0` / 385 |
+| iOS short version / build | `0.4.0` / 385 | `0.4.0` / 385 |
+| macOS short version / build, dmg name | `1.4.0` / 385, `KVN-1.4.0.dmg` | `1.4.0` / 385, `KVN-1.4.0.dmg` |
 | `.rpm`, `.deb` | `0.4.0-385` | `0.4.0-385` |
 | MSI | `0.4.385` | `0.4.385` |
 
@@ -139,6 +140,14 @@ Apple's and the packages' fields take numbers only, so the dev marker lives in
 the label and in Android's `versionName`; the build number is what tells two
 builds apart there. The MSI is `MAJOR.MINOR.BUILD` and Windows upgrades only to
 a higher one, so its third field is the build number, not the patch.
+
+macOS carries `1.4.0`, not `0.4.0`: jpackage refuses an app version whose first
+number is 0 on macOS ("The first number in an app-version cannot be zero"), and
+Compose hands jpackage and the app's `CFBundleShortVersionString` the same
+value, with no way to set the plist key apart from it (`infoPlist`'s extra
+keys would only add a second one). So while `kvn` is `0.x` the macOS app and
+its dmg say `1.MINOR.PATCH`; from `1.0.0` on they carry the version as it is.
+The in-app label still reads `0.4.0 (385)`.
 
 The values come from the `com.github.kvn.version` plugin in `build-logic`,
 applied to the root, `sharedUI`, `androidApp` and `desktopApp`; `sharedUI`

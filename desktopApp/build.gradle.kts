@@ -163,8 +163,9 @@ compose.desktop {
             // registry key the MSI writes under (`Software\KVN\KVN`). Left
             // unset it was "Unknown".
             vendor = "KVN"
-            // KVN's version and build number, the same on every platform
-            // (the `com.github.kvn.version` plugin, docs/build.md "Versions").
+            // KVN's version and build number, the same on every platform but
+            // macOS's version, below (the `com.github.kvn.version` plugin,
+            // docs/build.md "Versions").
             packageVersion = kvnVersion.get().version
 
             // KSafe (credential storage; see Main.kt's KSafe()) falls back to
@@ -217,6 +218,10 @@ compose.desktop {
             macOS {
                 iconFile.set(project.file("appIcons/MacosIcon.icns"))
                 bundleID = "com.github.kvn.desktopApp"
+                // CFBundleShortVersionString and jpackage's --app-version are
+                // one value, and jpackage refuses one starting with 0 on
+                // macOS: an alpha 0.4.0 goes out as 1.4.0. The dmg inherits it.
+                packageVersion = kvnVersion.get().macVersion
                 // CFBundleVersion: the build number, as on iOS.
                 packageBuildVersion = kvnVersion.get().build.toString()
             }
