@@ -207,8 +207,10 @@
     <string name="uninstall_disconnect_first">De VPN wordt eerst verbroken.</string>
     <string name="uninstall_keep_data">Mijn servers en instellingen bewaren</string>
     <string name="uninstall_trash_manually">De systeemhelper van KVN is verwijderd, maar KVN kon zichzelf niet naar de Prullenmand verplaatsen. Sleep KVN naar de Prullenmand om het af te ronden.</string>
+    <string name="uninstall_trash_manually_no_helper">KVN kon zichzelf niet naar de Prullenmand verplaatsen. Sleep KVN naar de Prullenmand om het af te ronden.</string>
     <string name="uninstall_done">KVN is verwijderd.</string>
     <string name="uninstall_failed">KVN kon niet worden verwijderd. Er is niets naar de Prullenmand verplaatst.</string>
+    <string name="uninstall_data_failed">De systeemhelper van KVN is verwijderd, maar je servers en instellingen konden niet allemaal worden gewist. Er is niets naar de Prullenmand verplaatst.</string>
     <string name="device_release_unconfirmed">De vorige VPN-sessie is beëindigd, maar de systeemhelper kon niet bevestigen dat hij het netwerkapparaat heeft vrijgegeven. De volgende verbinding ruimt dit eerst op.</string>
     <string name="ok">OK</string>
 </resources>

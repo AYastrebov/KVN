@@ -98,9 +98,13 @@ internal fun setUpIndicator(
         controller.performUninstall = uninstaller::uninstall
         controller.helperInstalled = uninstaller::helperInstalled
         // Trash first, then the dialog: the Swing classes it needs are already loaded by the confirmation.
-        controller.uninstalled = { UninstallPrompt.finished(words.uninstall, uninstaller.trashBundle()) }
+        controller.uninstalled = { hadHelper ->
+            UninstallPrompt.finished(words.uninstall, uninstaller.trashBundle(), hadHelper)
+        }
     }
-    controller.uninstallFailed = { detail -> UninstallPrompt.failed(words.uninstall, detail) }
+    controller.uninstallFailed = { detail, helperRemoved ->
+        UninstallPrompt.failed(words.uninstall, detail, helperRemoved)
+    }
     registerReopenHandler { controller.onAction(IndicatorAction.OPEN) }
     return IndicatorSetup(kind, bus, trayState, controller)
 }

@@ -22,6 +22,14 @@ private const val HELPER_BINARY = "Library/PrivilegedHelperTools/shoesd"
 /** `…/KVN.app/Contents/app/resources` is three levels below the bundle. */
 private const val BUNDLE_DEPTH = 3
 
+/**
+ * `--system` succeeded and `--user-data` did not: the helper is gone, so the
+ * failure cannot be worded as "nothing was removed".
+ */
+class UserDataRemovalException(
+    message: String,
+) : IllegalStateException(message)
+
 /** Whether the user keeps their saved configs and settings through the removal. */
 data class UninstallChoice(
     val keepUserData: Boolean,
@@ -62,17 +70,17 @@ internal class MacUninstaller(
                         IllegalStateException("The uninstaller is missing from this copy of KVN."),
                     )
             if (helperInstalled()) {
-                val outcome = runner(OsascriptElevation.commandFor(listOf("/bin/sh", path, "--system")))
+                val outcome = runner(OsascriptElevation.commandFor(scriptCommand(path, "--system")))
                 OsascriptElevation.describe(outcome, DaemonAction.UNINSTALL)?.let {
                     log.w { "uninstall.sh --system failed: $it" }
                     return@withContext Result.failure(IllegalStateException(it))
                 }
             }
             if (!choice.keepUserData) {
-                val outcome = runner(listOf("/bin/sh", path, "--user-data"))
+                val outcome = runner(scriptCommand(path, "--user-data"))
                 userDataFailure(outcome)?.let {
                     log.w { "uninstall.sh --user-data failed: $it" }
-                    return@withContext Result.failure(IllegalStateException(it))
+                    return@withContext Result.failure(UserDataRemovalException(it))
                 }
             }
             Result.success(Unit)
@@ -104,6 +112,16 @@ internal class MacUninstaller(
             RunOutcome.TimedOut -> "Removing your KVN data did not finish in time."
         }
 }
+
+/**
+ * `uninstall.sh` reads `KVN_ROOT` and `KVN_UID` as test hooks, and `do shell
+ * script … with administrator privileges` inherits the caller's environment:
+ * both are unset, so a stray value can never redirect a root run.
+ */
+internal fun scriptCommand(
+    path: String,
+    mode: String,
+): List<String> = listOf("/usr/bin/env", "-u", "KVN_ROOT", "-u", "KVN_UID", "/bin/sh", path, mode)
 
 /** True if either of the root daemon's files exists under [root]. */
 internal fun macHelperInstalled(root: Path): Boolean =

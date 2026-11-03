@@ -17,7 +17,11 @@ data class UninstallStrings(
     val cancel: String,
     val done: String,
     val trashManually: String,
+    /** Replaces [trashManually] when no helper was ever installed. */
+    val trashManuallyNoHelper: String,
     val failed: String,
+    /** Replaces [failed] when the helper was removed but the user's data was not. */
+    val dataFailed: String,
 )
 
 /**
@@ -66,12 +70,14 @@ object UninstallPrompt {
     fun finished(
         strings: UninstallStrings,
         trashed: Boolean,
+        helperWasInstalled: Boolean,
     ) {
         onEventThread {
             if (trashed) {
                 JOptionPane.showMessageDialog(null, strings.done, strings.title, JOptionPane.INFORMATION_MESSAGE)
             } else {
-                JOptionPane.showMessageDialog(null, strings.trashManually, strings.title, JOptionPane.WARNING_MESSAGE)
+                val text = if (helperWasInstalled) strings.trashManually else strings.trashManuallyNoHelper
+                JOptionPane.showMessageDialog(null, text, strings.title, JOptionPane.WARNING_MESSAGE)
             }
         }
     }
@@ -79,11 +85,13 @@ object UninstallPrompt {
     fun failed(
         strings: UninstallStrings,
         detail: String,
+        helperRemoved: Boolean = false,
     ) {
+        val headline = if (helperRemoved) strings.dataFailed else strings.failed
         onEventThread {
             JOptionPane.showMessageDialog(
                 null,
-                "${strings.failed}\n\n$detail".trim(),
+                "$headline\n\n$detail".trim(),
                 strings.title,
                 JOptionPane.WARNING_MESSAGE,
             )

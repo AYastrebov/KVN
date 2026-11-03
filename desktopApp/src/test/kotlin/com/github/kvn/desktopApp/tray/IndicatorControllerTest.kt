@@ -1,6 +1,7 @@
 package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.desktopApp.uninstall.UninstallChoice
+import com.github.kvn.desktopApp.uninstall.UserDataRemovalException
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.VpnState
@@ -47,7 +48,9 @@ private val uninstallStrings =
         "Cancel",
         "done",
         "trash",
+        "trash no helper",
         "failed",
+        "data failed",
     )
 
 private val server = SavedConfig(id = "one", displayName = "Berlin", shareLink = "vless://u@h:443#Berlin")
@@ -126,6 +129,8 @@ class IndicatorControllerTest {
     private var whileConfirming: () -> Unit = {}
     private var removals = 0
     private var removedNotices = 0
+    private val noticeHelperFlags = mutableListOf<Boolean>()
+    private val failureHelperFlags = mutableListOf<Boolean>()
     private val removalFailures = mutableListOf<String>()
 
     private fun controller(
@@ -164,11 +169,15 @@ class IndicatorControllerTest {
                 removalGate?.await()
                 removal
             }
-            it.uninstalled = {
+            it.uninstalled = { hadHelper ->
                 order += "uninstalled"
                 removedNotices += 1
+                noticeHelperFlags += hadHelper
             }
-            it.uninstallFailed = { removalFailures += it }
+            it.uninstallFailed = { detail, helperRemoved ->
+                removalFailures += detail
+                failureHelperFlags += helperRemoved
+            }
         }
 
     @Test
@@ -464,6 +473,40 @@ class IndicatorControllerTest {
         assertEquals(listOf("Removal was cancelled."), removalFailures)
         assertEquals(0, removedNotices)
         assertEquals(0, exits)
+    }
+
+    @Test
+    fun aFailureAfterTheHelperWentIsFlaggedAsSuch() {
+        uninstallAnswer = UninstallChoice(false)
+        removal = Result.failure(UserDataRemovalException("rm failed"))
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf("rm failed"), removalFailures)
+        assertEquals(listOf(true), failureHelperFlags)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    fun anOrdinaryFailureIsNotFlaggedAsHelperRemoved() {
+        uninstallAnswer = UninstallChoice(true)
+        removal = Result.failure(IllegalStateException("Removal was cancelled."))
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(false), failureHelperFlags)
+    }
+
+    @Test
+    fun theFinishedNoticeLearnsWhetherAHelperWasInstalled() {
+        uninstallAnswer = UninstallChoice(true)
+        helperIsInstalled = true
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(true), noticeHelperFlags)
+    }
+
+    @Test
+    fun theFinishedNoticeSaysWhenNoHelperWasInstalled() {
+        uninstallAnswer = UninstallChoice(true)
+        helperIsInstalled = false
+        controller(uninstallOffered = true).onAction(IndicatorAction.UNINSTALL)
+        assertEquals(listOf(false), noticeHelperFlags)
     }
 
     @Test

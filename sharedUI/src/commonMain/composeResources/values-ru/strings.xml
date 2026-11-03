@@ -207,8 +207,10 @@
     <string name="uninstall_disconnect_first">Сначала VPN будет отключён.</string>
     <string name="uninstall_keep_data">Сохранить мои серверы и настройки</string>
     <string name="uninstall_trash_manually">Системный помощник KVN удалён, но KVN не смог переместить себя в Корзину. Перетащите KVN в Корзину, чтобы завершить удаление.</string>
+    <string name="uninstall_trash_manually_no_helper">KVN не смог переместить себя в Корзину. Перетащите KVN в Корзину, чтобы завершить удаление.</string>
     <string name="uninstall_done">KVN удалён.</string>
     <string name="uninstall_failed">Не удалось удалить KVN. В Корзину ничего не перемещено.</string>
+    <string name="uninstall_data_failed">Системный помощник KVN удалён, но не все ваши серверы и настройки удалось стереть. В Корзину ничего не перемещено.</string>
     <string name="device_release_unconfirmed">Предыдущий сеанс VPN завершён, но системный помощник не смог подтвердить, что освободил сетевое устройство. Следующее подключение сначала устранит это.</string>
     <string name="ok">ОК</string>
 </resources>

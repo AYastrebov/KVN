@@ -29,12 +29,14 @@ import kvn.sharedui.generated.resources.tray_uninstall
 import kvn.sharedui.generated.resources.uninstall_body
 import kvn.sharedui.generated.resources.uninstall_body_no_helper
 import kvn.sharedui.generated.resources.uninstall_confirm
+import kvn.sharedui.generated.resources.uninstall_data_failed
 import kvn.sharedui.generated.resources.uninstall_disconnect_first
 import kvn.sharedui.generated.resources.uninstall_done
 import kvn.sharedui.generated.resources.uninstall_failed
 import kvn.sharedui.generated.resources.uninstall_keep_data
 import kvn.sharedui.generated.resources.uninstall_title
 import kvn.sharedui.generated.resources.uninstall_trash_manually
+import kvn.sharedui.generated.resources.uninstall_trash_manually_no_helper
 import org.jetbrains.compose.resources.getString
 
 /** The indicator's words, resolved once at startup from the shared four-locale resources. */
@@ -112,5 +114,7 @@ private suspend fun loadUninstallStrings() =
         cancel = getString(Res.string.quit_cancel),
         done = getString(Res.string.uninstall_done),
         trashManually = getString(Res.string.uninstall_trash_manually),
+        trashManuallyNoHelper = getString(Res.string.uninstall_trash_manually_no_helper),
         failed = getString(Res.string.uninstall_failed),
+        dataFailed = getString(Res.string.uninstall_data_failed),
     )

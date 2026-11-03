@@ -1,6 +1,7 @@
 package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.desktopApp.uninstall.UninstallChoice
+import com.github.kvn.desktopApp.uninstall.UserDataRemovalException
 import com.github.kvn.engine.VpnState
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.viewmodel.displayNameMasked
@@ -90,13 +91,20 @@ class IndicatorController(
     var performUninstall: suspend (UninstallChoice) -> Result<Unit> =
         { Result.failure(IllegalStateException("nothing to uninstall")) }
 
-    /** Trashes the bundle and tells the user how it went, before the app quits. */
+    /**
+     * Trashes the bundle and tells the user how it went, before the app quits.
+     * The argument says whether a system helper was installed, which words the
+     * message when the move fails.
+     */
     @Volatile
-    var uninstalled: () -> Unit = {}
+    var uninstalled: (helperWasInstalled: Boolean) -> Unit = {}
 
-    /** Tells the user why everything is still in place. */
+    /**
+     * Tells the user why everything is still in place, or, when
+     * [helperRemoved], what was left after the helper went.
+     */
     @Volatile
-    var uninstallFailed: (detail: String) -> Unit = {}
+    var uninstallFailed: (detail: String, helperRemoved: Boolean) -> Unit = { _, _ -> }
 
     /** Whether the system helper is installed; the prompt words itself from it. */
     @Volatile
@@ -236,7 +244,8 @@ class IndicatorController(
      */
     private fun uninstall() {
         if (vpn.state.value is VpnState.Disconnecting || !removing.compareAndSet(false, true)) return
-        val choice = uninstallPrompt(vpn.state.value !is VpnState.Disconnected, helperInstalled())
+        val hadHelper = helperInstalled()
+        val choice = uninstallPrompt(vpn.state.value !is VpnState.Disconnected, hadHelper)
         if (choice == null) {
             removing.set(false)
             return
@@ -253,11 +262,11 @@ class IndicatorController(
             }
             performUninstall(choice)
                 .onSuccess {
-                    uninstalled()
+                    uninstalled(hadHelper)
                     exit()
                 }.onFailure {
                     removing.set(false)
-                    uninstallFailed(it.message.orEmpty())
+                    uninstallFailed(it.message.orEmpty(), it is UserDataRemovalException)
                 }
         }
     }
