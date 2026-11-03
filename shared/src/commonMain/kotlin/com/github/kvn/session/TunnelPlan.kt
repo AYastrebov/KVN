@@ -5,6 +5,7 @@ import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.advertisedIps
+import com.github.kvn.engine.homeNetwork
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.engine.resolveProxyHost
@@ -50,6 +51,9 @@ class TunnelPlan private constructor(
 
     /** `name (literal)` when the two differ, else just the one. */
     val named: String get() = if (originalHost == config.host) config.host else "$originalHost (${config.host})"
+
+    /** The home network the session reaches through the server, for the log; null when none is set. */
+    val homeNetworkNote: String? get() = config.homeNetwork?.let { "home network $it through the tunnel" }
 
     /** One phrase for the engine log, given what the platform offered. */
     fun ipv6Note(platformCarriesIpv6: Boolean): String =
