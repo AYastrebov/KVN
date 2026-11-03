@@ -174,4 +174,25 @@ class SstpConfigTest {
         assertFalse("8000::/1" in yaml, yaml)
         assertContains(yaml, "- masks: \"::/0\"\n      action: block")
     }
+
+    /** The home network a link with [query] (`?home=…`, or nothing) reads as. */
+    private fun home(query: String) = parseSstpUrl("sstp://u:p@h.example$query#n").homeNetwork
+
+    @Test
+    fun aHomeNetworkIsRead() = assertEquals("192.168.1.0/24", home("?home=192.168.1.0%2F24").toString())
+
+    @Test
+    fun hostBitsInTheLinkAreCleared() = assertEquals("192.168.1.0/24", home("?home=192.168.1.1/24").toString())
+
+    @Test
+    fun aLinkWithoutHomeHasNone() {
+        assertNull(home(""))
+        assertNull(home("?home="))
+    }
+
+    @Test
+    fun aPublicHomeNetworkIsRefused() {
+        val e = assertFailsWith<IllegalArgumentException> { home("?home=8.8.8.0/24") }
+        assertContains(e.message.orEmpty(), "must lie inside")
+    }
 }

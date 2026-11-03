@@ -415,7 +415,7 @@ private const val SSTP_SCHEME = "sstp://"
 
 /**
  * Parses an SSTP link:
- * `sstp://user:password@host[:port]?sni=&pin=&camouflage=&pap=1#name`.
+ * `sstp://user:password@host[:port]?sni=&pin=&camouflage=&pap=1&home=#name`.
  *
  * SSTP has no share link of its own — servers hand out a host, a username
  * and a password — so this is KVN's, written by the manual form and read
@@ -469,6 +469,7 @@ fun parseSstpUrl(url: String): SstpConfig {
         certificatePins = pins,
         camouflageSecret = params["camouflage"]?.takeIf(String::isNotEmpty),
         allowPap = params["pap"] == "1" || params["pap"].equals("true", ignoreCase = true),
+        homeNetwork = params.homeNetwork(),
         tag = tag,
     )
 }
@@ -479,7 +480,7 @@ private const val OPENCONNECT_SCHEME = "openconnect://"
 
 /**
  * Parses an OpenConnect link:
- * `openconnect://user:password@host[:port][/path]?group=&sni=&pin=&camouflage=#name`.
+ * `openconnect://user:password@host[:port][/path]?group=&sni=&pin=&camouflage=&home=#name`.
  *
  * KVN's own, like `sstp://`: servers hand out an address and an account, not
  * a link. The port defaults to 443 and the path to `/`; the path is
@@ -533,9 +534,19 @@ fun parseOpenConnectUrl(url: String): OpenConnectConfig {
         sni = params["sni"]?.takeIf(String::isNotBlank),
         certificatePins = pins,
         camouflageSecret = params["camouflage"]?.takeIf(String::isNotEmpty),
+        homeNetwork = params.homeNetwork(),
         tag = tag,
     )
 }
+
+/**
+ * `home=` in KVN's own SSTP and OpenConnect links: the user's home subnet,
+ * refused with [HomeNetwork]'s message when it breaks the rule. Blank is
+ * absent, so a link written with the switch off and an empty value reads as
+ * off.
+ */
+private fun Map<String, String>.homeNetwork(): HomeNetwork? =
+    this["home"]?.takeIf(String::isNotBlank)?.let(HomeNetwork::parse)
 
 // ---------- NaiveProxy ----------
 
