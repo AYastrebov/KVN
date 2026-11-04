@@ -144,6 +144,8 @@
     <string name="wg_phobos_media_clock_hint">RTP-klok (fps)</string>
     <string name="hide_addresses">Adressen verbergen</string>
     <string name="show_addresses">Adressen tonen</string>
+    <string name="show_secret">%1$s tonen</string>
+    <string name="hide_secret">%1$s verbergen</string>
     <string name="logs">Logboek</string>
     <string name="logs_open">Logboek openen</string>
     <string name="logs_empty">Nog geen enginelogboek. Maak verbinding, dan verschijnt het hier.</string>

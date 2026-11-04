@@ -144,6 +144,8 @@
     <string name="wg_phobos_media_clock_hint">Частота RTP (кадр/с)</string>
     <string name="hide_addresses">Скрыть адреса</string>
     <string name="show_addresses">Показать адреса</string>
+    <string name="show_secret">Показать: %1$s</string>
+    <string name="hide_secret">Скрыть: %1$s</string>
     <string name="settings">Настройки</string>
     <string name="settings_open">Открыть настройки</string>
     <string name="settings_dns_supporting">Шифрованный резолвер для собственных запросов туннеля.</string>
