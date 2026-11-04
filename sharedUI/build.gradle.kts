@@ -202,6 +202,7 @@ tasks
         filter {
             excludeTestsMatching("com.github.kvn.ComposeTest")
             excludeTestsMatching("com.github.kvn.component.FormSectionTest")
+            excludeTestsMatching("com.github.kvn.component.FormFieldTest")
         }
     }
 

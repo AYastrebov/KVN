@@ -144,6 +144,8 @@
     <string name="wg_phobos_media_clock_hint">RTP-Takt (fps)</string>
     <string name="hide_addresses">Adressen ausblenden</string>
     <string name="show_addresses">Adressen anzeigen</string>
+    <string name="show_secret">%1$s anzeigen</string>
+    <string name="hide_secret">%1$s ausblenden</string>
     <string name="logs">Protokolle</string>
     <string name="logs_open">Protokolle öffnen</string>
     <string name="logs_empty">Noch keine Engine-Protokolle. Stelle die Verbindung her, dann erscheinen sie hier.</string>

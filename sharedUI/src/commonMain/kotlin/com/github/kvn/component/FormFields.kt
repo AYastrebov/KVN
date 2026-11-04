@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -15,6 +16,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -27,8 +30,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import kvn.sharedui.generated.resources.Res
+import kvn.sharedui.generated.resources.hide_secret
+import kvn.sharedui.generated.resources.ic_visibility
+import kvn.sharedui.generated.resources.ic_visibility_off
+import kvn.sharedui.generated.resources.show_secret
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 /**
  * The field primitives [ConfigForm] is assembled from.
@@ -107,18 +119,54 @@ internal fun FormField(
     /** The value is one the protocol refuses; [supporting] should say what it takes. */
     isError: Boolean = false,
 ) {
+    // Plain remember, not rememberSaveable: a revealed secret should not
+    // survive the field leaving the screen, and must never be persisted.
+    var revealed by remember { mutableStateOf(false) }
+    val masked = secret && !revealed
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         supportingText = supporting?.let { { Text(it) } },
+        trailingIcon =
+            if (secret) {
+                { RevealToggle(label = label, revealed = revealed, onToggle = { revealed = !revealed }) }
+            } else {
+                null
+            },
         isError = isError,
         singleLine = true,
         modifier = modifier,
         shape = FieldShape,
-        visualTransformation =
-            if (secret) PasswordVisualTransformation() else VisualTransformationNone,
+        visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
+        // The dots alone do not stop an Android keyboard from learning the
+        // text: the Password type does. Kept while revealed, so showing a key
+        // does not hand it to the keyboard's dictionary either.
+        keyboardOptions =
+            if (secret) {
+                KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+            } else {
+                KeyboardOptions.Default
+            },
     )
+}
+
+@Composable
+private fun RevealToggle(
+    label: String,
+    revealed: Boolean,
+    onToggle: () -> Unit,
+) {
+    IconButton(onClick = onToggle) {
+        Icon(
+            imageVector = vectorResource(if (revealed) Res.drawable.ic_visibility_off else Res.drawable.ic_visibility),
+            contentDescription =
+                stringResource(
+                    if (revealed) Res.string.hide_secret else Res.string.show_secret,
+                    label,
+                ),
+        )
+    }
 }
 
 /**
@@ -155,5 +203,3 @@ internal fun FormSwitchRow(
         }
     }
 }
-
-private val VisualTransformationNone = androidx.compose.ui.text.input.VisualTransformation.None
