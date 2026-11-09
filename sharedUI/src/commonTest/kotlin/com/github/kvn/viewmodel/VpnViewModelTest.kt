@@ -545,6 +545,8 @@ private class SlowConfigStore(
         return stored
     }
 
+    override suspend fun loadOrThrow(): ConfigSnapshot = load()
+
     override suspend fun save(snapshot: ConfigSnapshot) {
         saveCount++
         lastSaved = snapshot
@@ -561,6 +563,8 @@ private class FakeConfigStore(
         private set
 
     override suspend fun load(): ConfigSnapshot = initial
+
+    override suspend fun loadOrThrow(): ConfigSnapshot = load()
 
     override suspend fun save(snapshot: ConfigSnapshot) {
         saveCount++

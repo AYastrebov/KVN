@@ -81,19 +81,43 @@ class LogFileStore(
      * A seek can land mid-sequence, which costs at most one replacement
      * character at the very start of the returned text.
      */
-    fun tail(maxBytes: Int = DEFAULT_TAIL_BYTES): String {
+    fun tail(maxBytes: Int = DEFAULT_TAIL_BYTES): String = readEnd(maxBytes).text
+
+    /**
+     * The newest whole lines within the last [maxBytes] of the current
+     * segment: [tail], except that a read cut by [maxBytes] starts at its
+     * first whole line. For a reader that must not take half a line, and
+     * maybe half a value in it, for a whole one.
+     *
+     * Null when the newest line alone is longer than [maxBytes], so that no
+     * whole line is there to give; "" only for an empty log.
+     */
+    fun lastLines(maxBytes: Int): String? {
+        val end = readEnd(maxBytes)
+        return if (end.cut) end.text.substringAfter('\n', missingDelimiterValue = "").ifBlank { null } else end.text
+    }
+
+    /** The end of the current segment, and whether the read left out what came before it. */
+    private class End(
+        val text: String,
+        val cut: Boolean,
+    )
+
+    private fun readEnd(maxBytes: Int): End {
         val path = currentPath()
         val size = sizeOf(path)
-        if (size == 0L) return ""
+        val nothing = End(text = "", cut = false)
+        if (size == 0L) return nothing
         // The engine may rotate this file between the size read and the open.
         // A viewer that loses that race shows nothing for one tick, rather
         // than taking the app down with it.
         return runCatching {
             SystemFileSystem.source(path).buffered().use { source ->
-                source.skip((size - maxBytes).coerceAtLeast(0L))
-                source.readString()
+                val skipped = (size - maxBytes).coerceAtLeast(0L)
+                source.skip(skipped)
+                End(source.readString(), cut = skipped > 0)
             }
-        }.getOrDefault("")
+        }.getOrDefault(nothing)
     }
 
     companion object {

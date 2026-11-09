@@ -103,6 +103,7 @@ build-logic/  Gradle convention plugins: shoes artifact fetch, desktop packaging
 | iOS: Swift Export, the Network Extension, App Group IPC | `docs/architecture/ios.md` |
 | Desktop: the `shoesd` daemon, JetBrains Runtime, packaging | `docs/architecture/desktop.md` |
 | UI rules, adaptive layout, checking a layout at font scale 1.15 | `docs/architecture/ui.md` |
+| The problem report, and what its redactor guarantees and does not | `docs/problem-report.md` |
 | shoes: what config it accepts, protocol notes by release, the FFI | `docs/shoes-engine.md` |
 | Build commands, fetching shoes, bumping shoes or Gradle, dependency notes | `docs/build.md` |
 | The pre-commit gate, baselines, and when its output lies | `docs/static-analysis.md` |

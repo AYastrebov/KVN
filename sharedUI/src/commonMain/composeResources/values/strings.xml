@@ -160,6 +160,13 @@
     <string name="logs_share">Share</string>
     <string name="logs_clear">Clear</string>
     <string name="logs_share_caution">The log names your server address and ports.</string>
+    <string name="report_title">Problem report</string>
+    <string name="report_preparing">Preparing the report…</string>
+    <string name="report_failed">The report could not be prepared.</string>
+    <string name="report_notice">Server names, addresses, keys and passwords were replaced by placeholders. Read the text before you post it.</string>
+    <string name="report_copy">Copy</string>
+    <string name="report_copied">Report copied</string>
+    <string name="copy_failed">Could not copy</string>
     <string name="server_actions">More actions</string>
     <string name="settings_section_appearance">APPEARANCE</string>
     <string name="settings_section_privacy">PRIVACY</string>

@@ -34,9 +34,8 @@ internal actual suspend fun Clipboard.readPlainText(): String? {
 
 @OptIn(ExperimentalComposeUiApi::class)
 internal actual suspend fun Clipboard.writePlainText(text: String) {
-    // Same AWT clipboard flakiness as readPlainText(), on the write side —
-    // setClipEntry has no return value to signal failure with, so log and
-    // move on rather than crash the "copy diagnostics" button's caller.
-    runCatching { setClipEntry(ClipEntry(StringSelection(text))) }
-        .onFailure { log.w(it) { "writePlainText() failed" } }
+    // Throws on the same AWT clipboard flakiness as readPlainText(). The
+    // caller, rememberCopyWithConfirmation, says the copy failed rather than
+    // confirm a text that is not on the clipboard.
+    setClipEntry(ClipEntry(StringSelection(text)))
 }

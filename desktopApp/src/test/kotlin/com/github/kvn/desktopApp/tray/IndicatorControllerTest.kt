@@ -92,6 +92,8 @@ class IndicatorControllerTest {
             return snapshot
         }
 
+        override suspend fun loadOrThrow(): ConfigSnapshot = load()
+
         override suspend fun save(snapshot: ConfigSnapshot) {
             this.snapshot = snapshot
         }

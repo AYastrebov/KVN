@@ -358,6 +358,8 @@ class ConfigStoreMigrationTest {
             return saved ?: ConfigSnapshot()
         }
 
+        override suspend fun loadOrThrow(): ConfigSnapshot = load()
+
         override suspend fun save(snapshot: ConfigSnapshot) {
             saved = snapshot
         }
