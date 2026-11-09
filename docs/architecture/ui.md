@@ -63,6 +63,9 @@ Prefer layouts that tolerate wrapping over ones that assume one line.
 - **DNS and the engine log live in Settings** — the main screen's corner icon
   opens `SettingsScreen`, which holds the `DnsChoice` selector and the way in
   to `LogsScreen`. Back from Logs returns to Settings.
+- **The problem report is reached from Logs** — `ReportScreen` shows the
+  redacted short report and copies it; back returns to Logs. What the report
+  holds and what its redactor guarantees is in `docs/problem-report.md`.
 
 ### Server latency display
 

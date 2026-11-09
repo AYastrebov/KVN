@@ -13,6 +13,13 @@ interface DiagnosticsLog {
     /** The most recent [maxBytes] of the log, or "" when there is none yet. */
     suspend fun tail(maxBytes: Int = DEFAULT_TAIL_BYTES): String
 
+    /**
+     * The newest whole lines within the last [maxBytes] of the log: [tail]
+     * without the half line a read cut by [maxBytes] starts with. Null when
+     * the newest line alone is longer than [maxBytes]; "" when there is no log.
+     */
+    suspend fun lastLines(maxBytes: Int): String?
+
     /** Empties the log. Safe while the engine is running. */
     suspend fun clear()
 
@@ -28,6 +35,8 @@ interface DiagnosticsLog {
 /** Used by previews, and by any platform with no `DiagnosticsLog` of its own yet. */
 object NoDiagnosticsLog : DiagnosticsLog {
     override suspend fun tail(maxBytes: Int): String = ""
+
+    override suspend fun lastLines(maxBytes: Int): String? = ""
 
     override suspend fun clear() = Unit
 

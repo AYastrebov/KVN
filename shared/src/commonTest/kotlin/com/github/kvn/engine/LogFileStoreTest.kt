@@ -11,6 +11,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LogFileStoreTest {
@@ -85,6 +86,38 @@ class LogFileStoreTest {
         write(store.currentPath(), "short")
 
         assertEquals("short", store.tail(maxBytes = 4096))
+    }
+
+    @Test
+    fun `the last lines of a log cut by the read start at a whole line`() {
+        val store = LogFileStore(dir)
+        write(store.currentPath(), "first line\nsecond line\nthird line\n")
+
+        // 28 bytes back from the end is the middle of "first line".
+        assertEquals("line\nsecond line\nthird line\n", store.tail(maxBytes = 28))
+        assertEquals("second line\nthird line\n", store.lastLines(maxBytes = 28))
+    }
+
+    @Test
+    fun `the last lines of a log read whole keep its first line`() {
+        val store = LogFileStore(dir)
+        write(store.currentPath(), "first line\nsecond line\n")
+
+        assertEquals("first line\nsecond line\n", store.lastLines(maxBytes = 4096))
+    }
+
+    @Test
+    fun `the last lines of a missing log are empty`() {
+        assertEquals("", LogFileStore(dir).lastLines(maxBytes = 4096))
+    }
+
+    @Test
+    fun `a newest line longer than the read gives no lines and not a piece of it`() {
+        val store = LogFileStore(dir)
+        write(store.currentPath(), "short\n" + "x".repeat(200) + "\n")
+
+        // Null and not "": the log is not empty, its newest line does not fit.
+        assertNull(store.lastLines(maxBytes = 100))
     }
 
     @Test
