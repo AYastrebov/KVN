@@ -152,6 +152,13 @@
     <string name="logs_share">Delen</string>
     <string name="logs_clear">Wissen</string>
     <string name="logs_share_caution">Het logboek noemt je serveradres en poorten.</string>
+    <string name="report_title">Probleemrapport</string>
+    <string name="report_preparing">Rapport wordt gemaakt…</string>
+    <string name="report_failed">Het rapport kon niet worden gemaakt.</string>
+    <string name="report_notice">Servernamen, adressen, sleutels en wachtwoorden zijn vervangen door plaatshouders. Lees de tekst voordat je hem plaatst.</string>
+    <string name="report_copy">Kopiëren</string>
+    <string name="report_copied">Rapport gekopieerd</string>
+    <string name="copy_failed">Kopiëren mislukt</string>
     <string name="server_actions">Meer acties</string>
     <string name="settings">Instellingen</string>
     <string name="settings_open">Instellingen openen</string>

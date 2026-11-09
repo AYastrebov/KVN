@@ -20,6 +20,12 @@ abstract class StoreDiagnosticsLog(
 ) : DiagnosticsLog {
     override suspend fun tail(maxBytes: Int): String = withContext(dispatcher) { store()?.tail(maxBytes) ?: "" }
 
+    override suspend fun lastLines(maxBytes: Int): String? =
+        withContext(dispatcher) {
+            val log = store()
+            if (log == null) "" else log.lastLines(maxBytes)
+        }
+
     override suspend fun clear() {
         withContext(dispatcher) { store()?.clear() }
     }

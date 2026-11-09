@@ -8,9 +8,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -21,13 +23,17 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.github.kvn.deeplink.DeepLinkImportDialog
 import com.github.kvn.diagnostics.DiagnosticsLog
 import com.github.kvn.diagnostics.NoDiagnosticsLog
+import com.github.kvn.diagnostics.shortProblemReport
+import com.github.kvn.platform.reportFacts
 import com.github.kvn.screen.AddConfigScreen
 import com.github.kvn.screen.EditConfigScreen
 import com.github.kvn.screen.LogsScreen
 import com.github.kvn.screen.MainScreen
+import com.github.kvn.screen.ReportScreen
 import com.github.kvn.screen.SettingsScreen
 import com.github.kvn.storage.ConfigStore
 import com.github.kvn.theme.AppTheme
+import com.github.kvn.viewmodel.ReportViewModel
 import com.github.kvn.viewmodel.VpnViewModel
 import com.github.kvn.vpn.VpnController
 
@@ -43,20 +49,29 @@ private sealed class Screen {
     data object Settings : Screen()
 
     data object Logs : Screen()
+
+    data object Report : Screen()
 }
 
 /**
- * How far from [Screen.Main] a screen sits, which is what the transition reads
- * to tell a push from a pop. Logs is the only second level: it is entered from
- * Settings and backs out to it.
+ * Where back leads: one level up. Logs is entered from Settings and backs
+ * out to it, and the problem report likewise from Logs; every other screen
+ * is one step from [Screen.Main].
  */
-private val Screen.depth: Int
+private val Screen.parent: Screen
     get() =
         when (this) {
-            Screen.Main -> 0
-            Screen.AddConfig, is Screen.EditConfig, Screen.Settings -> 1
-            Screen.Logs -> 2
+            Screen.Report -> Screen.Logs
+            Screen.Logs -> Screen.Settings
+            Screen.Main, Screen.AddConfig, is Screen.EditConfig, Screen.Settings -> Screen.Main
         }
+
+/**
+ * How far from [Screen.Main] a screen sits, which is what the transition reads
+ * to tell a push from a pop.
+ */
+private val Screen.depth: Int
+    get() = if (this == Screen.Main) 0 else parent.depth + 1
 
 private val ScreenSaver: Saver<Screen, String> =
     Saver(
@@ -67,6 +82,7 @@ private val ScreenSaver: Saver<Screen, String> =
                 is Screen.EditConfig -> "edit:${screen.id}"
                 Screen.Settings -> "settings"
                 Screen.Logs -> "logs"
+                Screen.Report -> "report"
             }
         },
         restore = { token ->
@@ -76,6 +92,7 @@ private val ScreenSaver: Saver<Screen, String> =
                 token.startsWith("edit:") -> Screen.EditConfig(token.removePrefix("edit:"))
                 token == "settings" -> Screen.Settings
                 token == "logs" -> Screen.Logs
+                token == "report" -> Screen.Report
                 else -> Screen.Main
             }
         },
@@ -93,16 +110,27 @@ fun App(
     // depends on, so nothing else moves.
     val viewModel = viewModel { VpnViewModel(configStore, vpnController) }
     val themeMode by viewModel.themeMode.collectAsState()
+    val diagnostics = remember(diagnosticsLog, configStore) { Diagnostics(diagnosticsLog, configStore) }
     AppTheme(mode = themeMode, onThemeChanged = onThemeChanged) {
-        AppContent(viewModel = viewModel, vpnController = vpnController, diagnosticsLog = diagnosticsLog)
+        AppContent(viewModel = viewModel, vpnController = vpnController, diagnostics = diagnostics)
     }
 }
+
+/**
+ * What the Logs and Report screens read: the engine log, and the saved
+ * configs the report is redacted against. The report reads the store rather
+ * than the view model, whose list is empty until its own load has finished.
+ */
+private class Diagnostics(
+    val log: DiagnosticsLog,
+    val configStore: ConfigStore,
+)
 
 @Composable
 private fun AppContent(
     viewModel: VpnViewModel,
     vpnController: VpnController,
-    diagnosticsLog: DiagnosticsLog,
+    diagnostics: Diagnostics,
 ) {
     var currentScreen by rememberSaveable(stateSaver = ScreenSaver) {
         mutableStateOf<Screen>(Screen.Main)
@@ -112,11 +140,7 @@ private fun AppContent(
     NavigationBackHandler(
         state = backState,
         isBackEnabled = currentScreen !is Screen.Main,
-        // Logs is reached from Settings, so back there returns to Settings;
-        // every other screen is one step from Main.
-        onBackCompleted = {
-            currentScreen = if (currentScreen is Screen.Logs) Screen.Settings else Screen.Main
-        },
+        onBackCompleted = { currentScreen = currentScreen.parent },
     )
 
     AnimatedContent(
@@ -139,7 +163,7 @@ private fun AppContent(
             screen = screen,
             viewModel = viewModel,
             vpnController = vpnController,
-            diagnosticsLog = diagnosticsLog,
+            diagnostics = diagnostics,
             onNavigate = { currentScreen = it },
         )
     }
@@ -156,7 +180,7 @@ private fun ScreenContent(
     screen: Screen,
     viewModel: VpnViewModel,
     vpnController: VpnController,
-    diagnosticsLog: DiagnosticsLog,
+    diagnostics: Diagnostics,
     onNavigate: (Screen) -> Unit,
 ) {
     when (screen) {
@@ -185,10 +209,31 @@ private fun ScreenContent(
                 onOpenLogs = { onNavigate(Screen.Logs) },
                 onBack = { onNavigate(Screen.Main) },
             )
-        Screen.Logs ->
+        Screen.Logs -> {
+            val report = reportViewModel(diagnostics)
             LogsScreen(
-                diagnosticsLog = diagnosticsLog,
-                onBack = { onNavigate(Screen.Settings) },
+                diagnosticsLog = diagnostics.log,
+                onOpenReport = {
+                    report.refresh()
+                    onNavigate(Screen.Report)
+                },
+                onBack = { onNavigate(screen.parent) },
             )
+        }
+        Screen.Report -> {
+            val report = reportViewModel(diagnostics)
+            val state by report.state.collectAsState()
+            LaunchedEffect(report) { report.buildIfNone() }
+            ReportScreen(state = state, onBack = { onNavigate(screen.parent) })
+        }
     }
 }
+
+/**
+ * Holds the problem report across redraws, one for the app like
+ * [VpnViewModel]. The tap on the Logs screen asks it for a new report, and
+ * the Report screen shows the one it holds.
+ */
+@Composable
+private fun reportViewModel(diagnostics: Diagnostics): ReportViewModel =
+    viewModel { ReportViewModel { shortProblemReport(diagnostics.log, diagnostics.configStore, reportFacts()) } }

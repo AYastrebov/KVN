@@ -17,6 +17,8 @@ internal expect suspend fun Clipboard.readPlainText(): String?
  * Put [text] on the platform clipboard as plain text.
  *
  * The mirror of [readPlainText], and split for the same reason: constructing a
- * `ClipEntry` needs the platform type on each side.
+ * `ClipEntry` needs the platform type on each side. Throws when the platform
+ * clipboard refuses the write; [rememberCopyWithConfirmation] turns that into
+ * a message.
  */
 internal expect suspend fun Clipboard.writePlainText(text: String)

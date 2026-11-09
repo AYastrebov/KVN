@@ -6,6 +6,9 @@ import kotlinx.serialization.json.Json
 /** The persisted name that selects the custom slot, alongside the preset enum names. */
 const val DNS_CHOICE_CUSTOM_NAME: String = "Custom"
 
+/** The DoH request path every public resolver answers on; a custom path is the resolver owner's own. */
+const val DEFAULT_DOH_PATH: String = "/dns-query"
+
 private const val DEFAULT_DNS_PORT = 53
 private const val DEFAULT_DOT_PORT = 853
 private const val DEFAULT_DOH_PORT = 443
@@ -44,7 +47,7 @@ sealed interface DnsChoice {
         /** DoT/DoH TLS SNI (`server_name`); null → the cert must match the IP. */
         val tlsName: String? = null,
         /** DoH request path. */
-        val dohPath: String = "/dns-query",
+        val dohPath: String = DEFAULT_DOH_PATH,
     ) : DnsChoice
 
     companion object {

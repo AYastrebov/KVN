@@ -152,6 +152,13 @@
     <string name="logs_share">Teilen</string>
     <string name="logs_clear">Leeren</string>
     <string name="logs_share_caution">Das Protokoll nennt deine Serveradresse und Ports.</string>
+    <string name="report_title">Problembericht</string>
+    <string name="report_preparing">Bericht wird erstellt …</string>
+    <string name="report_failed">Der Bericht konnte nicht erstellt werden.</string>
+    <string name="report_notice">Servernamen, Adressen, Schlüssel und Passwörter wurden durch Platzhalter ersetzt. Lies den Text, bevor du ihn postest.</string>
+    <string name="report_copy">Kopieren</string>
+    <string name="report_copied">Bericht kopiert</string>
+    <string name="copy_failed">Kopieren fehlgeschlagen</string>
     <string name="server_actions">Weitere Aktionen</string>
     <string name="settings">Einstellungen</string>
     <string name="settings_open">Einstellungen öffnen</string>

@@ -241,5 +241,7 @@ class MigratingConfigStore(
 
     override suspend fun load(): ConfigSnapshot = ready().load()
 
+    override suspend fun loadOrThrow(): ConfigSnapshot = ready().loadOrThrow()
+
     override suspend fun save(snapshot: ConfigSnapshot) = ready().save(snapshot)
 }

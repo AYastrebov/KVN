@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -25,12 +27,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.kvn.component.BackTopBar
 import com.github.kvn.diagnostics.DiagnosticsLog
 import com.github.kvn.layout.contentWidth
+import com.github.kvn.theme.AppTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
@@ -39,6 +43,7 @@ import kvn.sharedui.generated.resources.logs_clear
 import kvn.sharedui.generated.resources.logs_empty
 import kvn.sharedui.generated.resources.logs_share
 import kvn.sharedui.generated.resources.logs_share_caution
+import kvn.sharedui.generated.resources.report_title
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,6 +57,7 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun LogsScreen(
     diagnosticsLog: DiagnosticsLog,
+    onOpenReport: () -> Unit,
     onBack: () -> Unit,
 ) {
     var text by remember { mutableStateOf("") }
@@ -100,6 +106,7 @@ fun LogsScreen(
                 )
 
                 LogActions(
+                    onReport = onOpenReport,
                     onShare = { scope.launch { diagnosticsLog.share() } },
                     onClear = {
                         scope.launch {
@@ -148,23 +155,40 @@ private fun FollowTail(scrollState: ScrollState) {
     }
 }
 
+/**
+ * The report on a row of its own, above Share and Clear: three buttons in
+ * one row leave "Поделиться" a third of a phone's width at font scale 1.15,
+ * and it breaks in the middle of the word.
+ */
 @Composable
 private fun LogActions(
+    onReport: () -> Unit,
     onShare: () -> Unit,
     onClear: () -> Unit,
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
-            Text(stringResource(Res.string.logs_share))
+        Button(
+            onClick = onReport,
+            colors = ButtonDefaults.buttonColors(containerColor = AppTheme.brand.accent),
+            modifier = Modifier.fillMaxWidth().testTag(LOGS_REPORT_TAG),
+        ) {
+            Text(stringResource(Res.string.report_title))
         }
-        OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) {
-            Text(stringResource(Res.string.logs_clear))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
+                Text(stringResource(Res.string.logs_share))
+            }
+            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) {
+                Text(stringResource(Res.string.logs_clear))
+            }
         }
     }
 }
+
+internal const val LOGS_REPORT_TAG = "logs_report"
 
 /**
  * What the viewer asks for, well under [DiagnosticsLog.DEFAULT_TAIL_BYTES].

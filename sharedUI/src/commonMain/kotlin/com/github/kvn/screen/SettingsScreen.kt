@@ -33,18 +33,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.github.kvn.clipboard.writePlainText
+import com.github.kvn.clipboard.rememberCopyWithConfirmation
 import com.github.kvn.component.BackTopBar
 import com.github.kvn.component.DnsChoiceSelector
 import com.github.kvn.layout.contentWidth
@@ -53,8 +49,6 @@ import com.github.kvn.platform.platformName
 import com.github.kvn.theme.AppTheme
 import com.github.kvn.theme.ThemeMode
 import com.github.kvn.viewmodel.VpnViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.ic_description
 import kvn.sharedui.generated.resources.logs
@@ -167,10 +161,7 @@ private fun AboutSection(
     val platform = platformName()
     val versionLabel = stringResource(Res.string.settings_app_version)
     val platformLabel = stringResource(Res.string.settings_platform)
-    val copiedMessage = stringResource(Res.string.settings_diagnostics_copied)
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    var copyJob by remember { mutableStateOf<Job?>(null) }
+    val copy = rememberCopyWithConfirmation(snackbarHostState, stringResource(Res.string.settings_diagnostics_copied))
 
     ValueRow(label = versionLabel, value = version)
     ValueRow(label = platformLabel, value = platform)
@@ -183,22 +174,14 @@ private fun AboutSection(
 
     TextButton(
         onClick = {
-            // One job, cancelled on re-tap: showSnackbar serialises on a mutex,
-            // so five taps would otherwise queue five four-second messages.
-            copyJob?.cancel()
-            copyJob =
-                scope.launch {
-                    // Versions only. A server's share link is a credential and
-                    // the exit IP is the thing this app exists to protect, so
-                    // neither goes near a bug report, however convenient.
-                    //
-                    // The keys are fixed English, not the localized labels: this
-                    // is pasted into a bug report, and a maintainer should not
-                    // have to recognise "Версия приложения" to read it.
-                    clipboard.writePlainText("App version: $version\nPlatform: $platform")
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(copiedMessage)
-                }
+            // Versions only. A server's share link is a credential and
+            // the exit IP is the thing this app exists to protect, so
+            // neither goes near a bug report, however convenient.
+            //
+            // The keys are fixed English, not the localized labels: this
+            // is pasted into a bug report, and a maintainer should not
+            // have to recognise "Версия приложения" to read it.
+            copy("App version: $version\nPlatform: $platform")
         },
         colors = ButtonDefaults.textButtonColors(contentColor = AppTheme.brand.accent),
         modifier = Modifier.padding(top = 8.dp),

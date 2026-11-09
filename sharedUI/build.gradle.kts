@@ -203,6 +203,7 @@ tasks
             excludeTestsMatching("com.github.kvn.ComposeTest")
             excludeTestsMatching("com.github.kvn.component.FormSectionTest")
             excludeTestsMatching("com.github.kvn.component.FormFieldTest")
+            excludeTestsMatching("com.github.kvn.screen.ReportScreenTest")
         }
     }
 
@@ -215,6 +216,9 @@ buildConfig {
     className("KvnBuild")
     useKotlinOutput { internalVisibility = true }
     buildConfigField("LABEL", kvnVersion.map { it.label })
+    // The shoes release this build carries, for the header of a problem
+    // report. The catalog pins it for every platform's engine artifact.
+    buildConfigField("SHOES_VERSION", libs.versions.shoes.get())
 }
 
 // The second trigger for the iOS version file, after the shared schemes'

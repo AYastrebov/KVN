@@ -76,6 +76,8 @@ saved link for one of them, KVN tells you why it won't connect.
 - Switch servers in one tap, connected or not.
 - Share logs and diagnostics when something goes wrong. KVN reminds you that
   they include your server's address.
+- Copy a problem report to post in public: the newest log lines with your
+  server, addresses and keys replaced by placeholders.
 - Pick a light, dark or system theme. The layout adapts to phones, tablets
   and desktop windows.
 - Use the app in English, German, Dutch or Russian.
