@@ -87,7 +87,10 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   connection to the proxy stays out of the TUN on every API level; below 33
   that is the only guard. On API 33+ the proxy's literal is also
   `excludeRoute`d from the tunnel, as a second guard. Which address the
-  resolver prefers is the shared `resolveProxyHost` (IPv4 first);
+  resolver prefers is the shared `resolveProxyHost` (IPv4 first, and for a
+  proxy over TCP whose name has several addresses, the first that accepts
+  a connection: a pinned literal has no fallback when the first A record
+  is dead);
   `ProxyAddress` gives the prefix length by family, `/32` or `/128` — an
   AAAA answer used to be excluded as a `/32` of IPv6 space (see
   `docs/known-issues-ipv6-leak.md`, "What fix 1 broke").
