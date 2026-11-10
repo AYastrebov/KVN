@@ -214,6 +214,12 @@ YAML *accepted*:
   which shoes before 0.9.5 refused as `UnknownIssuer` unless the leaf was
   pinned, and a pin breaks at every renewal; 0.9.5 completes the chain from
   Let's Encrypt's intermediates it ships, and the Keenetic connects unpinned.
+  A KeenDNS name can resolve to two A records, a relay that works and the
+  router's own WAN address that answers nothing (2026-11-10, both the SSTP
+  and the OpenConnect name), in rotating order. KVN hands shoes one literal,
+  so `resolveProxyHost` tries every address of a TCP proxy at once and keeps
+  the first that accepts a connection; before that, about every other start
+  dialled the dead one and failed with `no answer within 10 s`.
 - shoes 0.9.3 also resets a SYN the rules block by address
   (`docs/shoes-upstream-issues.md` §13) and bounds a daemon stop at 2 s for open
   streams (§12). No FFI or daemon proto change, and no existing config struct
