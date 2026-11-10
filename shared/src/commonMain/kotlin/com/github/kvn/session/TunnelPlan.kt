@@ -6,6 +6,7 @@ import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.homeNetwork
+import com.github.kvn.engine.isUdpTransport
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.engine.resolveProxyHost
@@ -90,7 +91,9 @@ class TunnelPlan private constructor(
         /**
          * A plan with the proxy resolved to the literal the platform will
          * exclude (`resolveProxyHost`, IPv4 first, strict) and handed to the
-         * engine as such, the hostname kept as SNI where TLS needs it. Throws
+         * engine as such, the hostname kept as SNI where TLS needs it. A
+         * proxy reached over TCP whose name has several addresses gets the
+         * first that accepts a connection, not merely the first listed. Throws
          * the lookup's own error for a name that does not resolve. Port
          * hopping needs no check here: the host is a literal by construction.
          *
@@ -104,7 +107,8 @@ class TunnelPlan private constructor(
             dns: DnsChoice,
             platformCarriesIpv6: Boolean,
         ): TunnelPlan {
-            val config = parsed.withResolvedHost(resolveProxyHost(parsed.host))
+            val tcpPort = parsed.port.takeUnless { parsed.isUdpTransport }
+            val config = parsed.withResolvedHost(resolveProxyHost(parsed.host, tcpPort))
             return TunnelPlan(
                 config = config,
                 originalHost = parsed.host,
