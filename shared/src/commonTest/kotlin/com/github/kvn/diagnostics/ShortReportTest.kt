@@ -106,7 +106,7 @@ class ShortReportTest {
     }
 
     @Test
-    fun `no value of any of the ten config types is in a report built from a log that holds them`() {
+    fun `no value of any of the config types is in a report built from a log that holds them`() {
         tenConfigs.forEach { fixture ->
             val text = report(fixture.secrets.joinToString("\n") { engineLine("value=$it end") })
 

@@ -19,11 +19,14 @@ package com.github.kvn.engine
  * carries it in `sni=`, and a link that does not is left without, which
  * shoes accepts (`docs/shoes-engine.md`). A blank SNI counts as absent: a
  * share link with an empty `sni=` parses to `""`, which the generator
- * writes as `sni_hostname: ""`, and shoes 0.8.1 treats an empty name as no
- * SNI and verifies the certificate against the host it dials — once that
- * host is the literal, a certificate issued for the hostname alone stops
- * verifying. Hysteria2, SSTP and OpenConnect are always TLS; Shadowsocks, mieru and the WireGuard
+ * leaves out, and shoes then verifies the certificate against the host it
+ * dials — once that host is the literal, a certificate issued for the
+ * hostname alone stops verifying. Hysteria2, SSTP and OpenConnect are always TLS; Shadowsocks and the WireGuard
  * family have no name to keep.
+ *
+ * XHTTP sends a name in its HTTP requests too, the SNI unless the link has one
+ * of its own. Without TLS there is no SNI, so the hostname is kept as that
+ * name: a CDN finds the site by it.
  *
  * A link that already names an IP literal, in any spelling, is returned as
  * it is: nothing was resolved, so nothing moves and no SNI is invented.
@@ -35,11 +38,15 @@ fun ServerConfig.withResolvedHost(literal: String): ServerConfig {
     if (literal == host || isIpLiteral(host)) return this
     val tls = security is ServerConfig.Security.Tls
     return when (this) {
-        is VlessConfig -> copy(host = literal, sni = sni.orHost(host.takeIf { tls }))
+        is VlessConfig ->
+            copy(
+                host = literal,
+                sni = sni.orHost(host.takeIf { tls }),
+                xhttp = xhttp?.copy(host = xhttp.host ?: host.takeIf { security is ServerConfig.Security.None }),
+            )
         is Hysteria2Config -> copy(host = literal, sni = sni.orHost(host))
         is NaiveProxyConfig -> copy(host = literal, sni = sni.orHost(host.takeIf { tls }))
         is ShadowsocksConfig -> copy(host = literal)
-        is MieruConfig -> copy(host = literal)
         // Always TLS, and shoes checks the certificate against the SNI.
         is SstpConfig -> copy(host = literal, sni = sni.orHost(host))
         is OpenConnectConfig -> copy(host = literal, sni = sni.orHost(host))

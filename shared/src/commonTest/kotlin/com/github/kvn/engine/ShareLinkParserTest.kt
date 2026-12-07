@@ -59,6 +59,18 @@ class ShareLinkParserTest {
     }
 
     @Test
+    fun mieruReportsRemovalForBothItsLinks() {
+        listOf(
+            "mierus://" to "mierus://user:password@example.com?port=5000&protocol=TCP",
+            "mieru://" to "mieru://CpsBCgdkZWZhdWx0ElgKBWJhb3pp",
+        ).forEach { (scheme, link) ->
+            val error = assertFailsWith<RemovedProtocolException> { parseShareLink(link) }
+            assertEquals(scheme, error.scheme)
+            assertTrue("mieru" in error.message.orEmpty())
+        }
+    }
+
+    @Test
     fun removedProtocolIsStillAnIllegalArgument() {
         // Callers that only catch IllegalArgumentException must keep working.
         assertFailsWith<IllegalArgumentException> { parseShareLink("vmess://anything") }
@@ -133,7 +145,7 @@ class ShareLinkParserTest {
         val config = parseHysteria2Url("hy2://s3cret@203.0.113.10:20000-50000")
 
         assertEquals("20000-50000", config.portHopping)
-        // shoes never dials this once port_hopping is set, but the latency
+        // shoes never dials this once hopping is set, but the latency
         // probe and the server list still need a number.
         assertEquals(20000, config.port)
     }

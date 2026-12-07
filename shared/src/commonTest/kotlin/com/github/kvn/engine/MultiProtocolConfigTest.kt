@@ -61,7 +61,6 @@ class MultiProtocolConfigTest {
             Hysteria2Config("pass", "h", 1),
             Hysteria2Config("pass", "h", 1, obfsPassword = "obfs"),
             Hysteria2Config("pass", "203.0.113.10", 20000, portHopping = "20000-50000"),
-            MieruConfig("user", "pass", "h", 2027),
             SstpConfig("user", "pass", "h"),
             SstpConfig(
                 username = "user",
@@ -103,7 +102,6 @@ class MultiProtocolConfigTest {
                 "ShadowsocksConfig",
                 "NaiveProxyConfig",
                 "Hysteria2Config",
-                "MieruConfig",
                 "SstpConfig",
                 "WireGuardConfig",
                 "AmneziaWgConfig",
@@ -159,7 +157,7 @@ class MultiProtocolConfigTest {
                 tunFd = 42,
             )
 
-        assertContains(yaml, "port_hopping:")
+        assertContains(yaml, " hopping:\n")
         assertContains(yaml, "ports: \"1234,5000-6000\"")
     }
 
@@ -176,13 +174,12 @@ class MultiProtocolConfigTest {
                 tunFd = 42,
             )
 
-        assertFalse("interval_ms" in yaml)
-        assertFalse("min_interval_ms" in yaml)
+        assertFalse("interval" in yaml)
     }
 
     @Test
     fun aSinglePortHysteria2ConfigEmitsNoPortHopping() {
         val yaml = ShoesConfigGenerator.generate(Hysteria2Config("pass", "h", 443), tunFd = 42)
-        assertFalse("port_hopping" in yaml)
+        assertFalse("hopping" in yaml)
     }
 }

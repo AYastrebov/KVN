@@ -45,7 +45,7 @@ class RedactorTest {
         val redactor =
             redactorFor(
                 "openconnect://bob:pw1@vpn.example.org/?group=vpn",
-                "mierus://abcd:pw2@mieru.example.org?port=5000&protocol=TCP",
+                "naive+https://abcd:pw2@naive.example.org:443",
             )
 
         // "bob", "pw1", "vpn", "/" and "pw2" stay; "abcd" is four characters and goes.

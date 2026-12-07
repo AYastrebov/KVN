@@ -88,6 +88,7 @@ internal fun ColumnScope.WireGuardFields(
         Awg30Section(input, onInputChange, errors)
         Awg31Section(input, onInputChange)
     }
+    OuterServerSection(input, onInputChange)
 
     Button(
         onClick = {

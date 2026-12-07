@@ -20,9 +20,20 @@ sealed interface ServerConfig {
         data class Reality(
             val publicKey: String,
             val shortId: String,
-        ) : Security()
+            /** The server's ML-DSA-65 key. Set, the server must also sign with it, or it is refused. */
+            val mldsa65Verify: String? = null,
+        ) : Security() {
+            init {
+                require(mldsa65Verify == null || MLDSA65_KEY.matches(mldsa65Verify)) {
+                    "The ML-DSA-65 key must be 1952 bytes in base64url"
+                }
+            }
+        }
     }
 }
+
+/** 1952 bytes as unpadded base64url, the only spelling shoes takes. */
+private val MLDSA65_KEY = Regex("[A-Za-z0-9_-]{2603}")
 
 /**
  * Whether this protocol reaches its server over UDP rather than TCP.
@@ -41,7 +52,8 @@ val ServerConfig.isUdpTransport: Boolean
             is WireGuardConfig, is AmneziaWgConfig -> true
             // QUIC. shoes rejects transport:/tcp_settings: for it entirely.
             is Hysteria2Config -> true
-            is VlessConfig, is ShadowsocksConfig, is NaiveProxyConfig, is MieruConfig -> false
+            is VlessConfig -> usesHttp3
+            is ShadowsocksConfig, is NaiveProxyConfig -> false
             // L3 tunnels, but over TCP and TLS.
             is SstpConfig, is OpenConnectConfig -> false
         }
@@ -53,7 +65,7 @@ val ServerConfig.isUdpTransport: Boolean
  * `AllowedIPs`. Without either it would blackhole every v6 destination
  * while the session reports healthy.
  *
- * Proxies (VLESS, Hysteria2, Shadowsocks, NaiveProxy, mieru) carry the
+ * Proxies (VLESS, Hysteria2, Shadowsocks, NaiveProxy) carry the
  * destination in the protocol and the server dials it, so they *can* reach
  * IPv6, but only if the server has IPv6 egress, and nothing in the link
  * says whether it does. Assuming it did broke every dual-stack site through
@@ -81,7 +93,7 @@ fun ServerConfig.supportsIpv6(): Boolean =
         is SstpConfig -> false
         is OpenConnectConfig -> false
         // Whether the server has v6 egress is not in the link; see above.
-        is VlessConfig, is Hysteria2Config, is ShadowsocksConfig, is NaiveProxyConfig, is MieruConfig -> false
+        is VlessConfig, is Hysteria2Config, is ShadowsocksConfig, is NaiveProxyConfig -> false
     }
 
 private fun hasIpv6Side(
@@ -108,6 +120,7 @@ data class WireGuardConfig(
     val persistentKeepalive: Int? = 25,
     val mtu: Int = 1280,
     val phobos: PhobosObfuscation? = null,
+    val outer: OuterServer? = null,
     override val host: String,
     override val port: Int,
     override val security: ServerConfig.Security = ServerConfig.Security.None,
@@ -260,15 +273,14 @@ data class AmneziaWgConfig(
     // [randomTrailers] appends a random number of bytes to each datagram, so a
     // message with a fixed size stops having one. It must match the server —
     // a receiver only tolerates bytes past the end of a handshake message when
-    // it is on. Unlike every other wire-shaping mismatch this one is not fatal:
-    // shoes flips the setting after 15 seconds without a handshake and keeps
-    // alternating until one works, so disagreeing with the server costs a
-    // delay rather than an outage.
+    // it is on. A mismatch presents as a server that does not answer: shoes
+    // before 0.10.1 tried the other setting after 15 seconds, and no longer does.
     //
     // [disableCookies] withholds this peer's cookie replies. It changes only
     // what we send, so the two ends need not agree.
     val randomTrailers: Boolean = false, // RandomTrailers
     val disableCookies: Boolean = false, // DisableCookies
+    val outer: OuterServer? = null,
     override val host: String,
     override val port: Int,
     override val security: ServerConfig.Security = ServerConfig.Security.None,
@@ -382,12 +394,8 @@ data class AmneziaWgConfig(
  * negotiation and `gecko` obfuscation are rejected rather than ignored, so
  * this is the weaker choice on a network that throttles UDP.
  *
- * Port hopping is a third case: shoes accepts it as of 0.2.12, but this class
- * does not model it, so a server published as a port range is dialled on the
- * single port in [port]. Adding it means a `port_hopping:` block beside
- * `password:` and the constraint shoes enforces at config load — [host] must
- * then be a literal IP, since the peer address is fixed for the connection's
- * life and a hostname has nowhere to re-resolve to.
+ * A server published as a port range is [portHopping], written as shoes'
+ * `hopping:` block beside `password:`.
  */
 data class Hysteria2Config(
     /** One opaque string. A server authenticating by user expects "user:password". */
@@ -460,34 +468,6 @@ fun isValidPortSpec(spec: String): Boolean {
 private val VALID_PORTS = 1..MAX_PORT
 
 private const val MAX_PORT = 65535
-
-/**
- * mieru server profile.
- *
- * A client-only protocol in shoes, over mieru's TCP transport. The config is
- * three fields because everything else mieru can be told is either a local
- * performance choice or a transport shoes does not implement.
- *
- * [username] is part of the key derivation, not a label: the encryption key
- * comes from the password, the username, and the current time rounded to two
- * minutes. That last part is the failure mode worth knowing — peers whose
- * clocks differ by more than about four minutes cannot agree on a key at all,
- * so a phone with an unsynchronised clock cannot connect. shoes says so rather
- * than reporting a generic authentication failure.
- *
- * UDP destinations still work: mieru carries socks5 UDP-associate inside the
- * same TCP session, so no second transport is involved.
- */
-data class MieruConfig(
-    val username: String,
-    val password: String,
-    override val host: String,
-    override val port: Int,
-    override val tag: String? = null,
-) : ServerConfig {
-    // mieru encrypts with its own AEAD; there is no TLS layer to configure.
-    override val security: ServerConfig.Security = ServerConfig.Security.None
-}
 
 /**
  * SSTP server profile: Microsoft's PPP over HTTPS, as Windows RRAS, MikroTik,

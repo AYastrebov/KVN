@@ -7,7 +7,8 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 
-	<!-- Deep link URL schemes for share links (all supported protocols).
+	<!-- Deep link URL schemes for share links (all supported protocols, and
+	     the removed ones, which the import prompt explains).
 	     CFBundleURLTypes is a complex structure — must stay in Info.plist. -->
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -23,12 +24,12 @@
 				<string>hy2</string>
 				<string>hysteria2</string>
 				<string>naive+https</string>
-				<string>mierus</string>
-				<string>mieru</string>
 				<string>phobos</string>
 				<string>vpn</string>
 				<string>vmess</string>
 				<string>trojan</string>
+				<string>mierus</string>
+				<string>mieru</string>
 			</array>
 		</dict>
 	</array>

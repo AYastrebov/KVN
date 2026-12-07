@@ -24,11 +24,11 @@ lets any app on the device learn the VPN's exit IP. KVN exists to not do that.
 - Use encrypted DNS (DoH) when available, so the proxy's hostname never
   reaches the local ISP in plaintext. DoH URLs must be IP-based.
 - Prefer VLESS + TLS/REALITY with `vision: true`.
-- Supported protocols: VLESS (+REALITY), Hysteria2, AmneziaWG 2.0/3.0/3.1,
-  Shadowsocks 2022 (`2022-blake3-*` only), NaiveProxy, mieru, WireGuard (plain
-  or behind a Phobos obfuscator), SSTP, OpenConnect.
-  VMess and Trojan were removed as structurally unviable — do not reintroduce
-  them without revisiting that decision.
+- Supported protocols: VLESS (+REALITY, over TCP or XHTTP), Hysteria2, AmneziaWG 2.0/3.0/3.1,
+  Shadowsocks 2022 (`2022-blake3-*` only), NaiveProxy, WireGuard (plain or
+  behind a Phobos obfuscator), SSTP, OpenConnect.
+  VMess and Trojan were removed as structurally unviable, and mieru because the
+  engine dropped it — do not reintroduce them without revisiting that decision.
 - Never invent a shoes config field. shoes refuses unknown fields, so check a
   key against its config structs at the pinned release, not against CONFIG.md,
   which is incomplete — see `docs/shoes-engine.md`.

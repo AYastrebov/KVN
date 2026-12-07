@@ -1,7 +1,6 @@
 package com.github.kvn.component
 
 import com.github.kvn.engine.Hysteria2Config
-import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.SstpConfig
@@ -41,17 +40,6 @@ class ConfigFormStateTest {
 
         assertEquals("alice", reparsed.username)
         assertEquals("pw", reparsed.password)
-    }
-
-    @Test
-    fun mieruSeedsAndRoundTrips() {
-        val config = MieruConfig(username = "bob", password = "pw", host = "example.com", port = 2027)
-
-        val state = ConfigFormState(FormProtocol.MIERU, config, "Mieru")
-        val reparsed = assertIs<MieruConfig>(parseShareLink(state.toInput().toShareLink()))
-
-        assertEquals("bob", reparsed.username)
-        assertEquals(2027, reparsed.port)
     }
 
     @Test

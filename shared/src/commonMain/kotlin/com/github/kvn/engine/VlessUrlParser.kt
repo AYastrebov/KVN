@@ -5,9 +5,12 @@ package com.github.kvn.engine
  *
  * Supports:
  *  - `security` = `none` | `tls` | `reality` (default: `none`)
- *  - `type`     = `tcp` | `raw` | absent (default: tcp). Anything else throws.
- *  - `sni`, `fp`, `flow` — optional, copied verbatim.
- *  - `pbk`, `sid` — required when `security=reality`.
+ *  - `type`     = `tcp` | `raw` | `xhttp` | absent (default: tcp). Anything else throws.
+ *  - `sni`, `fp`, `flow`, `alpn` — optional, copied verbatim.
+ *  - `pbk`, `sid` — required when `security=reality`; `pqv` — optional there.
+ *  - `path`, `host`, `mode`, `extra` — XHTTP's, all optional.
+ *  - `encryption` — VLESS' own, or `none`.
+ *  - `fm` — FinalMask, as JSON.
  *
  * Throws [IllegalArgumentException] on malformed input or unsupported transport.
  * Failing loudly is intentional — the parser does not silently fall back.
@@ -42,33 +45,40 @@ fun parseVlessUrl(url: String): VlessConfig {
         authority.substring(colonIdx + 1).toIntOrNull()
             ?: throw IllegalArgumentException("Port is not an integer")
 
-    val params: Map<String, String> =
-        if (query.isEmpty()) {
-            emptyMap()
-        } else {
-            query
-                .split('&')
-                .mapNotNull { kv ->
-                    val eq = kv.indexOf('=')
-                    if (eq <= 0) null else kv.substring(0, eq) to kv.substring(eq + 1)
-                }.toMap()
-        }
-
-    val type = params["type"]?.lowercase()
-    require(type == null || type == "tcp" || type == "raw") {
-        "Unsupported transport: type=$type (only tcp/raw supported)"
-    }
-
-    val security = parseSecurityParam(params)
+    val params = parseQueryParams(query)
 
     return VlessConfig(
         uuid = uuid,
         host = host,
         port = port,
-        security = security,
+        security = parseSecurityParam(params),
         flow = params["flow"],
         sni = params["sni"],
         fingerprint = params["fp"],
         tag = tag,
+        xhttp = parseXhttp(params),
+        encryption = parseEncryption(params["encryption"]),
+        alpn = params["alpn"],
+        finalMask = params["fm"]?.takeIf { it.isNotBlank() },
     )
 }
+
+private fun parseXhttp(params: Map<String, String>): XhttpTransport? =
+    when (val type = params["type"]?.lowercase()) {
+        null, "tcp", "raw" -> null
+        // splithttp is XHTTP's first name.
+        "xhttp", "splithttp" ->
+            XhttpTransport(
+                path = params["path"].orEmpty(),
+                host = params["host"]?.takeIf { it.isNotBlank() },
+                mode = XhttpTransport.Mode.of(params["mode"]),
+                extra = params["extra"]?.takeIf { it.isNotBlank() },
+            )
+        else -> throw IllegalArgumentException("Unsupported transport: type=$type (only tcp, raw and xhttp supported)")
+    }
+
+/**
+ * A single word is a name for no encryption: `none`, or one a panel borrowed
+ * from VMess, such as `auto`. Real encryption is several parts joined by dots.
+ */
+private fun parseEncryption(value: String?): String? = value?.trim()?.takeIf { '.' in it }

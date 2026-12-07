@@ -20,7 +20,7 @@ class RedactorKnownValuesTest {
     }
 
     @Test
-    fun `no value of any of the ten config types survives`() {
+    fun `no value of any of the config types survives`() {
         val redactor = Redactor(saved(tenConfigs))
 
         tenConfigs.forEach { fixture ->

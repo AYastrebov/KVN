@@ -46,6 +46,7 @@ internal enum class WgField {
     PHOBOS_MEDIA_PT,
     PHOBOS_MEDIA_SSRC,
     PHOBOS_MEDIA_CLOCK,
+    OUTER_SERVER,
 }
 
 /**
@@ -107,6 +108,8 @@ internal data class WireGuardFormInput(
     val phobosMediaPt: String = "",
     val phobosMediaSsrc: String = "",
     val phobosMediaClock: String = "",
+    /** The share link of the server the tunnel goes through. Blank is none. */
+    val outerServer: String = "",
 )
 
 internal const val DEFAULT_WG_PORT = 51820
@@ -127,6 +130,7 @@ internal fun ServerConfig.toWireGuardInput(): WireGuardFormInput? =
                 allowedIps = allowedIps.joinToString(", "),
                 mtu = mtu.toString(),
                 keepalive = persistentKeepalive?.toString().orEmpty(),
+                outerServer = outer?.link.orEmpty(),
             ).withPhobos(phobos)
         is AmneziaWgConfig -> toInput()
         else -> null
@@ -169,6 +173,7 @@ private fun AmneziaWgConfig.toInput(): WireGuardFormInput =
         maxHandshakeAttempts = maxHandshakeAttempts.orEmpty(),
         randomTrailers = randomTrailers,
         disableCookies = disableCookies,
+        outerServer = outer?.link.orEmpty(),
     )
 
 private fun Int.blankIfZero(): String = if (this == 0) "" else toString()
@@ -229,6 +234,7 @@ private fun WireGuardFormInput.toAmneziaConfText(): String =
             maxHandshakeAttempts = maxHandshakeAttempts.blankToNull(),
             randomTrailers = randomTrailers,
             disableCookies = disableCookies,
+            outer = toOuterServerOrNull(),
             host = serverAddress.trim(),
             port = port.trim().toIntOrNull() ?: DEFAULT_WG_PORT,
         ),
@@ -244,6 +250,7 @@ private fun WireGuardFormInput.toWireGuardConfig(phobos: PhobosObfuscation?): Wi
         persistentKeepalive = keepalive.trim().toIntOrNull(),
         mtu = mtu.trim().toIntOrNull() ?: DEFAULT_WG_MTU,
         phobos = phobos,
+        outer = toOuterServerOrNull(),
         host = serverAddress.trim(),
         port = port.trim().toIntOrNull() ?: DEFAULT_WG_PORT,
     )
