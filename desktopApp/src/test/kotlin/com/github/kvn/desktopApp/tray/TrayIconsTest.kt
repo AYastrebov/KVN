@@ -1,5 +1,6 @@
 package com.github.kvn.desktopApp.tray
 
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -7,6 +8,9 @@ import kotlin.test.assertTrue
 
 class TrayIconsTest {
     private val size = 22
+
+    @BeforeTest
+    fun registerGraphics() = registerComposeGraphics()
 
     private fun alphaAt(
         bytes: ByteArray,

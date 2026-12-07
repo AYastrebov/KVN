@@ -56,7 +56,9 @@ kotlin {
 
     android {
         namespace = "com.github.ayastrebov.kvn"
-        compileSdk = 37
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
         minSdk = 26
 
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
