@@ -158,16 +158,16 @@ class WireGuardConfigTest {
         val yaml = ShoesConfigGenerator.generate(config, tunFd = 42)
         assertTrue("type: wireguard" in yaml)
         assertTrue("private_key: \"PRIVATE_KEY\"" in yaml)
-        assertTrue("peer_public_key: \"PUBLIC_KEY\"" in yaml)
-        assertTrue("preshared_key: \"PSK\"" in yaml)
-        assertTrue("local_addresses: \"10.0.0.2/32\"" in yaml)
+        assertTrue(" public_key: \"PUBLIC_KEY\"" in yaml)
+        assertTrue("pre_shared_key: \"PSK\"" in yaml)
+        assertTrue(" addresses:\n            - \"10.0.0.2/32\"\n" in yaml)
         assertTrue("persistent_keepalive: 25" in yaml)
         assertTrue("mtu: 1280" in yaml)
         assertTrue("wg.example.com:51820" in yaml)
     }
 
     @Test
-    fun `AmneziaWG YAML output contains awg section`() {
+    fun `AmneziaWG YAML output is WireGuard with an amnezia section`() {
         val config =
             AmneziaWgConfig(
                 privateKey = "PRIVATE_KEY",
@@ -189,8 +189,8 @@ class WireGuardConfigTest {
                 port = 51820,
             )
         val yaml = ShoesConfigGenerator.generate(config, tunFd = 42)
-        assertTrue("type: amneziawg" in yaml)
-        assertTrue("awg:" in yaml)
+        assertTrue("type: wireguard" in yaml)
+        assertTrue(" amnezia:\n            jc: 4\n" in yaml)
         assertTrue("jc: 4" in yaml)
         assertTrue("jmin: 64" in yaml)
         assertTrue("jmax: 256" in yaml)
@@ -211,12 +211,12 @@ class WireGuardConfigTest {
             )
         val yaml = ShoesConfigGenerator.generate(config, tunFd = 42)
 
-        // shoes' `OneOrSome<String>` takes either a scalar or a block sequence.
+        // shoes' `Vec<String>` takes a block sequence only.
         // The key name must never leak onto the item lines — YAML that does
         // that fails to parse before shoes sees a single field.
         assertTrue(
-            "local_addresses:\n            - \"10.0.0.2/32\"\n            - \"fd00::2/128\"\n" in yaml,
-            "local_addresses is not a valid YAML sequence:\n$yaml",
+            " addresses:\n            - \"10.0.0.2/32\"\n            - \"fd00::2/128\"\n" in yaml,
+            "addresses is not a valid YAML sequence:\n$yaml",
         )
         assertTrue(
             "allowed_ips:\n            - \"0.0.0.0/0\"\n            - \"::/0\"\n" in yaml,
@@ -252,6 +252,53 @@ class WireGuardConfigTest {
             "allowed_ips is not a valid YAML sequence:\n$yaml",
         )
         assertFalse("allowed_ips  -" in yaml, "key name leaked onto the sequence items:\n$yaml")
+    }
+
+    // ---- What shoes refuses the whole config over ----
+
+    @Test
+    fun `an MTU outside what shoes takes is brought into range`() {
+        listOf(576 to 1280, 1280 to 1280, 1376 to 1376, 1420 to 1420, 1500 to 1420).forEach { (mtu, written) ->
+            val plain =
+                WireGuardConfig(
+                    privateKey = "PRIVATE_KEY",
+                    peerPublicKey = "PUBLIC_KEY",
+                    localAddresses = listOf("10.0.0.2/32"),
+                    mtu = mtu,
+                    host = "wg.example.com",
+                    port = 51820,
+                )
+            val amnezia =
+                AmneziaWgConfig(
+                    privateKey = "PRIVATE_KEY",
+                    peerPublicKey = "PUBLIC_KEY",
+                    localAddresses = listOf("10.0.0.2/32"),
+                    mtu = mtu,
+                    host = "wg.example.com",
+                    port = 51820,
+                )
+            listOf(plain, amnezia).forEach {
+                val yaml = ShoesConfigGenerator.generate(it, tunFd = 42)
+                assertTrue("          mtu: $written\n" in yaml, "mtu $mtu should be written as $written:\n$yaml")
+            }
+        }
+    }
+
+    @Test
+    fun `only the first local address of each family is written`() {
+        val config =
+            WireGuardConfig(
+                privateKey = "PRIVATE_KEY",
+                peerPublicKey = "PUBLIC_KEY",
+                localAddresses = listOf("10.0.0.2/32", "10.0.1.2/32", "fd00::2/128", "fd00::3/128"),
+                host = "wg.example.com",
+                port = 51820,
+            )
+        val yaml = ShoesConfigGenerator.generate(config, tunFd = 42)
+        assertTrue(
+            " addresses:\n            - \"10.0.0.2/32\"\n            - \"fd00::2/128\"\n          allowed_ips:" in yaml,
+            yaml,
+        )
     }
 
     // ---- AmneziaWG 3.0 ----
@@ -320,8 +367,10 @@ class WireGuardConfigTest {
             "reject_after_time: \"170-190\"",
             "keepalive_timeout: \"8-12\"",
             "max_handshake_attempts: \"18-20\"",
-            "persistent_keepalive_interval: \"20-30\"",
+            // shoes takes one number, so the range is written as its lower bound.
+            "persistent_keepalive: 20\n",
         ).forEach { assertTrue(it in yaml, "missing $it in:\n$yaml") }
+        assertFalse("persistent_keepalive_interval" in yaml, "a field shoes refuses:\n$yaml")
     }
 
     @Test
@@ -524,6 +573,6 @@ class WireGuardConfigTest {
         assertFalse("i3:" in yaml)
         assertFalse("h1:" in yaml)
         assertFalse("header_protection_key:" in yaml)
-        assertFalse("persistent_keepalive_interval:" in yaml)
+        assertTrue("persistent_keepalive: 25\n" in yaml, "a blank range must leave the keepalive alone")
     }
 }

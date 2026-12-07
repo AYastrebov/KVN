@@ -32,6 +32,8 @@ package com.github.kvn.engine
  * A Phobos client `.conf` adds an `[instance]` section, the obfuscator's
  * settings, and produces a [WireGuardConfig] with [PhobosObfuscation] set:
  * the obfuscator's `target` is dialled in place of the `[Peer]` `Endpoint`.
+ *
+ * KVN's own `Through` in `[Peer]` is the [OuterServer] the tunnel goes through.
  */
 fun parseWireGuardConfig(
     text: String,
@@ -223,6 +225,8 @@ private class CommonFields(
     val keepalive = keepaliveRaw?.toIntOrNull()
     val keepaliveRange = keepaliveRaw?.takeIf { it.isNotBlank() && it.toIntOrNull() == null }
 
+    val outer = peer[OuterServer.CONF_KEY]?.let { OuterServer.parse(percentDecode(it)) }
+
     val endpoint =
         parseEndpoint(
             peer["Endpoint"] ?: throw IllegalArgumentException("Missing Endpoint in [Peer]"),
@@ -237,6 +241,7 @@ private class CommonFields(
             allowedIps = allowedIps,
             persistentKeepalive = keepalive,
             mtu = mtu,
+            outer = outer,
             host = endpoint.first,
             port = endpoint.second,
             tag = tag,
@@ -277,6 +282,7 @@ private class CommonFields(
             persistentKeepaliveInterval = keepaliveRange,
             randomTrailers = iface.amneziaFlag("RandomTrailers"),
             disableCookies = iface.amneziaFlag("DisableCookies"),
+            outer = outer,
             host = endpoint.first,
             port = endpoint.second,
             tag = tag,

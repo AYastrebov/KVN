@@ -92,6 +92,7 @@ class SavedConfigTest {
     fun vlessQualifierReflectsParsedSecurity() {
         assertEquals("VLESS", saved(vless("")).protocolLabel())
         assertEquals("VLESS · TLS", saved(vless("?security=tls&sni=example.com")).protocolLabel())
+        assertEquals("VLESS · XHTTP · TLS", saved(vless("?type=xhttp&security=tls")).protocolLabel())
         assertEquals(
             "VLESS · REALITY",
             saved(vless("?security=reality&pbk=$REALITY_PBK&sid=abcd")).protocolLabel(),

@@ -2,7 +2,6 @@ package com.github.kvn.component
 
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.Hysteria2Config
-import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.ServerConfig
@@ -40,7 +39,6 @@ class ConfigFormModelTest {
         // every parseable config has a form; NotEditableCard remains only for
         // links that do not parse at all (removed protocols).
         assertEquals(FormProtocol.NAIVEPROXY, NaiveProxyConfig("u", "p", "h", 1).formProtocol())
-        assertEquals(FormProtocol.MIERU, MieruConfig("u", "p", "h", 1).formProtocol())
         assertEquals(FormProtocol.SSTP, SstpConfig("u", "p", "h").formProtocol())
         assertEquals(FormProtocol.OPENCONNECT, OpenConnectConfig("u", "p", "h").formProtocol())
     }
@@ -319,30 +317,6 @@ class ConfigFormModelTest {
     }
 
     @Test
-    fun mieruSurvivesTheRoundTrip() {
-        val input =
-            FormInput(
-                protocol = FormProtocol.MIERU,
-                host = "example.com",
-                port = 2027,
-                name = "Mieru",
-                username = "bob@example.com",
-                password = "s3:cr@t",
-            )
-        val link = input.toShareLink()
-
-        // mieru's grammar: the port rides in the query, paired with its
-        // transport; the authority is the bare host.
-        assertTrue("?port=2027&protocol=TCP" in link, link)
-        val parsed = assertIs<MieruConfig>(parseShareLink(link))
-        assertEquals("bob@example.com", parsed.username)
-        assertEquals("s3:cr@t", parsed.password)
-        assertEquals("example.com", parsed.host)
-        assertEquals(2027, parsed.port)
-        assertEquals("Mieru", parsed.tag)
-    }
-
-    @Test
     fun sstpSurvivesTheRoundTrip() {
         val pin = "AB:CD:" + "ef".repeat(30)
         val input =
@@ -517,16 +491,12 @@ class ConfigFormModelTest {
     }
 
     @Test
-    fun naiveProxyAndMieruRequireBothCredentials() {
+    fun naiveProxyRequiresBothCredentials() {
         val naive = FormInput(FormProtocol.NAIVEPROXY, "h", 443, "N")
         assertFalse(naive.isComplete())
         assertFalse(naive.copy(username = "u").isComplete())
+        assertFalse(naive.copy(password = "p").isComplete())
         assertTrue(naive.copy(username = "u", password = "p").isComplete())
-
-        val mieru = FormInput(FormProtocol.MIERU, "h", 443, "M")
-        assertFalse(mieru.isComplete())
-        assertFalse(mieru.copy(password = "p").isComplete())
-        assertTrue(mieru.copy(username = "u", password = "p").isComplete())
     }
 
     @Test

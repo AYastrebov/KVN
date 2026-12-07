@@ -5,12 +5,15 @@ import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.advertisedIps
+import com.github.kvn.engine.entry
 import com.github.kvn.engine.homeNetwork
 import com.github.kvn.engine.isUdpTransport
+import com.github.kvn.engine.outerServer
 import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.engine.resolveProxyHost
 import com.github.kvn.engine.supportsIpv6
+import com.github.kvn.engine.withOuterConfig
 import com.github.kvn.engine.withResolvedHost
 
 /**
@@ -41,8 +44,12 @@ class TunnelPlan private constructor(
     /** IPv6 proxied like IPv4 (the platform routes it in *and* the peer can deliver it), else captured and dropped. */
     val carryIpv6: Boolean,
 ) {
-    /** The proxy's literal, to keep outside the tunnel; the host as named when nothing resolved it. */
-    val excludeAddress: String get() = config.host
+    /**
+     * The proxy's literal, to keep outside the tunnel; the host as named when
+     * nothing resolved it. For a tunnel through another server it is that one's:
+     * the device opens no connection to the tunnel's own.
+     */
+    val excludeAddress: String get() = config.entry.host
 
     /** The resolver IPs the platform advertises into the tunnel. */
     val dnsServers: List<String> get() = dns.advertisedIps()
@@ -79,7 +86,7 @@ class TunnelPlan private constructor(
             dns: DnsChoice,
             platformCarriesIpv6: Boolean,
         ): TunnelPlan {
-            requirePortHoppingHasLiteralIp(parsed)
+            requirePortHoppingHasLiteralIp(parsed.entry)
             return TunnelPlan(
                 config = parsed,
                 originalHost = parsed.host,
@@ -107,8 +114,8 @@ class TunnelPlan private constructor(
             dns: DnsChoice,
             platformCarriesIpv6: Boolean,
         ): TunnelPlan {
-            val tcpPort = parsed.port.takeUnless { parsed.isUdpTransport }
-            val config = parsed.withResolvedHost(resolveProxyHost(parsed.host, tcpPort))
+            val outer = parsed.outerServer?.config?.resolved()
+            val config = parsed.resolved().let { if (outer == null) it else it.withOuterConfig(outer) }
             return TunnelPlan(
                 config = config,
                 originalHost = parsed.host,
@@ -116,6 +123,9 @@ class TunnelPlan private constructor(
                 carryIpv6 = platformCarriesIpv6 && config.supportsIpv6(),
             )
         }
+
+        private suspend fun ServerConfig.resolved(): ServerConfig =
+            withResolvedHost(resolveProxyHost(host, port.takeUnless { isUdpTransport }))
 
         /**
          * Why the chosen DNS cannot be used with this tunnel, or null when it

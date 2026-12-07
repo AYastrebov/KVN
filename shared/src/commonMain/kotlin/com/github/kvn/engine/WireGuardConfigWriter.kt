@@ -25,6 +25,7 @@ fun writeWireGuardConfig(config: ServerConfig): String =
                     allowedIps = config.allowedIps,
                     keepalive = config.persistentKeepalive?.toString(),
                 )
+                appendOuterServer(config.outer)
                 config.phobos?.let { appendPhobosInstance(it, "${config.host}:${config.port}") }
             }
         is AmneziaWgConfig ->
@@ -43,6 +44,7 @@ fun writeWireGuardConfig(config: ServerConfig): String =
                         config.persistentKeepaliveInterval?.takeIf { it.isNotBlank() }
                             ?: config.persistentKeepalive?.toString(),
                 )
+                appendOuterServer(config.outer)
             }
         else -> throw IllegalArgumentException("Not a tunnel config: ${config::class.simpleName}")
     }
@@ -72,6 +74,11 @@ private fun StringBuilder.appendPeer(
     appendLine("Endpoint = $endpoint")
     appendLine("AllowedIPs = ${allowedIps.joinToString(", ")}")
     if (!keepalive.isNullOrBlank()) appendLine("PersistentKeepalive = $keepalive")
+}
+
+/** Part of `[Peer]`. Encoded, since a link holds the `=` and `#` this format gives a meaning of its own. */
+private fun StringBuilder.appendOuterServer(outer: OuterServer?) {
+    if (outer != null) appendLine("${OuterServer.CONF_KEY} = ${percentEncode(outer.link)}")
 }
 
 /**

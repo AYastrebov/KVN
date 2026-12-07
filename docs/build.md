@@ -77,6 +77,11 @@ Three pins move together, all to the same release:
 3. the `version` and `revision` in
    `iosApp/iosApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`
 
+A release is made by pushing a tag `kvn-X.Y.Z` on the `kvn` branch of
+`AYastrebov/shoes`; its CI publishes `vX.Y.Z`. That tag is on a commit of its
+own, which no branch has: the one that sets the XCFramework's checksum in
+`Package.swift`. It is the `revision` of pin 3.
+
 Then check what the release changed against KVN, not its release notes: the
 JNI surface (`javap` on the AAR's `classes.jar`), the vendored
 `desktopApp/src/main/proto/shoes/daemon/v1/daemon.proto` against the tag, and

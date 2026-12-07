@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.WireGuardConfig
+import com.github.kvn.engine.outerServer
 import com.github.kvn.session.CAPABILITY_IPV6
 import com.github.kvn.session.EngineEvent
 import com.github.kvn.session.TunnelEngine
@@ -121,7 +122,7 @@ class AndroidTunnelEngine(
         SessionRegistry<Session>(
             onRegister = { networkObserver.start() },
             onUnregister = { networkObserver.stop() },
-            // Off the main thread, because shoes' stop waits a blocking 5 s.
+            // Off the main thread, because shoes' stop blocks for up to 10 s.
             release = { withContext(Dispatchers.IO) { shoesSession.stop() } },
         )
 
@@ -196,7 +197,11 @@ class AndroidTunnelEngine(
      * nothing left open.
      */
     private suspend fun bringUp(plan: TunnelPlan): Long {
-        chainRebindsInPlace = plan.config is WireGuardConfig || plan.config is AmneziaWgConfig
+        // Through another server, what the move breaks is the connection to
+        // that one, and shoes only rebinds WireGuard's own socket.
+        chainRebindsInPlace =
+            plan.config.outerServer == null &&
+            (plan.config is WireGuardConfig || plan.config is AmneziaWgConfig)
         val handle =
             shoesSession
                 .start(
@@ -237,17 +242,17 @@ class AndroidTunnelEngine(
             }
         // shoes protects every outbound socket (shoes 40da4d6), which alone
         // keeps the tunnel from looping below 33; on 33+ the proxy's IP is
-        // also excluded, as a second guard. plan.config.host is the literal
+        // also excluded, as a second guard. plan.excludeAddress is the literal
         // the controller resolved, so this is a parse, not a lookup. The prefix
         // length comes from the address's family: a /32 on a v6 address
         // excluded 2^96 addresses from the tunnel
         // (docs/known-issues-ipv6-leak.md, "What fix 1 broke").
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching {
-                val proxyAddr = InetAddress.getByName(plan.config.host)
+                val proxyAddr = InetAddress.getByName(plan.excludeAddress)
                 val prefixLength = ProxyAddress.prefixLength(proxyAddr)
                 builder.excludeRoute(IpPrefix(proxyAddr, prefixLength))
-                log.i { "Excluded proxy IP ${plan.config.host}/$prefixLength from TUN routes" }
+                log.i { "Excluded proxy IP ${plan.excludeAddress}/$prefixLength from TUN routes" }
             }.onFailure { log.w(it) { "excludeRoute failed; protect alone keeps the proxy out of the TUN" } }
         }
         return builder.establish() ?: error("Builder.establish() returned null")
