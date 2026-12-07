@@ -32,22 +32,22 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <!-- Every scheme parseShareLink reads, plus the removed vmess and
-                     trojan: tapping one opens the import prompt's error, which
+                <!-- Every scheme parseShareLink reads, plus the removed vmess,
+                     trojan and mieru: tapping one opens the import prompt's error, which
                      says why it is not supported. -->
                 <data android:scheme="vless" />
                 <data android:scheme="ss" />
                 <data android:scheme="hy2" />
                 <data android:scheme="hysteria2" />
                 <data android:scheme="naive+https" />
-                <data android:scheme="mierus" />
-                <data android:scheme="mieru" />
                 <!-- A Phobos panel's client links. -->
                 <data android:scheme="phobos" />
                 <!-- Amnezia's vpn:// server keys. -->
                 <data android:scheme="vpn" />
                 <data android:scheme="vmess" />
                 <data android:scheme="trojan" />
+                <data android:scheme="mierus" />
+                <data android:scheme="mieru" />
             </intent-filter>
         </activity>
 

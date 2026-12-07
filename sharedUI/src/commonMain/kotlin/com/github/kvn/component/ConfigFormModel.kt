@@ -2,7 +2,6 @@ package com.github.kvn.component
 
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.Hysteria2Config
-import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.ServerConfig
@@ -10,6 +9,7 @@ import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
+import com.github.kvn.engine.XhttpTransport
 import com.github.kvn.engine.isValidPortSpec
 import com.github.kvn.engine.parseOpenConnectUrl
 import com.github.kvn.engine.parseSstpUrl
@@ -38,18 +38,8 @@ internal enum class FormProtocol(
     WIREGUARD("WireGuard", DEFAULT_WG_PORT),
     AMNEZIAWG("AmneziaWG", DEFAULT_WG_PORT),
     NAIVEPROXY("NaiveProxy", DEFAULT_TLS_PORT),
-    MIERU("mieru", DEFAULT_TLS_PORT),
     SSTP("SSTP", SstpConfig.DEFAULT_PORT),
     OPENCONNECT("OpenConnect", OpenConnectConfig.DEFAULT_PORT),
-}
-
-/** How the outer layer of a VLESS connection is secured. */
-internal enum class VlessSecurity(
-    val label: String,
-) {
-    NONE("None"),
-    TLS("TLS"),
-    REALITY("REALITY"),
 }
 
 /**
@@ -57,12 +47,13 @@ internal enum class VlessSecurity(
  *
  * Total: every parseable config has a form. The `NotEditableCard` path in
  * [ConfigForm] now triggers only for a saved link that does not parse at all
- * — a removed protocol (VMess, Trojan) or corrupt text.
+ * — a removed protocol (VMess, Trojan, mieru) or corrupt text.
  *
- * Two VLESS fields are deliberately lost on edit: `fp` (parsed-only — shoes
- * uses rustls and has no uTLS equivalent, so it changes nothing KVN does) and
- * any non-vision `flow` value (vision is the only flow shoes honours; the
- * form's switch writes `xtls-rprx-vision` or nothing).
+ * Three VLESS values are deliberately lost on edit: `fp` (parsed-only — shoes
+ * uses rustls and has no uTLS equivalent, so it changes nothing KVN does),
+ * `alpn` where XHTTP over TLS does not read it, and any non-vision `flow`
+ * value (vision is the only flow shoes honours; the form's switch writes
+ * `xtls-rprx-vision` or nothing).
  */
 internal fun ServerConfig.formProtocol(): FormProtocol =
     when (this) {
@@ -72,7 +63,6 @@ internal fun ServerConfig.formProtocol(): FormProtocol =
         is WireGuardConfig -> FormProtocol.WIREGUARD
         is AmneziaWgConfig -> FormProtocol.AMNEZIAWG
         is NaiveProxyConfig -> FormProtocol.NAIVEPROXY
-        is MieruConfig -> FormProtocol.MIERU
         is SstpConfig -> FormProtocol.SSTP
         is OpenConnectConfig -> FormProtocol.OPENCONNECT
     }
@@ -88,6 +78,21 @@ internal data class FormInput(
     val realityPublicKey: String = "",
     val realityShortId: String = "",
     val vision: Boolean = true,
+    /** REALITY: the server's ML-DSA-65 key. Blank is none. */
+    val realityMldsa65: String = "",
+    val vlessTransport: VlessTransport = VlessTransport.TCP,
+    val xhttpPath: String = "",
+    /** XHTTP: the HTTP host. Blank is the SNI, or the address. */
+    val xhttpHost: String = "",
+    val xhttpMode: XhttpTransport.Mode = XhttpTransport.Mode.AUTO,
+    /** XHTTP: the rest of its settings, as the JSON a link carries. */
+    val xhttpExtra: String = "",
+    /** VLESS' own encryption, as Xray's `vlessenc` prints it. Blank is none. */
+    val vlessEncryption: String = "",
+    /** VLESS: the ALPN, which chooses XHTTP's HTTP version. */
+    val alpn: String = "",
+    /** VLESS: Xray's FinalMask, as JSON. */
+    val finalMask: String = "",
     val sni: String = "",
     val password: String = "",
     val obfsPassword: String = "",
@@ -97,7 +102,7 @@ internal data class FormInput(
     val portHopping: String = "",
     /** Hysteria2: skip certificate verification. Maps to `verify = !insecure`. */
     val insecure: Boolean = false,
-    /** NaiveProxy / mieru / SSTP / OpenConnect account name: all username:password protocols. */
+    /** NaiveProxy / SSTP / OpenConnect account name: all username:password protocols. */
     val username: String = "",
     /** SSTP, OpenConnect: SHA-256 certificate fingerprints, comma-separated. Blank verifies the chain. */
     val certificatePin: String = "",
@@ -130,7 +135,7 @@ internal fun FormInput.isComplete(): Boolean {
         FormProtocol.VLESS -> vlessComplete()
         FormProtocol.HYSTERIA2 -> hysteria2Complete()
         FormProtocol.SHADOWSOCKS -> ssPassword.isNotBlank() && ssMethod.isNotBlank()
-        FormProtocol.NAIVEPROXY, FormProtocol.MIERU ->
+        FormProtocol.NAIVEPROXY ->
             username.isNotBlank() && password.isNotBlank()
         FormProtocol.SSTP ->
             sstpInvalidFields().isEmpty() &&
@@ -166,6 +171,7 @@ private fun FormInput.hysteria2Complete(): Boolean =
 
 private fun FormInput.vlessComplete(): Boolean =
     uuid.isNotBlank() &&
+        vlessInvalidFields().isEmpty() &&
         (
             vlessSecurity != VlessSecurity.REALITY ||
                 (realityPublicKey.isNotBlank() && realityShortId.isNotBlank())
@@ -198,42 +204,11 @@ internal fun FormInput.toShareLink(): String {
             // from the host on parse; the link cannot carry one.
             "naive+https://${percentEncode(username.trim())}:${percentEncode(password.trim())}" +
                 "@$authority#$tag"
-        FormProtocol.MIERU ->
-            // mieru's grammar puts the port in the query, paired with its
-            // transport; the authority carries the bare host. parseMieruUrl
-            // rejects an authority port.
-            "mierus://${percentEncode(username.trim())}:${percentEncode(password.trim())}" +
-                "@${host.trim()}?port=$port&protocol=TCP#$tag"
         FormProtocol.SSTP -> sstpLink(tag)
         FormProtocol.OPENCONNECT -> openConnectLink(tag)
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG ->
             error("Tunnel configs serialise through WireGuardFormInput.toConfText()")
     }
-}
-
-private fun FormInput.vlessLink(
-    authority: String,
-    tag: String,
-): String {
-    val params =
-        buildList {
-            when (vlessSecurity) {
-                VlessSecurity.NONE -> add("security" to "none")
-                VlessSecurity.TLS -> add("security" to "tls")
-                VlessSecurity.REALITY -> {
-                    add("security" to "reality")
-                    add("pbk" to realityPublicKey.trim())
-                    add("sid" to realityShortId.trim())
-                }
-            }
-            if (sni.isNotBlank()) add("sni" to sni.trim())
-            // Vision is an XTLS flow, meaningless without a TLS-family outer
-            // layer, and shoes only honours it there.
-            if (vision && vlessSecurity != VlessSecurity.NONE) {
-                add("flow" to "xtls-rprx-vision")
-            }
-        }
-    return "vless://${uuid.trim()}@$authority?${params.toQuery()}#$tag"
 }
 
 private fun FormInput.hysteria2Link(tag: String): String {

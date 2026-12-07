@@ -6,7 +6,7 @@
 
 [![Platforms](https://img.shields.io/badge/platforms-Android%20·%20iOS%20·%20macOS%20·%20Linux%20·%20Windows-4c7cf3?style=flat-square)](#platforms)
 [![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/multiplatform.html)
-[![Engine: shoes](https://img.shields.io/badge/engine-shoes%200.9.2-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
+[![Engine: shoes](https://img.shields.io/badge/engine-shoes%200.10.1-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
 </div>
@@ -41,24 +41,23 @@ engine, so another app on the device has nothing to connect to.
 
 | Protocol | Notes |
 |---|---|
-| VLESS | TLS or REALITY, with XTLS Vision |
+| VLESS | TLS or REALITY with XTLS Vision, over TCP or XHTTP; VLESS encryption, ML-DSA-65 and Sudoku masks |
 | Hysteria2 | Salamander obfuscation, port hopping |
-| AmneziaWG | 2.0, 3.0 and 3.1 |
+| AmneziaWG | 2.0, 3.0 and 3.1; can connect through a VLESS or Hysteria2 server |
 | Shadowsocks 2022 | `2022-blake3-*` ciphers |
 | NaiveProxy | |
-| mieru | TCP |
-| WireGuard | For networks that don't inspect it; prefer AmneziaWG where they do |
+| WireGuard | For networks that don't inspect it; prefer AmneziaWG where they do. Can connect through a VLESS or Hysteria2 server |
 | SSTP | For Windows, MikroTik, SoftEther and Keenetic servers; IPv4 only, not built to evade censorship |
 | OpenConnect | For ocserv, Cisco AnyConnect and Keenetic servers; password login, IPv4 only, not built to evade censorship |
 
 VMess, Trojan and the legacy Shadowsocks ciphers are left out on purpose,
-because each is either superseded or easy for a censor to spot. If you open a
-saved link for one of them, KVN tells you why it won't connect.
+because each is either superseded or easy for a censor to spot, and mieru
+because the engine no longer has it. If you open a saved link for one of them, KVN tells you why it won't connect.
 
 ### Adding servers
 
-- Paste a share link: `vless://`, `hy2://`, `ss://`, `naive+https://` or
-  `mierus://`.
+- Paste a share link: `vless://`, `hy2://`, `ss://` or
+  `naive+https://`.
 - Scan a QR code on Android and iOS.
 - Tap a `vless://` or `ss://` link in a browser or messenger on Android or
   iOS, and KVN offers to import it. Paste or scan the other link types.

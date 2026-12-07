@@ -146,11 +146,11 @@ store distribution, certificate pinning and Simplified Chinese.
 ## Completed
 
 ### shared module
-- [x] shoes YAML config generator for 9 protocols (VLESS, Hysteria2, Shadowsocks 2022, NaiveProxy, mieru, WireGuard, AmneziaWG 2.0/3.0/3.1, SSTP, OpenConnect)
+- [x] shoes YAML config generator for 8 protocols (VLESS, Hysteria2, Shadowsocks 2022, NaiveProxy, WireGuard, AmneziaWG 2.0/3.0/3.1, SSTP, OpenConnect)
 - [x] Multi-protocol server profile models (all 7 protocols as `ServerConfig` sealed interface)
-- [x] Share link parsers: `vless://`, `hy2://` (incl. the multi-port authority for port hopping), `ss://`, `naive+https://`, `mierus://`, KVN's own `sstp://` and `openconnect://`, WireGuard/AmneziaWG INI `[Interface]`/`[Peer]`
+- [x] Share link parsers: `vless://`, `hy2://` (incl. the multi-port authority for port hopping), `ss://`, `naive+https://`, KVN's own `sstp://` and `openconnect://`, WireGuard/AmneziaWG INI `[Interface]`/`[Peer]`
 - [x] Amnezia `vpn://` keys for AmneziaWG and WireGuard servers (Qt-compressed JSON; subscription keys refused)
-- [x] Dropped VMess and Trojan as structurally unviable (2026 review); saved links report the reason
+- [x] Dropped VMess and Trojan as structurally unviable (2026 review), and mieru with shoes 0.10.1; saved links report the reason
 - [x] `VpnState` sealed class with `Connected(uploadBytes, downloadBytes)`, sticky `Error(reason, cause)`
 - [x] TLS / REALITY / None security layers
 - [x] DNS provider selection (Cloudflare/Google/Quad9 DoH) — shoes resolves proxy hostnames via encrypted DNS
@@ -227,7 +227,7 @@ store distribution, certificate pinning and Simplified Chinese.
 - [x] Dark/light theme with Material Kolor
 - [x] Android debug panel (permission flows, IP check), removed 2026-10-31
       once `AndroidVpnController` carried the flows
-- [x] Form editors for every protocol — NaiveProxy and mieru joined the flat
+- [x] Form editors for every protocol — NaiveProxy joined the flat
       `FormInput` model; the Hysteria2 form carries `portHopping` and `verify`
       instead of dropping them on save; `formProtocol()` is total, so
       `NotEditableCard` shows only for links that do not parse (removed
@@ -356,6 +356,8 @@ daemon that owns a real tunnel device instead.
 **Goal:** Split tunneling, additional transports, stability.
 
 ### Transports
+- [x] XHTTP, with VLESS encryption, ML-DSA-65 and Sudoku masks (needs shoes 0.10.1)
+- [x] WireGuard and AmneziaWG through a VLESS or Hysteria2 server (needs shoes 0.10.1)
 - [ ] WebSocket (`ws`) — path, host, headers
 - [ ] gRPC — serviceName
 
@@ -415,7 +417,7 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 
 | Protocol | KVN | shoes client | shoes server |
 |----------|:---:|:---:|:---:|
-| VLESS (TLS/REALITY/Vision) | ✅ | ✅ | ✅ |
+| VLESS (TLS/REALITY/Vision, XHTTP) | ✅ | ✅ | ✅ |
 | Hysteria2 (+Salamander) | ✅ | ✅ | ✅ |
 | AmneziaWG 2.0 / 3.0 / 3.1 | ✅ | ✅ | — |
 | Shadowsocks 2022 | ✅ | ✅ | ✅ |
@@ -423,6 +425,7 @@ Strings are externalised and four locales exist. The gap is uniform: the same
 | WireGuard | ✅ | ✅ | — |
 | VMess AEAD | dropped | ✅ | ✅ |
 | Trojan | dropped | ✅ | ✅ |
+| mieru | dropped | — | — |
 | Shadowsocks (legacy AEAD) | dropped | ✅ | ✅ |
 | Snell v3 | — | ✅ | ✅ |
 | AnyTLS | — | ✅ | ✅ |

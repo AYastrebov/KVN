@@ -34,6 +34,13 @@ object ShoesConfigGenerator {
      */
     private val IPV6_LOCAL_CIDRS = listOf("fe80::/10", "ff00::/8")
 
+    /**
+     * The MTUs shoes takes for a WireGuard tunnel; it refuses the whole config
+     * for any other. A `.conf` made for another client may hold one, so it is
+     * brought into range here rather than refused.
+     */
+    private val WIREGUARD_MTU = MIN_WIREGUARD_MTU..MAX_WIREGUARD_MTU
+
     /** Generate shoes YAML for a VLESS config. */
     fun generate(
         config: VlessConfig,
@@ -105,14 +112,7 @@ object ShoesConfigGenerator {
             // neither shape ever contains a /0.
             appendMaskRule(if (carryIpv6) IPV4_HALVES + IPV6_HALVES else IPV4_HALVES, action = "allow")
             appendLine("      client_chain:")
-            appendLine("        address: ${yamlString("${config.host}:${config.port}")}")
-            appendLine("        protocol:")
-            appendClientChain(config, indent = "          ")
-            // QUIC-native protocols own their transport, so their TLS options sit
-            // beside `protocol:` rather than in a wrapping layer, and shoes rejects
-            // `transport:` / `tcp_settings:` for them. This is the only place
-            // anything is emitted at chain level after the protocol block.
-            appendQuicSettings(config, indent = "        ")
+            appendHop(config, indent = "        ")
 
             // Dropping v6: everything else — which, after the two v4 halves,
             // is every IPv6 destination — is blocked. Rules are tried in order
@@ -140,14 +140,53 @@ object ShoesConfigGenerator {
         appendLine("      action: $action")
     }
 
+    /** One server to go through: where it is and how to speak to it. */
+    private fun StringBuilder.appendHop(
+        config: ServerConfig,
+        indent: String,
+    ) {
+        appendLine("${indent}address: ${yamlString("${config.host}:${config.port}")}")
+        appendLine("${indent}protocol:")
+        appendClientChain(config, "$indent  ")
+        // QUIC-native protocols own their transport, so their TLS options sit
+        // beside `protocol:` rather than in a wrapping layer, and shoes rejects
+        // `transport:` / `tcp_settings:` for them. This is the only place
+        // anything is emitted at chain level after the protocol block.
+        appendQuicSettings(config, indent)
+    }
+
+    /** What carries a WireGuard tunnel's packets. shoes never sends them past it when it fails. */
+    private fun StringBuilder.appendOuterServer(
+        outer: OuterServer?,
+        indent: String,
+    ) {
+        if (outer == null) return
+        appendLine("${indent}peer_client_chain:")
+        appendHop(outer.config, "$indent  ")
+    }
+
     private fun StringBuilder.appendQuicSettings(
         config: ServerConfig,
         indent: String,
     ) {
-        if (config !is Hysteria2Config) return
+        when {
+            config is Hysteria2Config -> appendQuicTls(config.sniOrHost(config.sni), config.verify, indent)
+            // XHTTP over HTTP/3. Hysteria2 is QUIC by its type; XHTTP has to say so.
+            config is VlessConfig && config.usesHttp3 -> {
+                appendLine("${indent}transport: quic")
+                appendQuicTls(config.sniOrHost(config.sni), verify = true, indent)
+            }
+        }
+    }
+
+    private fun StringBuilder.appendQuicTls(
+        sni: String,
+        verify: Boolean,
+        indent: String,
+    ) {
         appendLine("${indent}quic_settings:")
-        appendLine("$indent  sni_hostname: ${yamlString(config.sni ?: config.host)}")
-        appendLine("$indent  verify: ${config.verify}")
+        appendLine("$indent  sni_hostname: ${yamlString(sni)}")
+        appendLine("$indent  verify: $verify")
     }
 
     private fun StringBuilder.appendClientChain(
@@ -161,39 +200,9 @@ object ShoesConfigGenerator {
             is WireGuardConfig -> appendWireGuardChain(config, indent)
             is AmneziaWgConfig -> appendAmneziaWgChain(config, indent)
             is Hysteria2Config -> appendHysteria2Chain(config, indent)
-            is MieruConfig -> appendMieruChain(config, indent)
             is SstpConfig -> appendSstpChain(config, indent)
             is OpenConnectConfig -> appendOpenConnectChain(config, indent)
         }
-    }
-
-    // --- VLESS ---
-
-    private fun StringBuilder.appendVlessChain(
-        config: VlessConfig,
-        indent: String,
-    ) {
-        val visionRequested = config.flow == "xtls-rprx-vision"
-        when (val sec = config.security) {
-            ServerConfig.Security.None -> appendVlessProtocol(config, indent)
-            ServerConfig.Security.Tls -> {
-                appendTlsLayer(config.sni, indent, visionRequested)
-                appendVlessProtocol(config, "$indent  ")
-            }
-            is ServerConfig.Security.Reality -> {
-                appendRealityLayer(sec, config.sni, indent, visionRequested)
-                appendVlessProtocol(config, "$indent  ")
-            }
-        }
-    }
-
-    private fun StringBuilder.appendVlessProtocol(
-        config: VlessConfig,
-        indent: String,
-    ) {
-        appendLine("${indent}type: vless")
-        appendLine("${indent}user_id: ${yamlString(config.uuid)}")
-        appendLine("${indent}udp_enabled: true")
     }
 
     // --- Shadowsocks ---
@@ -226,24 +235,9 @@ object ShoesConfigGenerator {
         // shoes' own default (30 s, floor 5 s) is upstream's. Writing a number
         // we invented would be a wire-behaviour decision made by accident.
         config.portHopping?.let {
-            appendLine("${indent}port_hopping:")
+            appendLine("${indent}hopping:")
             appendLine("$indent  ports: ${yamlString(it)}")
         }
-    }
-
-    // --- mieru ---
-
-    /**
-     * mieru rides its own TCP transport, so there is no wrapping layer here —
-     * no `transport:` line and no TLS block. shoes rejects both for mieru.
-     */
-    private fun StringBuilder.appendMieruChain(
-        config: MieruConfig,
-        indent: String,
-    ) {
-        appendLine("${indent}type: mieru")
-        appendLine("${indent}username: ${yamlString(config.username)}")
-        appendLine("${indent}password: ${yamlString(config.password)}")
     }
 
     // --- SSTP ---
@@ -311,34 +305,6 @@ object ShoesConfigGenerator {
         }
     }
 
-    // --- Shared layers ---
-
-    private fun StringBuilder.appendTlsLayer(
-        sni: String?,
-        indent: String,
-        vision: Boolean = false,
-    ) {
-        appendLine("${indent}type: tls")
-        sni?.let { appendLine("${indent}sni_hostname: ${yamlString(it)}") }
-        appendLine("${indent}verify: true")
-        if (vision) appendLine("${indent}vision: true")
-        appendLine("${indent}protocol:")
-    }
-
-    private fun StringBuilder.appendRealityLayer(
-        reality: ServerConfig.Security.Reality,
-        sni: String?,
-        indent: String,
-        vision: Boolean = false,
-    ) {
-        appendLine("${indent}type: reality")
-        appendLine("${indent}public_key: ${yamlString(reality.publicKey)}")
-        appendLine("${indent}short_id: ${yamlString(reality.shortId)}")
-        sni?.let { appendLine("${indent}sni_hostname: ${yamlString(it)}") }
-        if (vision) appendLine("${indent}vision: true")
-        appendLine("${indent}protocol:")
-    }
-
     // --- NaiveProxy ---
 
     private fun StringBuilder.appendNaiveProxyChain(
@@ -347,8 +313,7 @@ object ShoesConfigGenerator {
     ) {
         // NaiveProxy requires TLS with ALPN h2 (HTTP/2 CONNECT)
         appendLine("${indent}type: tls")
-        val sni = config.sni ?: config.host
-        appendLine("${indent}sni_hostname: ${yamlString(sni)}")
+        appendLine("${indent}sni_hostname: ${yamlString(config.sniOrHost(config.sni))}")
         appendLine("${indent}verify: true")
         appendLine("${indent}alpn_protocols: [\"h2\"]")
         appendLine("${indent}protocol:")
@@ -365,17 +330,18 @@ object ShoesConfigGenerator {
     ) {
         appendLine("${indent}type: wireguard")
         appendLine("${indent}private_key: ${yamlString(config.privateKey)}")
-        appendLine("${indent}peer_public_key: ${yamlString(config.peerPublicKey)}")
-        config.presharedKey?.let { appendLine("${indent}preshared_key: ${yamlString(it)}") }
-        appendAddressList(indent, "local_addresses", config.localAddresses)
-        appendAddressList(indent, "allowed_ips", config.allowedIps)
+        appendLine("${indent}public_key: ${yamlString(config.peerPublicKey)}")
+        config.presharedKey?.let { appendLine("${indent}pre_shared_key: ${yamlString(it)}") }
+        appendList(indent, "addresses", config.localAddresses.onePerFamily())
+        appendList(indent, "allowed_ips", config.allowedIps)
         config.persistentKeepalive?.let { appendLine("${indent}persistent_keepalive: $it") }
-        appendLine("${indent}mtu: ${config.mtu}")
+        appendLine("${indent}mtu: ${config.mtu.coerceIn(WIREGUARD_MTU)}")
         config.phobos?.let { appendPhobos(it, indent) }
+        appendOuterServer(config.outer, indent)
     }
 
     /**
-     * shoes' `phobos:` block (0.9.4, `PhobosClientConfig`): the reference's
+     * shoes' `phobos:` block (`PhobosSettings`): the reference's
      * client keys with `-` written `_`. An unset value is written by
      * omission, so shoes applies the reference default.
      */
@@ -397,19 +363,31 @@ object ShoesConfigGenerator {
 
     // --- AmneziaWG ---
 
+    /**
+     * AmneziaWG is WireGuard with an `amnezia:` block, not a type of its own.
+     *
+     * shoes takes a keepalive as one number, so a 3.0 range is written as its
+     * lower bound: the tunnel still holds a NAT mapping open that the server
+     * asked for, on the safe side of it, and loses only the randomness.
+     */
     private fun StringBuilder.appendAmneziaWgChain(
         config: AmneziaWgConfig,
         indent: String,
     ) {
-        appendLine("${indent}type: amneziawg")
+        appendLine("${indent}type: wireguard")
         appendLine("${indent}private_key: ${yamlString(config.privateKey)}")
-        appendLine("${indent}peer_public_key: ${yamlString(config.peerPublicKey)}")
-        config.presharedKey?.let { appendLine("${indent}preshared_key: ${yamlString(it)}") }
-        appendAddressList(indent, "local_addresses", config.localAddresses)
-        appendAddressList(indent, "allowed_ips", config.allowedIps)
-        config.persistentKeepalive?.let { appendLine("${indent}persistent_keepalive: $it") }
-        appendLine("${indent}mtu: ${config.mtu}")
-        appendLine("${indent}awg:")
+        appendLine("${indent}public_key: ${yamlString(config.peerPublicKey)}")
+        config.presharedKey?.let { appendLine("${indent}pre_shared_key: ${yamlString(it)}") }
+        appendList(indent, "addresses", config.localAddresses.onePerFamily())
+        appendList(indent, "allowed_ips", config.allowedIps)
+        val keepaliveFloor =
+            config.persistentKeepaliveInterval
+                ?.substringBefore('-')
+                ?.trim()
+                ?.toIntOrNull()
+        (keepaliveFloor ?: config.persistentKeepalive)?.let { appendLine("${indent}persistent_keepalive: $it") }
+        appendLine("${indent}mtu: ${config.mtu.coerceIn(WIREGUARD_MTU)}")
+        appendLine("${indent}amnezia:")
         appendLine("$indent  jc: ${config.jc}")
         appendLine("$indent  jmin: ${config.jmin}")
         appendLine("$indent  jmax: ${config.jmax}")
@@ -422,19 +400,14 @@ object ShoesConfigGenerator {
         config.h3.ifSet { appendLine("$indent  h3: ${yamlString(it)}") }
         config.h4.ifSet { appendLine("$indent  h4: ${yamlString(it)}") }
         appendAmneziaWg3(config, "$indent  ")
+        appendOuterServer(config.outer, indent)
     }
 
-    /**
-     * Runs [emit] only for a value that is set to something.
-     *
-     * A blank is not a value shoes will take: every optional AmneziaWG field
-     * here is parsed rather than passed through, and the empty string fails
-     * that parse and takes the whole config down with it. [parseWireGuardConfig]
-     * already drops blanks, so this guards the configs built by hand.
-     */
-    private inline fun String?.ifSet(emit: (String) -> Unit) {
-        if (!isNullOrBlank()) emit(this)
-    }
+    /** [sni], or the address when there is none: a blank one is none. */
+    private fun ServerConfig.sniOrHost(sni: String?): String = sni?.takeIf { it.isNotBlank() } ?: host
+
+    /** The first IPv4 and the first IPv6 address: shoes refuses a second one of either family. */
+    private fun List<String>.onePerFamily(): List<String> = distinctBy { ':' in it }
 
     /**
      * Emits the AmneziaWG 3.0 and 3.1 fields, each only when set — shoes treats
@@ -462,7 +435,6 @@ object ShoesConfigGenerator {
             "reject_after_time" to config.rejectAfterTime,
             "keepalive_timeout" to config.keepaliveTimeout,
             "max_handshake_attempts" to config.maxHandshakeAttempts,
-            "persistent_keepalive_interval" to config.persistentKeepaliveInterval,
         ).forEach { (key, value) ->
             value.ifSet { appendLine("$indent$key: ${yamlString(it)}") }
         }
@@ -471,25 +443,21 @@ object ShoesConfigGenerator {
     }
 
     /**
-     * Emits a shoes `OneOrSome<String>` field: a scalar for a single value,
-     * a block sequence for several.
+     * Emits a shoes `Vec<String>` field: a block sequence, for a single value
+     * too, which shoes refuses as a scalar.
      *
      * [indent] and [key] stay separate on purpose — the sequence items are
      * indented under the key, and folding the two into one string is how they
      * once ended up prefixed with the key name, which is YAML that does not
      * parse.
      */
-    private fun StringBuilder.appendAddressList(
+    private fun StringBuilder.appendList(
         indent: String,
         key: String,
         addresses: List<String>,
     ) {
-        if (addresses.size == 1) {
-            appendLine("$indent$key: ${yamlString(addresses.first())}")
-        } else {
-            appendLine("$indent$key:")
-            addresses.forEach { appendLine("$indent  - ${yamlString(it)}") }
-        }
+        appendLine("$indent$key:")
+        addresses.forEach { appendLine("$indent  - ${yamlString(it)}") }
     }
 
     // --- DNS ---
@@ -515,13 +483,26 @@ object ShoesConfigGenerator {
 }
 
 /**
+ * Runs [emit] only for a value that is set to something.
+ *
+ * A blank is not a value shoes will take: an SNI and every optional
+ * AmneziaWG field are parsed rather than passed through, and the empty
+ * string fails that parse and takes the whole config down with it.
+ * [parseWireGuardConfig] already drops blanks; a `vless://` link's `sni=`
+ * is kept as one.
+ */
+internal inline fun String?.ifSet(emit: (String) -> Unit) {
+    if (!isNullOrBlank()) emit(this)
+}
+
+/**
  * [value] as a YAML double-quoted scalar, escaped.
  *
  * Every value in the engine config comes from a share link or a pasted
  * config — a password, a user name, a host, an AmneziaWG signature — and was
  * once written between quotes as is. A `"` closed the scalar and a line break
  * started a new entry, so a value could write config of its own: a
- * percent-encoded `%22%0A` in a `naive+https://` or `mierus://` password, an
+ * percent-encoded `%22%0A` in a `naive+https://` or `sstp://` password, an
  * escaped `\n` in a JSON export, enough to add a top-level entry such as an
  * inbound listener, which KVN must never emit. Escaped here, at the one place
  * values meet YAML, rather than validated at each of the parsers that feed it.
@@ -554,6 +535,9 @@ internal fun yamlString(value: String): String =
 /** DEL, and the three code points YAML 1.1 reads as line breaks; the C0 controls are a range check. */
 private val ESCAPED_CODE_POINTS = setOf('\u007f', '\u0085', '\u2028', '\u2029')
 
+private const val MIN_WIREGUARD_MTU = 1280
+private const val MAX_WIREGUARD_MTU = 1420
+
 private const val HEX_RADIX = 16
 private const val UNICODE_ESCAPE_WIDTH = 4
 
@@ -567,7 +551,7 @@ val ServerConfig.homeNetwork: HomeNetwork?
         when (this) {
             is SstpConfig -> homeNetwork
             is OpenConnectConfig -> homeNetwork
-            is VlessConfig, is Hysteria2Config, is ShadowsocksConfig, is NaiveProxyConfig, is MieruConfig,
+            is VlessConfig, is Hysteria2Config, is ShadowsocksConfig, is NaiveProxyConfig,
             is WireGuardConfig, is AmneziaWgConfig,
             -> null
         }

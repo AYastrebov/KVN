@@ -3,7 +3,6 @@ package com.github.kvn.viewmodel
 import com.github.kvn.engine.AmneziaWgConfig
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.Hysteria2Config
-import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.RemovedProtocolException
@@ -14,6 +13,7 @@ import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.decodeDnsChoice
 import com.github.kvn.engine.maskAddress
+import com.github.kvn.engine.outerServer
 import com.github.kvn.engine.parseShareLink
 import kotlinx.serialization.Serializable
 
@@ -60,28 +60,35 @@ fun SavedConfig.removedProtocolReason(): String? =
  * 3.0 one and any version shown would be a guess.
  */
 fun SavedConfig.protocolLabel(): String? =
-    when (val config = configOrNull()) {
-        null -> null
-        is VlessConfig -> vlessLabel(config.security)
+    configOrNull()?.let { config ->
+        listOfNotNull(config.outerServer?.config, config).joinToString(" → ", transform = ::protocolLabel)
+    }
+
+private fun protocolLabel(config: ServerConfig): String =
+    when (config) {
+        is VlessConfig -> vlessLabel(config)
         is ShadowsocksConfig ->
             if (config.method.startsWith("2022-")) "Shadowsocks 2022" else "Shadowsocks"
         is AmneziaWgConfig -> "AmneziaWG"
         is WireGuardConfig -> if (config.phobos != null) "WireGuard · Phobos" else "WireGuard"
         is Hysteria2Config -> "Hysteria2"
         is NaiveProxyConfig -> "NaiveProxy"
-        is MieruConfig -> "mieru"
         is SstpConfig -> "SSTP"
         is OpenConnectConfig -> "OpenConnect"
         // Deliberately exhaustive rather than `else -> null`: a protocol added
         // to ServerConfig should fail to compile here, not ship unlabelled.
     }
 
-private fun vlessLabel(security: ServerConfig.Security): String =
-    when (security) {
-        is ServerConfig.Security.Reality -> "VLESS · REALITY"
-        ServerConfig.Security.Tls -> "VLESS · TLS"
-        ServerConfig.Security.None -> "VLESS"
-    }
+private fun vlessLabel(config: VlessConfig): String =
+    listOfNotNull(
+        "VLESS",
+        "XHTTP".takeIf { config.xhttp != null },
+        when (config.security) {
+            is ServerConfig.Security.Reality -> "REALITY"
+            ServerConfig.Security.Tls -> "TLS"
+            ServerConfig.Security.None -> null
+        },
+    ).joinToString(" · ")
 
 /**
  * Two configs point at the same server when their credentials + host + port match.

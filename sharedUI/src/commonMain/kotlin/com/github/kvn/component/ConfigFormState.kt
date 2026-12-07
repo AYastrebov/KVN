@@ -8,19 +8,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.github.kvn.engine.HomeNetwork
 import com.github.kvn.engine.Hysteria2Config
-import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShadowsocksConfig
 import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.VlessConfig
+import com.github.kvn.engine.XhttpTransport
 import com.github.kvn.viewmodel.SavedConfig
 
 /** Strongest of the 2022 ciphers; a sensible default for a new entry. */
 private const val DEFAULT_SHADOWSOCKS_CIPHER = "2022-blake3-aes-256-gcm"
-
-private const val VISION_FLOW = "xtls-rprx-vision"
 
 /**
  * Mutable state behind [ConfigForm], seeded from an existing config when
@@ -45,7 +43,6 @@ internal class ConfigFormState(
     private val hysteria2 = config as? Hysteria2Config
     private val shadowsocks = config as? ShadowsocksConfig
     private val naive = config as? NaiveProxyConfig
-    private val mieru = config as? MieruConfig
     private val sstp = config as? SstpConfig
     private val openConnect = config as? OpenConnectConfig
     private val reality = vless?.security as? ServerConfig.Security.Reality
@@ -64,14 +61,27 @@ internal class ConfigFormState(
     )
     var realityPublicKey by mutableStateOf(reality?.publicKey.orEmpty())
     var realityShortId by mutableStateOf(reality?.shortId.orEmpty())
-    var vision by mutableStateOf(vless?.flow?.let { it == VISION_FLOW } ?: true)
+    var realityMldsa65 by mutableStateOf(reality?.mldsa65Verify.orEmpty())
+
+    // On for a new entry, but a saved one without it stays without it: the
+    // server refuses a client whose flow is not the one it has.
+    var vision by mutableStateOf(vless == null || vless.vision)
+
+    var vlessTransport by mutableStateOf(if (vless?.xhttp == null) VlessTransport.TCP else VlessTransport.XHTTP)
+    var xhttpPath by mutableStateOf(vless?.xhttp?.path.orEmpty())
+    var xhttpHost by mutableStateOf(vless?.xhttp?.host.orEmpty())
+    var xhttpMode by mutableStateOf(vless?.xhttp?.mode ?: XhttpTransport.Mode.AUTO)
+    var xhttpExtra by mutableStateOf(vless?.xhttp?.extra.orEmpty())
+    var vlessEncryption by mutableStateOf(vless?.encryption.orEmpty())
+    var alpn by mutableStateOf(vless?.alpn.orEmpty())
+    var finalMask by mutableStateOf(vless?.finalMask.orEmpty())
 
     var sni by mutableStateOf(vless?.sni ?: hysteria2?.sni ?: sstp?.sni ?: openConnect?.sni ?: "")
     var password by mutableStateOf(
-        hysteria2?.password ?: naive?.password ?: mieru?.password ?: sstp?.password ?: openConnect?.password ?: "",
+        hysteria2?.password ?: naive?.password ?: sstp?.password ?: openConnect?.password ?: "",
     )
     var username by mutableStateOf(
-        naive?.username ?: mieru?.username ?: sstp?.username ?: openConnect?.username ?: "",
+        naive?.username ?: sstp?.username ?: openConnect?.username ?: "",
     )
     var obfsPassword by mutableStateOf(hysteria2?.obfsPassword.orEmpty())
     var portHopping by mutableStateOf(hysteria2?.portHopping.orEmpty())
@@ -154,7 +164,16 @@ internal class ConfigFormState(
             vlessSecurity = vlessSecurity,
             realityPublicKey = realityPublicKey,
             realityShortId = realityShortId,
+            realityMldsa65 = realityMldsa65,
             vision = vision,
+            vlessTransport = vlessTransport,
+            xhttpPath = xhttpPath,
+            xhttpHost = xhttpHost,
+            xhttpMode = xhttpMode,
+            xhttpExtra = xhttpExtra,
+            vlessEncryption = vlessEncryption,
+            alpn = alpn,
+            finalMask = finalMask,
             sni = sni,
             password = password,
             obfsPassword = obfsPassword,

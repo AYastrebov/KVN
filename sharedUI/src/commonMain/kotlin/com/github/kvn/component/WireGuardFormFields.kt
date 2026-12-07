@@ -68,6 +68,7 @@ internal fun WireGuardFormInput.setAwgField(
         WgField.PHOBOS_MEDIA_PT -> copy(phobosMediaPt = value)
         WgField.PHOBOS_MEDIA_SSRC -> copy(phobosMediaSsrc = value)
         WgField.PHOBOS_MEDIA_CLOCK -> copy(phobosMediaClock = value)
+        WgField.OUTER_SERVER -> copy(outerServer = value)
         WgField.NAME,
         WgField.SERVER_ADDRESS,
         WgField.PORT,
@@ -113,6 +114,7 @@ internal fun WireGuardFormInput.awgField(field: WgField): String =
         WgField.PHOBOS_MEDIA_PT -> phobosMediaPt
         WgField.PHOBOS_MEDIA_SSRC -> phobosMediaSsrc
         WgField.PHOBOS_MEDIA_CLOCK -> phobosMediaClock
+        WgField.OUTER_SERVER -> outerServer
         WgField.NAME -> name
         WgField.SERVER_ADDRESS -> serverAddress
         WgField.PORT -> port

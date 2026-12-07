@@ -234,6 +234,20 @@ class ShoesConfigGeneratorTest {
     }
 
     @Test
+    fun `a blank SNI is written by omission`() {
+        // `sni=` in a share link. shoes refuses an empty name, and the config with it.
+        listOf(tlsConfig, realityConfig).forEach { cfg ->
+            val yaml = ShoesConfigGenerator.generate(cfg.copy(sni = ""), tunFd = 42)
+            assertFalse("sni_hostname" in yaml, yaml)
+        }
+        val hysteria2 = Hysteria2Config("pass", "203.0.113.10", 443, sni = "")
+        val naive = NaiveProxyConfig("user", "pass", "203.0.113.10", 443, sni = "")
+        listOf(hysteria2, naive).forEach { cfg ->
+            assertTrue("sni_hostname: \"203.0.113.10\"" in ShoesConfigGenerator.generate(cfg, tunFd = 42))
+        }
+    }
+
+    @Test
     fun `VLESS no-security YAML omits TLS layer`() {
         val yaml = ShoesConfigGenerator.generate(plainConfig, tunFd = 3)
         assertTrue("type: vless" in yaml)

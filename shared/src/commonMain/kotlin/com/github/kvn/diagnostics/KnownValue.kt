@@ -5,7 +5,6 @@ import com.github.kvn.engine.DEFAULT_DOH_PATH
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.HomeNetwork
 import com.github.kvn.engine.Hysteria2Config
-import com.github.kvn.engine.MieruConfig
 import com.github.kvn.engine.NaiveProxyConfig
 import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.ServerConfig
@@ -14,6 +13,7 @@ import com.github.kvn.engine.SstpConfig
 import com.github.kvn.engine.VlessConfig
 import com.github.kvn.engine.WireGuardConfig
 import com.github.kvn.engine.decodeCustomDnsOrNull
+import com.github.kvn.engine.outerServer
 import com.github.kvn.viewmodel.ConfigSnapshot
 import com.github.kvn.viewmodel.configOrNull
 
@@ -59,11 +59,10 @@ internal fun knownValues(saved: ConfigSnapshot): List<KnownValue> {
 private fun ServerConfig.secrets(): List<KnownValue> {
     val ofType =
         when (this) {
-            is VlessConfig -> listOf(Kind.UUID of uuid, Kind.SNI of sni)
+            is VlessConfig -> vlessSecrets()
             is Hysteria2Config -> listOf(Kind.SECRET of password, Kind.SECRET of obfsPassword, Kind.SNI of sni)
             is ShadowsocksConfig -> listOf(Kind.SECRET of password)
             is NaiveProxyConfig -> listOf(Kind.USER of username, Kind.SECRET of password, Kind.SNI of sni)
-            is MieruConfig -> listOf(Kind.USER of username, Kind.SECRET of password)
             is WireGuardConfig ->
                 listOf(privateKey, peerPublicKey, presharedKey, phobos?.key).map { Kind.SECRET of it } +
                     addresses(Kind.TUNNEL_ADDRESS, localAddresses)
@@ -90,8 +89,25 @@ private fun ServerConfig.secrets(): List<KnownValue> {
                 ) + certificatePins.map { Kind.SECRET of it } + homeNetwork.secrets()
         }
     val reality = security as? ServerConfig.Security.Reality
-    return (listOf(Kind.SERVER of host, Kind.SECRET of reality?.publicKey, Kind.SECRET of reality?.shortId) + ofType)
-        .filterNotNull()
+    val ofReality = listOf(reality?.publicKey, reality?.shortId, reality?.mldsa65Verify).map { Kind.SECRET of it }
+    val ofOuter = outerServer?.let { listOf(Kind.LINK of it.link) + it.config.secrets() }.orEmpty()
+    return (listOf(Kind.SERVER of host) + ofReality + ofType + ofOuter).filterNotNull()
+}
+
+/**
+ * The XHTTP path is often all that keeps a stranger out of the server, and a
+ * header can be a password. So can a mask's settings; the JSON around them is
+ * a secret as part of the link.
+ */
+private fun VlessConfig.vlessSecrets(): List<KnownValue?> {
+    val headers = xhttp?.options?.headers.orEmpty()
+    return listOf(
+        Kind.UUID of uuid,
+        Kind.SNI of sni,
+        Kind.SECRET of encryption,
+        Kind.PATH of xhttp?.path,
+        Kind.SNI of xhttp?.host,
+    ) + (headers.values + sudokuMasks.map { it.password }).map { Kind.SECRET of it }
 }
 
 /** The custom resolver: its address, its TLS name, and a path of its own, which can name an account. */

@@ -47,6 +47,28 @@ private val vlessReality =
             ),
     )
 
+private val vlessXhttp =
+    SavedFixture(
+        name = "VLESS XHTTP",
+        link =
+            "vless://8c1e3f2a-4d7b-6f4e-1b9a-4e5f2c3d6a7b@xhttp.example.net:443" +
+                "?type=xhttp&security=tls&path=%2Fhidden-path&host=front.example.org" +
+                "&encryption=mlkem768x25519plus.native.0rtt.c2VydmVyLWtleS1vZi10aGUtdmxlc3Mtc2VydmVy" +
+                "&extra=%7B%22headers%22%3A%7B%22X-Key%22%3A%22header-secret%22%7D%7D" +
+                "&fm=%7B%22tcp%22%3A%5B%7B%22type%22%3A%22sudoku%22%2C%22settings%22%3A%7B" +
+                "%22password%22%3A%22mask-secret%22%7D%7D%5D%7D#Front",
+        secrets =
+            listOf(
+                "8c1e3f2a-4d7b-6f4e-1b9a-4e5f2c3d6a7b",
+                "xhttp.example.net",
+                "/hidden-path",
+                "front.example.org",
+                "mlkem768x25519plus.native.0rtt.c2VydmVyLWtleS1vZi10aGUtdmxlc3Mtc2VydmVy",
+                "header-secret",
+                "mask-secret",
+            ),
+    )
+
 private val hysteria2 =
     SavedFixture(
         name = "Hysteria2",
@@ -106,13 +128,6 @@ private val naiveProxy =
         name = "NaiveProxy",
         link = "naive+https://naive-user:naive-Pa55@naive.example.com:443#naive",
         secrets = listOf("naive-user", "naive-Pa55", "naive.example.com"),
-    )
-
-private val mieru =
-    SavedFixture(
-        name = "mieru",
-        link = "mierus://baozi-user:manlianpenfen@mieru.example.com?profile=default&port=5000&protocol=TCP",
-        secrets = listOf("baozi-user", "manlianpenfen", "mieru.example.com"),
     )
 
 private val wireGuard =
@@ -201,7 +216,7 @@ private val openConnect =
             ),
     )
 
-/** One saved config of each of the ten config types. */
+/** One saved config of each config type, and of VLESS over XHTTP. */
 internal val tenConfigs: List<SavedFixture> =
     listOf(
         vlessReality,
@@ -209,11 +224,11 @@ internal val tenConfigs: List<SavedFixture> =
         amneziaWg,
         shadowsocks,
         naiveProxy,
-        mieru,
         wireGuard,
         wireGuardPhobos,
         sstp,
         openConnect,
+        vlessXhttp,
     )
 
 internal fun saved(

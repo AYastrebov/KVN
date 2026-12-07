@@ -29,7 +29,6 @@ import com.github.kvn.viewmodel.removedProtocolReason
 import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.address_hint
 import kvn.sharedui.generated.resources.cipher_hint
-import kvn.sharedui.generated.resources.mieru_username_supporting
 import kvn.sharedui.generated.resources.naive_username_supporting
 import kvn.sharedui.generated.resources.name_hint
 import kvn.sharedui.generated.resources.not_editable_body
@@ -42,17 +41,12 @@ import kvn.sharedui.generated.resources.port_hint
 import kvn.sharedui.generated.resources.port_hopping_hint
 import kvn.sharedui.generated.resources.port_hopping_supporting
 import kvn.sharedui.generated.resources.protocol_hint
-import kvn.sharedui.generated.resources.reality_pbk_hint
-import kvn.sharedui.generated.resources.reality_required
-import kvn.sharedui.generated.resources.reality_sid_hint
-import kvn.sharedui.generated.resources.security_hint
 import kvn.sharedui.generated.resources.sni_hint
 import kvn.sharedui.generated.resources.sni_supporting
 import kvn.sharedui.generated.resources.username_hint
 import kvn.sharedui.generated.resources.uuid_hint
 import kvn.sharedui.generated.resources.verify_cert_label
 import kvn.sharedui.generated.resources.verify_cert_supporting
-import kvn.sharedui.generated.resources.vision_label
 import org.jetbrains.compose.resources.stringResource
 import kotlin.uuid.Uuid
 
@@ -108,8 +102,7 @@ fun ConfigForm(
         )
         when (state.protocol) {
             FormProtocol.VLESS, FormProtocol.HYSTERIA2, FormProtocol.SHADOWSOCKS,
-            FormProtocol.NAIVEPROXY, FormProtocol.MIERU, FormProtocol.SSTP,
-            FormProtocol.OPENCONNECT,
+            FormProtocol.NAIVEPROXY, FormProtocol.SSTP, FormProtocol.OPENCONNECT,
             -> {
                 IdentityFields(state)
                 when (state.protocol) {
@@ -117,8 +110,6 @@ fun ConfigForm(
                     FormProtocol.SHADOWSOCKS -> ShadowsocksFields(state)
                     FormProtocol.NAIVEPROXY ->
                         UsernameField(state, stringResource(Res.string.naive_username_supporting))
-                    FormProtocol.MIERU ->
-                        UsernameField(state, stringResource(Res.string.mieru_username_supporting))
                     FormProtocol.SSTP -> SstpFields(state)
                     FormProtocol.OPENCONNECT -> OpenConnectFields(state)
                     else -> VlessFields(state)
@@ -184,8 +175,7 @@ private fun RowScope.CredentialField(state: ConfigFormState) {
                 label = stringResource(Res.string.uuid_hint),
                 modifier = fieldModifier,
             )
-        FormProtocol.HYSTERIA2, FormProtocol.NAIVEPROXY, FormProtocol.MIERU, FormProtocol.SSTP,
-        FormProtocol.OPENCONNECT,
+        FormProtocol.HYSTERIA2, FormProtocol.NAIVEPROXY, FormProtocol.SSTP, FormProtocol.OPENCONNECT,
         ->
             FormField(
                 value = state.password,
@@ -210,43 +200,6 @@ private fun RowScope.CredentialField(state: ConfigFormState) {
                 secret = true,
             )
         FormProtocol.WIREGUARD, FormProtocol.AMNEZIAWG -> error("tunnel protocols use WireGuardFields")
-    }
-}
-
-@Composable
-private fun VlessFields(state: ConfigFormState) {
-    LabelledDropdown(
-        label = stringResource(Res.string.security_hint),
-        value = state.vlessSecurity.label,
-        options = VlessSecurity.entries.map { it to it.label },
-        onSelect = { state.vlessSecurity = it },
-    )
-
-    if (state.vlessSecurity == VlessSecurity.REALITY) {
-        val required = stringResource(Res.string.reality_required)
-        FormField(
-            value = state.realityPublicKey,
-            onValueChange = { state.realityPublicKey = it },
-            label = stringResource(Res.string.reality_pbk_hint),
-            modifier = Modifier.fillMaxWidth(),
-            supporting = required,
-        )
-        FormField(
-            value = state.realityShortId,
-            onValueChange = { state.realityShortId = it },
-            label = stringResource(Res.string.reality_sid_hint),
-            modifier = Modifier.fillMaxWidth(),
-            supporting = required,
-        )
-    }
-
-    if (state.vlessSecurity != VlessSecurity.NONE) {
-        SniField(state)
-        FormSwitchRow(
-            label = stringResource(Res.string.vision_label),
-            checked = state.vision,
-            onCheckedChange = { state.vision = it },
-        )
     }
 }
 
@@ -289,13 +242,9 @@ private fun ShadowsocksFields(state: ConfigFormState) {
 }
 
 /**
- * The one protocol-specific field NaiveProxy and mieru have: the username.
- *
- * The supporting text differs — NaiveProxy names HTTP Basic Auth so the user
- * knows which credential pair their provider means; mieru carries the
- * clock-skew warning, its signature support question (the key derives from
- * password, username and the clock rounded to two minutes, so skew presents
- * as "unreachable").
+ * The username, with [supporting] text saying which account it is: NaiveProxy's
+ * names HTTP Basic Auth, so the user knows which credential pair their provider
+ * means.
  */
 @Composable
 internal fun UsernameField(

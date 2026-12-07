@@ -105,8 +105,8 @@ accepted the app's connection and sent the v6 destination to the server,
 which could not reach it and closed the stream. The app saw an open
 connection close, not a failed connect, so Happy Eyeballs never fell back.
 
-The engine cannot turn this into a refused connect: VLESS, Shadowsocks and
-mieru have no "destination reached" reply (Xray answers with its first
+The engine cannot turn this into a refused connect: VLESS and
+Shadowsocks have no "destination reached" reply (Xray answers with its first
 downlink bytes), and an HTTP or TLS client speaks first, so holding the
 app's handshake until the server answers would deadlock. Only Hysteria2 and
 NaiveProxy report a connect result.
