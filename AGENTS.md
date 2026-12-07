@@ -72,7 +72,7 @@ app or the extension.
   `diagnostics`, `latency` and `net` packages that moved there from
   `sharedUI` on 2026-10-24; `com.github.kvn` in `sharedUI`. JVM target 17 everywhere, `desktopApp` included — its bytecode target is
   deliberately independent of the JetBrains Runtime 21 it runs on and ships. Android min SDK 26 (why:
-  `docs/shoes-upstream-issues.md` §10), compile 37, target 36.
+  `docs/shoes-upstream-issues.md` §10), compile 37.1, target 36.
 - `shared` holds models, YAML generation and platform-free session logic —
   no engine *integration*: JNI, gRPC, the Network Extension and every OS API
   stay in the apps. See `docs/superpowers/specs/2026-10-24-shared-core-design.md`.
