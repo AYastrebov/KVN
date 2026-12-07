@@ -204,8 +204,8 @@ code, so a different one installs beside the old KVN rather than over it.
 Versions live in `gradle/libs.versions.toml` and nowhere else; ask before
 adding a dependency. What follows is only what the catalog cannot record.
 
-- **Kotlin** is pinned to a prerelease deliberately. The Compose compiler
-  plugin ships from the same Kotlin release, so it moves in step.
+- **Kotlin:** the Compose compiler plugin ships from the same Kotlin release,
+  so it moves in step.
 - **Gradle:** the wrapper pins `distributionSha256Sum`, so a version bump
   needs the published checksum passed to the `wrapper` task
   (`--gradle-distribution-sha256-sum`); without it the task refuses rather

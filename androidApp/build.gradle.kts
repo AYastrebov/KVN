@@ -82,7 +82,9 @@ val releaseSigning: ReleaseSigning? =
 
 android {
     namespace = "com.github.kvn.androidApp"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         // libshoes.so links bionic's mallopt, which exists from API 26 on; below

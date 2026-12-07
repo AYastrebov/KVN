@@ -51,6 +51,7 @@ class SniStatusIndicatorTest {
     @BeforeTest
     fun startHostAndItem() {
         PrivateBus.assumeAvailable()
+        registerComposeGraphics()
         bus = PrivateBus.start()
         host = SessionBus.forAddress(bus.address)
         host.connection.requestBusName(WATCHER_NAME)
