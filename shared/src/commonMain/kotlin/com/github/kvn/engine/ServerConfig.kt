@@ -274,7 +274,7 @@ data class AmneziaWgConfig(
     // message with a fixed size stops having one. It must match the server —
     // a receiver only tolerates bytes past the end of a handshake message when
     // it is on. A mismatch presents as a server that does not answer: shoes
-    // before 0.10.1 tried the other setting after 15 seconds, and no longer does.
+    // before 0.10.2 tried the other setting after 15 seconds, and no longer does.
     //
     // [disableCookies] withholds this peer's cookie replies. It changes only
     // what we send, so the two ends need not agree.
