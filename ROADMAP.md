@@ -150,7 +150,7 @@ store distribution, certificate pinning and Simplified Chinese.
 - [x] Multi-protocol server profile models (all 7 protocols as `ServerConfig` sealed interface)
 - [x] Share link parsers: `vless://`, `hy2://` (incl. the multi-port authority for port hopping), `ss://`, `naive+https://`, KVN's own `sstp://` and `openconnect://`, WireGuard/AmneziaWG INI `[Interface]`/`[Peer]`
 - [x] Amnezia `vpn://` keys for AmneziaWG and WireGuard servers (Qt-compressed JSON; subscription keys refused)
-- [x] Dropped VMess and Trojan as structurally unviable (2026 review), and mieru with shoes 0.10.1; saved links report the reason
+- [x] Dropped VMess and Trojan as structurally unviable (2026 review), and mieru with shoes 0.10.2; saved links report the reason
 - [x] `VpnState` sealed class with `Connected(uploadBytes, downloadBytes)`, sticky `Error(reason, cause)`
 - [x] TLS / REALITY / None security layers
 - [x] DNS provider selection (Cloudflare/Google/Quad9 DoH) — shoes resolves proxy hostnames via encrypted DNS
@@ -356,8 +356,8 @@ daemon that owns a real tunnel device instead.
 **Goal:** Split tunneling, additional transports, stability.
 
 ### Transports
-- [x] XHTTP, with VLESS encryption, ML-DSA-65 and Sudoku masks (needs shoes 0.10.1)
-- [x] WireGuard and AmneziaWG through a VLESS or Hysteria2 server (needs shoes 0.10.1)
+- [x] XHTTP, with VLESS encryption, ML-DSA-65 and Sudoku masks (needs shoes 0.10.2)
+- [x] WireGuard and AmneziaWG through a VLESS or Hysteria2 server (needs shoes 0.10.2)
 - [ ] WebSocket (`ws`) — path, host, headers
 - [ ] gRPC — serviceName
 

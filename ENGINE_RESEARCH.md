@@ -12,7 +12,7 @@ Research into proxy engines and open-source client architectures. Updated August
 
 ## Engine Decision: shoes (Rust) — Final
 
-**Fork:** [github.com/AYastrebov/shoes](https://github.com/AYastrebov/shoes), branch `kvn` — the default branch, and since 0.10.1 where every release KVN pins is cut. Up to 0.9.5 they came from `mobile`, which the notes below describe.
+**Fork:** [github.com/AYastrebov/shoes](https://github.com/AYastrebov/shoes), branch `kvn` — the default branch, and since 0.10.2 where every release KVN pins is cut. Up to 0.9.5 they came from `mobile`, which the notes below describe.
 **Upstream:** [github.com/cfal/shoes](https://github.com/cfal/shoes)
 
 **Why shoes:**
@@ -41,7 +41,7 @@ Research into proxy engines and open-source client architectures. Updated August
 | VMess | ✅ | ✅ | dropped | Superseded by VLESS; removed 2026 |
 | Trojan | ✅ | ✅ | dropped | TLS-in-TLS detectable; removed 2026 |
 | TUIC v5 | ✅ | ✅ | — | QUIC-native; client landed in shoes 0.2.x |
-| mieru | — | ❌ | dropped | Landed in shoes 0.2.12; gone in 0.10.1 |
+| mieru | — | ❌ | dropped | Landed in shoes 0.2.12; gone in 0.10.2 |
 | SSTP | ✅ | ❌ | ✅ | Client only, PPP over HTTPS, IPv4; landed in shoes 0.9.1 |
 | OpenConnect | ✅ | ❌ | ✅ | Client only, AnyConnect CSTP over TLS (no DTLS); landed in shoes 0.9.3 |
 | AnyTLS | ✅ | ✅ | — | Watch, do not build: client support is sing-box-only so far |
