@@ -12,7 +12,7 @@ private const val MIERU_REMOVED =
  * VMess and Trojan were dropped as structurally unviable rather than merely
  * unfashionable: Trojan is identifiable from handshake-phase packet sizes alone
  * (TLS-in-TLS), and VLESS supersedes VMess with no case left where VMess is
- * preferable. mieru left with the engine's own client for it, in shoes 0.10.1;
+ * preferable. mieru left with the engine's own client for it, in shoes 0.10.2;
  * `mierus://` is its readable link and `mieru://` its encoded one.
  */
 private val REMOVED_SCHEMES =

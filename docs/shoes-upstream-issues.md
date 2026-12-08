@@ -2,8 +2,8 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
-Each section carries its own status note; **KVN pins shoes 0.10.1** as of
-2026-12-07, and only §8 to §10 and §12 to §14 have been measured against a
+Each section carries its own status note; **KVN pins shoes 0.10.2** as of
+2026-12-08, and only §8 to §10 and §12 to §14 have been measured against a
 recent release (0.8.2, 0.8.3, 0.9.0, 0.9.2, and §12 again on 0.9.3).
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
@@ -22,8 +22,9 @@ client on a Pixel 10 over WiFi.
 
 ## 15. A VLESS UUID must be version 4
 
-> **Open.** Found 2026-12-07 on the `kvn` branch, at 0.10.1. A regression for KVN:
-> 0.9.5 took any.
+> **Fixed in shoes 0.10.2** for VLESS clients (`src/kvn/user_id.rs`), and run against
+> Xray 26.11.9 with a version 7 UUID and with a name. Found 2026-12-07 on the `kvn`
+> branch, at 0.10.1, which was never published.
 
 **Severity: high** for whoever has such a UUID: `parse_uuid` (`src/uuid_util.rs`)
 checks the version and variant bits, so the whole config is refused. Xray and
@@ -37,7 +38,7 @@ repeats the id, which is a credential.
 
 ## 14. Android: the AAR's consumer rules keep nothing, so R8 strips the callbacks
 
-> **Fixed in shoes 0.10.1**, whose consumer rules are the wanted one. Found
+> **Fixed in shoes 0.10.2**, whose consumer rules are the wanted one. Found
 > 2026-10-31 in trial R8 builds of KVN against the 0.9.0 AAR; the 0.9.2 AAR ships the same `proguard.txt`. KVN carries the rule in its own
 > `androidApp/proguard-rules.pro` since 2026-11-01, so other hosts are the
 > ones still exposed.
@@ -65,7 +66,7 @@ the AAR, and drop the comment:
 
 ## 13. A blocked TCP connection is accepted, then closed
 
-> **Fixed in shoes 0.9.3, and again in 0.10.1.** The `kvn` branch did not have the
+> **Fixed in shoes 0.9.3, and again in 0.10.2.** The `kvn` branch did not have the
 > fix at first; `src/kvn/refusal.rs` there is the new one, with a test that sends
 > SYNs through a TUN server. The rest of this note is about 0.9.3.
 >
@@ -161,7 +162,7 @@ the name through a system resolver that points into the tunnel.
 
 ## 10. Android: `libshoes.so` doesn't load below API 26
 
-> **Fixed in shoes 0.10.1**, which does not call `mallopt`; not run below API 26.
+> **Fixed in shoes 0.10.2**, which does not call `mallopt`; not run below API 26.
 > Found 2026-10-28 on an API 24 emulator with shoes 0.8.3. KVN raised `minSdk` to
 > 26 instead of waiting for a fix.
 

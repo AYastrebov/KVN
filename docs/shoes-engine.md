@@ -1,7 +1,7 @@
 # The shoes engine
 
 KVN's VPN engine is shoes (Rust), released from `github.com/AYastrebov/shoes`.
-Since 0.10.1 the releases come from its `kvn` branch, which is upstream
+Since 0.10.2 the releases come from its `kvn` branch, which is upstream
 `cfal/shoes` plus KVN's protocols and platform layers, kept by rebasing
 (`kvn/README.md` there); up to 0.9.5 they came from `mobile`, a hard fork.
 The pinned release is the `shoes` entry in `gradle/libs.versions.toml`.
@@ -63,19 +63,19 @@ YAML *accepted*:
 - Supported protocols are VLESS(+REALITY), Hysteria2, AmneziaWG 2.0/3.0/3.1, Shadowsocks 2022,
   NaiveProxy, plain WireGuard (behind a Phobos obfuscator since shoes 0.9.4), SSTP (shoes 0.9.1) and OpenConnect (shoes 0.9.3). VMess and Trojan were removed as structurally unviable
   (VLESS supersedes VMess; Trojan is TLS-in-TLS detectable), and Shadowsocks accepts only
-  `2022-blake3-*` ciphers. mieru was removed with shoes 0.10.1, which has no client for it.
+  `2022-blake3-*` ciphers. mieru was removed with shoes 0.10.2, which has no client for it.
   Do not reintroduce them without revisiting that decision.
 - Hysteria2 is QUIC-native: its TLS options go in a `quic_settings:` block beside
   `protocol:`, never in a wrapping TLS layer, and shoes rejects `transport:`/`tcp_settings:`
   for it. Port hopping is modelled: a `hysteria2://` authority may carry the multi-port
   form (`host:20000-50000`, `host:1234,5000-6000`), which becomes a `hopping:` block
   beside `password:`. KVN accepts it only with a literal IP in `address`, as shoes did
-  before 0.10.1 — Android
+  before 0.10.2 — Android
   resolves before generating the config, iOS does not and rejects such a config up front.
   No interval is written: the authority carries none, so shoes' default (30 s, floor 5 s)
   stands. There is still no Brutal congestion control.
 - AmneziaWG 3.1's `random_trailers` must match the server; one-sided, the handshake
-  fails in the direction that grew. shoes before 0.10.1 tried the other setting after
+  fails in the direction that grew. shoes before 0.10.2 tried the other setting after
   15 s; it no longer does, so a mismatch is an outage. `disable_cookies` only changes
   what this peer sends, so the two ends need not agree. Both default to off and are
   written by omission.
@@ -254,8 +254,8 @@ YAML *accepted*:
   0.9.4's, `daemon.proto` matches the tag, and every config KVN generates
   (12 server types × 7 DNS choices × IPv6 carried or dropped, 168 in all)
   passes the released `shoes check`.
-- **shoes 0.10.1 is the first release from the `kvn` branch**, and the config is
-  upstream's. (0.10.0 was tagged and never published.) What the generator writes differently since then:
+- **shoes 0.10.2 is the first release from the `kvn` branch**, and the config is
+  upstream's. (0.10.0 and 0.10.1 were tagged and never published.) What the generator writes differently since then:
   - WireGuard: `public_key`, `pre_shared_key` and `addresses` for `peer_public_key`,
     `preshared_key` and `local_addresses`. `addresses` and `allowed_ips` are lists even
     with one entry, and `addresses` takes one address per family.
@@ -270,15 +270,11 @@ YAML *accepted*:
   server shapes, 9 DNS choices and IPv6 carried or dropped pass the branch's own check
   (`shoes::kvn::desktop::validate`).
 
-  What 0.10.1 does not do that 0.9.5 did:
+  What 0.10.2 does not do that 0.9.5 did:
   - It does not complete a short certificate chain, so a Keenetic's OpenConnect server
-    needs a pin again (the OpenConnect note above), and does not refuse the eMudhra
-    intermediates.
+    needs a pin again (the OpenConnect note above).
   - No TUN segmentation offload on Linux, and no connection count in the stats.
   - The native library is larger: 18.6 MB for arm64-v8a, from 10.2 MB.
-
-  - A VLESS UUID of any version but 4 is refused, and the config with it. Xray, sing-box
-    and 0.9.5 take any. Open (`docs/shoes-upstream-issues.md` §15).
 
   What KVN uses that 0.9.5 does not have, so a config with any of it fails there:
   - **XHTTP** (`type: xhttp`, between the security layer and `vless`). HTTP/3 is chosen
@@ -310,7 +306,7 @@ YAML *accepted*:
 - shoes 0.2.14 reports runtime counters as JSON via `shoes_get_stats()` /
   `ShoesNative.getStats()`, freed with `shoes_free_string`. The one figure the traffic
   callback does not already deliver is a live connection count; the per-outbound entries
-  shadow the totals while KVN generates one outbound per tunnel. shoes 0.10.1 reports
+  shadow the totals while KVN generates one outbound per tunnel. shoes 0.10.2 reports
   neither: only the byte totals. A null return is not a
   verdict on the build — a library without `control-stats` returns null always, but so
   does a momentary allocation failure, so poll rather than latch. Unknown keys must be
