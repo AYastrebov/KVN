@@ -119,6 +119,8 @@ internal fun FormField(
     secret: Boolean = false,
     /** The value is one the protocol refuses; [supporting] should say what it takes. */
     isError: Boolean = false,
+    /** A button at the end of the field; a [secret] field has its own. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     // Plain remember, not rememberSaveable: a revealed secret should not
     // survive the field leaving the screen, and must never be persisted.
@@ -133,7 +135,7 @@ internal fun FormField(
             if (secret) {
                 { RevealToggle(label = label, revealed = revealed, onToggle = { revealed = !revealed }) }
             } else {
-                null
+                trailing
             },
         isError = isError,
         singleLine = true,

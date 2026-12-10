@@ -116,8 +116,8 @@ internal data class FormInput(
     val ocPath: String = "",
     /** SSTP, OpenConnect: whether the home network is reached through this server. */
     val homeNetworkOn: Boolean = false,
-    /** SSTP, OpenConnect: the home subnet as typed; written only while [homeNetworkOn]. */
-    val homeNetwork: String = "",
+    /** SSTP, OpenConnect: the home subnets as typed, one per field; written only while [homeNetworkOn]. */
+    val homeNetworks: List<String> = listOf(""),
 )
 
 /**

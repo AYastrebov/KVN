@@ -183,7 +183,7 @@ private val sstp =
         name = "SSTP",
         link =
             "sstp://CORP%5Calice:sstp-Pa55@sstp.example.org:443" +
-                "?sni=tls.example.org&pin=$PIN_A&camouflage=kn-Camo-Secret&home=192.168.50.0/24#sstp",
+                "?sni=tls.example.org&pin=$PIN_A&camouflage=kn-Camo-Secret&home=192.168.50.0/24,10.77.0.0/16#sstp",
         secrets =
             listOf(
                 "CORP\\alice",
@@ -193,6 +193,7 @@ private val sstp =
                 PIN_A,
                 "kn-Camo-Secret",
                 "192.168.50.0",
+                "10.77.0.0",
             ),
     )
 

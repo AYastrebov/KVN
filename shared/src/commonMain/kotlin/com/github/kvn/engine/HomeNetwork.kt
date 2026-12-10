@@ -1,10 +1,11 @@
 package com.github.kvn.engine
 
 /**
- * The user's home network on an SSTP or OpenConnect server: one IPv4 subnet
- * the generated config carves out of its private-range block list
- * ([carveOut]), so the router and the devices behind it are reached through
- * the tunnel. Every other private address stays blocked.
+ * A home network on an SSTP or OpenConnect server: an IPv4 subnet the
+ * generated config carves out of its private-range block list ([carveOut]),
+ * so the router and the devices behind it are reached through the tunnel.
+ * Every other private address stays blocked. A server holds up to [MAX],
+ * none overlapping another ([parseList]).
  *
  * The value is the one rule the form, the link parser and the generator
  * share: an IPv4 CIDR entirely inside `10.0.0.0/8`, `172.16.0.0/12` or
@@ -40,6 +41,9 @@ class HomeNetwork private constructor(
             }
         }
 
+    /** Whether the two share any address. */
+    fun overlaps(other: HomeNetwork): Boolean = cidr.overlaps(other.cidr)
+
     override fun equals(other: Any?): Boolean = other is HomeNetwork && other.cidr == cidr
 
     override fun hashCode(): Int = cidr.hashCode()
@@ -49,6 +53,13 @@ class HomeNetwork private constructor(
     companion object {
         /** What the form offers when the switch is turned on. */
         const val DEFAULT: String = "192.168.1.0/24"
+
+        /**
+         * The most home networks one server holds. Each one adds up to a
+         * dozen entries to the block list; a handful covers a home and an
+         * office or two.
+         */
+        const val MAX: Int = 4
 
         private const val WIDEST_PREFIX = 16
 
@@ -78,6 +89,30 @@ class HomeNetwork private constructor(
         }
 
         fun parseOrNull(text: String): HomeNetwork? = if (refusalOf(text) == null) parse(text) else null
+
+        /**
+         * The home networks [text] lists, separated by commas, as `home=`
+         * carries them: each one checked as [parse] does, then the list as
+         * [listRefusalOf] does. Blank is none.
+         */
+        fun parseList(text: String): List<HomeNetwork> {
+            val networks =
+                text
+                    .split(',')
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .map(::parse)
+            listRefusalOf(networks)?.let { throw IllegalArgumentException(it.message) }
+            return networks
+        }
+
+        /** Which rule [networks] break together, or null: more than [MAX], or two that overlap. */
+        fun listRefusalOf(networks: List<HomeNetwork>): Refusal? =
+            when {
+                networks.size > MAX -> Refusal.TOO_MANY
+                networks.indices.any { i -> networks.take(i).any(networks[i]::overlaps) } -> Refusal.OVERLAP
+                else -> null
+            }
     }
 
     /** The rule a typed value breaks, with the English message links and logs carry. */
@@ -88,8 +123,19 @@ class HomeNetwork private constructor(
         NOT_PRIVATE("Home network must lie inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16"),
         TOO_WIDE("Home network must be no wider than /16"),
         TUNNEL_OVERLAP("Home network must not overlap 10.0.0.0/24, the tunnel's own addresses"),
+        OVERLAP("Home networks must not overlap each other"),
+        TOO_MANY("A server can have at most 4 home networks"),
     }
 }
+
+/**
+ * [cidrs] with every one of these networks carved out, as
+ * [HomeNetwork.carveOut] does one. They must not overlap; then each lies
+ * whole inside one CIDR left by those before it, and the order does not
+ * change what is covered.
+ */
+fun List<HomeNetwork>.carveOut(cidrs: List<String>): List<String> =
+    fold(cidrs) { left, network -> network.carveOut(left) }
 
 /**
  * An IPv4 CIDR with its host bits cleared. Internal arithmetic for

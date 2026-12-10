@@ -1,6 +1,8 @@
 # Home network access — design
 
-2026-11-03. Status: draft for review.
+2026-11-03. Status: draft for review. Amended 2026-12-10: a server holds up
+to four subnets, none overlapping another, carried comma-separated in
+`home=`; each is carved out of the block list as the one subnet below is.
 
 ## Why
 
@@ -40,7 +42,7 @@ not one address.
 - WireGuard and AmneziaWG (dropped 2026-11-03 for simplicity; they would need
   storage outside the link and a check against `AllowedIPs`). Also every
   proxy protocol. None of them shows the setting.
-- More than one subnet, IPv6 home networks, and home DNS names
+- IPv6 home networks, and home DNS names
   (`my.keenetic.net`, a NAS's `.local` name). Addresses only.
 - Deriving the subnet from anything, such as routes an OpenConnect server
   pushes. One field, typed by the user.

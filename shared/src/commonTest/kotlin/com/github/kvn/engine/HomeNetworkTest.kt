@@ -157,4 +157,80 @@ class HomeNetworkTest {
         }
         assertNull(HomeNetwork.refusalOf("192.168.2.0/24"))
     }
+
+    @Test
+    fun aListIsReadOffCommasAndBlankIsNone() {
+        assertEquals(
+            listOf("192.168.1.0/24", "10.9.0.0/16"),
+            HomeNetwork.parseList(" 192.168.1.7/24 , 10.9.0.0/16 ").map(HomeNetwork::toString),
+        )
+        assertEquals(emptyList(), HomeNetwork.parseList(""))
+        assertEquals(emptyList(), HomeNetwork.parseList(" , "))
+        assertEquals(listOf("172.20.5.0/24"), HomeNetwork.parseList("172.20.5.0/24").map(HomeNetwork::toString))
+    }
+
+    @Test
+    fun aListOfMoreThanTheMostIsRefused() {
+        val four = (1..HomeNetwork.MAX).joinToString(",") { "192.168.$it.0/24" }
+        assertEquals(HomeNetwork.MAX, HomeNetwork.parseList(four).size)
+        val error = assertFailsWith<IllegalArgumentException> { HomeNetwork.parseList("$four,192.168.99.0/24") }
+        assertEquals(HomeNetwork.Refusal.TOO_MANY.message, error.message)
+    }
+
+    @Test
+    fun overlappingNetworksAreRefusedWhicheverComesFirst() {
+        listOf(
+            "192.168.0.0/16,192.168.1.0/24",
+            "192.168.1.0/24,192.168.0.0/16",
+            "10.9.0.0/16,192.168.1.0/24,10.9.200.0/24",
+            "192.168.1.0/24,192.168.1.77/24",
+            "192.168.1.5,192.168.1.0/24",
+        ).forEach { text ->
+            val error = assertFailsWith<IllegalArgumentException>(text) { HomeNetwork.parseList(text) }
+            assertEquals(HomeNetwork.Refusal.OVERLAP.message, error.message, text)
+        }
+    }
+
+    @Test
+    fun anEntryOfAListIsRefusedAsAloneWouldBe() {
+        val error = assertFailsWith<IllegalArgumentException> { HomeNetwork.parseList("192.168.1.0/24,8.8.8.0/24") }
+        assertEquals(HomeNetwork.Refusal.NOT_PRIVATE.message, error.message)
+    }
+
+    /**
+     * Several networks carved out of the whole private block list, in either
+     * order: what is left covers every sampled private address but theirs,
+     * with no two entries overlapping. Two of them share 192.168.0.0/16.
+     */
+    @Test
+    fun carvingOutSeveralCoversEverythingElseInEitherOrder() {
+        val blockList = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        val homes = HomeNetwork.parseList("192.168.1.0/24,192.168.200.0/22,172.20.5.0/24,10.9.0.0/16")
+        listOf(homes, homes.reversed()).forEach { order ->
+            val result = order.carveOut(blockList).map(Cidr::parse)
+            result.forEachIndexed { i, a ->
+                result.drop(i + 1).forEach { b -> assertFalse(a.overlaps(b), "$a overlaps $b") }
+            }
+            val ranges = blockList.map(Cidr::parse)
+            val samples =
+                ranges.flatMap { range ->
+                    (0 until minOf(range.size / 256, 4096L)).flatMap { block ->
+                        val base = range.network + block * 256
+                        listOf(base, base + 255)
+                    }
+                } + homes.flatMap { listOf(it.network - 1, it.network, it.network + it.size - 1, it.network + it.size) }
+            samples.filter { address -> ranges.any { it.contains(address) } }.forEach { address ->
+                val inHome = homes.any { address >= it.network && address < it.network + it.size }
+                val covered = result.any { it.contains(address) }
+                assertTrue(covered != inHome, "${Cidr.format(address)} covered=$covered inHome=$inHome")
+            }
+        }
+        assertEquals(homes.carveOut(blockList).sorted(), homes.reversed().carveOut(blockList).sorted())
+    }
+
+    @Test
+    fun noNetworksLeaveTheListAsItIs() {
+        val blockList = listOf("10.0.0.0/8", "fc00::/7", "192.168.0.0/16")
+        assertEquals(blockList, emptyList<HomeNetwork>().carveOut(blockList))
+    }
 }

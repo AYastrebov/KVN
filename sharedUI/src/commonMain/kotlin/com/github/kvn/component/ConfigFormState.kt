@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import com.github.kvn.engine.HomeNetwork
 import com.github.kvn.engine.Hysteria2Config
 import com.github.kvn.engine.NaiveProxyConfig
@@ -96,18 +98,38 @@ internal class ConfigFormState(
     // The default path shows as blank: a field that reads "/" invites an edit.
     var ocPath by mutableStateOf(openConnect?.path?.takeUnless { it == OpenConnectConfig.DEFAULT_PATH }.orEmpty())
 
-    private val savedHomeNetwork = sstp?.homeNetwork ?: openConnect?.homeNetwork
-    var homeNetworkOn by mutableStateOf(savedHomeNetwork != null)
-    var homeNetwork by mutableStateOf(savedHomeNetwork?.toString().orEmpty())
+    private val savedHomeNetworks = sstp?.homeNetworks ?: openConnect?.homeNetworks.orEmpty()
+    var homeNetworkOn by mutableStateOf(savedHomeNetworks.isNotEmpty())
+
+    /** One field per home subnet: at least one, at most [HomeNetwork.MAX]. */
+    val homeNetworks: SnapshotStateList<String> =
+        savedHomeNetworks.map(HomeNetwork::toString).ifEmpty { listOf("") }.toMutableStateList()
 
     /**
      * The home network switch. Turning it on with nothing typed offers
-     * [HomeNetwork.DEFAULT]; a typed value is kept, and turning it off keeps
-     * it in the field without saving it, so the switch can be flipped back.
+     * [HomeNetwork.DEFAULT]; typed values are kept, and turning it off keeps
+     * them in their fields without saving them, so the switch can be flipped
+     * back.
      */
     fun switchHomeNetwork(on: Boolean) {
-        if (on && homeNetwork.isBlank()) homeNetwork = HomeNetwork.DEFAULT
+        if (on && homeNetworks.all(String::isBlank)) {
+            homeNetworks.clear()
+            homeNetworks += HomeNetwork.DEFAULT
+        }
         homeNetworkOn = on
+    }
+
+    /** Whether another subnet field may be added. */
+    val canAddHomeNetwork: Boolean get() = homeNetworks.size < HomeNetwork.MAX
+
+    /** An empty field for one more subnet, up to [HomeNetwork.MAX]. */
+    fun addHomeNetwork() {
+        if (canAddHomeNetwork) homeNetworks += ""
+    }
+
+    /** Removes the subnet at [index]; the last field stays, as the switch turns the setting off. */
+    fun removeHomeNetwork(index: Int) {
+        if (homeNetworks.size > 1) homeNetworks.removeAt(index)
     }
 
     var ssMethod by mutableStateOf(shadowsocks?.method ?: DEFAULT_SHADOWSOCKS_CIPHER)
@@ -186,7 +208,7 @@ internal class ConfigFormState(
             ocGroup = ocGroup,
             ocPath = ocPath,
             homeNetworkOn = homeNetworkOn,
-            homeNetwork = homeNetwork,
+            homeNetworks = homeNetworks.toList(),
             ssMethod = ssMethod,
             ssPassword = ssPassword,
         )
