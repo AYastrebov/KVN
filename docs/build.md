@@ -42,8 +42,8 @@ shoesBinary {
 }
 ```
 
-Building shoes from source is done in the shoes repo itself — KVN no longer
-carries the Rust/NDK/cbindgen toolchain plumbing.
+To build shoes from source instead of waiting for a release, see
+[Building shoes from source](#building-shoes-from-source).
 
 ## Where the shoes artifacts come from
 
@@ -97,6 +97,49 @@ does not treat the staging as an input of its jpackage tasks, so the image
 stayed up to date (fixed in `AppResourcesInput.kt`, and now caught here if
 it ever comes back). The app's `BundledDaemon.VERSION` is generated from the
 same pin, so the app knows which release it carries.
+
+## Building shoes from source
+
+A release comes from CI, which takes a while and can sit waiting for a macOS
+runner. With
+
+```properties
+# local.properties (or -P on the command line)
+kvn.shoes.build=true
+kvn.shoes.source=/path/to/shoes          # optional: a checkout of the kvn branch
+kvn.shoes.toolchain=1.99.1               # optional: RUSTUP_TOOLCHAIN, where stable is too old
+```
+
+the build makes the shoes assets itself, for the platform it is building:
+`buildShoesAndroid` before an APK, `buildShoesDaemon` before the desktop app.
+Each runs the `kvn/scripts/build-*.sh` that CI runs for the release, so it
+makes the same `shoes-release.aar` or `shoesd-<os>-<arch>.tar.gz`, and
+`downloadShoesAndroid` and `downloadShoesDaemon` install it where they would
+have installed the download. Nothing else changes.
+
+- **What is built:** the checkout `kvn.shoes.source` names, as it is, or
+  without it the tag `kvn-<version>` of the pinned release, cloned once into
+  `~/.gradle/caches/kvn-shoes-source/`. A checkout is built again when one of
+  its source files changes; cargo then compiles only what did.
+- **The daemon's version:** one built from the pinned tag reports the pinned
+  version and passes the packaging checks. One built from a checkout reports
+  `0.0.0`, so the checks warn instead, as with `kvn.shoes.localDaemon`, and the
+  app does not offer a daemon update.
+- **What it needs:** what the scripts say at their top. Android: rustup,
+  cargo-ndk, the SDK (`sdk.dir`) and an NDK. The daemon: protoc. The build
+  adds `~/.cargo/bin`, Homebrew's keg-only rustup and Homebrew's `bin` to
+  `PATH`, since a daemon started by an IDE has none of them. It runs the
+  AAR's Gradle build with KVN's own `gradlew`.
+- **iOS** stays Xcode's, and none of this reaches it. By hand: run
+  `kvn/scripts/build-apple.sh` in the checkout, start Xcode with
+  `SHOES_LOCAL_XCFRAMEWORK=1` in its environment (so `Package.swift` takes
+  `kvn/output/apple/Shoes.xcframework` instead of the release's), and drag
+  the checkout into the project navigator: a local package overrides the
+  remote one of the same name, so its directory must be named `shoes`. Do
+  not commit what that changes in the project. Not yet tried end to end.
+
+Building turns the downloads off for the platforms it covers; remove the
+setting to go back to the release.
 
 ## Testing an unreleased shoes daemon
 

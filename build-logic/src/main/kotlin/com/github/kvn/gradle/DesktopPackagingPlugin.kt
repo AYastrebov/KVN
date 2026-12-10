@@ -38,12 +38,7 @@ class DesktopPackagingPlugin : Plugin<Project> {
         val osName = System.getProperty("os.name").orEmpty()
         ext.daemonBinaryName.convention(daemonBinaryFileName(osName))
         ext.expectedDaemonVersion.convention(catalogShoesVersion(project))
-        ext.localDaemon.convention(
-            project.providers
-                .gradleProperty(LOCAL_DAEMON_PROPERTY)
-                .map { true }
-                .orElse(false),
-        )
+        ext.localDaemon.convention(project.bundlesLocalShoes())
 
         // Whether a packaged artifact from *this* host must contain the daemon.
         val requireDaemon = daemonRequiredInPackages(osName)
