@@ -172,14 +172,17 @@ YAML *accepted*:
   (`docs/shoes-upstream-issues.md` §11). IPv4 only (shoes refuses IPv6CP), so the
   generator drops v6 for it whatever the platform carries; a network change ends the
   session rather than rebinding it.
-- A home network (`home=` in both KVN links, `HomeNetwork`): one IPv4 subnet
-  inside `10/8`, `172.16/12` or `192.168/16`, no wider than `/16` and clear of
-  the tunnel's `10.0.0.0/24`, that an SSTP or OpenConnect server reaches for
-  the user (the router and the devices at home). The generator writes the
-  private block list **minus** that subnet, as the fewest CIDRs covering the
-  rest (`192.168.0.0/16` without `192.168.1.0/24` is eight entries), so the
-  subnet falls through to the allow rule and its one `client_chain`: no rule
-  is added and no mask shape is new. A rule of its own ahead of the block
+- Home networks (`home=` in both KVN links, comma-separated, `HomeNetwork`):
+  up to four IPv4 subnets, none overlapping another, each inside `10/8`,
+  `172.16/12` or `192.168/16`, no wider than `/16` and clear of the tunnel's
+  `10.0.0.0/24`, that an SSTP or OpenConnect server reaches for the user (the
+  router and the devices at home or at an office). The generator writes the
+  private block list **minus** those subnets, as the fewest CIDRs covering the
+  rest (`192.168.0.0/16` without `192.168.1.0/24` is eight entries; each more
+  adds up to a dozen), so they fall through to the allow rule and its one
+  `client_chain`: no rule is added and no mask shape is new. One subnet is
+  written as `home=` always was; a link with several is refused by builds
+  before 2026-12-10. A rule of its own ahead of the block
   would need a second `client_chain`, which in shoes is a second session to
   the server. No shoes change was needed; every shape was run through
   `shoes check` 0.9.4.

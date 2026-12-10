@@ -175,19 +175,29 @@ class SstpConfigTest {
         assertContains(yaml, "- masks: \"::/0\"\n      action: block")
     }
 
-    /** The home network a link with [query] (`?home=…`, or nothing) reads as. */
-    private fun home(query: String) = parseSstpUrl("sstp://u:p@h.example$query#n").homeNetwork
+    /** The home networks a link with [query] (`?home=…`, or nothing) reads as, joined by commas. */
+    private fun home(query: String) = parseSstpUrl("sstp://u:p@h.example$query#n").homeNetworks.joinToString(",")
 
     @Test
-    fun aHomeNetworkIsRead() = assertEquals("192.168.1.0/24", home("?home=192.168.1.0%2F24").toString())
+    fun aHomeNetworkIsRead() = assertEquals("192.168.1.0/24", home("?home=192.168.1.0%2F24"))
 
     @Test
-    fun hostBitsInTheLinkAreCleared() = assertEquals("192.168.1.0/24", home("?home=192.168.1.1/24").toString())
+    fun hostBitsInTheLinkAreCleared() = assertEquals("192.168.1.0/24", home("?home=192.168.1.1/24"))
 
     @Test
     fun aLinkWithoutHomeHasNone() {
-        assertNull(home(""))
-        assertNull(home("?home="))
+        assertEquals("", home(""))
+        assertEquals("", home("?home="))
+    }
+
+    @Test
+    fun severalHomeNetworksAreRead() =
+        assertEquals("192.168.1.0/24,10.9.0.0/16", home("?home=192.168.1.0%2F24%2C10.9.0.0%2F16"))
+
+    @Test
+    fun overlappingHomeNetworksAreRefused() {
+        val e = assertFailsWith<IllegalArgumentException> { home("?home=192.168.0.0/16,192.168.1.0/24") }
+        assertContains(e.message.orEmpty(), "must not overlap each other")
     }
 
     @Test

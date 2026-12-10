@@ -77,7 +77,7 @@ private fun ServerConfig.secrets(): List<KnownValue> {
                     Kind.SNI of sni,
                     Kind.SECRET of camouflageSecret,
                 ) +
-                    certificatePins.map { Kind.SECRET of it } + homeNetwork.secrets()
+                    certificatePins.map { Kind.SECRET of it } + homeNetworks.secrets()
             is OpenConnectConfig ->
                 listOf(
                     Kind.USER of username,
@@ -86,7 +86,7 @@ private fun ServerConfig.secrets(): List<KnownValue> {
                     Kind.PATH of path,
                     Kind.SNI of sni,
                     Kind.SECRET of camouflageSecret,
-                ) + certificatePins.map { Kind.SECRET of it } + homeNetwork.secrets()
+                ) + certificatePins.map { Kind.SECRET of it } + homeNetworks.secrets()
         }
     val reality = security as? ServerConfig.Security.Reality
     val ofReality = listOf(reality?.publicKey, reality?.shortId, reality?.mldsa65Verify).map { Kind.SECRET of it }
@@ -118,7 +118,7 @@ private fun DnsChoice.Custom.secrets(): List<KnownValue> =
         Kind.PATH of dohPath.takeIf { it != DEFAULT_DOH_PATH },
     )
 
-private fun HomeNetwork?.secrets(): List<KnownValue> = addresses(Kind.HOME_NETWORK, listOfNotNull(this?.toString()))
+private fun List<HomeNetwork>.secrets(): List<KnownValue> = addresses(Kind.HOME_NETWORK, map(HomeNetwork::toString))
 
 /**
  * The address of each entry without its prefix length: a log line prints

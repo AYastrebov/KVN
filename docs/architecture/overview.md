@@ -71,8 +71,8 @@ KVN/
 
 ### Home network (SSTP, OpenConnect)
 
-An SSTP or OpenConnect server can carry one home network, a private IPv4
-subnet the user sets on the server's form; the generated config leaves it
+An SSTP or OpenConnect server can carry up to four home networks, private
+IPv4 subnets the user sets on the server's form; the generated config leaves it
 out of the private-range block (`docs/shoes-engine.md`). Whether a packet for
 it reaches shoes is each platform's routing, **not yet verified on a device
 except where noted in ROADMAP.md**:

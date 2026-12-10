@@ -6,7 +6,7 @@ import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.engine.entry
-import com.github.kvn.engine.homeNetwork
+import com.github.kvn.engine.homeNetworks
 import com.github.kvn.engine.isUdpTransport
 import com.github.kvn.engine.outerServer
 import com.github.kvn.engine.parseShareLink
@@ -60,8 +60,13 @@ class TunnelPlan private constructor(
     /** `name (literal)` when the two differ, else just the one. */
     val named: String get() = if (originalHost == config.host) config.host else "$originalHost (${config.host})"
 
-    /** The home network the session reaches through the server, for the log; null when none is set. */
-    val homeNetworkNote: String? get() = config.homeNetwork?.let { "home network $it through the tunnel" }
+    /** The home networks the session reaches through the server, for the log; null when none is set. */
+    val homeNetworkNote: String?
+        get() =
+            config.homeNetworks.takeIf { it.isNotEmpty() }?.let { networks ->
+                (if (networks.size == 1) "home network " else "home networks ") +
+                    networks.joinToString() + " through the tunnel"
+            }
 
     /** One phrase for the engine log, given what the platform offered. */
     fun ipv6Note(platformCarriesIpv6: Boolean): String =

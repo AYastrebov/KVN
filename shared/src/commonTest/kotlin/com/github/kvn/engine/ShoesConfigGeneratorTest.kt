@@ -3,7 +3,6 @@ package com.github.kvn.engine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ShoesConfigGeneratorTest {
@@ -345,7 +344,11 @@ class ShoesConfigGeneratorTest {
     @Test
     fun `a home network is carved out of the block rule`() {
         val home = HomeNetwork.parse("192.168.1.0/24")
-        val yaml = ShoesConfigGenerator.generate(SstpConfig("u", "p", "h.example", homeNetwork = home), tunFd = 3)
+        val yaml =
+            ShoesConfigGenerator.generate(
+                SstpConfig("u", "p", "h.example", homeNetworks = listOf(home)),
+                tunFd = 3,
+            )
         val block = blockList(yaml)
         assertFalse("- \"192.168.0.0/16\"" in block, block)
         assertTrue("- \"192.168.0.0/24\"" in block && "- \"192.168.128.0/17\"" in block, block)
@@ -358,7 +361,7 @@ class ShoesConfigGeneratorTest {
     @Test
     fun `an OpenConnect home network changes only its own range`() {
         val home = HomeNetwork.parse("172.20.5.0/24")
-        val config = OpenConnectConfig("u", "p", "h.example", homeNetwork = home)
+        val config = OpenConnectConfig("u", "p", "h.example", homeNetworks = listOf(home))
         val block = blockList(ShoesConfigGenerator.generate(config, tunFd = 3))
         assertFalse("- \"172.16.0.0/12\"" in block, block)
         assertTrue("- \"172.20.4.0/24\"" in block && "- \"172.20.6.0/23\"" in block, block)
@@ -367,16 +370,32 @@ class ShoesConfigGeneratorTest {
     }
 
     @Test
+    fun `several home networks are each carved out and nothing else changes`() {
+        val homes = HomeNetwork.parseList("192.168.1.0/24,192.168.20.0/24,10.9.0.0/16")
+        val yaml = ShoesConfigGenerator.generate(SstpConfig("u", "p", "h.example", homeNetworks = homes), tunFd = 3)
+        val block = blockList(yaml)
+        listOf("192.168.0.0/16", "192.168.1.0/24", "192.168.20.0/24", "10.0.0.0/8", "10.9.0.0/16").forEach {
+            assertFalse("- \"$it\"" in block, "$it in $block")
+        }
+        listOf("192.168.0.0/24", "192.168.21.0/24", "10.8.0.0/16", "10.10.0.0/15", "172.16.0.0/12").forEach {
+            assertTrue("- \"$it\"" in block, "$it not in $block")
+        }
+        assertEquals(listOf("::/0"), zeroMasks(yaml))
+        assertTrue(yaml.trimEnd().endsWith("action: block"), yaml)
+        assertEquals(1, Regex("client_chain:").findAll(yaml).count())
+    }
+
+    @Test
     fun `without a home network the YAML is unchanged`() {
         listOf(SstpConfig("u", "p", "h.example"), OpenConnectConfig("u", "p", "h.example")).forEach { config ->
             val yaml = ShoesConfigGenerator.generate(config, tunFd = 3)
             assertTrue("- \"192.168.0.0/16\"" in blockList(yaml), yaml)
-            assertNull(config.homeNetwork)
+            assertEquals(emptyList(), config.homeNetworks)
         }
         val plain = SstpConfig("u", "p", "h.example")
         assertEquals(
             ShoesConfigGenerator.generate(plain, tunFd = 3),
-            ShoesConfigGenerator.generate(plain.copy(homeNetwork = null), tunFd = 3),
+            ShoesConfigGenerator.generate(plain.copy(homeNetworks = emptyList()), tunFd = 3),
         )
     }
 }
