@@ -107,12 +107,16 @@
     <string name="openconnect_camouflage_supporting">Nur für den Tarnmodus (Keenetic, ocserv): der Teil nach ? in der Adresse, die der Server anzeigt.</string>
     <string name="home_network_label">Heimnetz</string>
     <string name="home_network_hint">Subnetz</string>
-    <string name="home_network_supporting">Dieses Subnetz – den Router und die Geräte zu Hause – über diesen Server erreichen. In einem Netz mit demselben Subnetz erreichen iOS und der Computer das lokale, Android geht über den Server.</string>
+    <string name="home_network_supporting">Diese Subnetze – den Router und die Geräte zu Hause oder im Büro – über diesen Server erreichen. In einem Netz mit demselben Subnetz erreichen iOS und der Computer das lokale, Android geht über den Server.</string>
     <string name="home_network_accepted">Ein privates IPv4-Subnetz, /16 oder schmaler: innerhalb von 10.0.0.0/8, 172.16.0.0/12 oder 192.168.0.0/16.</string>
     <string name="home_network_not_a_subnet">Geben Sie ein IPv4-Subnetz wie 192.168.1.0/24 ein.</string>
     <string name="home_network_not_private">Muss innerhalb von 10.0.0.0/8, 172.16.0.0/12 oder 192.168.0.0/16 liegen.</string>
     <string name="home_network_too_wide">Zu breit: /16 oder schmaler verwenden.</string>
     <string name="home_network_tunnel_overlap">Überschneidet sich mit 10.0.0.0/24, das der Tunnel selbst nutzt.</string>
+    <string name="home_network_overlap">Überschneidet sich mit einem Subnetz darüber.</string>
+    <string name="home_network_too_many">Ein Server kann höchstens 4 Subnetze haben.</string>
+    <string name="home_network_add">Subnetz hinzufügen</string>
+    <string name="home_network_remove">Subnetz %1$s entfernen</string>
     <string name="pap_label">PAP erlauben</string>
     <string name="pap_supporting">Nur für einen Server, der nichts anderes anbietet: PAP sendet das Passwort ungehasht innerhalb von TLS.</string>
     <string name="not_editable_title">Dieser Server kann hier nicht bearbeitet werden</string>

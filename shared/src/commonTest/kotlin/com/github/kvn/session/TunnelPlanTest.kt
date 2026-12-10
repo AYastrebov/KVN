@@ -119,5 +119,10 @@ class TunnelPlanTest {
             TunnelPlan.of(sstp, cloudflare, platformCarriesIpv6 = true).homeNetworkNote,
         )
         assertNull(TunnelPlan.of(TunnelPlan.parse(BY_NAME), cloudflare, platformCarriesIpv6 = true).homeNetworkNote)
+        val two = TunnelPlan.parse("sstp://u:p@203.0.113.9?home=192.168.1.0/24,10.9.0.0/16#n")
+        assertEquals(
+            "home networks 192.168.1.0/24, 10.9.0.0/16 through the tunnel",
+            TunnelPlan.of(two, cloudflare, platformCarriesIpv6 = true).homeNetworkNote,
+        )
     }
 }

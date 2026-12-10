@@ -70,12 +70,16 @@
     <string name="openconnect_camouflage_supporting">Camouflage mode only (Keenetic, ocserv): the part after ? in the address the server shows.</string>
     <string name="home_network_label">Home network</string>
     <string name="home_network_hint">Subnet</string>
-    <string name="home_network_supporting">Reach this subnet, the router and the devices at home, through this server. On a network that uses the same subnet, iOS and desktop reach the local one instead; Android goes through the server.</string>
+    <string name="home_network_supporting">Reach these subnets, the router and the devices at home or at the office, through this server. On a network that uses the same subnet, iOS and desktop reach the local one instead; Android goes through the server.</string>
     <string name="home_network_accepted">A private IPv4 subnet, /16 or narrower: inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16.</string>
     <string name="home_network_not_a_subnet">Enter an IPv4 subnet such as 192.168.1.0/24.</string>
     <string name="home_network_not_private">Must lie inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16.</string>
     <string name="home_network_too_wide">Too wide: use /16 or narrower.</string>
     <string name="home_network_tunnel_overlap">Overlaps 10.0.0.0/24, which the tunnel uses for itself.</string>
+    <string name="home_network_overlap">Overlaps a subnet above.</string>
+    <string name="home_network_too_many">A server can have at most 4 subnets.</string>
+    <string name="home_network_add">Add subnet</string>
+    <string name="home_network_remove">Remove subnet %1$s</string>
     <string name="pap_label">Allow PAP</string>
     <string name="pap_supporting">Only for a server that offers nothing else: PAP sends the password unhashed inside TLS.</string>
     <string name="not_editable_title">Can't edit this server here</string>

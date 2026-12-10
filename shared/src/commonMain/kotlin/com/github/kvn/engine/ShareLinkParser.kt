@@ -358,7 +358,7 @@ fun parseSstpUrl(url: String): SstpConfig {
         certificatePins = pins,
         camouflageSecret = params["camouflage"]?.takeIf(String::isNotEmpty),
         allowPap = params["pap"] == "1" || params["pap"].equals("true", ignoreCase = true),
-        homeNetwork = params.homeNetwork(),
+        homeNetworks = params.homeNetworks(),
         tag = tag,
     )
 }
@@ -423,19 +423,19 @@ fun parseOpenConnectUrl(url: String): OpenConnectConfig {
         sni = params["sni"]?.takeIf(String::isNotBlank),
         certificatePins = pins,
         camouflageSecret = params["camouflage"]?.takeIf(String::isNotEmpty),
-        homeNetwork = params.homeNetwork(),
+        homeNetworks = params.homeNetworks(),
         tag = tag,
     )
 }
 
 /**
- * `home=` in KVN's own SSTP and OpenConnect links: the user's home subnet,
- * refused with [HomeNetwork]'s message when it breaks the rule. Blank is
- * absent, so a link written with the switch off and an empty value reads as
- * off.
+ * `home=` in KVN's own SSTP and OpenConnect links: the user's home subnets,
+ * separated by commas, refused with [HomeNetwork]'s message when one breaks
+ * a rule or the list does. Blank is none, so a link written with the switch
+ * off and an empty value reads as off. One subnet is written as it was
+ * before there could be more, so those links read the same either way.
  */
-private fun Map<String, String>.homeNetwork(): HomeNetwork? =
-    this["home"]?.takeIf(String::isNotBlank)?.let(HomeNetwork::parse)
+private fun Map<String, String>.homeNetworks(): List<HomeNetwork> = HomeNetwork.parseList(this["home"].orEmpty())
 
 // ---------- NaiveProxy ----------
 
