@@ -208,6 +208,7 @@ YAML *accepted*:
   which shoes before 0.9.5 refused as `UnknownIssuer` unless the leaf was
   pinned, and a pin breaks at every renewal; 0.9.5 completes the chain from
   Let's Encrypt's intermediates it ships, and the Keenetic connects unpinned.
+  0.10.2 dropped that, and 0.10.4 brings it back.
   A KeenDNS name can resolve to two A records, a relay that works and the
   router's own WAN address that answers nothing (2026-11-10, both the SSTP
   and the OpenConnect name), in rotating order. KVN hands shoes one literal,
@@ -272,7 +273,7 @@ YAML *accepted*:
 
   What 0.10.2 does not do that 0.9.5 did:
   - It does not complete a short certificate chain, so a Keenetic's OpenConnect server
-    needs a pin again (the OpenConnect note above).
+    needs a pin again (the OpenConnect note above). 0.10.4 completes it again.
   - No TUN segmentation offload on Linux, and no connection count in the stats.
   - The native library is larger: 18.6 MB for arm64-v8a, from 10.2 MB.
 
@@ -281,7 +282,11 @@ YAML *accepted*:
     the way Xray does, TLS with an ALPN of `h3` alone, and is then `transport: quic` with
     `quic_settings` and no TLS layer. A link's `extra` is read by `XhttpOptions`, which
     refuses by name what shoes lacks and would change the wire (`downloadSettings`,
-    padding obfuscation, other placements).
+    and `sessionPlacement`, the name before Xray 26). Since 0.10.4 shoes has Xray's
+    request layout — padding obfuscation, the upload method, where the session ID, the
+    sequence number and the uploaded data go, a session ID table — and `XhttpLayout`
+    passes it on; before, KVN refused it at import. The shoes commit is on the `kvn`
+    branch and offered upstream as cfal/shoes#305.
   - **VLESS encryption** (`encryption` on `vless`). Vision with it is set on `vless` too.
   - **ML-DSA-65** on REALITY: the link's `pqv`.
   - **Sudoku masks**, the one FinalMask shoes has, as the outermost layer. The link's

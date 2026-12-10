@@ -85,6 +85,9 @@ private fun StringBuilder.appendXhttpLayer(
     options.maxEachPostBytes?.let { appendLine("${indent}sc_max_each_post_bytes: ${yamlString(it)}") }
     options.minPostsIntervalMs?.let { appendLine("${indent}sc_min_posts_interval_ms: ${yamlString(it)}") }
     if (options.noGrpcHeader) appendLine("${indent}no_grpc_header: true")
+    options.layout.fields().forEach { (key, value) ->
+        appendLine("$indent$key: ${if (value is String) yamlString(value) else value}")
+    }
     if (options.headers.isNotEmpty()) {
         appendLine("${indent}headers:")
         options.headers.forEach { (name, value) -> appendLine("$indent  ${yamlString(name)}: ${yamlString(value)}") }

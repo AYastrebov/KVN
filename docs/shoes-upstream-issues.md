@@ -2,8 +2,8 @@
 
 Findings from KVN debugging that belong in the shoes repo, not here. Written
 2026-08-29 against **shoes 0.2.16** (Android AAR, `arm64-v8a`, in-process JNI).
-Each section carries its own status note; **KVN pins shoes 0.10.2** as of
-2026-12-08, and only §8 to §10 and §12 to §14 have been measured against a
+Each section carries its own status note; **KVN pins shoes 0.10.4** as of
+2026-12-10, and only §8 to §10 and §12 to §14 have been measured against a
 recent release (0.8.2, 0.8.3, 0.9.0, 0.9.2, and §12 again on 0.9.3).
 
 > **Resolved upstream in shoes 0.2.17** (2026-08-31). All three issues were
