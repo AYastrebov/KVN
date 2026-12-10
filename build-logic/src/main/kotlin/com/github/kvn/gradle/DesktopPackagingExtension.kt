@@ -73,7 +73,8 @@ abstract class DesktopPackagingExtension {
      * Whether a locally built daemon is bundled on purpose, which turns a
      * version mismatch into a warning.
      *
-     * Convention: whether `-P`[LOCAL_DAEMON_PROPERTY] is set, by
+     * Convention: whether `-P`[LOCAL_DAEMON_PROPERTY] is set, or the daemon
+     * is built from the checkout [SHOES_SOURCE_PROPERTY] names, by
      * [DesktopPackagingPlugin].
      */
     abstract val localDaemon: Property<Boolean>

@@ -26,8 +26,10 @@ import javax.inject.Inject
  * Downloads a prebuilt shoes artifact from a GitHub release and installs it
  * into the platform's expected location.
  *
- * Replaces the old build-from-source tasks: no Rust, cargo-ndk, NDK or Xcode
- * toolchain is needed to get a working shoes engine into the project.
+ * No Rust, cargo-ndk, NDK or Xcode toolchain is needed to get a working
+ * shoes engine into the project this way. With [BUILD_SHOES_PROPERTY] on,
+ * [builtAsset] holds the asset [BuildShoesAssetTask] built instead, and the
+ * download is skipped; it is installed just the same.
  *
  * Downloads are cached per release tag under the Gradle user home, so a
  * `clean` (or switching branches back and forth) does not re-fetch the
@@ -86,6 +88,12 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
     @get:Input
     abstract val localFileName: Property<String>
 
+    /** The asset built from source, installed in place of the release's. */
+    @get:Optional
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val builtAsset: RegularFileProperty
+
     @TaskAction
     fun download() {
         localFile.orNull?.asFile?.let { local ->
@@ -94,6 +102,19 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
             logger.warn("shoes: bundling the local build $local as $installed, not release ${releaseTag()}")
             return
         }
+        val built = builtAsset.orNull?.asFile
+        if (built !=
+            null
+        ) {
+            logger.lifecycle("shoes: installing ${built.name} built from source, not release ${releaseTag()}")
+        }
+        val asset = built ?: releaseAsset()
+        val target = installDir.get().asFile
+        if (unpack.get()) unpackInto(asset, target) else copyInto(asset, target)
+    }
+
+    /** The release's asset, from the cache or else downloaded into it. */
+    private fun releaseAsset(): File {
         val tag = releaseTag()
         val asset = assetName.get()
         val cached =
@@ -102,15 +123,12 @@ abstract class DownloadShoesAssetTask : DefaultTask() {
                 .asFile
                 .resolve(tag)
                 .resolve(asset)
-
         if (cached.exists()) {
             logger.lifecycle("shoes $tag: using cached $asset")
         } else {
             fetch(tag, asset, cached)
         }
-
-        val target = installDir.get().asFile
-        if (unpack.get()) unpackInto(cached, target) else copyInto(cached, target)
+        return cached
     }
 
     private fun releaseTag(): String = version.get().let { if (it.startsWith("v")) it else "v$it" }

@@ -3,6 +3,7 @@ package com.github.kvn.gradle
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.api.tasks.TaskProvider
 import java.io.File
 
 /**
@@ -35,6 +36,14 @@ import java.io.File
  * before it is released; the packaging checks then warn rather than fail on
  * its version.
  *
+ * `kvn.shoes.build=true` ([BUILD_SHOES_PROPERTY]), as a Gradle property or a
+ * line of `local.properties`, builds each of them from source instead
+ * ([BuildShoesAssetTask]): the tag of the pinned release, or the checkout
+ * `kvn.shoes.source` names. The download tasks keep their names and install
+ * the build where they would have installed the download, so nothing that
+ * depends on them changes; `buildShoesAndroid` and `buildShoesDaemon` run
+ * only for the platform being built.
+ *
  * Override the release source via the `shoesBinary` extension:
  * ```
  * shoesBinary {
@@ -53,6 +62,7 @@ class ShoesBinaryPlugin : Plugin<Project> {
         // Cached outside the project tree so `clean` does not force a re-download.
         val downloadCache = project.gradle.gradleUserHomeDir.resolve("caches/kvn-shoes")
 
+        val builtAndroid = registerBuild(project, ext, "buildShoesAndroid", "build-android.sh", "shoes-release.aar")
         project.tasks.register("downloadShoesAndroid", DownloadShoesAssetTask::class.java) {
             group = "shoes"
             description = "Download the shoes AAR from GitHub releases → androidApp/libs/"
@@ -62,6 +72,7 @@ class ShoesBinaryPlugin : Plugin<Project> {
             unpack.set(false)
             cacheDir.set(downloadCache)
             installDir.set(rootDir.resolve("androidApp/libs"))
+            builtAndroid?.let { build -> builtAsset.set(build.flatMap { it.builtAsset }) }
         }
 
         // The daemon ships as its own asset rather than inside
@@ -90,6 +101,7 @@ class ShoesBinaryPlugin : Plugin<Project> {
                 requireNotNull(daemonResourceSubdir(System.getProperty("os.name").orEmpty())) {
                     "daemonAssetName found an asset but daemonResourceSubdir did not — they disagreed on the OS."
                 }
+            val builtDaemon = registerBuild(project, ext, "buildShoesDaemon", "build-desktop.sh", daemonAsset)
             project.tasks.register("downloadShoesDaemon", DownloadShoesAssetTask::class.java) {
                 group = "shoes"
                 description = "Download the shoesd daemon from GitHub releases → desktopApp/daemon/$subdir/"
@@ -105,10 +117,55 @@ class ShoesBinaryPlugin : Plugin<Project> {
                     },
                 )
                 localFileName.set(daemonBinaryFileName(System.getProperty("os.name").orEmpty()))
+                builtDaemon?.let { build -> builtAsset.set(build.flatMap { it.builtAsset }) }
             }
         }
 
         registerWintunDownload(project)
+    }
+
+    /**
+     * The task that builds [asset] from source with [script], or null when
+     * [BUILD_SHOES_PROPERTY] is off, which leaves the download as it was.
+     */
+    private fun registerBuild(
+        project: Project,
+        ext: ShoesBinaryExtension,
+        name: String,
+        script: String,
+        asset: String,
+    ): TaskProvider<BuildShoesAssetTask>? {
+        if (!project.buildsShoesFromSource()) return null
+        val source = project.shoesSourceDir()
+        val lock =
+            project.gradle.sharedServices.registerIfAbsent("shoesBuild", ShoesBuildLock::class.java) {
+                maxParallelUsages.set(1)
+            }
+        return project.tasks.register(name, BuildShoesAssetTask::class.java) {
+            usesService(lock)
+            group = "shoes"
+            description = "Build $asset from shoes's source"
+            repo.set(ext.repo)
+            version.set(ext.shoesVersion)
+            sourceDir.fileProvider(source)
+            // Resolved here, not in a provider: one would hold the project,
+            // which the configuration cache cannot store.
+            source.orNull?.let { dir ->
+                sources.from(
+                    project.fileTree(dir) {
+                        include(SHOES_SOURCE_INCLUDES)
+                        exclude(SHOES_SOURCE_EXCLUDES)
+                    },
+                )
+            }
+            cloneDir.set(project.gradle.gradleUserHomeDir.resolve("caches/kvn-shoes-source"))
+            this.script.set(script)
+            this.asset.set(asset)
+            toolchain.set(project.kvnSetting(SHOES_TOOLCHAIN_PROPERTY))
+            androidSdk.set(project.kvnSetting("sdk.dir"))
+            gradlew.set(project.rootDir.resolve("gradlew"))
+            builtAsset.set(project.layout.buildDirectory.file("shoes/$asset"))
+        }
     }
 
     /**

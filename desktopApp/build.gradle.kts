@@ -136,7 +136,8 @@ tasks.named<ProcessResources>("processResources") {
 // The release the packaging checks hold every artifact to (the
 // desktop-packaging plugin runs the bundled `shoesd --version`), so VERSION
 // and the binary beside the app agree by construction -- except in a build
-// with `-Pkvn.shoes.localDaemon`, which bundles something else on purpose.
+// with `-Pkvn.shoes.localDaemon`, or one built from a shoes checkout
+// (`kvn.shoes.source`), which bundles something else on purpose.
 // LOCAL_BUILD says so, and anything that would act on VERSION (the update
 // offer) stands down rather than offer one version and install another.
 buildConfig {
@@ -144,7 +145,7 @@ buildConfig {
     className("BundledDaemon")
     useKotlinOutput { internalVisibility = true }
     buildConfigField("VERSION", libs.versions.shoes.get())
-    buildConfigField("LOCAL_BUILD", providers.gradleProperty("kvn.shoes.localDaemon").isPresent)
+    buildConfigField("LOCAL_BUILD", desktopPackaging.localDaemon)
 }
 
 compose.desktop {
