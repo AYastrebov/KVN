@@ -83,16 +83,64 @@ class VlessXhttpTest {
     }
 
     @Test
-    fun `extra that changes the wire format is refused by name`() {
+    fun `extra that changes the wire format in a way shoes lacks is refused by name`() {
         listOf(
             """"downloadSettings":{"address":"other.example"}""" to "downloadSettings",
-            """"xPaddingObfsMode":true""" to "xPaddingObfsMode",
-            """"uplinkHTTPMethod":"PUT"""" to "uplinkHTTPMethod",
-            """"sessionIDPlacement":"cookie"""" to "sessionIDPlacement",
             """"sessionPlacement":"cookie"""" to "sessionPlacement",
-            """"seqPlacement":"header"""" to "seqPlacement",
-            """"uplinkDataPlacement":"header"""" to "uplinkDataPlacement",
-            """"sessionIDTable":"0123456789"""" to "sessionIDTable",
+        ).forEach { (option, name) ->
+            val e = assertFailsWith<IllegalArgumentException>(name) { link("type=xhttp&extra=${json("{$option}")}") }
+            assertTrue(name in e.message.orEmpty(), e.message)
+        }
+    }
+
+    @Test
+    fun `extra gives the request layout`() {
+        val extra =
+            """{"xPaddingObfsMode":true,"xPaddingKey":"_dc","xPaddingHeader":"Referer",""" +
+                """"xPaddingPlacement":"queryInHeader","xPaddingMethod":"tokenish","uplinkHTTPMethod":"get",""" +
+                """"sessionIDPlacement":"query","sessionIDKey":"sid","sessionIDTable":"Base62",""" +
+                """"sessionIDLength":"20-24","seqPlacement":"query","seqKey":"page",""" +
+                """"uplinkDataPlacement":"cookie","uplinkDataKey":"d","uplinkChunkSize":"1000-2000"}"""
+        assertEquals(
+            XhttpLayout(
+                paddingObfsMode = true,
+                paddingKey = "_dc",
+                paddingHeader = "Referer",
+                paddingMethod = "tokenish",
+                uplinkHttpMethod = "GET",
+                sessionIdPlacement = "query",
+                sessionIdKey = "sid",
+                sessionIdTable = "Base62",
+                sessionIdLength = "20-24",
+                seqPlacement = "query",
+                seqKey = "page",
+                uplinkDataPlacement = "cookie",
+                uplinkDataKey = "d",
+                uplinkChunkSize = "1000-2000",
+            ),
+            link("type=xhttp&extra=${json(extra)}").xhttp?.options?.layout,
+        )
+    }
+
+    @Test
+    fun `a key of an option left at its default is passed over`() {
+        val extra =
+            """{"xPaddingKey":"_dc","xPaddingMethod":"tokenish","sessionIDKey":"sid","seqKey":"page",""" +
+                """"uplinkDataKey":"d","uplinkChunkSize":"1000-2000","sessionIDLength":"20-24"}"""
+        assertEquals(XhttpLayout(), link("type=xhttp&extra=${json(extra)}").xhttp?.options?.layout)
+    }
+
+    @Test
+    fun `a layout value Xray does not know is refused by name`() {
+        listOf(
+            """"xPaddingObfsMode":true,"xPaddingPlacement":"body"""" to "xPaddingPlacement",
+            """"xPaddingObfsMode":true,"xPaddingMethod":"random"""" to "xPaddingMethod",
+            """"uplinkHTTPMethod":"CONNECT"""" to "uplinkHTTPMethod",
+            """"uplinkHTTPMethod":"PO ST"""" to "uplinkHTTPMethod",
+            """"sessionIDPlacement":"body"""" to "sessionIDPlacement",
+            """"seqPlacement":"Header"""" to "seqPlacement",
+            """"uplinkDataPlacement":"query"""" to "uplinkDataPlacement",
+            """"sessionIDTable":7""" to "sessionIDTable",
         ).forEach { (option, name) ->
             val e = assertFailsWith<IllegalArgumentException>(name) { link("type=xhttp&extra=${json("{$option}")}") }
             assertTrue(name in e.message.orEmpty(), e.message)
@@ -101,7 +149,14 @@ class VlessXhttpTest {
 
     @Test
     fun `malformed extra is refused without quoting it`() {
-        listOf("""{"headers":"s3cret"}""", "s3cret", "[\"s3cret\"]", """{"xPaddingBytes":"s3cret"}""").forEach {
+        listOf(
+            """{"headers":"s3cret"}""",
+            "s3cret",
+            "[\"s3cret\"]",
+            """{"xPaddingBytes":"s3cret"}""",
+            """{"sessionIDPlacement":"s3cret"}""",
+            """{"uplinkHTTPMethod":"s3cret!"}""",
+        ).forEach {
             val e = assertFailsWith<IllegalArgumentException>(it) { link("type=xhttp&extra=${json(it)}") }
             assertFalse("s3cret" in e.message.orEmpty(), e.message)
         }
@@ -209,6 +264,39 @@ class VlessXhttpTest {
                         "&extra=${json(extra)}",
                 ),
             ),
+        )
+    }
+
+    @Test
+    fun `the request layout goes to XHTTP under the names of shoes`() {
+        val extra =
+            """{"xPaddingObfsMode":true,"xPaddingKey":"_dc","xPaddingHeader":"Referer",""" +
+                """"xPaddingMethod":"tokenish","uplinkHTTPMethod":"GET","sessionIDPlacement":"query",""" +
+                """"sessionIDKey":"sid","seqPlacement":"query","seqKey":"page"}"""
+        assertEquals(
+            """
+            |type: tls
+            |verify: true
+            |protocol:
+            |  type: xhttp
+            |  path: "/p"
+            |  mode: packet-up
+            |  x_padding_obfs_mode: true
+            |  x_padding_key: "_dc"
+            |  x_padding_header: "Referer"
+            |  x_padding_method: "tokenish"
+            |  uplink_http_method: "GET"
+            |  session_id_placement: "query"
+            |  session_id_key: "sid"
+            |  seq_placement: "query"
+            |  seq_key: "page"
+            |${tuning("  ")}
+            |  protocol:
+            |    type: vless
+            |    user_id: "$UUID"
+            |    udp_enabled: true
+            """.trimMargin(),
+            chain(link("type=xhttp&security=tls&path=%2Fp&mode=packet-up&extra=${json(extra)}")),
         )
     }
 
