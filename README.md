@@ -82,6 +82,8 @@ a website for its address. See
   up when the window closes.
 - **A Quick Settings tile on Android** connects the saved server without
   opening the app. Turning the VPN off from the lock screen asks for an unlock.
+- **Your language, set per app** on Android 13 and later, under Settings → Apps
+  → KVN → Language.
 - **Masked problem reports.** The newest log lines, with
   placeholders for your servers, addresses and keys. Read one before you post
   it: [some values can slip through](docs/problem-report.md).

@@ -174,6 +174,16 @@ which the platform opens for legacy VPNs alone (`VpnConfig.getIntentForStatusPan
 Opened from adb, its Configure button was refused as a background activity
 launch unless the PendingIntent's creator opts in. Checked on 2026-12-11.
 
+## App languages
+
+`locales_config.xml` (the manifest's `localeConfig`) lists the four languages
+KVN ships, so Android 13+ offers them under Settings → Apps → KVN → Language.
+The choice becomes the process's default locale, which is what Compose
+resources read (`Locale.getDefault()` in 1.13), so the screens, the
+notification and the tile follow it, and no AppCompat is needed. Below API 33
+the app follows the system language as before. `LocaleConfigTest` keeps the
+list equal to `sharedUI`'s `composeResources/values*` directories.
+
 ## Descriptor ownership
 
 The host keeps the TUN fd. shoes runs under `DevicePolicy::BorrowedFd` and
