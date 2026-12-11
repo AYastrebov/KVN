@@ -17,12 +17,14 @@ import org.gradle.api.tasks.TaskProvider
  * }
  * ```
  *
- * Three things are wired up here, all documented in full where they happen:
- *  - every Compose packaging task gets a finalizer that repairs the daemon's
- *    execute bit in its finished output ([FixDaemonExecuteBitInAppImage],
- *    [FixDaemonExecuteBitInLinuxPackage]);
- *  - on Windows, the MSI tasks first check that the staged resources carry
- *    the daemon at all ([VerifyStagedDaemon]);
+ * What is wired up here, all documented in full where it happens:
+ *  - the daemon's execute bit is repaired in each app image
+ *    ([FixDaemonExecuteBitInAppImage]) and each finished Linux package
+ *    ([FixDaemonExecuteBitInLinuxPackage]);
+ *  - the release image's startup archive is cleaned, checked and sealed
+ *    ([FinishStartupArchive]);
+ *  - no app image is built before the staged resources are known to carry the
+ *    pinned daemon ([VerifyStagedDaemon]);
  *  - `prepareAppResources` is made to depend on the root project's
  *    `downloadShoesDaemon`, so a clean checkout cannot package a daemon-less
  *    app.
@@ -39,7 +41,15 @@ class DesktopPackagingPlugin : Plugin<Project> {
         ext.daemonBinaryName.convention(daemonBinaryFileName(osName))
         ext.expectedDaemonVersion.convention(catalogShoesVersion(project))
         ext.localDaemon.convention(project.bundlesLocalShoes())
+        wire(project, ext, osName)
+    }
 
+    /** Everything [apply] attaches to Compose's tasks, apart from where the values in [ext] come from. */
+    internal fun wire(
+        project: Project,
+        ext: DesktopPackagingExtension,
+        osName: String,
+    ) {
         // Whether a packaged artifact from *this* host must contain the daemon.
         val requireDaemon = daemonRequiredInPackages(osName)
 
@@ -76,12 +86,15 @@ class DesktopPackagingPlugin : Plugin<Project> {
         // Gradle plugin on this build-logic module's compile classpath for no
         // behavioural gain. Verified with `--dry-run` that the finalizers are
         // still in the graph for `packageRpm` and `packageReleaseRpm`.
-        project.tasks.matching { it.name in fixTasks }.configureEach {
+        val (images, installers) = desktopPackagingTargets(osName).partition { it.format == null }
+        val installerNames = installers.map { it.packagingTaskName }.toSet()
+        project.tasks.matching { it.name in installerNames }.configureEach {
             finalizedBy(fixTasks.getValue(name))
         }
 
-        wireAppImageConsumers(project, fixTasks, osName)
-        project.wireAppResourcesInput(osName)
+        wireAppImageSteps(project, images.associate { it.packagingTaskName to fixTasks.getValue(it.packagingTaskName) })
+        wireStartupArchive(project, ext, osName)
+        project.wireAppResourcesInput()
         wireStagedDaemonCheck(project, ext, osName, requireDaemon)
         wireDaemonDownload(project)
         wireMsiDaemonService(project, ext, osName)
@@ -139,10 +152,8 @@ class DesktopPackagingPlugin : Plugin<Project> {
     }
 
     /**
-     * Puts [VerifyStagedDaemon] between `prepareAppResources` and every task
-     * that packages the staging ([appResourcesReaders]): the app images, and
-     * the installers built straight from the staging — Linux's packages and
-     * Windows' MSIs, which cannot reasonably be opened afterwards.
+     * Puts [VerifyStagedDaemon] between `prepareAppResources` and the tasks
+     * that package the staging ([APP_IMAGE_JPACKAGE_TASKS]).
      *
      * The edge to `prepareAppResources` is by name: Compose registers it
      * lazily, and a string dependency is resolved when the graph is built
@@ -156,7 +167,6 @@ class DesktopPackagingPlugin : Plugin<Project> {
         osName: String,
         requireDaemon: Boolean,
     ) {
-        val checked = appResourcesReaders(osName)
         val verify =
             project.tasks.register("verifyStagedDaemon", VerifyStagedDaemon::class.java) {
                 description = "Fail the packaging build if the staged daemon is missing or not the pinned release"
@@ -174,7 +184,7 @@ class DesktopPackagingPlugin : Plugin<Project> {
                 expectedDaemonVersion.set(ext.expectedDaemonVersion)
                 localDaemon.set(ext.localDaemon)
             }
-        project.tasks.matching { it.name in checked }.configureEach {
+        project.tasks.matching { it.name in APP_IMAGE_JPACKAGE_TASKS.values }.configureEach {
             dependsOn(verify)
         }
     }
@@ -193,6 +203,7 @@ class DesktopPackagingPlugin : Plugin<Project> {
         return if (target.format == null) {
             project.tasks.register(target.fixTaskName, FixDaemonExecuteBitInAppImage::class.java) {
                 description = "Restore the bundled daemon's execute bit in ${target.packagingTaskName}'s app image"
+                dependsOn(APP_IMAGE_JPACKAGE_TASKS.getValue(target.packagingTaskName))
                 appDir.set(outputDir)
                 daemonBinaryName.set(ext.daemonBinaryName)
                 this.osName.set(osName)
@@ -217,44 +228,63 @@ class DesktopPackagingPlugin : Plugin<Project> {
     }
 
     /**
-     * Makes everything that *consumes* an app image wait for that image to be
-     * repaired.
+     * Puts each app image's repair between the task that builds the image and
+     * the task everything else waits for.
      *
-     * `finalizedBy` alone is not enough, and the gap is not theoretical. A
-     * finalizer is guaranteed to run after the task it finalizes, not before
-     * everything else that reads that task's output; under `--parallel` a
-     * consumer is free to start the moment `createDistributable` finishes.
+     * Since Compose 1.13 those are two tasks: `createDistributableImpl` runs
+     * jpackage, and `createDistributable` does nothing but depend on it. The
+     * installers on every OS and the two `run*Distributable` tasks depend on
+     * the second, so a step the second depends on is done before any of them
+     * reads the image.
      *
-     * Losing that race is both silent and *sticky*, which is what makes it
-     * worth an explicit edge rather than a comment. Measured on this build:
-     * `packageDmg` faithfully copies whatever mode it finds, so an image read
-     * at 644 yields a dmg at 644 — and Gradle's input fingerprint hashes
-     * content and paths, not POSIX modes, so the later chmod does not
-     * invalidate anything. The next `./gradlew packageDmg` then reports
-     * `UP-TO-DATE` over a dmg that still carries a daemon nobody can exec.
-     * Only a clean build regenerates it. A build directory created before this
-     * wiring existed is in exactly that state and will not repair itself; run
-     * `clean` once.
+     * That order matters because losing it is silent and *sticky*. `packageDmg`
+     * copies whatever mode it finds, so an image read at 644 yields a dmg at
+     * 644 — and Gradle's input fingerprint hashes content and paths, not POSIX
+     * modes, so the later chmod does not invalidate anything: the next
+     * `./gradlew packageDmg` reports `UP-TO-DATE` over a dmg that still carries
+     * a daemon nobody can exec.
      *
-     * The consumers are the two `run*Distributable` tasks on every OS — the
-     * app image is what they launch — and, on macOS only, the two dmg tasks.
-     * Linux's `packageDeb`/`packageRpm` are absent on purpose: they do not
-     * consume this output at all, but run jpackage themselves and stage their
-     * own copy, which is why they have repair tasks of their own.
-     *
-     * Declared as `dependsOn` from the consumer, which is a mutation of the
-     * task being configured — the only kind `configureEach` permits here; see
-     * the note on `finalizedBy` above. No cycle: the fix task depends on
-     * nothing.
+     * The edge to the jpackage task is by name, resolved when the graph is
+     * built, so a rename in a later Compose fails the build. It is also what
+     * makes a failed jpackage the error the user reads: the repair then does
+     * not run at all.
      */
-    private fun wireAppImageConsumers(
+    private fun wireAppImageSteps(
         project: Project,
         fixTasks: Map<String, TaskProvider<out Task>>,
+    ) {
+        project.tasks.matching { it.name in fixTasks }.configureEach {
+            dependsOn(fixTasks.getValue(name))
+        }
+    }
+
+    /**
+     * Puts [FinishStartupArchive] between Compose's `createReleaseAotArchive`
+     * and `createReleaseDistributable`, for the reasons on [wireAppImageSteps].
+     *
+     * By name again, and for the release image alone: it is the one build type
+     * Compose lets a build script give an archive, so a release build without
+     * one is a mistake in `desktopApp/build.gradle.kts` and fails here.
+     */
+    private fun wireStartupArchive(
+        project: Project,
+        ext: DesktopPackagingExtension,
         osName: String,
     ) {
-        val consumers = appImageConsumers(osName)
-        project.tasks.matching { it.name in consumers }.configureEach {
-            dependsOn(fixTasks.getValue(consumers.getValue(name)))
+        val release = desktopPackagingTargets(osName).single { it.packagingTaskName == RELEASE_APP_IMAGE_TASK }
+        val finish =
+            project.tasks.register("finishReleaseStartupArchive", FinishStartupArchive::class.java) {
+                description =
+                    "Remove the build path from the startup archive, check the JVM uses it, seal the app again"
+                dependsOn("createReleaseAotArchive")
+                mustRunAfter(release.fixTaskName)
+                appDir.set(project.layout.buildDirectory.dir(ext.appName.map { release.outputPath(it, osName) }))
+                buildRoot.set(project.rootProject.layout.projectDirectory)
+                appName.set(ext.appName)
+                this.osName.set(osName)
+            }
+        project.tasks.matching { it.name == RELEASE_APP_IMAGE_TASK }.configureEach {
+            dependsOn(finish)
         }
     }
 
@@ -364,16 +394,11 @@ internal data class DesktopPackagingTarget(
  * installer — the exact artifact a user gets, and the exact failure this whole
  * plugin exists to prevent.
  *
- * The installer formats here are Linux's alone, and the other two stay out for
- * different reasons. Msi has a daemon but no execute bit to repair — Windows
- * has no such bit — so its only check is that one is there at all, made before
- * jpackage runs by [VerifyStagedDaemon]. Dmg needs no task of its own: unlike
- * `packageDeb`/`packageRpm`, which run jpackage themselves from
- * `createRuntimeImage` + `prepareAppResources`, `packageDmg` *consumes*
- * `createDistributable`'s finished app image (confirmed with `--dry-run`), so
- * repairing that image before the dmg is built repairs the dmg. Making that
- * ordering a real edge rather than a hope is `wireAppImageConsumers`' job, via
- * [appImageConsumers].
+ * The installer formats here are Linux's alone. All of them are built from the
+ * app image, repaired by then, so what the Linux ones still need a round trip
+ * for is the menu entry and the daemon's maintainer scripts, with the execute
+ * bit set again on the way ([FixDaemonExecuteBitInLinuxPackage]). An MSI has
+ * no execute bit, and a dmg holds the image as it is.
  */
 internal fun desktopPackagingTargets(osName: String): List<DesktopPackagingTarget> =
     listOf(
@@ -397,24 +422,22 @@ internal fun desktopPackagingTargets(osName: String): List<DesktopPackagingTarge
  */
 internal fun appImageSuffix(osName: String): String = if (osName.startsWith("Mac")) ".app" else ""
 
+private const val RELEASE_APP_IMAGE_TASK = "createReleaseDistributable"
+
 /**
- * Tasks that read a finished app image, mapped to the app-image task that
- * produced it — see [DesktopPackagingPlugin]'s `wireAppImageConsumers` for why
- * each must wait for that image's repair rather than trusting a finalizer.
+ * The task that runs jpackage for each app image, by the name of the task that
+ * stands for the finished one. The installers are built from the image, so
+ * these two are the only tasks that read `prepareAppResources`' output.
+ *
+ * Until Compose 1.13 `createDistributable` ran jpackage itself. What was
+ * attached to it here went on applying without error to the empty task of that
+ * name, after the image was built: a new daemon alone left the image as it was.
  */
-internal fun appImageConsumers(osName: String): Map<String, String> =
+internal val APP_IMAGE_JPACKAGE_TASKS: Map<String, String> =
     mapOf(
-        "runDistributable" to "createDistributable",
-        "runReleaseDistributable" to "createReleaseDistributable",
-    ) +
-        if (osName.startsWith("Mac")) {
-            mapOf(
-                "packageDmg" to "createDistributable",
-                "packageReleaseDmg" to "createReleaseDistributable",
-            )
-        } else {
-            emptyMap()
-        }
+        "createDistributable" to "createDistributableImpl",
+        RELEASE_APP_IMAGE_TASK to "createReleaseDistributableImpl",
+    )
 
 /**
  * Whether an artifact packaged on this host must contain the daemon.
@@ -457,11 +480,14 @@ internal fun daemonRequiredInPackages(osName: String): Boolean =
 internal fun appImageDaemonPath(
     daemonBinaryName: String,
     osName: String,
-): String =
+): String = "${appImageJarsPath(osName)}/resources/$daemonBinaryName"
+
+/** The directory of the app's jars and its launcher's `.cfg`; see [appImageDaemonPath] for the layouts. */
+internal fun appImageJarsPath(osName: String): String =
     when {
-        osName.startsWith("Mac") -> "Contents/app/resources/$daemonBinaryName"
-        osName.startsWith("Windows") -> "app/resources/$daemonBinaryName"
-        else -> "lib/app/resources/$daemonBinaryName"
+        osName.startsWith("Mac") -> "Contents/app"
+        osName.startsWith("Windows") -> "app"
+        else -> "lib/app"
     }
 
 /**
@@ -482,15 +508,6 @@ internal fun daemonBinaryFileName(osName: String): String = if (osName.startsWit
  * MSI fail with "carries no shoesd.exe" over a staging that had it.
  */
 internal const val PREPARE_APP_RESOURCES = "prepareAppResources"
-
-/**
- * The installer tasks that run jpackage straight from the staged resources
- * and whose output cannot reasonably be opened afterwards to look for the
- * daemon — an MSI is a database, not an archive — so the check runs on what
- * they are about to be given instead. See [VerifyStagedDaemon].
- */
-internal fun stagedDaemonCheckedBy(osName: String): Set<String> =
-    if (osName.startsWith("Windows")) setOf("packageMsi", "packageReleaseMsi") else emptySet()
 
 /**
  * What must be staged beside the daemon for it to install: on Windows,

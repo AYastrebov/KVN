@@ -2,6 +2,7 @@
 
 import com.google.protobuf.gradle.id
 import org.gradle.language.jvm.tasks.ProcessResources
+import org.jetbrains.compose.desktop.application.dsl.AotMode
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.reload.gradle.AbstractComposeHotRun
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
@@ -165,6 +166,22 @@ compose.desktop {
                 .get()
                 .metadata
                 .installationPath.asFile.absolutePath
+
+        // What users get. Compose starts the packaged app once while it builds
+        // this image and ships the classes loaded by then as a startup archive:
+        // docs/architecture/desktop.md, "The startup archive". The default
+        // build type cannot have one, and starts no app to be built.
+        //
+        // ProGuard is on by default here, and fails without a configuration
+        // for the libraries KVN uses. Nothing has needed it.
+        buildTypes.release {
+            proguard { isEnabled = false }
+            aot { mode = AotMode.AppCdsPrebuild }
+        }
+        // The archive names the jars where they were built. On any other
+        // machine the JVM warns once per jar, at every start, that the path is
+        // not there, and uses the archive all the same.
+        jvmArgs("-Xlog:cds=error")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
