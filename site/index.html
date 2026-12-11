@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The page asks nothing of anyone but its own host. Keep it that way: no scripts, no remote fonts, no counters. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>KVN: a VPN client with no open proxy on localhost</title>
+  <meta name="description" content="An open-source VPN client for VLESS, Hysteria2, AmneziaWG, WireGuard and more, on Android, iOS, macOS, Linux and Windows.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#d8effa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1d31" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://ayastrebov.github.io/KVN/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ayastrebov.github.io/KVN/">
+  <meta property="og:title" content="KVN: a VPN client with no open proxy on localhost">
+  <meta property="og:description" content="VLESS, Hysteria2, AmneziaWG, WireGuard and more, on Android, iOS, macOS, Linux and Windows.">
+  <meta property="og:image" content="https://ayastrebov.github.io/KVN/images/screenshots/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="The KVN logo beside two phones running the app">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="images/kvn-logo.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/rubik.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="sky">
+    <div class="bar wrap">
+      <a class="brand" href="#main"><img src="images/kvn-logo.svg" alt="KVN" width="1980" height="1380"></a>
+      <nav aria-label="Main">
+        <a href="#screens">The app</a>
+        <a href="#protocols">Protocols</a>
+        <a href="#limits">Limits</a>
+        <a href="https://github.com/AYastrebov/KVN">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+  <div class="sky">
+    <section class="hero wrap">
+      <div class="pitch">
+        <h1>A VPN client with no open proxy on localhost</h1>
+        <p class="lead">KVN connects your phone or computer to your own server over VLESS, Hysteria2, AmneziaWG, WireGuard and four more protocols. Other apps on the device get no proxy to poke at.</p>
+        <p class="actions">
+          <a class="button" href="#build">Build it from source</a>
+          <a class="plain" href="https://github.com/AYastrebov/KVN">Read the code</a>
+        </p>
+        <p class="note">Alpha. There is no packaged release yet, and you need a server of your own.</p>
+      </div>
+      <div class="stage">
+        <svg class="orbit" viewBox="0 0 1200 760" aria-hidden="true">
+          <g transform="rotate(-14 600 380)" fill="none">
+            <ellipse class="o1" cx="600" cy="380" rx="560" ry="225"/>
+            <ellipse class="o2" cx="600" cy="380" rx="560" ry="225"/>
+          </g>
+          <path class="star y" transform="translate(128 14) scale(52)" d="M0-1C.12-.28.28-.12 1 0 .28.12.12.28 0 1-.12.28-.28.12-1 0-.28-.12-.12-.28 0-1Z"/>
+          <path class="star w" transform="translate(985 26) scale(36)" d="M0-1C.12-.28.28-.12 1 0 .28.12.12.28 0 1-.12.28-.28.12-1 0-.28-.12-.12-.28 0-1Z"/>
+          <path class="star b" transform="translate(250 728) scale(34)" d="M0-1C.12-.28.28-.12 1 0 .28.12.12.28 0 1-.12.28-.28.12-1 0-.28-.12-.12-.28 0-1Z"/>
+          <circle class="bead r" cx="64" cy="548" r="22"/>
+          <circle class="bead y" cx="1152" cy="262" r="22"/>
+        </svg>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="images/screenshots/hero-dark.png">
+          <img src="images/screenshots/hero-light.png" width="2520" height="1520" fetchpriority="high" alt="KVN connected to a server, in a desktop window and on a phone">
+        </picture>
+      </div>
+    </section>
+  </div>
+
+  <section class="wrap proof" aria-labelledby="proof-h">
+    <div class="intro">
+      <h2 id="proof-h">Ask localhost where the VPN goes</h2>
+      <p>Many proxy clients run a SOCKS5 or HTTP proxy on <code>localhost</code> with no password. Any app on the device can send a request through it and read back your server's address, even an app you kept out of the VPN.</p>
+      <p>KVN passes traffic from the system's VPN interface straight to its engine. There is no port to connect to, and tests check that no configuration KVN writes ever opens one.</p>
+    </div>
+    <div class="terms">
+      <figure>
+        <figcaption>A client with an open proxy</figcaption>
+        <pre tabindex="0"><code><span class="p">$</span> curl -x socks5h://127.0.0.1:1080 \
+    https://api.ipify.org
+<b class="bad">203.0.113.48</b></code></pre>
+      </figure>
+      <figure>
+        <figcaption>KVN</figcaption>
+        <pre tabindex="0"><code><span class="p">$</span> curl -x socks5h://127.0.0.1:1080 \
+    https://api.ipify.org
+<b class="good">curl: (7) Failed to connect to 127.0.0.1 port 1080</b></code></pre>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap" id="screens" aria-labelledby="screens-h">
+    <h2 id="screens-h">The app</h2>
+    <ul class="phones">
+      <li>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="images/screenshots/connected-dark.png">
+          <img src="images/screenshots/connected-light.png" width="600" height="1280" loading="lazy" alt="The connected screen with session time, exit address, country and traffic">
+        </picture>
+        <h3>See where you come out</h3>
+        <p>Exit address, country, round-trip time and live traffic.</p>
+      </li>
+      <li>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="images/screenshots/servers-dark.png">
+          <img src="images/screenshots/servers-light.png" width="600" height="1280" loading="lazy" alt="The server list with latency beside the servers">
+        </picture>
+        <h3>Switch servers</h3>
+        <p>Measure latency, sort the list, tap another one.</p>
+      </li>
+      <li>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="images/screenshots/hidden-dark.png">
+          <img src="images/screenshots/hidden-light.png" width="600" height="1280" loading="lazy" alt="The same server list with every address masked">
+        </picture>
+        <h3>Hide the addresses</h3>
+        <p>One tap masks them all before you share a screen.</p>
+      </li>
+      <li>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="images/screenshots/edit-dark.png">
+          <img src="images/screenshots/edit-light.png" width="600" height="1280" loading="lazy" alt="The form for a VLESS server">
+        </picture>
+        <h3>Edit every setting</h3>
+        <p>Paste a link, scan a QR code, or fill in the form.</p>
+      </li>
+    </ul>
+    <dl class="more">
+      <div>
+        <dt>Reach your home network</dt>
+        <dd>An SSTP or OpenConnect server, such as a home router, can open up to four private subnets through the tunnel.</dd>
+      </div>
+      <div>
+        <dt>Lives in the tray</dt>
+        <dd>On the desktop the VPN stays up when you close the window.</dd>
+      </div>
+      <div>
+        <dt>Problem reports you can post</dt>
+        <dd>The newest log lines, with your servers, addresses and keys replaced by placeholders.</dd>
+      </div>
+      <div>
+        <dt>Four languages</dt>
+        <dd>English, German, Dutch and Russian, on phones, tablets and desktop windows.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="wrap split" id="protocols" aria-labelledby="protocols-h">
+    <div>
+      <h2 id="protocols-h">Eight protocols</h2>
+      <p>SSTP, OpenConnect and plain WireGuard are there to reach a network, and won't get past censorship.</p>
+      <p>VMess, Trojan, mieru and the legacy Shadowsocks ciphers are left out on purpose. Open a saved link for one and KVN tells you why it won't connect.</p>
+    </div>
+    <dl class="rows">
+      <div><dt>VLESS</dt><dd>TLS or REALITY with XTLS Vision, over TCP or XHTTP</dd></div>
+      <div><dt>Hysteria2</dt><dd>Salamander obfuscation and port hopping</dd></div>
+      <div><dt>AmneziaWG</dt><dd>2.0, 3.0 and 3.1, also through a VLESS or Hysteria2 server</dd></div>
+      <div><dt>WireGuard</dt><dd>Plain, behind a Phobos obfuscator, or through a VLESS or Hysteria2 server</dd></div>
+      <div><dt>Shadowsocks 2022</dt><dd>The <code>2022-blake3-*</code> ciphers</dd></div>
+      <div><dt>NaiveProxy</dt><dd>HTTP/2 over TLS</dd></div>
+      <div><dt>SSTP</dt><dd>Windows, MikroTik, SoftEther and Keenetic servers</dd></div>
+      <div><dt>OpenConnect</dt><dd>ocserv, Cisco AnyConnect and Keenetic servers</dd></div>
+    </dl>
+  </section>
+
+  <section class="wrap split" id="limits" aria-labelledby="limits-h">
+    <div>
+      <h2 id="limits-h">What KVN doesn't hide</h2>
+      <p>Know these before you rely on it. The <a href="https://github.com/AYastrebov/KVN#what-kvn-does-and-does-not-hide">README</a> has the full list, and the <a href="https://github.com/AYastrebov/KVN/blob/master/ROADMAP.md">roadmap</a> says what nobody has tested yet.</p>
+    </div>
+    <dl class="rows wide">
+      <div><dt>Apps inside the tunnel</dt><dd>An app whose traffic goes through the VPN can ask any website which address it came from. Every VPN has this limit. KVN can't leave chosen apps out of the tunnel yet.</dd></div>
+      <div><dt>Your server's name</dt><dd>On Android and the desktop the system may look it up in the clear before the tunnel is up. An IP address avoids that.</dd></div>
+      <div><dt>DNS, from your own server</dt><dd>Queries go through the tunnel as plain DNS, so the server you connect to can read them.</dd></div>
+      <div><dt>KVN's own requests</dt><dd>While connected it asks <code>ipwho.is</code> for your exit address and times a query to <code>1.1.1.1</code>. While disconnected it measures latency to your saved servers, unless you turn that off. There are no analytics and no crash reporting.</dd></div>
+    </dl>
+  </section>
+
+  <section class="build" id="build" aria-labelledby="build-h">
+    <div class="wrap split">
+      <div>
+        <h2 id="build-h">Build it</h2>
+        <p>You need JDK 17, plus the Android SDK for Android or Xcode for iOS. The build downloads the engine, so there is no Rust toolchain to set up.</p>
+        <p><a href="https://github.com/AYastrebov/KVN/blob/master/docs/build.md">Build guide</a></p>
+      </div>
+      <pre tabindex="0"><code>git clone https://github.com/AYastrebov/KVN.git
+cd KVN
+
+<span class="c"># Android APK</span>
+./gradlew :androidApp:assembleDebug
+
+<span class="c"># Desktop app on this machine</span>
+./gradlew :desktopApp:run
+
+<span class="c"># iOS, in Xcode</span>
+open iosApp/iosApp.xcodeproj</code></pre>
+    </div>
+    <div class="wrap">
+      <dl class="platforms">
+        <div><dt>Android</dt><dd>8.0 or later</dd></div>
+        <div><dt>iOS</dt><dd>18.6 or later</dd></div>
+        <div><dt>macOS</dt><dd>Apple silicon</dd></div>
+        <div><dt>Linux</dt><dd>x86_64 with systemd</dd></div>
+        <div><dt>Windows</dt><dd>10 (1803) or later, x64, administrator account</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  </main>
+
+  <footer class="wrap">
+    <p>KVN is written in Kotlin and runs on <a href="https://github.com/AYastrebov/shoes">shoes</a>, a proxy engine in Rust. <a href="https://github.com/AYastrebov/KVN/blob/master/LICENSE">MIT license</a>.</p>
+    <p><a href="https://github.com/AYastrebov/KVN/issues">Report a bug</a> <a href="https://github.com/AYastrebov/KVN/blob/master/SECURITY.md">Report a vulnerability</a> <a href="https://github.com/AYastrebov/KVN/blob/master/CONTRIBUTING.md">Contribute</a></p>
+  </footer>
+</body>
+</html>

@@ -101,6 +101,7 @@ androidApp/   Activity + VpnService; shoes in-process over JNI
 iosApp/       SwiftUI host app + KVNTunnel, a pure-Swift Network Extension
 desktopApp/   Compose for Desktop; drives the privileged `shoesd` daemon over gRPC
 build-logic/  Gradle convention plugins: shoes artifact fetch, desktop packaging
+site/         The landing page on GitHub Pages: one HTML file, one stylesheet
 ```
 
 ## Read before working on…
