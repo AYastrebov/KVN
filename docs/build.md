@@ -48,6 +48,22 @@ shoesBinary {
 To build shoes from source instead of waiting for a release, see
 [Building shoes from source](#building-shoes-from-source).
 
+## iOS on a device
+
+The project is tied to the maintainer's Apple team and identifiers, so a build
+for an iPhone under another team needs changes:
+
+- the **team** of every target, under Signing & Capabilities;
+- the **bundle identifiers** `com.github.kvn` and `com.github.kvn.KVNTunnel`,
+  and the second one again in `VPNManagerBridge.swift`;
+- the **app group** `group.com.github.kvn`, in both `.entitlements` files,
+  `VPNManagerBridge.swift`, `PacketTunnelProvider.swift` and
+  `IosDiagnosticsLog.kt`;
+- the **Network Extensions** capability with *Packet Tunnel*, added to the app
+  and to `KVNTunnel`. Neither `.entitlements` file declares it today.
+
+No current build has been seen carrying traffic on an iPhone (`ROADMAP.md`).
+
 ## Screenshots
 
 `ReadmeScreenshots` (`sharedUI/src/desktopTest`) draws every picture in
@@ -74,7 +90,12 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory build/site
 `.github/workflows/pages.yml` puts the two together the same way and deploys
 them when either changes on `master`. It skips itself while the repository is
 private. Pages has to be switched on once, with **GitHub Actions** as the
-source (Settings → Pages).
+source (Settings → Pages). Neither that nor making the repository public
+starts a deployment, so run the workflow by hand once afterwards:
+
+```bash
+gh workflow run pages.yml
+```
 
 The page loads nothing from another host, and its Content-Security-Policy
 enforces that: no scripts, no remote fonts, no counters. What it says about

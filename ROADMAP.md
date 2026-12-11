@@ -67,6 +67,9 @@ the [README](README.md); how it works is in
 - [ ] **Android:** after a crash the tunnel usually stays down until the user
       connects again
       ([docs/architecture/android.md](docs/architecture/android.md)).
+- [ ] **iOS:** neither target's entitlements declare the Network Extension
+      capability, which a packet tunnel needs on a device. To settle with the
+      first live run.
 - [ ] **iOS** still has its own controller; it should move onto the shared
       `TunnelController` that Android and the desktop run.
 
