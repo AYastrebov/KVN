@@ -45,8 +45,14 @@ lets any app on the device learn the VPN's exit IP. KVN exists to not do that.
 ./gradlew ktlintCheck detekt && ./gradlew -p build-logic ktlintCheck detekt   # the gate
 ```
 
-iOS builds only in Xcode (`iosApp/iosApp.xcodeproj`); Gradle cannot build the
-app or the extension.
+iOS builds only through Xcode (`iosApp/iosApp.xcodeproj`); Gradle cannot build
+the app or the extension. From the command line (arm64 only, as shoes ships no
+x86_64 simulator library):
+
+```bash
+xcodebuild build -project iosApp/iosApp.xcodeproj -scheme KVNApp \
+  -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+```
 
 ## What "done" means
 
@@ -56,12 +62,15 @@ app or the extension.
   (`:shared:allTests`, `:sharedUI:build`). JVM tests cannot catch a
   Kotlin/Native-only failure — a comma in a backtick test name, for one,
   compiles on the JVM and breaks every iOS target.
+- If you touched `sharedUI`'s public API, a dependency or the Kotlin version,
+  the `xcodebuild` line above passes too: only it compiles the Swift that Swift
+  Export generates.
 - Never make a check pass without fixing the cause: no deleting or weakening
   a test, no regenerating a baseline to absorb new findings, no loosening a
   rule, no `--no-verify`, no `--no-gpg-sign`. If the gate is wrong, fix the
   gate and say so.
-- Say what you could not verify. iOS (needs Xcode), a real device and a live
-  tunnel are the usual gaps; "it compiles" is not "it connects".
+- Say what you could not verify. A real device and a live tunnel are the usual
+  gaps; "it compiles" is not "it connects".
 
 ## Conventions
 

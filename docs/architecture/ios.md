@@ -8,12 +8,12 @@ engine. Nothing Kotlin goes into the extension — its memory budget is
 ### Swift Export bridge (Kotlin 2.5)
 
 Configured in `sharedUI/build.gradle.kts` as `export { swift { } }` inside
-`kotlin { }`, holding `rootPackage` and an `xcodeIntegration()` call. That
+`kotlin { }`, holding `rootPackage` and an `xcodeIntegration { }` block. That
 block replaced `swiftExport { flattenPackage = ... }`, which Kotlin 2.5.0
 deprecates, 2.5.20 makes an error and 2.6.0 removes; configuring both is a
 build error rather than one silently winning, so there is no overlap period
 to sit in. The integration is explicit now because an exported module need
-not be the one Xcode consumes — without `xcodeIntegration()` nothing embeds.
+not be the one Xcode consumes — without `xcodeIntegration` nothing embeds.
 `rootPackage` is what lets Swift write `MainViewController(...)` rather than
 `com.github.kvn.MainViewController(...)`. `moduleName` is left unset, so the
 module keeps its derived name `SharedUI`, which is what `iosApp.swift`
@@ -22,7 +22,29 @@ imports. The task the Xcode build phase invokes is unchanged —
 extension's own constant and did not move with the DSL. The DSL is
 `@ExperimentalSwiftExportDsl` and opted into at the call site.
 
-Swift Export cannot implement Kotlin interfaces from Swift. The bridge uses a **closure-based factory pattern**:
+**Compose is hidden from the export.** Swift Export exports an `api`
+dependency whole, plus whatever any dependency's types leak into our public
+API, and `sharedUI` has all of Compose as `api`. The Swift it generates for
+Compose does not compile, as of Kotlin 2.5.0:
+
+- [KT-89700](https://youtrack.jetbrains.com/issue/KT-89700): an overridden
+  `operator` function, reached through `lifecycle-viewmodel`;
+- [KT-85660](https://youtrack.jetbrains.com/issue/KT-85660): a member named
+  `Type`, in `ui-graphics`.
+
+So the `xcodeIntegration { }` block sets Compose to
+`SwiftExportVisibility.HIDDEN`, which leaves an empty stub for each type our
+API mentions. A declaration that uses such a stub compiles in Swift and traps
+when called, so what Swift calls must not mention Compose. When a new
+dependency's generated Swift fails to compile, hide it the same way.
+
+Only an Xcode build compiles the generated Swift: `:shared:allTests` and
+`:sharedUI:build` stop at the Kotlin, and passed throughout while the app did
+not build. The check is the `xcodebuild` line in `AGENTS.md`.
+
+The bridge uses a **closure-based factory pattern**. It predates Kotlin 2.5.0,
+where a Swift class can implement a Kotlin interface by inheriting from
+`KotlinBase`:
 
 ```kotlin
 // Kotlin side (sharedUI/iosMain)
