@@ -6,7 +6,7 @@
 # iOS: nothing to fetch — Xcode resolves the ShoesTunnel package (and its XCFramework)
 
 # Fetch the privileged desktop daemon (macOS, Linux and Windows)
-./gradlew downloadShoesDaemon                     # → desktopApp/daemon/linux|macos/shoesd
+./gradlew downloadShoesDaemon                     # → desktopApp/daemon/<os>/shoesd
 ./gradlew :desktopApp:packageReleaseRpm           # Fedora/openSUSE installer
 ./gradlew :desktopApp:packageReleaseDeb           # Debian/Ubuntu installer
 ./gradlew downloadWintun                          # Windows: WireGuard's signed wintun.dll → desktopApp/daemon/windows-<arch>/
@@ -216,7 +216,8 @@ against the repository root). The version checks then warn instead of failing,
 since a local build is deliberately not the pinned release, and
 `BundledDaemon.VERSION` still names the pin. The next build without the
 property goes back to the release. The daemon still has to be installed as
-root to be used — `sudo <app>/Contents/app/resources/shoesd install` on macOS.
+root to be used — `sudo <app>/Contents/app/resources/shoesd install` on macOS,
+`sudo <app>/lib/app/resources/shoesd install` on Linux.
 
 ## Versions
 
