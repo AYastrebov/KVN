@@ -42,9 +42,11 @@ internal interface SessionEffects {
     fun leaveForeground(kept: NotificationFrame?)
 
     /** `stopSelfResult`: whether the service will end, which it won't when a newer start is queued. */
+    @IgnorableReturnValue
     fun stopSelf(startId: Int): Boolean
 
     /** Publishes [state] for the UI; returns the state it replaced. */
+    @IgnorableReturnValue
     fun publish(state: VpnState): VpnState
 
     /** Caps the engine log until the returned job is cancelled. */
@@ -274,11 +276,13 @@ internal class SessionHost(
      * finds the host no longer Connected and posts nothing over the new one.
      * Returns what the UI showed before.
      */
+    @IgnorableReturnValue
     private fun connecting(): VpnState {
         resetRates()
         return publish(VpnState.Connecting)
     }
 
+    @IgnorableReturnValue
     private fun publish(state: VpnState): VpnState {
         published = state
         return effects.publish(state)

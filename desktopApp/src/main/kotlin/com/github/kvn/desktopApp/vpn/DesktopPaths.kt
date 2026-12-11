@@ -15,6 +15,7 @@ class DesktopPaths(
     val configYaml: Path get() = Path(root, CONFIG_YAML)
     val logDir: Path get() = root
 
+    @IgnorableReturnValue
     fun ensureExists(): DesktopPaths {
         SystemFileSystem.createDirectories(root, mustCreate = false)
         restrictToOwner(root, isDirectory = true)

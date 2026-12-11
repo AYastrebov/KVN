@@ -89,6 +89,9 @@ xcodebuild build -project iosApp/iosApp.xcodeproj -scheme KVNApp \
 - User-visible strings through `Res.string`, never a literal: the app ships
   four languages.
 - Backtick test names: no commas (see above).
+- Use every result: main code compiles with the unused return value checker
+  in `full` mode. A result dropped on purpose is `val _ = call()`; a function
+  whose result is a by-product gets `@IgnorableReturnValue`.
 - Format one module, never the repo: `./gradlew :<module>:ktlintFormat`. A
   bare `ktlintFormat` rewrites dozens of untouched files.
 

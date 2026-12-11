@@ -251,7 +251,7 @@ class VpnViewModelTest {
             vm.isLoaded.first { it }
 
             val existing = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
-            vm.addConfig(existing)
+            assertTrue(vm.addConfig(existing))
 
             val candidate =
                 saved(
@@ -266,7 +266,7 @@ class VpnViewModelTest {
         runTest {
             val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
-            vm.addConfig(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a"))
+            assertTrue(vm.addConfig(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")))
 
             val unrelated = saved("vless://bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb@other.com:443#b")
             assertNull(vm.findSameServer(unrelated))
@@ -280,15 +280,17 @@ class VpnViewModelTest {
             vm.isLoaded.first { it }
 
             val first = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
-            vm.addConfig(first)
+            assertTrue(vm.addConfig(first))
             val savesAfterFirst = store.saveCount
 
-            vm.addConfig(
-                saved(
-                    url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#second",
-                    id = "different-id",
-                ),
-            )
+            val added =
+                vm.addConfig(
+                    saved(
+                        url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#second",
+                        id = "different-id",
+                    ),
+                )
+            assertFalse(added)
             assertEquals(savesAfterFirst, store.saveCount)
         }
 
@@ -395,10 +397,11 @@ class VpnViewModelTest {
             val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
-            vm.importShareLink(
-                "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#ExampleNode",
-                fallbackName = "links",
-            )
+            val _ =
+                vm.importShareLink(
+                    "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#ExampleNode",
+                    fallbackName = "links",
+                )
             assertEquals(
                 "ExampleNode",
                 vm.configs.value
@@ -412,7 +415,7 @@ class VpnViewModelTest {
         runTest {
             val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
-            vm.importShareLink("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
+            val _ = vm.importShareLink("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
 
             assertEquals(
                 VpnViewModel.ImportResult.Duplicate,
@@ -450,7 +453,7 @@ class VpnViewModelTest {
             val controller = FakeVpnController()
             val vm = VpnViewModel(FakeConfigStore(), controller)
             vm.isLoaded.first { it }
-            vm.addConfig(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a"))
+            assertTrue(vm.addConfig(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")))
 
             controller.setState(VpnState.Connected())
             vm.refreshLatency()

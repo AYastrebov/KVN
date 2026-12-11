@@ -104,7 +104,7 @@ class SessionHostTest {
             assertEquals(listOf("publish Disconnected", "remove", "stopSelf 2 not taken"), f.service.calls.takeLast(3))
             assertFalse(f.service.stopped)
 
-            f.host.start(f.service.newestStartId, user(NEXT_LINK))
+            val _ = f.host.start(f.service.newestStartId, user(NEXT_LINK))
             runCurrent()
             f.engine.emit(EngineEvent.Running)
             runCurrent()

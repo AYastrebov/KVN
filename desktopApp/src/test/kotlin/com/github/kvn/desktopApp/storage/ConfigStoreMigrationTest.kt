@@ -320,7 +320,7 @@ class ConfigStoreMigrationTest {
         runTest {
             val legacy = FakeSlot(servers)
 
-            migration(legacy).run()
+            val _ = migration(legacy).run()
             assertEquals(MigrationResult.ALREADY_DONE, migration(legacy).run())
             assertEquals(servers, current.value)
             assertEquals(1, legacy.deletes)
@@ -378,8 +378,7 @@ class ConfigStoreMigrationTest {
                 }
 
             migrating.save(servers)
-            migrating.load()
-            migrating.load()
+            repeat(2) { val _ = migrating.load() }
 
             assertEquals(1, runs)
             assertEquals(0, loadsWhenMigrated)

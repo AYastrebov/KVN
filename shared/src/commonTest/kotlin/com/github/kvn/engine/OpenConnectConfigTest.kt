@@ -84,7 +84,7 @@ class OpenConnectConfigTest {
         val config = OpenConnectConfig("алиса", "x".repeat(256), "vpn.example.org", group = "g".repeat(64))
         assertEquals("алиса", config.username)
         // shoes counts bytes: 128 Cyrillic letters are 256.
-        OpenConnectConfig("a", "ж".repeat(128), "vpn.example.org")
+        val _ = OpenConnectConfig("a", "ж".repeat(128), "vpn.example.org")
     }
 
     @Test

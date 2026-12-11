@@ -17,6 +17,13 @@ ktlint_standard_filename = enabled
 # non-defects and hides real naming problems. Mirrors FunctionNaming in
 # config/detekt/detekt.yml.
 ktlint_function_naming_ignore_when_annotated_with = Composable
+# ktlint 1.8.0 promoted these two from experimental, so they were never part
+# of this gate. Off, so that moving to 1.8.0 — the first release that reads
+# `val _ = call()` as an unnamed variable and not a misnamed backing property
+# — changes nothing else: on, they report 385 `when` blocks. The third rule
+# promoted with them, mixed-condition-operators, is on.
+ktlint_standard_when-entry-bracing = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
 
 [*.xml]
 indent_size = 4

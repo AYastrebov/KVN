@@ -207,7 +207,7 @@ class PhobosConfigTest {
         assertFailsWith<IllegalArgumentException> {
             parseWireGuardConfig(conf.replace("obfuscate-bytes = 16", "obfuscate-bytes = 2147483648"))
         }
-        parseWireGuardConfig(conf.replace("obfuscate-bytes = 16", "obfuscate-bytes = 2147483647"))
+        val _ = parseWireGuardConfig(conf.replace("obfuscate-bytes = 16", "obfuscate-bytes = 2147483647"))
     }
 
     @OptIn(ExperimentalEncodingApi::class)

@@ -39,5 +39,5 @@ private fun openInFileManager(dir: Path) {
     if (!Desktop.isDesktopSupported()) return
     val desktop = Desktop.getDesktop()
     if (!desktop.isSupported(Desktop.Action.OPEN)) return
-    runCatching { desktop.open(File(dir.toString())) }
+    val _ = runCatching { desktop.open(File(dir.toString())) }
 }

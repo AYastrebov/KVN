@@ -65,7 +65,7 @@ object DesktopKSafe {
                 copied = KSafeMigrationMarker(current, KSafeMigrationMarker.COPIED_KEY),
                 legacy = { if (legacyExists()) KSafeSnapshotSlot(legacy.value) else null },
             )
-        return MigratingConfigStore(current = KSafeConfigStore(current), migrate = { migration.run() })
+        return MigratingConfigStore(current = KSafeConfigStore(current), migrate = { val _ = migration.run() })
     }
 
     // The DataStore file, and the JSON file KSafe falls back to on a JVM

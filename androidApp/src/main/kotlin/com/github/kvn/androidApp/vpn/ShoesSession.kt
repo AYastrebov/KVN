@@ -95,7 +95,7 @@ class ShoesSession(
                 // whose deferred stop has not run yet — refuses this one too:
                 // its outcome is not known, and a leak would be found too late.
                 if (leaked || terminated || startsInFlight > 0) {
-                    runCatching { pfd.close() }
+                    val _ = runCatching { pfd.close() }
                     if (terminated) error("the engine has been shut down")
                     if (startsInFlight > 0) error("a previous session is still starting; try again in a moment")
                     error("a previous session's TUN descriptor was never released; restart the app to connect again")
@@ -122,7 +122,7 @@ class ShoesSession(
                 }
                 shoesHandle = handle
                 if (stopRequested) {
-                    releaseLocked()
+                    val _ = releaseLocked()
                     error("stopped while starting")
                 }
             }
@@ -132,7 +132,7 @@ class ShoesSession(
             // Rollback first, then let a cancellation propagate: a start
             // cancelled by the service's destruction has nobody left to
             // release its descriptor afterwards.
-            stop()
+            val _ = stop()
             currentCoroutineContext().ensureActive()
         }
 

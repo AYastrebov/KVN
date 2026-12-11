@@ -15,7 +15,7 @@ kotlin {
 val ktlintBuildDirPath = layout.buildDirectory.asFile.get().absolutePath + File.separator
 
 ktlint {
-    version.set("1.5.0")
+    version.set("1.8.0")
     baseline.set(layout.projectDirectory.file("config/baselines/ktlint-baseline.xml"))
     filter {
         exclude { entry -> entry.file.absolutePath.startsWith(ktlintBuildDirPath) }
