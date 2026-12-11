@@ -178,10 +178,11 @@
     </div>
     <dl class="rows wide">
       <div><dt>Apps inside the tunnel</dt><dd>An app whose traffic goes through the VPN can ask any website which address it came from. Every VPN has this limit. KVN can't leave chosen apps out of the tunnel yet.</dd></div>
-      <div><dt>IPv6</dt><dd>It's carried to a WireGuard or AmneziaWG server that supports it, and meant to be blocked otherwise. Nobody has confirmed that on an iPhone or an Android phone yet. If it fails there, sites you reach over IPv6 see your real address.</dd></div>
-      <div><dt>Your server's name</dt><dd>Your network may see it. Android and the desktop look it up before the tunnel is up, and the latency check looks up saved servers on every platform. Save the server by its IP address to avoid both.</dd></div>
+      <div><dt>IPv6</dt><dd>Android, macOS and Linux carry it to a WireGuard or AmneziaWG server that supports it. Otherwise, and always on iOS and Windows, it's meant to be blocked. Nobody has confirmed that on an iPhone or an Android phone yet. If it fails there, sites you reach over IPv6 see your real address.</dd></div>
+      <div><dt>Your server's name</dt><dd>Your network may see it when you connect and when KVN measures latency. Saving the server by its IP address avoids the lookup, but a server that uses TLS usually still shows its name when you connect.</dd></div>
+      <div><dt>Traffic around the tunnel</dt><dd>On iOS your local network, Apple's push notifications and carrier services such as Wi-Fi Calling skip the VPN by design. On Android a crash can drop the tunnel until you reconnect. To stop traffic until then, turn on “Always-on VPN” and “Block connections without VPN” in Android's VPN settings.</dd></div>
       <div><dt>DNS, from your own server</dt><dd>Queries go through the tunnel as plain DNS, so the server you connect to can read them.</dd></div>
-      <div><dt>KVN's own requests</dt><dd>While connected it asks <code>ipwho.is</code> for your exit address and times a query to <code>1.1.1.1</code>. While disconnected it measures latency to your saved servers, unless you turn that off. There are no analytics and no crash reporting.</dd></div>
+      <div><dt>KVN's own requests</dt><dd>While connected it asks <code>ipwho.is</code> for your exit address and times a query to <code>1.1.1.1</code>. While disconnected it measures latency to the saved servers it reaches over TCP, unless you turn that off. There are no analytics and no crash reporting.</dd></div>
     </dl>
   </section>
 
@@ -191,7 +192,7 @@
         <h2 id="build-h">Build it</h2>
         <p>You need JDK 17, plus the Android SDK for Android or Xcode for iOS. The build downloads the engine, so there is no Rust toolchain to set up.</p>
         <p><strong>On the desktop,</strong> KVN asks to install a small helper that runs the tunnel. Accept it: without the helper the app still says Connected, but your traffic doesn't go through the VPN.</p>
-        <p><strong>On iOS,</strong> the VPN needs a real iPhone and your own Apple developer team, and no current build has been seen carrying traffic.</p>
+        <p><strong>On iOS,</strong> the VPN needs a real iPhone and your own paid Apple Developer account, and no current build has been seen carrying traffic.</p>
         <p><a href="https://github.com/AYastrebov/KVN/blob/master/docs/build.md">Build guide</a></p>
       </div>
       <pre tabindex="0"><code>git clone https://github.com/AYastrebov/KVN.git
