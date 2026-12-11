@@ -26,6 +26,8 @@
   --good: #6ee7a0;
   --bad: #ff9a90;
   --focus: #09447e;
+  /* The button's outline and shadow, the logo's navy. */
+  --edge: #09447e;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 }
 
@@ -43,6 +45,8 @@
     --orbit-edge: #0f4674;
     --term: #13293f;
     --focus: #f2675b;
+    /* The logo's mid blue: the navy all but vanishes on the dark sky (1.7:1); this keeps 3.3:1 to it and 3.4:1 to the yellow. */
+    --edge: #0d71bc;
   }
 }
 
@@ -64,6 +68,7 @@ a { color: var(--link); text-underline-offset: .18em; text-decoration-thickness:
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
 code, pre { font-family: var(--mono); font-size: .9em; }
+::selection { background: var(--yellow); color: #08325c; }
 
 h1, h2 { font-weight: 800; line-height: 1.06; letter-spacing: -.022em; text-wrap: balance; }
 h1 { font-size: clamp(2.4rem, 1.5rem + 3.4vw, 4.1rem); }
@@ -100,15 +105,15 @@ nav a:hover { text-decoration: underline; }
   padding: .85rem 1.45rem;
   background: var(--yellow);
   color: #08325c;
-  border: 3px solid #09447e;
+  border: 3px solid var(--edge);
   border-radius: 14px;
-  box-shadow: 3px 5px 0 #09447e;
+  box-shadow: 3px 5px 0 var(--edge);
   font-weight: 700;
   text-decoration: none;
   transition: transform .12s, box-shadow .12s;
 }
-.button:hover { transform: translate(1px, 2px); box-shadow: 2px 3px 0 #09447e; }
-.button:active { transform: translate(3px, 5px); box-shadow: 0 0 0 #09447e; }
+.button:hover { transform: translate(1px, 2px); box-shadow: 2px 3px 0 var(--edge); }
+.button:active { transform: translate(3px, 5px); box-shadow: 0 0 0 var(--edge); }
 .plain { color: var(--ink); font-weight: 600; padding-block: .6rem; }
 
 /* The picture runs past the column, towards the window's edge. */
@@ -141,6 +146,7 @@ pre {
   color: var(--term-ink);
   border-radius: 14px;
   line-height: 1.65;
+  scrollbar-color: #8fb3cf transparent;
 }
 pre code { font-size: .9375rem; }
 .terms pre { white-space: pre-wrap; }

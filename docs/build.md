@@ -80,18 +80,20 @@ replace these with a capture of a real install, which shows real servers.
 
 ## Landing page
 
-`site/` is the page at <https://ayastrebov.github.io/KVN/>: plain HTML and CSS
-with no build step. It takes the logo and the screenshots from `docs/images`,
-so redrawing those updates it too. To look at it locally:
+`site/` is the page at <https://ayastrebov.github.io/KVN/>: plain HTML and CSS.
+It takes the logo and the screenshots from `docs/images`, so redrawing those
+updates it too. `site/assemble.sh` puts the two together in `build/site` and
+adds WebP copies of the hero picture at 840, 1260 and 2520 px, which the page
+offers by width; it needs `cwebp` (Fedora and Ubuntu: `libwebp-tools` / `webp`)
+or ImageMagick. To look at it locally:
 
 ```bash
-rm -rf build/site && mkdir -p build/site
-cp -R site/. build/site && cp -R docs/images build/site/images
+site/assemble.sh
 python3 -m http.server 8000 --bind 127.0.0.1 --directory build/site
 ```
 
-`.github/workflows/pages.yml` puts the two together the same way and deploys
-them when either changes on `master`. It skips itself while the repository is
+`.github/workflows/pages.yml` runs the same script and deploys the result
+when either changes on `master`. It skips itself while the repository is
 private. Pages has to be switched on once, with **GitHub Actions** as the
 source (Settings → Pages). Neither that nor making the repository public
 starts a deployment, so run the workflow by hand once afterwards:
