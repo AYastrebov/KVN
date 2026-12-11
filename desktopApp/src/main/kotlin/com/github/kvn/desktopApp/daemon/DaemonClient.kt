@@ -50,14 +50,15 @@ class DaemonClient(
         dns: List<String>,
     ) {
         try {
-            stub.start(
-                StartRequest
-                    .newBuilder()
-                    .setYaml(yaml)
-                    .addAllExclude(exclude)
-                    .addAllDns(dns)
-                    .build(),
-            )
+            val _ =
+                stub.start(
+                    StartRequest
+                        .newBuilder()
+                        .setYaml(yaml)
+                        .addAllExclude(exclude)
+                        .addAllDns(dns)
+                        .build(),
+                )
         } catch (e: StatusException) {
             // Re-kind UNAVAILABLE here only: the daemon's contract reserves
             // UNAVAILABLE-from-Start for the routes/DNS revert path — it

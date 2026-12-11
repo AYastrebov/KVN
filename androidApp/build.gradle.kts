@@ -1,3 +1,8 @@
+@file:OptIn(ExperimentalKotlinGradlePluginApi::class)
+
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.Base64
@@ -79,6 +84,15 @@ val releaseSigning: ReleaseSigning? =
             keyPassword = env("KVN_RELEASE_KEY_PASSWORD"),
         )
     }
+
+// Every function of this module must have its result used; see
+// `returnValueCheckerMode` in shared/build.gradle.kts. Set on the tasks here:
+// with AGP's built-in Kotlin the same property on the `kotlin { }` extension
+// is accepted and has no effect (measured on AGP 9.5.3 with Kotlin 2.5.0 —
+// only the standard library's functions were checked).
+tasks.withType<KotlinCompile>().configureEach {
+    if (!name.contains("Test")) returnValueCheckerMode.set(ReturnValueCheckerMode.Full)
+}
 
 android {
     namespace = "com.github.kvn.androidApp"

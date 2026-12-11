@@ -162,8 +162,7 @@ internal class MacUninstaller(
         outcome is RunOutcome.Exited &&
             (
                 outcome.code == RECORD_KEPT_EXIT ||
-                    outcome.code == OSASCRIPT_ERROR &&
-                    shellStatus(outcome.output) == RECORD_KEPT_EXIT
+                    (outcome.code == OSASCRIPT_ERROR && shellStatus(outcome.output) == RECORD_KEPT_EXIT)
             )
 
     private fun userDataFailure(outcome: RunOutcome): String? =

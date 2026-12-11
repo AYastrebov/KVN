@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalKotlinGradlePluginApi::class)
+
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -12,6 +16,17 @@ description = "KVN shared models, session logic and services — no UI, no engin
 
 kotlin {
     jvmToolchain(17)
+
+    // The unused return value checker, for every function this module
+    // declares and not only the annotated ones in the standard library: a
+    // dropped result is a compiler warning. A result dropped on purpose is
+    // written `val _ = call()`; a function whose result is a by-product (the
+    // value it replaced, `this`) is marked `@IgnorableReturnValue`. Tests
+    // stay in the default mode, which still reports a dropped result of a
+    // main function but leaves the tests' own helpers alone. All four
+    // modules set this.
+    returnValueCheckerMode = ReturnValueCheckerMode.Full
+    returnValueCheckerModeForTests = ReturnValueCheckerMode.Check
 
     jvm("desktop")
 

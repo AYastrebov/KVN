@@ -107,7 +107,7 @@ class SessionRegistryTest {
             launch { died(1, takes = 1.seconds) }
             runCurrent()
             launch {
-                registry.stop()
+                val _ = registry.stop()
                 calls += "stopped"
             }
 
@@ -122,7 +122,7 @@ class SessionRegistryTest {
             start(1)
             calls.clear()
             releaseTakes = 1.seconds
-            launch { registry.stop() }
+            launch { val _ = registry.stop() }
             runCurrent()
             launch { died(1) }
 
@@ -135,7 +135,7 @@ class SessionRegistryTest {
     fun `a death of an older session never touches the newer one`() =
         runTest {
             start(1)
-            registry.stop()
+            val _ = registry.stop()
             val s2 = start(2)
             calls.clear()
 

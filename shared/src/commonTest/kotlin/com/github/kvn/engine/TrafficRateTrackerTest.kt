@@ -16,14 +16,14 @@ class TrafficRateTrackerTest {
 
     @Test
     fun `a counter that went backwards reads as zero not negative`() {
-        tracker.update(5_000L, 5_000L)
+        val _ = tracker.update(5_000L, 5_000L)
         clock = 1_000L
         assertEquals(TrafficRates(0L, 0L), tracker.update(100L, 100L))
     }
 
     @Test
     fun `reset forgets the previous samples`() {
-        tracker.update(1_000L, 1_000L)
+        val _ = tracker.update(1_000L, 1_000L)
         clock = 1_000L
         tracker.reset()
         assertEquals(TrafficRates(0L, 0L), tracker.update(9_000L, 9_000L))

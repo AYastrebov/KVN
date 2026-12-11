@@ -29,6 +29,7 @@ class LogRotationTicker(
     private val intervalMs: Long = DEFAULT_INTERVAL_MS,
 ) {
     /** Rotates if the current segment has outgrown its cap and re-points the engine. Returns whether it did. */
+    @IgnorableReturnValue
     fun rotateIfNeeded(): Boolean {
         if (!store.rotateIfNeeded()) return false
         repoint(store.currentPath())

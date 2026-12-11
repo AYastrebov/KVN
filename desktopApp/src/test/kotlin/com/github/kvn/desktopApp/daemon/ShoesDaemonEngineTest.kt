@@ -622,7 +622,8 @@ class ShoesDaemonEngineTest {
             // every round because reconnect() succeeded, so it resubscribed
             // at 2 Hz forever, logging a warning each time.
             watchStatusFailure = StatusException(GrpcStatus.PERMISSION_DENIED)
-            ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths, initialBackoffMs = SHORT_BACKOFF_MS)
+            val _ =
+                ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths, initialBackoffMs = SHORT_BACKOFF_MS)
 
             awaitCondition { watchStatusAttempts.get() >= FRUITLESS_ROUNDS_TO_OBSERVE }
 

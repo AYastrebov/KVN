@@ -521,8 +521,10 @@ class TunnelController(
     /**
      * Publishes [state] only while [generation] is still the current one, as
      * one compare-and-set, so no newer request can slip its own publication
-     * in between the check and the write. Returns whether it was published.
+     * in between the check and the write. Returns whether it was published,
+     * which only a caller with something to undo or to report needs.
      */
+    @IgnorableReturnValue
     private fun publishIfCurrent(
         generation: Long,
         state: VpnState,
