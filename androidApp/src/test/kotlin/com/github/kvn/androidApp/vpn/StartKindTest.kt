@@ -35,6 +35,10 @@ class StartKindTest {
         assertEquals(StartKind.Stop, startKind(KVNVpnService.ACTION_STOP, fromApp = true, null, null, null))
 
     @Test
+    fun `the tile's start names no server`() =
+        assertEquals(StartKind.Saved, startKind(KVNVpnService.ACTION_START_SAVED, fromApp = true, null, null, null))
+
+    @Test
     fun `the always-on action is a system start`() =
         assertEquals(StartKind.System, startKind(VpnService.SERVICE_INTERFACE, fromApp = false, null, null, null))
 
@@ -45,6 +49,7 @@ class StartKindTest {
     @Test
     fun `an unflagged start or stop is a system start whatever its action`() {
         assertEquals(StartKind.System, startKind(KVNVpnService.ACTION_START, fromApp = false, LINK, null, null))
+        assertEquals(StartKind.System, startKind(KVNVpnService.ACTION_START_SAVED, fromApp = false, null, null, null))
         assertEquals(StartKind.System, startKind(KVNVpnService.ACTION_STOP, fromApp = false, null, null, null))
     }
 

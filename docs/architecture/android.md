@@ -126,6 +126,43 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   a process-wide latch then refuses every start until the app is restarted.
 - The tunnel's addressing (both families captured; v6 carried only through a WireGuard or AmneziaWG peer with a v6 side) lives in `TunInterface.kt`.
 
+## The Quick Settings tile
+
+`VpnTileService` toggles the saved server from the shade. It runs in the
+app's process and reads `VpnStateHolder` while the shade is open (a passive
+tile, `onStartListening` to `onStopListening`). A process that Android started
+only for the tile has no tunnel, so the holder's initial Disconnected is
+correct. `tileLook` and `tileTap` are the tested part.
+
+- **Connect** sends `ACTION_START_SAVED` (`StartKind.Saved`). It carries no
+  link: the service finds the saved server the way it does for a system start,
+  the host ignores the start while a session is in progress, and a start already
+  in flight supersedes it by generation. The tile first checks VPN consent and
+  that a server exists, and opens the app instead when either is missing: the
+  consent dialog needs an activity, and an empty list needs a server. The start
+  goes through `startForegroundService`. On the API 36 emulator Android
+  allowed it from a cold process (`Background started FGS: Allowed`) on
+  2026-12-11. If it is refused, the tile opens the app.
+- **Disconnect** is the app's `ACTION_STOP`. Over the lock screen it goes
+  through `unlockAndRun`, so that someone holding a locked phone can't put its
+  traffic back on the open network. After the unlock the state is checked
+  again, because a stop sent to an idle service would only start it.
+- Connecting shows the tile as on, so a tap cancels the connect. Disconnecting
+  shows it as unavailable, because the service ignores a start until the
+  session has ended. The subtitles are the notification's localized strings.
+  Without them (on the first frame, or below API 29) Android writes its own
+  On or Off.
+- The icon is Material Symbols' rounded `shield_lock` (Apache 2.0), the style of
+  Android's own tiles: filled when on (`ic_tile_on`), outlined otherwise
+  (`ic_tile_off`, also the manifest's icon for the tile picker). The KVN mark
+  was tried first. At tile size it read as a logo, not a state, and the label
+  already says KVN.
+- A long press opens the app (`QS_TILE_PREFERENCES` on `AppActivity`) rather
+  than App info.
+
+Nothing asks the user to add the tile. `StatusBarManager.requestAddTileService`
+(API 33+) could, from the app.
+
 ## Descriptor ownership
 
 The host keeps the TUN fd. shoes runs under `DevicePolicy::BorrowedFd` and
