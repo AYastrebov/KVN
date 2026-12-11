@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.export.SwiftExportVisibility
 import org.jetbrains.kotlin.gradle.swiftexport.ExperimentalSwiftExportDsl
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
@@ -73,7 +74,7 @@ kotlin {
     //
     // Two differences beyond the rename of `flattenPackage` to `rootPackage`.
     // The Xcode integration is now explicit: the old block switched it on by
-    // existing, the new one needs `xcodeIntegration()`, because an exported
+    // existing, the new one needs `xcodeIntegration`, because an exported
     // module need not be the one Xcode consumes. And configuring both blocks
     // is a build error rather than a silent winner, so this is a replacement
     // and not an addition.
@@ -89,7 +90,26 @@ kotlin {
     export {
         swift {
             rootPackage.set("com.github.kvn")
-            xcodeIntegration()
+            xcodeIntegration {
+                // Swift calls nothing in Compose, but an `api` dependency is
+                // exported whole, and the Swift generated for Compose does not
+                // compile: KT-89700 (an overridden operator, reached through
+                // lifecycle-viewmodel) and KT-85660 (a member named `Type`, in
+                // ui-graphics). HIDDEN leaves empty stubs for the types our own
+                // public API mentions; such a declaration traps if Swift calls it.
+                listOf(
+                    libs.compose.runtime,
+                    libs.compose.ui,
+                    libs.compose.foundation,
+                    libs.compose.resources,
+                    libs.compose.ui.tooling.preview,
+                    libs.compose.material3,
+                ).forEach { configure(it, SwiftExportVisibility.HIDDEN) }
+                // Transitive, but the theme's Color, TextStyle and Dp reach them.
+                listOf("ui-graphics", "ui-text", "ui-unit").forEach {
+                    configure("org.jetbrains.compose.ui:$it", SwiftExportVisibility.HIDDEN)
+                }
+            }
         }
     }
 
