@@ -14,7 +14,13 @@ sealed interface StartKind {
         val session: StartTarget.Session,
     ) : StartKind
 
-    /** The app's Disconnect: the in-app button or the notification's action. */
+    /**
+     * The Quick Settings tile's Connect: the saved server, found the way a
+     * system start finds it, because the tile has no link to send.
+     */
+    data object Saved : StartKind
+
+    /** The app's Disconnect: the in-app button, the notification's action or the tile. */
     data object Stop : StartKind
 
     /**
@@ -30,7 +36,7 @@ sealed interface StartKind {
 
 /**
  * The kind of a start from its intent's parts, plain values so that it
- * tests without Android: the app's flagged START or STOP is the app's, and
+ * tests without Android: the app's flagged START, START_SAVED or STOP is the app's, and
  * anything else — an unflagged intent whatever its action, or none — is
  * the system's.
  */
@@ -45,12 +51,13 @@ fun startKind(
         !fromApp -> StartKind.System
         action == KVNVpnService.ACTION_START ->
             StartKind.User(StartTarget.Session(link.orEmpty(), decodeDnsChoice(dnsProvider, dnsCustom)))
+        action == KVNVpnService.ACTION_START_SAVED -> StartKind.Saved
         action == KVNVpnService.ACTION_STOP -> StartKind.Stop
         else -> StartKind.System
     }
 
 /**
- * What a system start connects to: the selected server, else the first,
+ * What a system start or the tile connects to: the selected server, else the first,
  * with the saved DNS choice — the same readers the view model and the
  * desktop tray use — or [StartFailure.NO_SERVER] when there is none.
  */

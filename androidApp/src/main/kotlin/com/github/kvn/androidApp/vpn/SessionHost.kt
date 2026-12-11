@@ -115,11 +115,11 @@ internal class SessionHost(
                 mirrorState()
                 true
             }
-            StartKind.System ->
+            StartKind.System, StartKind.Saved ->
                 if (mirror == null) {
-                    systemStart()
+                    savedStart()
                 } else {
-                    log.i { "a session is in progress; the system start is ignored" }
+                    log.i { "a session is in progress; the $kind start is ignored" }
                     true
                 }
             StartKind.Stop -> {
@@ -158,7 +158,7 @@ internal class SessionHost(
     }
 
     /**
-     * Android's start without the app: the saved server, found by
+     * A start without a link, Android's own or the tile's: the saved server, found by
      * [systemTarget] inside the controller's request, so a Connect or a Stop
      * from the app while it loads supersedes it as it would any request.
      *
@@ -168,7 +168,7 @@ internal class SessionHost(
      * back what it showed and the start ends not-sticky, so a refusal can't
      * become a crash-and-restart loop.
      */
-    private fun systemStart(): Boolean {
+    private fun savedStart(): Boolean {
         val before = connecting()
         if (!effects.enterForeground(frame(VpnState.Connecting))) {
             publish(before)

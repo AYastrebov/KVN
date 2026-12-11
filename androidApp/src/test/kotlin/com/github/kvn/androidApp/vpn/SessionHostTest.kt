@@ -128,6 +128,19 @@ class SessionHostTest {
         }
 
     @Test
+    fun `the tile's start connects what the loader finds`() =
+        runTest {
+            val f = HostFixture(this)
+
+            assertTrue(f.deliver(StartKind.Saved))
+            runCurrent()
+            f.engine.emit(EngineEvent.Running)
+            runCurrent()
+
+            assertIs<VpnState.Connected>(f.service.shown)
+        }
+
+    @Test
     fun `a refused foreground on a system start restores the previous state and answers not-sticky`() =
         runTest {
             val f = HostFixture(this)
