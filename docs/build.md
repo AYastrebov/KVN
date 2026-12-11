@@ -16,6 +16,7 @@
 ./gradlew :androidApp:assembleDebug               # Android APK (debug-signed)
 ./gradlew :androidApp:assembleRelease             # signed, R8-shrunk release APK — docs/architecture/android.md
 ./gradlew :desktopApp:run                         # Run desktop app
+KVN_SIMULATED_ENGINE=true ./gradlew :desktopApp:run   # UI work without a daemon: a fake connection
 ./gradlew :desktopApp:hotRun                      # Compose Hot Reload
 ./gradlew :desktopApp:packageReleaseDmg           # macOS .dmg
 
@@ -144,7 +145,9 @@ Then check what the release changed against KVN, not its release notes: the
 JNI surface (`javap` on the AAR's `classes.jar`), the vendored
 `desktopApp/src/main/proto/shoes/daemon/v1/daemon.proto` against the tag, and
 every key the generator emits against the config structs
-(`docs/shoes-engine.md`).
+(`docs/shoes-engine.md`). If the generator now writes anything an older shoes
+refuses, raise `MIN_ENGINE` in `ShoesDaemonEngine.kt`, so a helper left behind
+by a declined update is named rather than handed a config it cannot read.
 
 Every desktop packaging build checks the daemon it ships against that pin:
 `verifyStagedDaemon` runs the staged `shoesd --version` before any jpackage

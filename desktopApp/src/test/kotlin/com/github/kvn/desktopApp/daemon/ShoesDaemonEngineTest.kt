@@ -132,7 +132,7 @@ class ShoesDaemonEngineTest {
             .newBuilder()
             .setProtocol(PROTOCOL_VERSION)
             .setDaemonVersion("0.2.20")
-            .setEngineVersion("0.2.20")
+            .setEngineVersion(MIN_ENGINE)
             .build()
     }
 
@@ -550,52 +550,47 @@ class ShoesDaemonEngineTest {
         )
 
     /**
-     * shoes before 0.9.3 accepts a blocked connection and then closes it, so
-     * on a daemon that routes v6 in, a session that drops v6 would fail every
-     * dual-stack site. Refused before Start, with the version and the way
-     * out named, and no config handed over.
+     * shoes refuses a config field it does not know, so an older daemon answers
+     * this KVN's config with a parser error. Refused before Start, whatever the
+     * session and the daemon's capabilities, with no config handed over.
      */
     @Test
-    fun aSessionThatDropsIpv6IsRefusedOnAnOldEngineThatRoutesIpv6In() =
+    fun anEngineOlderThanTheConfigIsRefusedForEverySession() =
         runTest {
-            helloReply = daemonWith("0.9.2", "routes", "dns", "ipv6")
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
+            for (version in listOf("0.8.0", "0.9.2", "0.9.5", "0.10.2")) {
+                for (plan in listOf(session(), carryingSession())) {
+                    helloReply = daemonWith(version, "routes", "dns", "ipv6")
+                    val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
 
-            val failure = assertFailsWith<OutdatedHelperException> { engine.start(session()) }
+                    val failure = assertFailsWith<OutdatedHelperException> { engine.start(plan) }
 
-            // Structured, so each surface words it in the user's language.
-            assertEquals(OutdatedHelper("0.9.2", "0.9.3"), failure.outdated)
-            assertEquals(null, startRequest, "no config may reach an engine that would break every v6 site")
+                    // Structured, so each surface words it in the user's language.
+                    assertEquals(OutdatedHelper(version, MIN_ENGINE), failure.outdated)
+                    assertEquals(null, startRequest, "no config may reach an engine that cannot read it")
+                }
+            }
         }
 
+    /** Including an unversioned daemon built from a shoes checkout, which says 0.0.0. */
     @Test
-    fun aSessionThatDropsIpv6StartsOnAnEngineThatResetsTheSyn() =
+    fun anEngineThatReadsTheConfigOrCannotBeJudgedIsStarted() =
         runTest {
-            helloReply = daemonWith("0.9.3", "routes", "dns", "ipv6")
-            val engine = ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths)
+            for (version in listOf(MIN_ENGINE, "0.11.0", "0.0.0", "unknown")) {
+                startRequest = null
+                helloReply = daemonWith(version, "routes", "dns", "ipv6")
 
-            engine.start(session())
-            runCurrent()
+                ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths).start(session())
+                runCurrent()
 
-            assertNotNull(startRequest)
+                assertNotNull(startRequest, version)
+            }
         }
 
+    /** A floor above the bundled daemon would refuse the helper KVN itself installs. */
     @Test
-    fun anOldEngineIsFineWhereItRejectsIpv6OrTheSessionCarriesIt() =
-        runTest {
-            // Without the capability the daemon installs reject routes: v6 fails fast.
-            helloReply = daemonWith("0.8.0", "routes", "dns")
-            ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths).start(session())
-            runCurrent()
-            assertNotNull(startRequest)
-
-            // A carried session never meets the ::/0 block.
-            startRequest = null
-            helloReply = daemonWith("0.9.2", "routes", "dns", "ipv6")
-            ShoesDaemonEngine(DaemonClient(channel), backgroundScope, paths).start(carryingSession())
-            runCurrent()
-            assertNotNull(startRequest)
-        }
+    fun theBundledDaemonIsNotTooOld() {
+        assertFalse(isNewerVersion(MIN_ENGINE, BundledDaemon.VERSION) ?: true)
+    }
 
     @Test
     fun anUnreachableDaemonSaysSoRatherThanBlamingRoutes() =

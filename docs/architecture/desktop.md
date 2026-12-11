@@ -18,7 +18,7 @@ credentials: no token, no TLS, never TCP.
   `shoesd install`, raised through `pkexec` on Linux and the administrator
   dialog on macOS, copies it somewhere root-owned first, because a root daemon
   running from a user-writable path is a privilege escalation. `selectEngine`
-  in `Main.kt` is the only place that branches on the operating system, and
+  in `EngineSelection.kt` is the only place that branches on the operating system, and
   `hasDaemon` is its list. `DaemonChannel` picks epoll or kqueue by
   asking Netty which loaded rather than by reading `os.name` — grpc-java's own
   Unix-socket provider is epoll-only, so naming the transport is what lets one
@@ -58,6 +58,24 @@ credentials: no token, no TLS, never TCP.
   message under a `DaemonOuterClass` wrapper; `DaemonTypes.kt` aliases the
   nested types back to short names and deletes wholesale if a
   future shoes release adds that option.
+
+## When there is no usable daemon
+
+KVN opens whatever the state of the daemon, and Connect says what is wrong:
+
+- **No daemon listening:** `selectEngine` picks `UnavailableEngine`, whose every
+  start fails with `StartFailure.NO_HELPER`. The engine is chosen at launch, so
+  a helper installed later needs a restart of KVN, which the message says.
+- **A daemon older than `MIN_ENGINE`** (`ShoesDaemonEngine.kt`), left there by a
+  declined or failed update: refused after `Hello` and before `Start`, for every
+  session, with `OutdatedHelper`. shoes refuses a config field it does not know,
+  so the alternative is a parser's message for some protocols and not others. A
+  daemon built from a shoes checkout reports `0.0.0` and is let through.
+
+`SimulatedEngine`, which reports Connected and tunnels nothing, is for UI work
+and runs only with `KVN_SIMULATED_ENGINE=true` in the environment; no install or
+update is offered then. Until 2026-12-11 it was the fallback for a missing
+daemon, and a user could not tell it from a VPN.
 
 ## What has run
 
@@ -183,8 +201,8 @@ carrying broke"):
   shoes resets a blocked connection at its SYN (≥ 0.9.3,
   `docs/shoes-upstream-issues.md` §13), so apps fall back to v4 at once.
   An older engine with the capability accepts the connection and then
-  closes it, failing every dual-stack site, so `ShoesDaemonEngine` refuses
-  such a session before `Start` and says to update the helper.
+  closes it, failing every dual-stack site; `MIN_ENGINE` (below) keeps such
+  an engine from being used.
   Also what a daemon that does not answer `Hello` gets: nothing promised,
   nothing assumed.
 
@@ -425,8 +443,7 @@ your PC" → More info → Run anyway) and UAC names an unknown publisher.
 Signing needs a certificate the project does not have.
 
 A build on macOS, Linux or Windows fails rather than producing a daemon-less
-artifact: without `shoesd` the installed app offers no install and quietly runs
-`SimulatedEngine`, which reports Connected and tunnels nothing. The check runs
+artifact: without `shoesd` the installed app offers no install and can never connect. The check runs
 before jpackage does (`VerifyStagedDaemon`) and again on the finished image,
 and on Windows wants `wintun.dll` staged as well. Every Windows packaging build
 refused until shoes 0.5.2, which published `shoesd-windows-x86_64.tar.gz` and
