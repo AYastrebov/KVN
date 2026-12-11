@@ -30,7 +30,7 @@
 
   <header class="sky">
     <div class="bar wrap">
-      <a class="brand" href="#main"><img src="images/kvn-logo.svg" alt="KVN" width="1980" height="1380"></a>
+      <a class="brand" href="./"><img src="images/kvn-logo.svg" alt="KVN" width="1980" height="1380"></a>
       <nav aria-label="Main">
         <a href="#screens">The app</a>
         <a href="#protocols">Protocols</a>
@@ -64,8 +64,14 @@
           <circle class="bead r" cx="64" cy="548" r="22"/>
           <circle class="bead y" cx="1152" cy="262" r="22"/>
         </svg>
+        <!-- The WebP copies are made by site/assemble.sh. sizes: the full column below 62rem, else
+             the 7fr column plus its bleed towards the window's edge, at most about 50rem. -->
         <picture>
+          <source media="(prefers-color-scheme: dark)" type="image/webp" sizes="(max-width: 62rem) calc(100vw - 2.5rem), 50rem"
+                  srcset="images/screenshots/hero-dark-840.webp 840w, images/screenshots/hero-dark-1260.webp 1260w, images/screenshots/hero-dark-2520.webp 2520w">
           <source media="(prefers-color-scheme: dark)" srcset="images/screenshots/hero-dark.png">
+          <source type="image/webp" sizes="(max-width: 62rem) calc(100vw - 2.5rem), 50rem"
+                  srcset="images/screenshots/hero-light-840.webp 840w, images/screenshots/hero-light-1260.webp 1260w, images/screenshots/hero-light-2520.webp 2520w">
           <img src="images/screenshots/hero-light.png" width="2520" height="1520" fetchpriority="high" alt="KVN connected to a server, in a desktop window and on a phone">
         </picture>
       </div>
@@ -81,15 +87,15 @@
     </div>
     <div class="terms">
       <figure>
-        <figcaption>A client with a local proxy</figcaption>
-        <pre tabindex="0"><code><span class="p">$</span> curl -x \
+        <figcaption id="term-proxy">A client with a local proxy</figcaption>
+        <pre tabindex="0" role="region" aria-labelledby="term-proxy"><code><span class="p">$</span> curl -x \
   socks5h://127.0.0.1:1080 \
   https://api.ipify.org
 <b class="bad">203.0.113.48</b></code></pre>
       </figure>
       <figure>
-        <figcaption>KVN</figcaption>
-        <pre tabindex="0"><code><span class="p">$</span> curl -x \
+        <figcaption id="term-kvn">KVN</figcaption>
+        <pre tabindex="0" role="region" aria-labelledby="term-kvn"><code><span class="p">$</span> curl -x \
   socks5h://127.0.0.1:1080 \
   https://api.ipify.org
 <b class="good">curl: (7) Failed to connect to 127.0.0.1 port 1080</b></code></pre>
@@ -195,7 +201,7 @@
         <p><strong>On iOS,</strong> the VPN needs a real iPhone and your own paid Apple Developer account, and no current build has been seen carrying traffic.</p>
         <p><a href="https://github.com/AYastrebov/KVN/blob/master/docs/build.md">Build guide</a></p>
       </div>
-      <pre tabindex="0"><code>git clone https://github.com/AYastrebov/KVN.git
+      <pre tabindex="0" role="region" aria-label="Build commands"><code>git clone https://github.com/AYastrebov/KVN.git
 cd KVN
 
 <span class="c"># Android APK</span>

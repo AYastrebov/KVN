@@ -33,12 +33,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Kept in step with docs/build.md, "Landing page".
+      # cwebp makes the hero's WebP copies; see site/assemble.sh.
+      - name: Install cwebp
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp
       - name: Put the page and its pictures together
-        run: |
-          mkdir -p build/site
-          cp -R site/. build/site
-          cp -R docs/images build/site/images
+        run: site/assemble.sh build/site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
