@@ -183,15 +183,23 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
-// BackupRulesTest reads the manifest and the backup rules as source, and
-// ReleaseKeepRulesTest the R8 rules. Gradle does not see that, so without them
+// BackupRulesTest reads the manifest and the backup rules as source,
+// ReleaseKeepRulesTest the R8 rules, and LocaleConfigTest sharedUI's
+// translations. Gradle does not see that, so without them
 // as inputs a change to a rule file alone leaves the test UP-TO-DATE.
 // Declaring the whole xml/ directory keeps a renamed file covered. The shoes
 // AAR that test also reads is on the test classpath, so a new AAR reruns it
 // without being listed here.
 tasks.withType<Test>().configureEach {
+    val sources =
+        listOf(
+            "src/main/AndroidManifest.xml",
+            "src/main/res/xml",
+            "proguard-rules.pro",
+            "../sharedUI/src/commonMain/composeResources",
+        )
     inputs
-        .files("src/main/AndroidManifest.xml", "src/main/res/xml", "proguard-rules.pro")
+        .files(sources)
         .withPropertyName("sourceReadByTests")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
