@@ -122,53 +122,14 @@ class DesktopPackagingTargetTest {
     }
 
     /**
-     * `packageDmg` consumes `createDistributable`'s app image, so repairing
-     * that image repairs the dmg and no dmg-level task is needed; Windows has
-     * no daemon at all. A stray `deb`/`rpm` target on either host would
-     * register a fix task for a packaging task that never runs there.
+     * The other two installers hold the repaired app image as it is. A stray
+     * `deb`/`rpm` target there would register a fix task for a packaging task
+     * that never runs.
      */
     @Test
     fun onlyLinuxRegistersInstallerLevelFixes() {
         assertTrue(desktopPackagingTargets("Mac OS X").none { it.format != null })
         assertTrue(desktopPackagingTargets("Windows 11").none { it.format != null })
-    }
-
-    /**
-     * Every consumer of a finished app image needs an edge to that image's
-     * repair; `finalizedBy` does not order a finalizer ahead of the task's own
-     * consumers. `run*Distributable` launch the image on every OS; the dmg
-     * tasks package it on macOS. Linux's deb/rpm consume nothing here — they
-     * run jpackage themselves — and so are absent by design.
-     */
-    @Test
-    fun appImageConsumersPointAtTheImageTheyRead() {
-        assertEquals(
-            mapOf(
-                "runDistributable" to "createDistributable",
-                "runReleaseDistributable" to "createReleaseDistributable",
-                "packageDmg" to "createDistributable",
-                "packageReleaseDmg" to "createReleaseDistributable",
-            ),
-            appImageConsumers("Mac OS X"),
-        )
-        assertEquals(
-            mapOf(
-                "runDistributable" to "createDistributable",
-                "runReleaseDistributable" to "createReleaseDistributable",
-            ),
-            appImageConsumers("Linux"),
-        )
-    }
-
-    /** Every consumer names a target that actually exists to be depended on. */
-    @Test
-    fun everyConsumerNamesARegisteredAppImageTarget() {
-        for (os in listOf("Linux", "Mac OS X", "Windows 11")) {
-            val registered = desktopPackagingTargets(os).map { it.packagingTaskName }.toSet()
-            for ((consumer, producer) in appImageConsumers(os)) {
-                assertTrue(producer in registered, "$os: $consumer depends on unregistered $producer")
-            }
-        }
     }
 
     @Test
@@ -192,18 +153,5 @@ class DesktopPackagingTargetTest {
         assertEquals("shoesd", daemonBinaryFileName("Linux"))
         assertEquals("shoesd", daemonBinaryFileName("Mac OS X"))
         assertEquals("shoesd.exe", daemonBinaryFileName("Windows 11"))
-    }
-
-    /**
-     * Both MSI tasks, debug and release: the release installer is the one a
-     * user gets, and leaving it unchecked is the gap this rule exists for.
-     * Other hosts check their installers after the fact, or through the app
-     * image, so nothing is staged-checked there.
-     */
-    @Test
-    fun onlyWindowsChecksTheStagedResourcesAndCoversBothMsiTasks() {
-        assertEquals(setOf("packageMsi", "packageReleaseMsi"), stagedDaemonCheckedBy("Windows 11"))
-        assertTrue(stagedDaemonCheckedBy("Linux").isEmpty())
-        assertTrue(stagedDaemonCheckedBy("Mac OS X").isEmpty())
     }
 }

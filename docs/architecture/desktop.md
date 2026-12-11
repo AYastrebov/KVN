@@ -242,20 +242,24 @@ restarted daemon to undo.
 Compose's jpackage task stages app resources with a plain copy that drops file
 modes, so every packaged artifact is post-processed to restore `shoesd`'s
 execute bit — a root daemon at 644 cannot be exec'd even by root, and `shoesd
-install` never starts. The repair is per-artifact because the formats differ:
-on macOS `packageDmg` consumes `createDistributable`'s `KVN.app`, so fixing
-that app image (and making the dmg wait for the fix) is the whole of it; on
-Linux `packageDeb`/`packageRpm` each run jpackage themselves and have to be
-unpacked and rebuilt. Hence the Linux-only host prerequisites: `packageRpm`
-shells out to `rpmbuild` (`dnf install rpm-build` on Fedora, `apt install rpm`
-on Debian and Ubuntu) and to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
+install` never starts. The repair is made in the app image, which every
+installer is then built from. On Linux the finished `.deb`/`.rpm` is also
+unpacked and rebuilt, for its menu entry and maintainer scripts (below). Hence
+the Linux-only host prerequisites: `packageRpm` shells out to `rpmbuild`
+(`dnf install rpm-build` on Fedora, `apt install rpm` on Debian and Ubuntu) and
+to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
 Host prerequisites, not something the project can carry.
+
+Each installer comes in two kinds. `packageRelease*` makes what users get; its
+app image carries the startup archive (below). `packageDmg`, `packageDeb`,
+`packageRpm` and `packageMsi` make the same app without one: quicker to build,
+a quarter smaller to download, and with no need of a display.
 
 The `.rpm` release and `.deb` revision are the build number (`appRelease`),
 so a build from a later commit upgrades the one before it with `dnf upgrade` or
 `apt upgrade` — see docs/build.md, "Versions".
 
-The same Linux round trip mends jpackage's menu entry (`DesktopEntry.kt`).
+The Linux round trip mends jpackage's menu entry (`DesktopEntry.kt`).
 jpackage writes it without `StartupWMClass`, and on X11 the JDK names every
 window after the main class with its dots turned into dashes
 (`com-github-kvn-desktopApp-MainKt`), so GNOME and KDE could not tie the
@@ -270,6 +274,43 @@ package's scriptlet that runs, so the first update from a package built
 before this still loses the entry once — `sudo xdg-desktop-menu install
 /opt/kvn/lib/kvn-KVN.desktop` puts it back. A `.deb` needs no guard: dpkg
 runs the old `prerm` before the new `postinst`.
+
+### The startup archive
+
+A JVM spends most of KVN's start reading classes out of 195 jars and verifying
+them. The release image ships them ready to map into memory instead, in
+`app.jsa` beside the jars (class data sharing; Compose's `AppCdsPrebuild`,
+which needs JDK 21). Measured on an M-series Mac, from process start to window:
+about 1.65 s without it and 1.05 s with it; in an arm64 Linux container, 2.1 s
+and 1.6 s. It costs about 115 MB installed and 35 MB of dmg.
+
+Building it takes a **training run**. Compose's `createReleaseAotArchive`
+starts the packaged app with `-Dcompose.aot.training-run=true`, and the JVM
+writes down the classes it has loaded when the app exits. KVN opens its window
+for three seconds and quits (`StartupTraining.kt`), so:
+
+- **The build needs a display.** On a headless Linux machine run it under
+  `xvfb-run -a dbus-run-session`.
+- **It shares nothing with a KVN installed on the build machine:** its store,
+  key, log and instance lock are in a temporary directory, its daemon socket
+  does not exist, and it offers no install. It runs the real KSafe store and
+  gRPC client all the same, since their classes are much of what the archive is
+  for.
+- **Code that runs at launch belongs in `openSession` or `showWindow`,** which
+  both kinds of run share. What only `runForUser` does is not in the archive.
+
+`finishReleaseStartupArchive` (`FinishStartupArchive.kt`) then makes the
+archive fit to ship. It overwrites the build machine's path, which the archive
+holds once per jar, home directory included. It starts the image's own `java`
+and fails the build unless KVN's main class comes out of the archive, because a
+JVM that rejects its archive only starts more slowly. And on macOS it seals
+`KVN.app` again, which Compose does not do after adding the file.
+
+The JVM uses the archive only for the same jars in the same order and the same
+runtime, so anything that changes those has to come before the training run. It
+looks for the jars where they were built, does not find them, and by default
+warns about each at every start; `-Xlog:cds=error` is in the launcher's options
+for that. Any other complaint about the archive still reaches the terminal.
 
 ### The Linux packages
 
@@ -384,30 +425,28 @@ your PC" → More info → Run anyway) and UAC names an unknown publisher.
 Signing needs a certificate the project does not have.
 
 A build on macOS, Linux or Windows fails rather than producing a daemon-less
-artifact: without `shoesd` the installed app offers no install and quietly
-runs `SimulatedEngine`, which reports Connected and tunnels nothing. On
-Windows the MSI checks before jpackage runs (`VerifyStagedDaemon`, since an
-MSI cannot be opened afterwards to check) and wants `wintun.dll` staged as
-well. Every Windows packaging build refused until shoes 0.5.2, which published
-`shoesd-windows-x86_64.tar.gz` and `-arm64`; `daemonAssetName` names them, so
-Windows now packages a real daemon. An asset must stay named only while the
-pinned release carries it — `:desktopApp:run` depends on
-`prepareAppResources`, which depends on the download, so a name with nothing
-behind it 404s every development run rather than only failing packaging. That
-guard is
-keyed on the OS, not on whether this host's *architecture* has a release asset
-— so packaging on an Intel Mac, or on a Linux architecture outside
-x86_64/arm64, fails by design. Keying it on the asset would let exactly those
-hosts ship the fake VPN the guard exists to refuse. `:desktopApp:run` is
-unaffected; it does not package.
+artifact: without `shoesd` the installed app offers no install and quietly runs
+`SimulatedEngine`, which reports Connected and tunnels nothing. The check runs
+before jpackage does (`VerifyStagedDaemon`) and again on the finished image,
+and on Windows wants `wintun.dll` staged as well. Every Windows packaging build
+refused until shoes 0.5.2, which published `shoesd-windows-x86_64.tar.gz` and
+`-arm64`; `daemonAssetName` names them, so Windows now packages a real daemon.
+An asset must stay named only while the pinned release carries it —
+`:desktopApp:run` depends on `prepareAppResources`, which depends on the
+download, so a name with nothing behind it 404s every development run rather
+than only failing packaging. That guard is keyed on the OS, not on whether this
+host's *architecture* has a release asset — so packaging on an Intel Mac, or on
+a Linux architecture outside x86_64/arm64, fails by design. Keying it on the
+asset would let exactly those hosts ship the fake VPN the guard exists to
+refuse. `:desktopApp:run` is unaffected; it does not package.
 
-Everything that reads a finished app image — `runDistributable` and, on macOS,
-`packageDmg` — takes an explicit dependency on that image's repair, because
-`finalizedBy` does not order a finalizer ahead of the finalized task's own
-consumers. Losing that race used to be sticky: Gradle fingerprints file
-content, not POSIX modes, so a later chmod leaves the built artifact
-`UP-TO-DATE` and the bad copy in place. A build directory that predates this
-wiring will not repair itself — run `clean` once.
+Everything that reads a finished app image — the installers and
+`runDistributable` — depends on `createDistributable`, which since Compose 1.13
+does nothing itself: `createDistributableImpl` runs jpackage. The image's repair
+sits between the two, and for the release image so does the startup archive, so
+nobody can read an unfinished image. Losing that order used to be sticky:
+Gradle fingerprints file content, not POSIX modes, so a later chmod leaves the
+built artifact `UP-TO-DATE` and the bad copy in place.
 
 ### The macOS dmg
 
