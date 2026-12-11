@@ -70,8 +70,8 @@ a website for its address. See
 </table>
 </div>
 
-- **Private by default.** No local proxy, private addresses never sent to the
-  server, and IPv6 either carried or blocked.
+- **Private by default.** No local proxy, and private addresses are never sent
+  to the server, except home networks you set yourself.
 - **Eight protocols, one app.** Share links, QR codes, `.conf` files, Amnezia
   keys, or a form for each.
 - **One tap to switch.** Latency for saved servers, sorting, live traffic
@@ -164,9 +164,10 @@ open iosApp/iosApp.xcodeproj          # iOS, in Xcode
 - **Desktop:** KVN asks to install a small helper that runs the tunnel. Accept
   it: without the helper the app still says Connected, but your traffic
   doesn't go through the VPN.
-- **iOS:** the simulator runs the app but not the VPN. An iPhone needs your own
-  signing team and a few changes
-  ([docs/build.md](docs/build.md#ios-on-a-device)).
+- **iOS:** the simulator runs the app but not the VPN. An iPhone needs a paid
+  Apple Developer account and
+  [a few changes](docs/build.md#ios-on-a-device), and no current build has been
+  seen carrying traffic there.
 
 [docs/build.md](docs/build.md) covers packages, signing and building the
 engine yourself.
@@ -207,17 +208,26 @@ together.
 - **DNS goes through the tunnel**, to Cloudflare, Google, Quad9 or a resolver
   of your own. Inside the tunnel these are plain DNS queries, so your server
   can read them.
-- **Your server's name may be looked up in the clear.** Android and the
-  desktop ask the system's resolver for it before the tunnel is up, and the
-  latency check asks it for saved servers' names on every platform, iOS
-  included. Save the server by its IP address to avoid both.
+- **On iOS some traffic goes around the tunnel by design:** your local network,
+  Apple's push notifications, and carrier services such as Wi-Fi Calling.
+- **On Android a crash can leave you unprotected.** The tunnel usually stays
+  down until you connect again, and traffic goes out directly. To stop it
+  instead, turn on **Always-on VPN** and **Block connections without VPN** in
+  Android's VPN settings.
+- **Your server's name may be looked up in the clear**, when you connect and
+  when KVN measures latency. On iOS, choosing Cloudflare, Google or Quad9 as
+  the DNS provider encrypts the lookup for connecting, but not the one for
+  latency. Saving the server by its IP address avoids the lookup. A server that
+  uses TLS then usually needs its name in the SNI field, and your network can
+  see that name too.
 - **KVN makes a few requests of its own.** While connected it asks `ipwho.is`
   for your exit address and sends `1.1.1.1` a DNS query to time the round
-  trip, both through the tunnel. While
-  disconnected it opens a short connection to each saved server to measure
-  latency; a setting turns that off.
-- **IPv6** is carried to a WireGuard or AmneziaWG server that supports it and
-  meant to be blocked otherwise. Nobody has
+  trip, both through the tunnel. While disconnected it opens a short
+  connection to each saved server to measure latency, except servers reached
+  over UDP, such as WireGuard and Hysteria2. A setting turns that off.
+- **IPv6** is carried on Android, macOS and Linux, to a WireGuard or AmneziaWG
+  server that supports it. Otherwise, and always on iOS and Windows, it is
+  meant to be blocked. Nobody has
   [confirmed that](ROADMAP.md#1-prove-the-privacy-claims) on an iPhone or an
   Android phone yet. If it fails there, sites you reach over IPv6 see your
   real address.
