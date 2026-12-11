@@ -91,8 +91,8 @@ KVN_LIVE_LINK_FILE=/path/to/link ./gradlew :desktopApp:test --tests '*LiveTunnel
 ```
 
 Two things that run taught which the design did not say: after a `kill -9`
-the exclusion host route is not the only survivor — the `::/1` and `8000::/1`
-reject routes hang off `lo`, not the tunnel device, and outlive it too, so
+the exclusion host route is not the only survivor — where the daemon does not
+carry IPv6 (0.8.0 never did), the `::/1` and `8000::/1` reject routes hang off `lo`, not the tunnel device, and outlive it too, so
 the recovery record has to cover them (it does); and shoes logs a rule-level
 drop at debug, which `release_max_level_info` compiles out, so a tunnel that
 "reports Connected, carries nothing" leaves the daemon's log silent and a
@@ -132,7 +132,7 @@ the shape and what to know when touching it.
   icon on a stale state), and owns the actions. Whether a new Connected is
   "connected" or "already connected" comes from `TunnelController.adopted`,
   a flag set with the state, not guessed from the step before it — a
-  conflated `StateFlow` can skip Connecting. Nothing below `Main.kt` knows
+  conflated `StateFlow` can skip Connecting. Nothing past `setUpIndicator` knows
   which renderer it has.
 - **Chosen by capability, never by OS name.** `selectIndicatorKind` takes
   "is there a `StatusNotifierWatcher` on the session bus" and "does AWT
@@ -183,7 +183,9 @@ run.
 
 Carried or dropped, per session, on the daemon's word and the server's.
 `Hello.capabilities` lists `ipv6` where the daemon routes v6 into the
-tunnel — shoes ≥ 0.8.1, on Linux and macOS — and the controller asks
+tunnel: on macOS, and on Linux unless IPv6 is off in the kernel
+(`net.ipv6.conf.all.disable_ipv6` or `default.disable_ipv6`, read when the
+daemon starts). The controller asks
 `TunnelEngine.capabilities()` before it generates the config. Only a
 WireGuard or AmneziaWG peer with a v6 side is carried
 (`ServerConfig.supportsIpv6()`); a proxy is dropped like SSTP, since its
@@ -201,7 +203,7 @@ carrying broke"):
   shoes resets a blocked connection at its SYN (≥ 0.9.3,
   `docs/shoes-upstream-issues.md` §13), so apps fall back to v4 at once.
   An older engine with the capability accepts the connection and then
-  closes it, failing every dual-stack site; `MIN_ENGINE` (below) keeps such
+  closes it, failing every dual-stack site; `MIN_ENGINE` (above) keeps such
   an engine from being used.
   Also what a daemon that does not answer `Hello` gets: nothing promised,
   nothing assumed.
@@ -218,19 +220,23 @@ shoes resolve it itself, through a resolver the daemon has just pointed at
 the tunnel — on a dual-stack name the v6 answer went into the tunnel being
 brought up, and an AmneziaWG peer never saw a handshake (2026-10-24). A TLS
 or REALITY config keeps the hostname as SNI.
-A crash is simpler with v6 carried than dropped: the via-device routes and
-the ULA die with the device, so only the v4 exclusion route is left for the
-restarted daemon to undo.
+With the capability a crash leaves little behind, whether the session carries
+v6 or drops it: the via-device routes and the ULA die with the device, so only
+the v4 exclusion route is left for the restarted daemon to undo. Without it the
+reject routes outlive the device and are undone too.
 
 ## DNS on Linux
 
 - **On Linux the daemon picks a DNS backend at startup** — systemd-resolved
-  where it is running (Fedora, Ubuntu), configuring the *tunnel's* link with a
-  `~.` routing domain so nothing else competes for it, and a backed-up
-  `/etc/resolv.conf` rewrite with an inotify watcher everywhere else (Debian,
-  openSUSE, a default Arch install), because NetworkManager and `netconfig`
-  both rewrite that file on their own schedule. Which one was chosen is
-  logged, not inferred by the client.
+  where `/etc/resolv.conf` names its stub (`127.0.0.53`) and `resolvectl`
+  answers (Fedora, Ubuntu), configuring the *tunnel's* link with a `~.` routing
+  domain so nothing else competes for it, and a backed-up `/etc/resolv.conf`
+  rewrite with an inotify watcher everywhere else (Debian, openSUSE, a default
+  Arch install), because NetworkManager and `netconfig` both rewrite that file
+  on their own schedule. A running systemd-resolved is not enough: where the
+  file lists the real servers, every glibc client reads them there and queries
+  would go around the tunnel. Which one was chosen is in `journalctl -u shoesd`
+  and in `Hello.capabilities`, not inferred by the client.
 
 ## The runtime
 
@@ -265,7 +271,7 @@ installer is then built from. On Linux the finished `.deb`/`.rpm` is also
 unpacked and rebuilt, for its menu entry and maintainer scripts (below). Hence
 the Linux-only host prerequisites: `packageRpm` shells out to `rpmbuild`
 (`dnf install rpm-build` on Fedora, `apt install rpm` on Debian and Ubuntu) and
-to `rpmrebuild`, and `packageDeb` needs `dpkg-deb`.
+to `rpmrebuild`, and `packageDeb` needs `dpkg-deb` and `fakeroot`.
 Host prerequisites, not something the project can carry.
 
 Each installer comes in two kinds. `packageRelease*` makes what users get; its
@@ -300,7 +306,8 @@ them. The release image ships them ready to map into memory instead, in
 `app.jsa` beside the jars (class data sharing; Compose's `AppCdsPrebuild`,
 which needs JDK 21). Measured on an M-series Mac, from process start to window:
 about 1.65 s without it and 1.05 s with it; in an arm64 Linux container, 2.1 s
-and 1.6 s. It costs about 115 MB installed and 35 MB of dmg.
+and 1.6 s. It costs about 115 MB installed and 35 MB of dmg on macOS; on Linux x86_64 `app.jsa`
+itself is 62 MB.
 
 Building it takes a **training run**. Compose's `createReleaseAotArchive`
 starts the packaged app with `-Dcompose.aot.training-run=true`, and the JVM
@@ -374,7 +381,8 @@ and removing KVN left a root service running from `/usr/local/libexec/shoesd`.
 - A package built before this has none of it, and its `%preun` or `prerm` is
   the one that runs when it is upgraded or removed: the first upgrade from it
   still installs the daemon (the new package's scripts do that), but removing
-  one leaves the daemon, which the tray's "remove helper" takes away.
+  one leaves the daemon, which `sudo /usr/local/libexec/shoesd uninstall`
+  takes away.
 
 Run on Fedora 44 on 2026-11-01 with `sudo dnf`, the `.rpm` only: a first
 install set the daemon up (`--group wheel`, socket `root:wheel 0660`) and KVN
@@ -445,8 +453,8 @@ your PC" → More info → Run anyway) and UAC names an unknown publisher.
 Signing needs a certificate the project does not have.
 
 A build on macOS, Linux or Windows fails rather than producing a daemon-less
-artifact: without `shoesd` the installed app offers no install and can never connect. The check runs
-before jpackage does (`VerifyStagedDaemon`) and again on the finished image,
+artifact: without `shoesd` the installed app offers no install and can never connect. The
+check runs before jpackage does (`VerifyStagedDaemon`) and again on the finished image,
 and on Windows wants `wintun.dll` staged as well. Every Windows packaging build
 refused until shoes 0.5.2, which published `shoesd-windows-x86_64.tar.gz` and
 `-arm64`; `daemonAssetName` names them, so Windows now packages a real daemon.
@@ -456,8 +464,8 @@ download, so a name with nothing behind it 404s every development run rather
 than only failing packaging. That guard is keyed on the OS, not on whether this
 host's *architecture* has a release asset — so packaging on an Intel Mac, or on
 a Linux architecture outside x86_64/arm64, fails by design. Keying it on the
-asset would let exactly those hosts ship the fake VPN the guard exists to
-refuse. `:desktopApp:run` is unaffected; it does not package.
+asset would let exactly those hosts ship the app that cannot connect, which the guard
+exists to refuse. `:desktopApp:run` is unaffected; it does not package.
 
 Everything that reads a finished app image — the installers and
 `runDistributable` — depends on `createDistributable`, which since Compose 1.13

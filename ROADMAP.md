@@ -12,7 +12,7 @@ the [README](README.md); how it works is in
 |---|---|---|
 | Android | Emulators on API 26, 30, 32 and 35+, and a Pixel 10: connect, traffic, network switch | IPv6 checked with `curl -6` on a phone |
 | iOS | Builds, runs in the simulator, imports links | A live tunnel with a current build; whether IPv6 is captured |
-| Linux | Fedora 44: install from the `.rpm`, connect, exact revert, crash recovery | The `.deb`, other distributions, the tray on Plasma |
+| Linux | Fedora 44: install from the `.rpm`, connect, exact revert, crash recovery. Fedora 45: upgrade from one `.rpm` to the next | The `.deb`, other distributions, the tray on Plasma |
 | macOS | Apple silicon: install, connect, IPv4 and IPv6, exact revert | The dmg, Uninstall KVN…, crash recovery, the tray |
 | Windows | Windows 11: install, upgrade, uninstall, connect, crash recovery, the tray | Windows on ARM |
 

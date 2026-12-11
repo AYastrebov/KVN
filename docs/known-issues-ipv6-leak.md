@@ -54,8 +54,9 @@ leak discloses the same fact by a different route.
   generated config proxying v6 like v4. Observed on Linux on 2026-10-24: a
   v6-only site answered with the proxy's v6 address through the tunnel.
   Since 2026-11-03 that is for a WireGuard or AmneziaWG peer with a v6
-  side; a proxy drops v6. Against an older daemon the halves are reject routes, v6 fails at once,
-  and the config drops it — the shape Android had until the same day. The
+  side; a proxy drops v6. Where the daemon does not
+  list `ipv6`, as on a Linux with IPv6 off in the kernel, the halves are reject
+  routes, v6 fails at once, and the config drops it. The
   proxy's own address stays IPv4 on every daemon: `StartRequest.exclude`
   refuses v6 because the exclusion route goes through the IPv4 default
   gateway. See `docs/architecture/desktop.md`, "IPv6".
