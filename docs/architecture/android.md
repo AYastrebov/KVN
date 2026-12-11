@@ -160,8 +160,19 @@ correct. `tileLook` and `tileTap` are the tested part.
 - A long press opens the app (`QS_TILE_PREFERENCES` on `AppActivity`) rather
   than App info.
 
-Nothing asks the user to add the tile. `StatusBarManager.requestAddTileService`
-(API 33+) could, from the app.
+Nothing else tells the user the tile exists, so on API 33+ the app offers it
+once, through Android's own dialog (`TileOffer`, `requestAddTileService`), at
+the first Connected it sees while resumed. That is when the tile would have
+been useful, and Android asks only while the app is in the foreground. An
+answer, a dismissal or a tile that is already added settles the offer (a flag
+in the `tile_offer` preferences). An error, such as the app leaving the
+foreground, leaves the offer for the next connect.
+
+`VpnService.Builder.setSession` and `setConfigureIntent` are left unset on
+purpose. On API 36 they appear only in `com.android.vpndialogs/.ManageDialog`,
+which the platform opens for legacy VPNs alone (`VpnConfig.getIntentForStatusPanel`).
+Opened from adb, its Configure button was refused as a background activity
+launch unless the PendingIntent's creator opts in. Checked on 2026-12-11.
 
 ## Descriptor ownership
 
