@@ -8,11 +8,9 @@ import com.github.kvn.desktopApp.daemon.DaemonInstaller
 import com.github.kvn.desktopApp.daemon.DaemonPaths
 import com.github.kvn.desktopApp.daemon.DaemonUpdateOffer
 import com.github.kvn.desktopApp.daemon.RunningDaemon
-import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
 import com.github.kvn.desktopApp.daemon.UpdateDialogs
 import com.github.kvn.desktopApp.daemon.askToInstall
 import com.github.kvn.desktopApp.daemon.askToUpdate
-import com.github.kvn.desktopApp.daemon.hasDaemon
 import com.github.kvn.desktopApp.daemon.loadHelperUpdateStrings
 import com.github.kvn.desktopApp.daemon.probeRunningDaemon
 import com.github.kvn.desktopApp.daemon.reportHelperProblem
@@ -22,11 +20,8 @@ import com.github.kvn.desktopApp.daemon.shouldOfferInstall
 import com.github.kvn.desktopApp.storage.DesktopKSafe
 import com.github.kvn.desktopApp.tray.macUninstallerFor
 import com.github.kvn.desktopApp.vpn.DesktopPaths
-import com.github.kvn.desktopApp.vpn.SimulatedEngine
 import com.github.kvn.engine.LogFileStore
-import com.github.kvn.session.TunnelEngine
 import eu.anifantakis.lib.ksafe.KSafe
-import io.grpc.ManagedChannel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,55 +66,6 @@ private val log = Logger.withTag("KVN/Desktop/Main")
  */
 private fun appScope(dispatcher: CoroutineDispatcher = Dispatchers.Default): CoroutineScope =
     CoroutineScope(SupervisorJob() + dispatcher)
-
-/**
- * The one place that decides the app's *behaviour* by operating system. The
- * install flow's `shouldOfferInstall` and `Elevation.forOs` also read the OS
- * name — sanctioned by the design's install-flow carve-out — but they choose
- * how to raise a password prompt, not what the app does.
- *
- * Every OS [hasDaemon] names gets the real engine when a daemon is listening,
- * and falls back to the simulation when one is not — falling back rather than
- * failing is what lets the app open and offer to install one. Windows reaches
- * the same daemon protocol over the same kind of socket: an AF_UNIX socket,
- * which `DaemonChannel` opens through the JDK where Netty has no native
- * transport. Anything else stays simulated, since a socket at that path there
- * would belong to something else.
- *
- * Nothing below this line asks what OS it is on. When the engine needs to know
- * whether routes and DNS are managed, it reads `capabilities` from `Hello`,
- * which the daemon reports rather than the client inferring.
- */
-internal fun selectEngine(
-    osName: String,
-    socketExists: Boolean,
-    scope: CoroutineScope,
-    paths: DesktopPaths,
-    openChannel: () -> ManagedChannel = { DaemonChannel.open(DaemonPaths.socket) },
-): TunnelEngine {
-    if (!hasDaemon(osName) || !socketExists) {
-        return SimulatedEngine(scope)
-    }
-    // `DaemonChannel.open` throws when no Unix-socket transport works on this
-    // host — no native one loaded and the JDK cannot open AF_UNIX either, as
-    // on a Windows older than 1803. Uncaught, that
-    // propagates out of `main()` and the app never opens a window: the user
-    // cannot reach the logs, the settings, or anything else, because a
-    // *daemon* problem killed the *app*. Falling back keeps the promise the
-    // KDoc above makes.
-    //
-    // Not silent: the fallback is the simulated engine, which reports a
-    // connection and carries nothing, so the reason has to reach the log
-    // rather than only this branch.
-    return try {
-        ShoesDaemonEngine(DaemonClient(openChannel()), scope, paths)
-    } catch (
-        @Suppress("TooGenericExceptionCaught") e: Exception,
-    ) {
-        log.w(e) { "Could not open the daemon socket; falling back to the simulated engine" }
-        SimulatedEngine(scope)
-    }
-}
 
 /**
  * Waits for the daemon's socket to appear, up to [timeoutMs].
@@ -229,7 +175,7 @@ private fun offerDaemonUpdate(osName: String) {
  */
 private const val DAEMON_DID_NOT_START =
     "The helper was installed, but it did not start listening.\n\n" +
-        "KVN will run without it for now — the VPN switch will not carry any traffic. " +
+        "KVN cannot connect until it does. " +
         "Check why the shoesd service did not come up — `systemctl status shoesd` on Linux, " +
         "`sc.exe query shoesd` on Windows, the system log on macOS — then restart KVN."
 
@@ -238,8 +184,8 @@ private const val DAEMON_DID_NOT_START =
  *
  * Blocking on purpose: the engine choice depends on whether the socket exists
  * afterwards, and there is no window yet to show progress in. A refusal or a
- * failure is not fatal — the app opens on the simulation and the user can
- * install later, which is why the failure is shown rather than thrown. The
+ * failure is not fatal — the app opens, refuses to connect, and offers again at
+ * the next launch, which is why the failure is shown rather than thrown. The
  * message carries the manual command.
  */
 private fun offerDaemonInstall(osName: String) {
@@ -258,8 +204,8 @@ private fun offerDaemonInstall(osName: String) {
             // A successful install is not yet a listening daemon — see
             // [awaitDaemonSocket]. Without this wait the check below runs
             // microseconds after `systemctl enable --now` returned, reads
-            // false, and the whole session runs on the simulation having
-            // told the user their install worked.
+            // false, and the whole session refuses to connect having told
+            // the user their install worked.
             if (!awaitDaemonSocket()) {
                 log.w { "shoesd installed, but its socket never appeared" }
                 reportInstallFailure(DAEMON_DID_NOT_START)
@@ -280,13 +226,15 @@ private fun runForUser(scope: CoroutineScope) {
     // to come forward, and must not offer an install or touch the daemon.
     val instance = SingleInstance.acquire(paths.root.toString()) ?: return
     val osName = System.getProperty("os.name").orEmpty()
-    offerDaemonSetup(osName)
+    val simulate = simulationRequested()
+    if (!simulate) offerDaemonSetup(osName)
     val engine =
         selectEngine(
             osName = osName,
             socketExists = Files.exists(DaemonPaths.socket),
             scope = scope,
             paths = paths,
+            simulate = simulate,
         )
     val session =
         openSession(

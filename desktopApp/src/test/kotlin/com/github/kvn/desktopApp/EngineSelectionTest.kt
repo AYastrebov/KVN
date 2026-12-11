@@ -3,13 +3,21 @@ package com.github.kvn.desktopApp
 import com.github.kvn.desktopApp.daemon.ShoesDaemonEngine
 import com.github.kvn.desktopApp.vpn.DesktopPaths
 import com.github.kvn.desktopApp.vpn.SimulatedEngine
+import com.github.kvn.desktopApp.vpn.UnavailableEngine
+import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.StartFailure
+import com.github.kvn.engine.StartFailureException
+import com.github.kvn.session.TunnelEngine
+import com.github.kvn.session.TunnelPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -29,7 +37,7 @@ class EngineSelectionTest {
     private val paths = DesktopPaths(Path(SystemTemporaryDirectory, "kvn-select-${Random.nextInt()}"))
 
     @Test
-    fun aTransportThatCannotOpenFallsBackInsteadOfKillingTheApp() {
+    fun aTransportThatCannotOpenRefusesToConnectInsteadOfKillingTheApp() {
         // DaemonChannel.open throws when Netty loaded no native Unix-socket
         // transport for this host. That runs inside main(), before there is a
         // window, so an uncaught throw means the app never opens at all — the
@@ -44,7 +52,8 @@ class EngineSelectionTest {
                 openChannel = { error("no native transport for this architecture") },
             )
 
-        assertIs<SimulatedEngine>(engine)
+        val failure = startFailureOf(engine)
+        assertTrue("no native transport" in failure.message.orEmpty(), failure.message.orEmpty())
     }
 
     @Test
@@ -58,14 +67,15 @@ class EngineSelectionTest {
     }
 
     @Test
-    fun linuxWithoutADaemonFallsBackToTheSimulation() {
-        // Not an error: the app must open so it can offer to install one.
-        assertIs<SimulatedEngine>(selectEngine("Linux", socketExists = false, scope = scope, paths = paths))
+    fun linuxWithoutADaemonRefusesToConnect() {
+        // The app must open, but a Connect that only looks like one is the
+        // worst thing a VPN can show.
+        assertNoHelper(selectEngine("Linux", socketExists = false, scope = scope, paths = paths))
     }
 
     @Test
-    fun macOsWithoutADaemonFallsBackToTheSimulation() {
-        assertIs<SimulatedEngine>(selectEngine("Mac OS X", socketExists = false, scope = scope, paths = paths))
+    fun macOsWithoutADaemonRefusesToConnect() {
+        assertNoHelper(selectEngine("Mac OS X", socketExists = false, scope = scope, paths = paths))
     }
 
     @Test
@@ -76,15 +86,43 @@ class EngineSelectionTest {
     }
 
     @Test
-    fun windowsWithoutADaemonFallsBackToTheSimulation() {
-        assertIs<SimulatedEngine>(selectEngine("Windows 11", socketExists = false, scope = scope, paths = paths))
+    fun windowsWithoutADaemonRefusesToConnect() {
+        assertNoHelper(selectEngine("Windows 11", socketExists = false, scope = scope, paths = paths))
     }
 
     @Test
-    fun anOsWithNoDaemonIsSimulatedEvenWithASocket() {
+    fun anOsWithNoDaemonRefusesToConnectEvenWithASocket() {
         // No shoesd exists for it, so whatever is listening at that path is
         // not ours to send a config to.
-        assertIs<SimulatedEngine>(selectEngine("FreeBSD", socketExists = true, scope = scope, paths = paths))
+        val failure = startFailureOf(selectEngine("FreeBSD", socketExists = true, scope = scope, paths = paths))
+        assertTrue("FreeBSD" in failure.message.orEmpty(), failure.message.orEmpty())
+    }
+
+    @Test
+    fun theSimulationRunsOnlyWhenAskedFor() {
+        for (socketExists in listOf(true, false)) {
+            assertIs<SimulatedEngine>(
+                selectEngine("Linux", socketExists = socketExists, scope = scope, paths = paths, simulate = true),
+            )
+        }
+        assertTrue(simulationRequested { "true" })
+        assertFalse(simulationRequested { null })
+        assertFalse(simulationRequested { "" })
+        assertFalse(simulationRequested { "0" })
+    }
+
+    private fun assertNoHelper(engine: TunnelEngine) {
+        assertEquals(StartFailure.NO_HELPER, assertIs<StartFailureException>(startFailureOf(engine)).failure)
+    }
+
+    /** What a Connect on [engine] fails with; also that a stop after it is harmless. */
+    private fun startFailureOf(engine: TunnelEngine): Throwable {
+        val unavailable = assertIs<UnavailableEngine>(engine)
+        return runBlocking {
+            val failure = assertFails { unavailable.start(PLAN) }
+            unavailable.stop()
+            failure
+        }
     }
 
     /**
@@ -150,5 +188,17 @@ class EngineSelectionTest {
 
         assertFalse(appeared)
         assertEquals(10, clock.sleeps, "it must stop at the deadline rather than poll forever")
+    }
+
+    private companion object {
+        val PLAN =
+            TunnelPlan.of(
+                TunnelPlan.parse(
+                    "vless://00000000-0000-4000-8000-000000000000@vpn.example.com:443" +
+                        "?encryption=none&security=tls&sni=vpn.example.com&type=tcp#Example",
+                ),
+                DnsChoice.Default,
+                platformCarriesIpv6 = false,
+            )
     }
 }

@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.engine.OutdatedHelper
 import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.StartFailure
 import com.github.kvn.engine.VpnState
 
 /** One desktop notification: a title and a body. */
@@ -21,7 +22,9 @@ data class AnnouncementStrings(
     val adoptedBody: (server: String) -> String,
     /** A refused IPv6 resolver in the user's language; null shows the controller's English. */
     val refusalBody: ((ResolverRefusal) -> String)? = null,
-    /** A helper too old for the session, in the user's language; null shows the controller's English. */
+    /** A start KVN could not make, in the user's language; null shows the controller's English. */
+    val startFailureBody: ((StartFailure) -> String)? = null,
+    /** A helper too old for this KVN, in the user's language; null shows the controller's English. */
     val outdatedHelperBody: ((OutdatedHelper) -> String)? = null,
 )
 
@@ -70,5 +73,6 @@ private fun errorBody(
     strings: AnnouncementStrings,
 ): String =
     error.refusal?.let { strings.refusalBody?.invoke(it) }
+        ?: error.startFailure?.let { strings.startFailureBody?.invoke(it) }
         ?: error.outdatedHelper?.let { strings.outdatedHelperBody?.invoke(it) }
         ?: error.reason

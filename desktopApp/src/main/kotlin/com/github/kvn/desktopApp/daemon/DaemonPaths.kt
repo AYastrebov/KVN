@@ -106,7 +106,7 @@ private val WINDOWS_DRIVE_PATH = Regex("^[A-Za-z]:\\\\.+")
  * One rule, read by both `selectEngine` and `shouldOfferInstall`, so the
  * engine choice and the install offer cannot disagree about which platforms
  * have a daemon — before this they each carried their own copy of the list.
- * An OS outside it stays on the simulated engine and is never offered an
+ * An OS outside it can never connect and is never offered an
  * install that has nothing to install.
  */
 internal fun hasDaemon(osName: String): Boolean =

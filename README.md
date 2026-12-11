@@ -162,8 +162,7 @@ open iosApp/iosApp.xcodeproj          # iOS, in Xcode
 ```
 
 - **Desktop:** KVN asks to install a small helper that runs the tunnel. Accept
-  it: without the helper the app still says Connected, but your traffic
-  doesn't go through the VPN.
+  it: KVN cannot connect without the helper.
 - **iOS:** the simulator runs the app but not the VPN. An iPhone needs a paid
   Apple Developer account and
   [a few changes](docs/build.md#ios-on-a-device), and no current build has been

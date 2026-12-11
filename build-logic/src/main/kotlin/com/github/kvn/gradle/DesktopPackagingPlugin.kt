@@ -449,14 +449,14 @@ internal val APP_IMAGE_JPACKAGE_TASKS: Map<String, String> =
  * shipped in silence, which is the failure this check exists to prevent.
  * Windows was excluded for as long as the app itself ran only the simulation
  * there. It does not any more — `selectEngine` drives a daemon on Windows —
- * so an MSI without one is the same fake VPN as a daemon-less `.deb`.
+ * so an MSI without one is as useless as a daemon-less `.deb`.
  *
  * Deliberately keyed on the OS and not on `daemonAssetName(osName, arch) !=
  * null`, which would read as the tighter rule and is the wrong one. There is
  * no Intel-macOS `shoesd` asset, and none for a Linux architecture outside
  * x86_64/arm64; keying on the asset would make [checkDaemonNotRequired] pass
  * on exactly those hosts, so packaging there would succeed and produce a
- * daemon-less app — a fake VPN that reports Connected and carries nothing.
+ * daemon-less app, which can never connect.
  * Failing the packaging tasks is the intended outcome on such a host, and is
  * what already happened on an unsupported Linux architecture before macOS
  * joined the rule. `:desktopApp:run` is unaffected; it does not package.
@@ -533,8 +533,7 @@ internal fun installedDaemonPath(
 /**
  * Refuses to produce a daemon-less artifact, loudly, rather than letting one
  * ship. Without a bundled `shoesd` the installed app finds no daemon, offers no
- * install, and quietly runs `SimulatedEngine` — a fake VPN that reports
- * Connected and tunnels nothing, with no way for a user to tell.
+ * install, and refuses every connection.
  *
  * Ordinarily unreachable now that `prepareAppResources` depends on
  * `downloadShoesDaemon`; it still fires on a Linux host whose architecture has
@@ -547,8 +546,8 @@ internal fun checkDaemonNotRequired(
     daemonBinaryName: String,
 ) {
     check(!requireDaemon) {
-        "$artifact carries no $daemonBinaryName. A KVN built without the daemon silently falls back to " +
-            "the simulated engine, which reports a connection and tunnels nothing. Run " +
+        "$artifact carries no $daemonBinaryName. A KVN built without the daemon cannot connect " +
+            "and has no helper to offer. Run " +
             ":downloadShoesDaemon — if no such task exists, this host's architecture has no " +
             "$daemonBinaryName release asset (see daemonAssetName in build-logic)."
     }

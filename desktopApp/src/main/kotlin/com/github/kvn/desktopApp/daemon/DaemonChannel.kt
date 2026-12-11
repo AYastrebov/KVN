@@ -111,8 +111,8 @@ object DaemonChannel {
      * applies; see [open].
      *
      * Throws when the JDK cannot open an AF_UNIX channel at all — a Windows
-     * older than 1803 — which `selectEngine` already turns into the simulated
-     * engine rather than a dead app.
+     * older than 1803 — which `selectEngine` already turns into a refusal
+     * to connect rather than a dead app.
      */
     private fun openNio(socketPath: Path): OwnedChannel {
         val group = MultiThreadIoEventLoopGroup(NioIoHandler.newFactory())

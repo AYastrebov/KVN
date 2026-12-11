@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.OutdatedHelperException
 import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.StartFailureException
 import com.github.kvn.engine.VpnState
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
@@ -337,6 +338,7 @@ class TunnelController(
                         VpnState.Error(
                             "$what: ${failure.message}",
                             failure,
+                            startFailure = (failure as? StartFailureException)?.failure,
                             outdatedHelper = (failure as? OutdatedHelperException)?.outdated,
                         ),
                     )

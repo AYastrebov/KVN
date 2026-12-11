@@ -5,6 +5,8 @@ import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
 import com.github.kvn.engine.OutdatedHelper
 import com.github.kvn.engine.OutdatedHelperException
+import com.github.kvn.engine.StartFailure
+import com.github.kvn.engine.StartFailureException
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.advertisedIps
 import com.github.kvn.vpn.VpnWarning
@@ -420,6 +422,17 @@ class TunnelControllerTest {
             val error = assertIs<VpnState.Error>(c.state.value)
             assertEquals(outdated, error.outdatedHelper)
             assertTrue("0.9.3" in error.reason, error.reason)
+        }
+
+    @Test
+    fun anEngineWithNoHelperIsPublishedStructured() =
+        runTest {
+            engine.startFailure = StartFailureException(StartFailure.NO_HELPER)
+            val c = controller(scope = backgroundScope)
+            c.start(VLESS, DnsChoice.Preset(DnsProvider.Cloudflare))
+            awaitCondition { c.state.value is VpnState.Error }
+
+            assertEquals(StartFailure.NO_HELPER, assertIs<VpnState.Error>(c.state.value).startFailure)
         }
 
     /**
