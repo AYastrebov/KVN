@@ -145,11 +145,11 @@ class SavedConfigTest {
         fun wgConf(vararg interfaceLines: String) =
             buildString {
                 appendLine("[Interface]")
-                appendLine("PrivateKey = QFNOSI83RD9luNkZwr0ASqUbPtEDK6av42bgUrUZ+l0=")
+                appendLine("PrivateKey = a3ZuLXRlc3Qtb25seS1wcml2YXRlLWtleS0wMDAwMDE=")
                 appendLine("Address = 10.13.14.2/32")
                 interfaceLines.forEach { appendLine(it) }
                 appendLine("[Peer]")
-                appendLine("PublicKey = GLi3Az9hKTEm2GT4Jlktzy3t0nB6Abb4Svf9JlxS4Q4=")
+                appendLine("PublicKey = a3ZuLXRlc3Qtb25seS1wZWVyLXB1YmxpYy1rZXktMDE=")
                 appendLine("Endpoint = example.com:51820")
                 appendLine("AllowedIPs = 0.0.0.0/0")
             }

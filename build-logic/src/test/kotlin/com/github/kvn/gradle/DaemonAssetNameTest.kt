@@ -12,8 +12,7 @@ class DaemonAssetNameTest {
 
     @Test
     fun linuxOnArm() {
-        // arm64, not aarch64: settled with the shoes repo (see
-        // shoes-agent-prompt-linux-daemon-review.md §0) to match the
+        // arm64, not aarch64: settled with the shoes repo to match the
         // shoesd-macos-arm64.tar.gz name KVN already fetches.
         assertEquals("shoesd-linux-arm64.tar.gz", daemonAssetName("Linux", "aarch64"))
     }

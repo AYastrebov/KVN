@@ -231,8 +231,7 @@ internal const val WINTUN_SHA256 = "07c256185d6ee3652e09fa55c0b673e2624b565e02c4
  * release asset.
  *
  * Windows was null until shoes 0.5.2, which published the Windows daemon this
- * client was written against (`docs/shoes-agent-prompt-windows-daemon.md` is
- * the contract it answers). It is named here now, which is what stops a
+ * client was written against. It is named here now, which is what stops a
  * Windows install falling back to `SimulatedEngine` — the fake VPN that
  * reports Connected and tunnels nothing. The asset must stay named only while
  * the pinned release actually carries it: `:desktopApp:run` depends on

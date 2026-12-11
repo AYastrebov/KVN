@@ -60,6 +60,7 @@ import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.UnstyledModalBottomSheet
 import com.composeunstyled.rememberModalBottomSheetState
+import com.github.kvn.component.LocalTunnelChecks
 import com.github.kvn.component.NodeSelector
 import com.github.kvn.component.ServerListActions
 import com.github.kvn.component.ServerListControls
@@ -73,7 +74,6 @@ import com.github.kvn.latency.sortedByLatency
 import com.github.kvn.layout.LayoutMode
 import com.github.kvn.layout.rememberLayoutMode
 import com.github.kvn.net.PublicIpInfo
-import com.github.kvn.net.PublicIpInfoFetcher
 import com.github.kvn.theme.AppTheme
 import com.github.kvn.viewmodel.SavedConfig
 import com.github.kvn.viewmodel.VpnViewModel
@@ -625,18 +625,19 @@ private fun rememberConnectionSeconds(phase: ConnectionPhase): State<Long> =
  * soon as the tunnel is configured, which is before the first packet completes a
  * round trip — and an AmneziaWG handshake can take 15s+ to settle when
  * random_trailers has to be renegotiated. A single attempt at t=0 with a 5s
- * timeout lost that race, and because PublicIpInfoFetcher folds every failure
+ * timeout lost that race, and because the lookup folds every failure
  * into null, the field then stayed blank for the whole session even once the
  * tunnel came good.
  */
 @Composable
-private fun rememberExitIpInfo(phase: ConnectionPhase): State<PublicIpInfo?> =
-    produceState<PublicIpInfo?>(null, phase) {
+private fun rememberExitIpInfo(phase: ConnectionPhase): State<PublicIpInfo?> {
+    val checks = LocalTunnelChecks.current
+    return produceState<PublicIpInfo?>(null, phase) {
         when (phase) {
             ConnectionPhase.Connected -> {
                 var backoff = IP_LOOKUP_INITIAL_BACKOFF
                 while (true) {
-                    val info = PublicIpInfoFetcher.fetch()
+                    val info = checks.exitIp()
                     if (info != null) {
                         value = info
                         break
@@ -649,6 +650,7 @@ private fun rememberExitIpInfo(phase: ConnectionPhase): State<PublicIpInfo?> =
             else -> { /* keep last value during Connecting / Disconnecting / Error */ }
         }
     }
+}
 
 /** The screen's backdrop: a vertical gradient tinted by the tunnel's phase. */
 @Composable

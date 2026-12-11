@@ -3,6 +3,7 @@ package com.github.kvn.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kvn.engine.DnsChoice
+import com.github.kvn.engine.LatencyProbe
 import com.github.kvn.engine.LatencyResult
 import com.github.kvn.engine.VpnState
 import com.github.kvn.engine.customJson
@@ -34,10 +35,16 @@ import kotlin.uuid.Uuid
  * [com.github.kvn.vpn.VpnController]'s job — that lives in Compose scope
  * because Android's prepare-consent launcher must too.
  */
-class VpnViewModel(
+class VpnViewModel internal constructor(
     private val store: ConfigStore,
     private val vpnController: VpnController,
+    probeServer: suspend (host: String, port: Int, timeoutMs: Long) -> LatencyResult,
 ) : ViewModel() {
+    constructor(
+        store: ConfigStore,
+        vpnController: VpnController,
+    ) : this(store, vpnController, LatencyProbe::probe)
+
     val configs: StateFlow<List<SavedConfig>>
         field = MutableStateFlow<List<SavedConfig>>(emptyList())
 
@@ -79,7 +86,7 @@ class VpnViewModel(
     val probeLatency: StateFlow<Boolean>
         field = MutableStateFlow(true)
 
-    private val probeRunner: ServerProbeRunner = ServerProbeRunner(viewModelScope)
+    private val probeRunner: ServerProbeRunner = ServerProbeRunner(viewModelScope, probeFn = probeServer)
 
     val latencyByConfigId: StateFlow<Map<String, LatencyResult>> = probeRunner.results
 

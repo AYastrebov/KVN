@@ -24,6 +24,10 @@
 ./gradlew :sharedUI:build                         # UI module
 ./gradlew :sharedUI:desktopTest                   # Compose UI tests under Skiko
 
+# The README's pictures, from the real screens and made-up servers
+KVN_SCREENSHOTS_DIR=$PWD/docs/images/screenshots \
+  ./gradlew :sharedUI:desktopTest --tests '*ReadmeScreenshots*' --rerun
+
 # Desktop against a real tunnel: needs an installed shoesd and a share link in a
 # file; reroutes this host for ~2 s and asserts it was put back. Skipped otherwise.
 KVN_LIVE_LINK_FILE=/path/to/link ./gradlew :desktopApp:test --tests '*LiveTunnelTest*' --rerun
@@ -32,18 +36,28 @@ KVN_LIVE_LINK_FILE=/path/to/link ./gradlew :desktopApp:test --tests '*LiveTunnel
 The version comes from `shoes` in `gradle/libs.versions.toml`; bump it there to
 move to a new release. Downloads are cached per tag under the Gradle user home
 and the published SHA-256 is verified. `:androidApp:preBuild` depends on
-`downloadShoesAndroid`, so an Android build fetches the AAR by itself; the iOS
-XCFramework must be fetched before opening Xcode. Override the source with:
+`downloadShoesAndroid`, so an Android build fetches the AAR by itself. Override the source with:
 
 ```kotlin
 shoesBinary {
-    shoesVersion.set("0.3.0")         // instead of the version catalog entry
+    shoesVersion.set("0.10.4")        // instead of the version catalog entry
     repo.set("AYastrebov/shoes")
 }
 ```
 
 To build shoes from source instead of waiting for a release, see
 [Building shoes from source](#building-shoes-from-source).
+
+## Screenshots
+
+`ReadmeScreenshots` (`sharedUI/src/desktopTest`) draws every picture in
+`docs/images/screenshots`, in light and dark: the app's own screens over
+`DemoData.kt`, which holds names under `example.com` and documentation
+addresses only. It opens no connection, because `LocalTunnelChecks` and the
+view model's probe are replaced, and it runs on virtual time, so the session
+timer reads an hour at once. Run it on macOS after a change to the main
+screen, the server list or the server form: the fonts are the host's. Never
+replace these with a capture of a real install, which shows real servers.
 
 ## Where the shoes artifacts come from
 

@@ -88,16 +88,15 @@ private val HTTP_TIMEOUT: Duration = Duration.ofSeconds(15)
  * Routes and DNS are read through each host's own tools -- `ip` and
  * `resolvectl` (the systemd-resolved backend) on Linux, `netstat` and
  * `scutil` on macOS, `Get-NetRoute`, NRPT and adapter DNS through PowerShell
- * on Windows. The resolv.conf backend wants its own snapshot; see the
- * live-run notes under `docs/superpowers/plans/notes/`.
+ * on Windows. The resolv.conf backend wants its own snapshot.
  *
  * What it asserts, in order: the controller reaches Connected; the tunnel
  * routes (`0.0.0.0/1`, `128.0.0.0/1`, the v6 reject pair, the exclusion host
  * route) are in the table; the selected resolvers sit on the *tunnel* link
  * with a `~.` routing domain and no other link changed; the public exit
  * address changed; the counters move; and after stop, routes, DNS and the
- * exit address are exactly what they were. Each is a `curl` from the plan's
- * Task 9, made repeatable.
+ * exit address are exactly what they were. Each is a manual `curl`
+ * check, made repeatable.
  */
 class LiveTunnelTest {
     // This test is the composition root of its own run, exactly as `main()` is
