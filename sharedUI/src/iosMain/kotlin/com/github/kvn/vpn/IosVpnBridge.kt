@@ -12,9 +12,8 @@ data class TrafficStatsSnapshot(
 /**
  * Bridge that the iOS main app uses to control the VPN tunnel.
  *
- * With Swift Export, Swift cannot directly implement Kotlin interfaces.
- * Instead, call [createIosVpnBridge] from Swift to create an instance
- * backed by Swift closures.
+ * Call [createIosVpnBridge] from Swift to create an instance backed by Swift
+ * closures.
  */
 interface IosVpnBridge {
     /**
