@@ -381,8 +381,10 @@ install set the daemon up (`--group wheel`, socket `root:wheel 0660`) and KVN
 reached it with no password prompt; an install over a running daemon
 restarted it from the package's copy; a removal with an AmneziaWG tunnel up
 closed KVN, stopped the daemon in 31 ms and left routes, v6 routes and DNS
-identical to before. The `.deb`, upgrades from build to build, GNOME Software
-and the other distributions have not been run.
+identical to before. An upgrade from build 411 to 453 on Fedora 45 on 2026-12-11,
+with KVN closed and no tunnel up, took the daemon from 0.9.3 to 0.10.4 and kept
+the menu entry. An upgrade over a running KVN or a live tunnel, the `.deb`,
+GNOME Software and the other distributions have not been run.
 
 ### The Windows installer
 
