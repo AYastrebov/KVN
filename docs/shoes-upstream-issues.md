@@ -49,7 +49,8 @@ the SYN is reset wherever the rules decide by address alone.
 
 KVN keeps its own half: a session that drops v6 gives the tunnel no v6
 address, so apps never try it (`docs/known-issues-ipv6-leak.md`), and the
-desktop refuses such a session on an older daemon.
+desktop refuses to connect through a daemon that old
+(`docs/architecture/desktop.md`, "When there is no usable daemon").
 
 ## 12. A stop waits forever on a client's open stream
 
