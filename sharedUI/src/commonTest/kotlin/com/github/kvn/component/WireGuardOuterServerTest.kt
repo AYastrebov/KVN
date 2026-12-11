@@ -12,7 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val KEY = "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio="
-private const val LINK = "vless://b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4@192.0.2.9:443?security=tls&sni=a.example.com#A"
+private const val LINK = "vless://11111111-2222-4333-8444-555555555555@192.0.2.9:443?security=tls&sni=a.example.com#A"
 
 class WireGuardOuterServerTest {
     private val outer = OuterServer.parse(LINK)

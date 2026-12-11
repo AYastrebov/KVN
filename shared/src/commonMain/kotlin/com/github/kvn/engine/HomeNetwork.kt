@@ -11,8 +11,7 @@ package com.github.kvn.engine
  * share: an IPv4 CIDR entirely inside `10.0.0.0/8`, `172.16.0.0/12` or
  * `192.168.0.0/16`, no wider than `/16`, and not overlapping `10.0.0.0/24`,
  * the tunnel's own addresses on every platform. Host bits are cleared; a bare
- * address is a `/32`. See
- * `docs/superpowers/specs/2026-11-03-home-network-access-design.md`.
+ * address is a `/32`. See `docs/shoes-engine.md`, "Home networks".
  */
 class HomeNetwork private constructor(
     private val cidr: Cidr,

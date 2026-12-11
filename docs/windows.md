@@ -1,7 +1,6 @@
-# KVN for Windows — beta tester guide
+# KVN for Windows
 
-Thank you for testing KVN. This page is everything you need to install it,
-use it, update it and remove it.
+Installing, using, updating and removing KVN on Windows.
 
 ## Before you start
 
@@ -10,12 +9,13 @@ use it, update it and remove it.
 - **Your Windows account must be an administrator.** KVN's background service
   only accepts administrators. On a standard account KVN installs but cannot
   connect.
-- **A server from whoever invited you**, as a share link or a `.conf` file.
+- **A server**, as a share link or a `.conf` file. KVN is a client and comes
+  with none.
 
 ## Install
 
 1. Run `KVN-<version>.msi`.
-2. **"Windows protected your PC"** appears because this beta is not signed
+2. **"Windows protected your PC"** appears because KVN is not signed
    yet. Click **More info**, then **Run anyway**.
 3. Click through the setup: **Next**, **Install**, then **Yes** at the
    Windows prompt. It says "Unknown publisher"; that's expected for the same
@@ -64,8 +64,9 @@ Please include:
 
 - what you did and what you expected;
 - the KVN version (Settings → Apps shows it);
-- the log file `shoes.log`: in KVN, **Settings → Logs → Share** opens the
-  folder it is in (`%APPDATA%\KVN`).
+- the problem report: in KVN, **Settings → Logs → Problem report → Copy**. It
+  holds the newest log lines with your server, addresses and keys replaced,
+  so it is fit to post; read it once before you do.
 
-Logs may contain server addresses. Send them to the person who invited you,
-not to a public place.
+The log file itself, `shoes.log` in `%APPDATA%\KVN`, contains server
+addresses. Don't post it in public.

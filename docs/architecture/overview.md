@@ -21,17 +21,12 @@ KVN/
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
 │   └── KVNTunnel/        # Network Extension (pure Swift, subclasses ShoesPacketTunnelProvider)
-├── build-logic/          # Gradle convention plugins — build scripts declare, this holds the logic
-│   └── src/main/kotlin/com/github/kvn/gradle/
-│       ├── ShoesBinaryPlugin.kt        # Registers downloadShoesAndroid / downloadShoesDaemon
-│       ├── ShoesBinaryExtension.kt     # Configurable repo and release version
-│       ├── DownloadShoesAssetTask.kt   # Release asset → AAR / shoesd
-│       ├── DesktopPackagingPlugin.kt   # `com.github.kvn.desktop-packaging`, applied by desktopApp
-│       ├── DesktopPackagingExtension.kt        # appName / installRoot / daemonBinaryName
-│       ├── FixDaemonExecuteBitInAppImage.kt    # chmod +x shoesd in a finished app image
-│       ├── FixDaemonExecuteBitInLinuxPackage.kt # …and inside a finished .deb / .rpm
-│       ├── DownloadWintunTask.kt               # wintun.dll for the Windows installer, pinned SHA-256
-│       └── VerifyStagedDaemon.kt               # MSI refuses to build without shoesd.exe + wintun.dll staged
+└── build-logic/          # Gradle convention plugins — build scripts declare, this holds the logic
+    └── src/main/kotlin/com/github/kvn/gradle/
+        ├── ShoesBinaryPlugin.kt        # `shoes-binary`: fetches the AAR, shoesd and wintun.dll
+        ├── ShoesSource.kt              # …or builds shoes from source (docs/build.md)
+        ├── DesktopPackagingPlugin.kt   # `desktop-packaging`: finishes every dmg, deb, rpm and MSI
+        └── KvnVersionPlugin.kt         # `version`: one version and build number on every platform
 ```
 
 ### Platform Architecture
@@ -72,10 +67,11 @@ KVN/
 ### Home network (SSTP, OpenConnect)
 
 An SSTP or OpenConnect server can carry up to four home networks, private
-IPv4 subnets the user sets on the server's form; the generated config leaves it
+IPv4 subnets the user sets on the server's form; the generated config leaves them
 out of the private-range block (`docs/shoes-engine.md`). Whether a packet for
-it reaches shoes is each platform's routing, **not yet verified on a device
-except where noted in ROADMAP.md**:
+them reaches shoes is each platform's routing. Observed on the Android emulator
+over SSTP and OpenConnect with one subnet; iOS, desktop and a phone on the home
+Wi-Fi itself are not verified yet:
 
 - **Android:** the TUN takes the default routes, so the subnet enters the
   tunnel, the phone's own Wi-Fi subnet included: a phone at home on that
@@ -86,5 +82,3 @@ except where noted in ROADMAP.md**:
 - **Desktop:** the daemon routes `0.0.0.0/1` and `128.0.0.0/1` into the TUN,
   so the subnet enters it unless it is the machine's own connected subnet,
   whose more specific route wins.
-
-Design: `docs/superpowers/specs/2026-11-03-home-network-access-design.md`.

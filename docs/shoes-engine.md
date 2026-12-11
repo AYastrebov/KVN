@@ -13,9 +13,10 @@ The pinned release is the `shoes` entry in `gradle/libs.versions.toml`.
 - **iOS: pure Swift Network Extension** — no Kotlin/Compose in the NE (memory budget)
 - **Swift Export** (Kotlin 2.5) — closure-based factory for iOS bridge (no ObjC interop)
 - **Config format: YAML** — shoes consumes plain YAML with TUN fd embedded
-- **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) plus one custom resolver (Plain UDP / DoT / DoH, IP-literal only) via the sealed `DnsChoice`; emitted in shoes YAML `dns:` section (custom entries may add `server_name`). Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` issue 4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. On iOS the selected provider's `ip`/`secondaryIp` travel to the extension in the App Group's `dns-servers.txt` (written beside `config.yaml` by `writeConfig`), which `makeNetworkSettings` advertises as the tunnel's `NEDNSSettings` — Cloudflare when the file is missing; Android advertises the same value via `addDnsServer`
+- **Encrypted DNS** — configurable DoH providers (Cloudflare/Google/Quad9) plus one custom resolver (Plain UDP / DoT / DoH, IP-literal only) via the sealed `DnsChoice`; emitted in shoes YAML `dns:` section (custom entries may add `server_name`). Honoured by the TUN datapath since shoes 0.2.18 (before that the block was parsed and ignored — `docs/shoes-upstream-issues.md` §4); DoH URLs must stay IP-based, as a hostname URL without `bootstrap_url` is rejected at config load in TUN mode. On iOS the selected provider's `ip`/`secondaryIp` travel to the extension in the App Group's `dns-servers.txt` (written beside `config.yaml` by `writeConfig`), which `makeNetworkSettings` advertises as the tunnel's `NEDNSSettings` — Cloudflare when the file is missing; Android advertises the same value via `addDnsServer`
 - **Routing is server-side** — the client config blocks private ranges, sends all of IPv4
-  to the proxy and drops IPv6 (see the mask rule below)
+  to the server, and carries IPv6 only through a WireGuard or AmneziaWG peer with a v6
+  side (see the mask rule below)
 - **One engine, one config format** — shoes on all three platforms
 
 ## Writing config: what shoes will accept

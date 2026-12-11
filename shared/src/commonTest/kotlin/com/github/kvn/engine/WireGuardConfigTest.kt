@@ -531,7 +531,7 @@ class WireGuardConfigTest {
 
             [Peer]
             PublicKey = XXXXyyyyZZZZ0000aaaaBBBBccccDDDDeeeeFFFF1111222=
-            Endpoint = 203.0.113.10:32949
+            Endpoint = 203.0.113.48:51820
             AllowedIPs = 0.0.0.0/0
             PersistentKeepalive = 
             """.trimIndent()
@@ -563,8 +563,8 @@ class WireGuardConfigTest {
                 h1 = "",
                 headerProtectionKey = "",
                 persistentKeepaliveInterval = "",
-                host = "203.0.113.10",
-                port = 32949,
+                host = "203.0.113.48",
+                port = 51820,
             )
 
         val yaml = ShoesConfigGenerator.generate(config, tunFd = 7)

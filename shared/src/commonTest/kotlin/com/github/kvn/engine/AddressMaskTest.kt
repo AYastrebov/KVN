@@ -7,8 +7,8 @@ import kotlin.test.assertFalse
 class AddressMaskTest {
     @Test
     fun ipv4WithAndWithoutPort() {
-        assertEquals("•••.•••.•••.•••", maskAddress("203.0.113.10"))
-        assertEquals("•••.•••.•••.•••:•••••", maskAddress("203.0.113.10:32949"))
+        assertEquals("•••.•••.•••.•••", maskAddress("203.0.113.48"))
+        assertEquals("•••.•••.•••.•••:•••••", maskAddress("203.0.113.48:51820"))
     }
 
     @Test
@@ -36,8 +36,8 @@ class AddressMaskTest {
 
     @Test
     fun noOriginalCharacterSurvives() {
-        val masked = maskAddress("203.0.113.10:32949")
-        listOf("45", "153", "48", "240", "32949").forEach {
+        val masked = maskAddress("203.0.113.48:51820")
+        listOf("203", "0", "113", "48", "51820").forEach {
             assertFalse(masked.contains(it), "mask must not leak '$it': $masked")
         }
     }

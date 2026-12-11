@@ -78,7 +78,7 @@ class ConfigFormModelTest {
                 host = "example.com",
                 port = 443,
                 name = "Tokyo",
-                uuid = "b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4",
+                uuid = "11111111-2222-4333-8444-555555555555",
                 vlessSecurity = VlessSecurity.REALITY,
                 realityPublicKey = "xL7GkFQZ1cVBmU0nKgYb3sVXWZfE2dPq9hRtJ4mNaCo",
                 realityShortId = "0123456789abcdef",
@@ -87,7 +87,7 @@ class ConfigFormModelTest {
             )
 
         val parsed = assertIs<VlessConfig>(parseShareLink(input.toShareLink()))
-        assertEquals("b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4", parsed.uuid)
+        assertEquals("11111111-2222-4333-8444-555555555555", parsed.uuid)
         assertEquals("example.com", parsed.host)
         assertEquals(443, parsed.port)
         val reality = assertIs<ServerConfig.Security.Reality>(parsed.security)
@@ -106,7 +106,7 @@ class ConfigFormModelTest {
                 host = "example.com",
                 port = 443,
                 name = "S",
-                uuid = "b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4",
+                uuid = "11111111-2222-4333-8444-555555555555",
                 sni = "example.com",
             )
         val tls =
@@ -167,11 +167,11 @@ class ConfigFormModelTest {
                 port = 8388,
                 name = "SS",
                 ssMethod = "2022-blake3-aes-256-gcm",
-                ssPassword = "a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXIta2V5LTAwMDk=",
+                ssPassword = "a3ZuLXRlc3Qtb25seS1zaGFkb3dzb2Nrcy0yMDIyLTA=",
             )
         val parsed = assertIs<ShadowsocksConfig>(parseShareLink(input.toShareLink()))
         assertEquals("2022-blake3-aes-256-gcm", parsed.method)
-        assertEquals("a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXIta2V5LTAwMDk=", parsed.password)
+        assertEquals("a3ZuLXRlc3Qtb25seS1zaGFkb3dzb2Nrcy0yMDIyLTA=", parsed.password)
         assertEquals(8388, parsed.port)
     }
 

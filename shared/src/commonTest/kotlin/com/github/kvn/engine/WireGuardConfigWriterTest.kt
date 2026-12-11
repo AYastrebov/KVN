@@ -72,7 +72,7 @@ class WireGuardConfigWriterTest {
                 s4 = 27,
                 h1 = "205127846-255127846",
                 i1 = "<b 0xc3><b 0x08><r 8>",
-                headerProtectionKey = "a3ZuLWhpc3RvcnktcGxhY2Vob2xkZXIta2V5LTAwMDE=",
+                headerProtectionKey = "a3ZuLXRlc3Qtb25seS1oZWFkZXItcHJvdGVjdC1rZXk=",
                 randomTrailers = true,
                 disableCookies = true,
             )
@@ -146,8 +146,8 @@ class WireGuardConfigWriterTest {
         randomTrailers = randomTrailers,
         disableCookies = disableCookies,
         persistentKeepaliveInterval = persistentKeepaliveInterval,
-        host = "203.0.113.10",
-        port = 32949,
+        host = "203.0.113.48",
+        port = 51820,
     )
 
     /** No key may be written with an empty value — shoes fails the whole config on one. */

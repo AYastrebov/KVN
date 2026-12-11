@@ -10,8 +10,8 @@ private const val PORT_SEGMENT = "•••••"
  * Replaces every meaningful part of a host or `host:port` with [SEGMENT],
  * keeping only the separators so the result still reads as an address.
  *
- *     203.0.113.10        → •••.•••.•••.•••
- *     203.0.113.10:32949  → •••.•••.•••.•••:•••••
+ *     203.0.113.48         → •••.•••.•••.•••
+ *     203.0.113.48:51820   → •••.•••.•••.•••:•••••
  *     vpn.example.com:443  → •••.•••.•••:•••••
  *
  * Segments are a fixed width rather than the length of what they replace: a

@@ -1,0 +1,229 @@
+<div align="center">
+
+<img src="docs/images/kvn-logo.svg" alt="KVN" width="340" />
+
+### A VPN client with no open proxy on localhost
+
+VLESS, Hysteria2, AmneziaWG, WireGuard and more, on Android, iOS, macOS, Linux and Windows.
+
+[![Platforms](https://img.shields.io/badge/platforms-Android%20·%20iOS%20·%20macOS%20·%20Linux%20·%20Windows-4c7cf3?style=flat-square)](#platforms)
+[![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/multiplatform.html)
+[![Engine: shoes](https://img.shields.io/badge/engine-shoes-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+
+[Why KVN](#why-kvn) · [Features](#features) · [Platforms](#platforms) · [Build](#build-from-source) · [How it works](#how-it-works) · [Privacy](#what-kvn-does-and-does-not-hide) · [Roadmap](ROADMAP.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/hero-dark.png" />
+  <img src="docs/images/screenshots/hero-light.png" alt="KVN connected to a server, in a desktop window and on a phone" width="900" />
+</picture>
+
+</div>
+
+## Why KVN
+
+Many proxy clients open a SOCKS5 or HTTP proxy on `localhost` with no
+password. Any other app on the same device can connect to it and find out
+where your traffic exits, including your VPN server's address.
+
+**KVN never opens one.** Traffic goes into the system's VPN interface and from
+there straight to the engine, so another app has nothing to connect to.
+
+## Features
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/connected-dark.png" />
+        <img src="docs/images/screenshots/connected-light.png" alt="The connected screen: session time, exit address, country and traffic" width="200" />
+      </picture>
+      <br /><sub><b>See where you come out</b></sub>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/servers-dark.png" />
+        <img src="docs/images/screenshots/servers-light.png" alt="The server list with each server's latency" width="200" />
+      </picture>
+      <br /><sub><b>Compare and switch servers</b></sub>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/hidden-dark.png" />
+        <img src="docs/images/screenshots/hidden-light.png" alt="The same list with every address masked" width="200" />
+      </picture>
+      <br /><sub><b>Hide addresses in one tap</b></sub>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/edit-dark.png" />
+        <img src="docs/images/screenshots/edit-light.png" alt="The form for a VLESS server" width="200" />
+      </picture>
+      <br /><sub><b>Edit every setting</b></sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+- **Private by default.** No local proxy, private addresses never sent to the
+  server, and IPv6 either carried or blocked.
+- **Eight protocols, one app.** Share links, QR codes, `.conf` files, Amnezia
+  keys, or a form for each.
+- **One tap to switch.** Latency for saved servers, sorting, live traffic
+  rates and round-trip time.
+- **Reach your home network.** An SSTP or OpenConnect server, such as a home
+  router, can open up to four private subnets through the tunnel.
+- **At home on the desktop.** A tray icon, notifications, and a VPN that stays
+  up when the window closes.
+- **Problem reports you can post.** The newest log lines with your servers,
+  addresses and keys replaced by placeholders.
+- **Light and dark**, phones, tablets and windows, in English, German, Dutch
+  and Russian.
+
+### Protocols
+
+| Protocol | Notes |
+|---|---|
+| **VLESS** | TLS or REALITY with XTLS Vision, over TCP or XHTTP; VLESS encryption, ML-DSA-65, Sudoku masks |
+| **Hysteria2** | Salamander obfuscation, port hopping |
+| **AmneziaWG** | 2.0, 3.0 and 3.1; can run through a VLESS or Hysteria2 server |
+| **WireGuard** | Plain, behind a [Phobos](https://github.com/Ground-Zerro/Phobos) obfuscator, or through a VLESS or Hysteria2 server |
+| **Shadowsocks 2022** | `2022-blake3-*` ciphers |
+| **NaiveProxy** | HTTP/2 over TLS |
+| **SSTP** | Windows, MikroTik, SoftEther and Keenetic servers; IPv4 only |
+| **OpenConnect** | ocserv, Cisco AnyConnect and Keenetic servers; password login, IPv4 only |
+
+SSTP, OpenConnect and plain WireGuard are not built to get past censorship.
+VMess, Trojan, mieru and the legacy Shadowsocks ciphers are left out on
+purpose; a saved link for one of them says why it won't connect.
+
+<details>
+<summary><b>Ways to add a server</b></summary>
+
+- Paste a share link: `vless://`, `hysteria2://` or `hy2://`, `ss://`,
+  `naive+https://`, `phobos://`.
+- Scan a QR code on Android and iOS.
+- Tap a link in a browser or messenger on Android and iOS, and KVN offers to
+  import it.
+- Open or paste a WireGuard or AmneziaWG config, or the JSON the Amnezia app
+  exports.
+- Paste an Amnezia `vpn://` key for an AmneziaWG or WireGuard server.
+- Fill in a form. SSTP and OpenConnect have no common share link, so they are
+  added this way; paste the address a Keenetic router shows and KVN splits it
+  into fields.
+
+</details>
+
+## Platforms
+
+| Platform | Requirements | Package |
+|---|---|---|
+| Android | 8.0 or later · arm64, armv7, x86_64 | APK |
+| iOS | 18.6 or later | Build with Xcode |
+| macOS | Apple silicon | DMG |
+| Linux | x86_64 with systemd | DEB, RPM |
+| Windows | 10 (1803) or later · x64 · administrator account | MSI ([guide](docs/windows.md)) |
+
+> [!IMPORTANT]
+> KVN is in alpha and has no public release yet, so for now you build it
+> yourself. KVN is a client: bring your own server. The
+> [roadmap](ROADMAP.md#where-each-platform-stands) says what has been seen
+> working on each platform and what has not.
+
+<details>
+<summary><b>Opening an unsigned desktop build</b></summary>
+
+Desktop packages aren't code-signed yet.
+
+- **macOS:** System Settings → Privacy & Security → **Open Anyway**, or run
+  `xattr -dr com.apple.quarantine /Applications/KVN.app` once.
+- **Windows:** choose **More info → Run anyway** when SmartScreen asks.
+
+</details>
+
+## Build from source
+
+You need JDK 17, plus the Android SDK for Android and Xcode for iOS. The build
+downloads the engine, so you don't need a Rust toolchain.
+
+```bash
+git clone https://github.com/AYastrebov/KVN.git
+cd KVN
+
+./gradlew :androidApp:assembleDebug   # Android APK
+./gradlew :desktopApp:run             # desktop app on this machine
+open iosApp/iosApp.xcodeproj          # iOS, in Xcode
+```
+
+[docs/build.md](docs/build.md) covers packages, signing and building the
+engine yourself.
+
+## How it works
+
+```mermaid
+flowchart LR
+    apps["Your apps"] --> tun["System VPN interface"]
+    tun --> engine["shoes engine"]
+    engine -- "VLESS, Hysteria2, AmneziaWG, …" --> server["Your server"]
+    server --> internet["Internet"]
+    ui["KVN app"] -. "starts and stops" .-> engine
+```
+
+KVN is one codebase in
+[Kotlin Multiplatform](https://kotlinlang.org/docs/multiplatform.html) and
+[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/). The
+engine is [shoes](https://github.com/AYastrebov/shoes), a proxy engine in
+Rust, and where it runs depends on the platform:
+
+| Platform | Where the engine runs |
+|---|---|
+| Android | Inside KVN's `VpnService` |
+| iOS | In a Network Extension written in Swift |
+| Desktop | In `shoesd`, a small system service that owns the tunnel, the routes and DNS. The app controls it over a local socket that checks who is calling |
+
+[docs/architecture](docs/architecture/overview.md) explains how the pieces fit
+together.
+
+## What KVN does and does not hide
+
+- **No analytics and no crash reporting.** A log or a problem report goes
+  somewhere only when you share it.
+- **DNS goes through the tunnel**, to Cloudflare, Google, Quad9 or a resolver
+  of your own. Inside the tunnel these are plain DNS queries, so your server
+  can read them.
+- **Your server's name may be looked up in the clear.** On Android and the
+  desktop the system resolves it before the tunnel is up. Use an IP address if
+  that matters to you.
+- **KVN makes a few requests of its own.** While connected it asks `ipwho.is`
+  for your exit address and sends `1.1.1.1` a DNS query to time the round
+  trip, both through the tunnel. While
+  disconnected it opens a short connection to each saved server to measure
+  latency; a setting turns that off.
+- **IPv6** is carried to a WireGuard or AmneziaWG server that supports it and
+  blocked otherwise. Two checks on real phones are still
+  [owed](ROADMAP.md#1-prove-the-privacy-claims).
+- **Saved servers are encrypted**, with the key in the Android Keystore, the
+  Apple Keychain, DPAPI on Windows or the Secret Service on Linux where there
+  is one. On iOS and the desktop the last connection's engine config, which
+  holds that server's credentials, is also kept as a plain file in KVN's own
+  directory.
+
+Found a hole? Please report it privately: [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Bug reports, translations and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md), and see the [roadmap](ROADMAP.md) for what
+is missing.
+
+## Thanks
+
+- [cfal/shoes](https://github.com/cfal/shoes), the engine KVN's fork builds on
+- [Amnezia](https://github.com/amnezia-vpn) for AmneziaWG, and
+  [Xray](https://github.com/XTLS/Xray-core) for VLESS, REALITY and XHTTP
+- [Wintun](https://www.wintun.net), the Windows tunnel driver
+
+## License
+
+[MIT](LICENSE)

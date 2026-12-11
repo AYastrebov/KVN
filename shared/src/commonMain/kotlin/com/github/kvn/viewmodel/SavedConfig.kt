@@ -163,7 +163,7 @@ data class ConfigSnapshot(
  * Also covers [SavedConfig.displayName], but only when the user never renamed
  * the entry — an imported config is named `host:port` by default, so leaving
  * the name alone would defeat the whole setting, while masking a name the user
- * actually chose ("Example") would destroy the list for no privacy gain.
+ * actually chose ("Home") would destroy the list for no privacy gain.
  */
 fun SavedConfig.displayNameMasked(hide: Boolean): String =
     if (hide && displayName == configOrNull()?.let { "${it.host}:${it.port}" }) {

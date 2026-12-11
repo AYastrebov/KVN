@@ -106,7 +106,7 @@ failing handshakes is the one logging fastest.
 
 **Since shoes 0.5.2 the engine rotates that file too**, at 4 MiB, to the same
 `<path>.1` name, and there is no way to decline it — the collision predicted
-in `docs/shoes-upstream-issues.md` issue 6. It is survivable rather than
+in `docs/shoes-upstream-issues.md` §6. It is survivable rather than
 broken, because KVN's 1 MiB cap fires first and so the engine's 4 MiB is
 almost never reached; the cost of a rare engine rotation is one lost previous
 segment, not a corrupted log. Android runs the same two-mechanism arrangement
