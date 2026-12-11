@@ -45,7 +45,8 @@ import kotlinx.coroutines.launch
  * notification, `stopSelfResult`, [VpnStateHolder] for the UI in this
  * process, the log rotation.
  *
- * The app flags its own intents (ACTION_START with a link, ACTION_STOP);
+ * The app flags its own intents (ACTION_START with a link, the tile's
+ * ACTION_START_SAVED without one, ACTION_STOP);
  * anything else is a start from the system ([StartKind.System]), which
  * connects what [systemTarget] finds. `onRevoke` is a stop; `onDestroy`
  * calls `engine.shutdown()` as the synchronous safety net.
@@ -94,13 +95,14 @@ class KVNVpnService : VpnService() {
                 log.i {
                     "system start (${intent?.action}): always-on, or a restart after the process died"
                 }
+            StartKind.Saved -> log.i { "start from the Quick Settings tile" }
             StartKind.Stop -> log.i { "ACTION_STOP received" }
         }
         return if (host.start(startId, kind)) START_STICKY else START_NOT_STICKY
     }
 
     /**
-     * What a system start connects: the saved server with the saved DNS
+     * What a system start or the tile connects: the saved server with the saved DNS
      * choice, as the app would. Withdrawn VPN consent and an empty list end
      * the request in an Error that says so; the strings are read alongside,
      * so the Error's notification is in the user's language.
@@ -219,6 +221,7 @@ class KVNVpnService : VpnService() {
 
     companion object {
         const val ACTION_START = "com.github.kvn.action.START"
+        const val ACTION_START_SAVED = "com.github.kvn.action.START_SAVED"
         const val ACTION_STOP = "com.github.kvn.action.STOP"
         const val EXTRA_SHARE_LINK = "com.github.kvn.extra.VLESS_URL"
         const val EXTRA_DNS_PROVIDER = "com.github.kvn.extra.DNS_PROVIDER"
@@ -236,6 +239,9 @@ class KVNVpnService : VpnService() {
                 .putExtra(EXTRA_SHARE_LINK, shareLink)
                 .putExtra(EXTRA_DNS_PROVIDER, dns.providerName())
                 .putExtra(EXTRA_DNS_CUSTOM, dns.customJson())
+
+        /** A start with no link: the service finds the saved server itself. */
+        fun startSavedIntent(context: Context): Intent = appIntent(context, ACTION_START_SAVED)
 
         fun stopIntent(context: Context): Intent = appIntent(context, ACTION_STOP)
 

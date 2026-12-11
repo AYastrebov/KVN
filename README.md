@@ -80,6 +80,8 @@ a website for its address. See
   router, can open up to four private subnets through the tunnel.
 - **At home on the desktop.** A tray icon, notifications, and a VPN that stays
   up when the window closes.
+- **A Quick Settings tile on Android** connects the saved server without
+  opening the app. Turning the VPN off from the lock screen asks for an unlock.
 - **Masked problem reports.** The newest log lines, with
   placeholders for your servers, addresses and keys. Read one before you post
   it: [some values can slip through](docs/problem-report.md).
