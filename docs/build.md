@@ -51,7 +51,9 @@ To build shoes from source instead of waiting for a release, see
 ## iOS on a device
 
 The project is tied to the maintainer's Apple team and identifiers, so a build
-for an iPhone under another team needs changes:
+for an iPhone under another team needs changes. The team has to be in the paid
+Apple Developer Program: a free personal team cannot use the Network Extensions
+capability.
 
 - the **team** of every target, under Signing & Capabilities;
 - the **bundle identifiers** `com.github.kvn` and `com.github.kvn.KVNTunnel`,
