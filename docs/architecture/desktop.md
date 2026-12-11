@@ -41,11 +41,10 @@ credentials: no token, no TLS, never TCP.
   JDK, localised account names). Install is UAC via `Start-Process -Verb
   RunAs` (`UacElevation`, script in `resources/daemon/uac-install.ps1`), which
   cannot capture the child's output, so a failure is reported by exit code and
-  1223 means the prompt was dismissed. The daemon shipped in shoes 0.5.2,
-  against the contract in `docs/shoes-agent-prompt-windows-daemon.md`, and
+  1223 means the prompt was dismissed. The daemon shipped in shoes 0.5.2 and
   first carried traffic for this client on 2026-10-25 — install through the
   UAC dialog, connect, revert of routes, NRPT and adapter DNS, crash recovery
-  and adoption (`docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`).
+  and adoption.
   Windows drops IPv6 by routing it to loopback, which blackholes a v6 connect
   until the client's own timeout rather than refusing it. Two gaps are
   recorded rather than fixed, both
@@ -57,19 +56,15 @@ credentials: no token, no TLS, never TCP.
   stopping the session leaves this UI reporting Connected. The vendored
   `daemon.proto` sets no `option java_multiple_files`, so protoc nests every
   message under a `DaemonOuterClass` wrapper; `DaemonTypes.kt` aliases the
-  nested types back to their plan-level names and deletes wholesale if a
-  future shoes release adds that option. See
-  `docs/superpowers/specs/2026-09-04-macos-daemon-engine-design.md` and
-  `docs/superpowers/specs/2026-09-04-linux-daemon-engine-design.md`.
+  nested types back to short names and deletes wholesale if a
+  future shoes release adds that option.
 
 ## What has run
 
 Linux carried traffic on 2026-10-23 — `shoesd 0.8.0` on Fedora 44 against a
 VLESS + REALITY server: connect, exit address changed, counters moved, stop,
 routes and `resolvectl` state byte-identical to before, `kill -9` of the
-daemon recovered by its restart. The record, with the two defects it found,
-is `docs/superpowers/plans/notes/2026-10-23-linux-daemon-live-run.md`; the
-run itself is `desktopApp`'s `LiveTunnelTest`, which is skipped unless
+daemon recovered by its restart. The run itself is `desktopApp`'s `LiveTunnelTest`, which is skipped unless
 `KVN_LIVE_LINK_FILE` names a file holding a share link *and* the daemon's
 socket exists, because it reroutes the whole host for its duration:
 
@@ -85,15 +80,14 @@ drop at debug, which `release_max_level_info` compiles out, so a tunnel that
 "reports Connected, carries nothing" leaves the daemon's log silent and a
 packet capture is the tool.
 
-Windows carried traffic on 2026-10-25
-(`docs/superpowers/plans/notes/2026-10-25-windows-daemon-live-run.md`), and
+Windows carried traffic on 2026-10-25, and
 macOS on 2026-10-26 — `shoesd 0.8.1` on Apple silicon against an AmneziaWG
 server, installed through the app's administrator prompt: connect, v4 and v6
 exit addresses changed, counters moved, routes identical after stop. DNS
 came back exactly from shoes 0.8.2 on (re-run 2026-10-27): 0.8.1 saved only
 the resolvers and wrote them back to both the `State:` and `Setup:` keys,
 dropping `DomainName` and pinning `Setup:` (`docs/shoes-upstream-issues.md`
-§8; `docs/superpowers/plans/notes/2026-10-26-macos-daemon-live-run.md`). The
+§8). The
 macOS launchd label is `com.shoesproxy.daemon`; upgrading it in place with
 `shoesd install` could fail at `launchctl bootstrap` with status 5 and leave
 no daemon running until shoes 0.8.3, which retries (§9).
@@ -107,9 +101,8 @@ Without that, a shoes bump left the previous `shoesd` inside `KVN.app`.
 
 A tray icon that shows the VPN's state, with Open / Connect / Disconnect /
 Quit, and a notification on every state change — on all three platforms,
-one implementation difference confined to Linux. The design is
-`docs/superpowers/specs/2026-10-24-desktop-status-indicator-design.md`; what
-follows is the shape and the two things to know when touching it.
+one implementation difference confined to Linux. What follows is
+the shape and what to know when touching it.
 
 - **One value, two renderers.** `IndicatorState` (icon kind, tooltip, SNI
   status, menu rows) is computed from `VpnState` by `indicatorStateFor` and
@@ -165,8 +158,8 @@ Verified on GNOME with the AppIndicator extension on 2026-10-24 (the item
 registers with `gnome-shell`'s watcher, `GetAll` and `GetLayout` read back
 as designed, a menu click over the bus reaches the controller); on GNOME
 with the extension disabled the log line names the reason and no icon is
-shown. Plasma, macOS and Windows have not been run — see the notes under
-`docs/superpowers/plans/notes/`.
+shown. Verified on Windows 11 on 2026-10-25. Plasma and macOS have not been
+run.
 
 ## IPv6
 
@@ -209,8 +202,7 @@ brought up, and an AmneziaWG peer never saw a handshake (2026-10-24). A TLS
 or REALITY config keeps the hostname as SNI.
 A crash is simpler with v6 carried than dropped: the via-device routes and
 the ULA die with the device, so only the v4 exclusion route is left for the
-restarted daemon to undo. Design:
-`docs/superpowers/specs/2026-10-24-desktop-ipv6-design.md`.
+restarted daemon to undo.
 
 ## DNS on Linux
 
@@ -331,15 +323,14 @@ reached it with no password prompt; an install over a running daemon
 restarted it from the package's copy; a removal with an AmneziaWG tunnel up
 closed KVN, stopped the daemon in 31 ms and left routes, v6 routes and DNS
 identical to before. The `.deb`, upgrades from build to build, GNOME Software
-and the other distributions are phase 2 of
-`docs/superpowers/plans/2026-11-01-linux-distribution.md`.
+and the other distributions have not been run.
 
 ### The Windows installer
 
 The MSI is per-machine (`ALLUSERS=1`, `%ProgramFiles%\KVN`), so installing,
 upgrading and removing it are each one UAC prompt — the installer's own.
-Measured end to end on Windows 11 on 2026-11-01
-(`docs/superpowers/plans/notes/2026-11-01-windows-installer-run.md`).
+Measured end to end on Windows 11 on 2026-11-01.
+The user's side of it is `docs/windows.md`.
 
 jpackage's MSI only copies files, so `AddDaemonServiceToMsi` finalizes
 `packageMsi`/`packageReleaseMsi` and adds custom actions to the finished MSI
@@ -486,9 +477,9 @@ at the first failure:
    wrote after the script ran — best-effort, and KVN quits.
 
 KVN trashes its own bundle with `Desktop.moveToTrash` while still running (no
-Finder or permission prompt), then shows the final dialog and exits. That
-departs from the design's "temp script waits for the PID"; if the live run
-shows a crash or a hang at exit, the fallback is that temp-script pattern.
+Finder or permission prompt), then shows the final dialog and exits. If a
+live run shows a crash or a hang at exit, the fallback is a temporary script
+that waits for the process to end.
 
 `uninstall.sh` has three modes. `--system` runs as root: `launchctl bootout
 system/com.shoesproxy.daemon`, then `launchctl print` of the job to confirm it
@@ -603,5 +594,5 @@ launched, and for one whose legacy-key delete keeps failing (the completion
 marker stays unset and every launch retries the delete alone). The value is encrypted under the shared
 master key.
 
-Unverified by a live run until the owner has done the macOS checks in
-`docs/superpowers/specs/2026-11-03-macos-distribution-design.md` (G5).
+None of the macOS half has had a live run yet: the dmg, Uninstall KVN…, and
+the migration against a real Keychain.

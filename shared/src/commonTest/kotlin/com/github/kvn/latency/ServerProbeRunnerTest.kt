@@ -50,13 +50,13 @@ class ServerProbeRunnerTest {
             shareLink =
                 """
                 [Interface]
-                PrivateKey = QFNOSI83RD9luNkZwr0ASqUbPtEDK6av42bgUrUZ+l0=
+                PrivateKey = a3ZuLXRlc3Qtb25seS1wcml2YXRlLWtleS0wMDAwMDE=
                 Address = 10.13.14.2/32
                 Jc = 6
                 Jmin = 76
                 Jmax = 236
                 [Peer]
-                PublicKey = GLi3Az9hKTEm2GT4Jlktzy3t0nB6Abb4Svf9JlxS4Q4=
+                PublicKey = a3ZuLXRlc3Qtb25seS1wZWVyLXB1YmxpYy1rZXktMDE=
                 Endpoint = example.com:51820
                 AllowedIPs = 0.0.0.0/0
                 """.trimIndent(),

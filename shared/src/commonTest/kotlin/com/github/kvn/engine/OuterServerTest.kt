@@ -12,7 +12,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private const val UUID = "b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4"
+private const val UUID = "11111111-2222-4333-8444-555555555555"
 private const val VLESS = "vless://$UUID@192.0.2.9:443?security=tls&sni=sni.example.com&path=%2Fa%3Db+c#My = server"
 private const val HYSTERIA2 = "hy2://secret%40word@192.0.2.9:443?sni=sni.example.com#H"
 

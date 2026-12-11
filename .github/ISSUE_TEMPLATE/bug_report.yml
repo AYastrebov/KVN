@@ -1,0 +1,33 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Don't post a share link, a `.conf` file or the raw log: they contain your credentials or your server's address. The problem report below has them replaced.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Android, iOS, macOS, Linux, Windows]
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: In KVN, Settings → Logs → Problem report → Copy. Read it once before you paste it.
+      render: text
+  - type: input
+    id: server
+    attributes:
+      label: Server software
+      description: If you know it, for example Xray 26.11.9, or a Keenetic router. Not its address.

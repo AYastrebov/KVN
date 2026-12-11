@@ -84,7 +84,7 @@ xcodebuild build -project iosApp/iosApp.xcodeproj -scheme KVNApp \
   `docs/shoes-upstream-issues.md` §10), compile 37.1, target 36.
 - `shared` holds models, YAML generation and platform-free session logic —
   no engine *integration*: JNI, gRPC, the Network Extension and every OS API
-  stay in the apps. See `docs/superpowers/specs/2026-10-24-shared-core-design.md`.
+  stay in the apps.
 - JSON through kotlinx.serialization only; logging through Kermit.
 - User-visible strings through `Res.string`, never a literal: the app ships
   four languages.
@@ -116,7 +116,7 @@ build-logic/  Gradle convention plugins: shoes artifact fetch, desktop packaging
 | shoes: what config it accepts, protocol notes by release, the FFI | `docs/shoes-engine.md` |
 | Build commands, fetching shoes, bumping shoes or Gradle, dependency notes | `docs/build.md` |
 | The pre-commit gate, baselines, and when its output lies | `docs/static-analysis.md` |
-| Known defects, including an unfixed IPv6 routing defect on Android | `docs/known-issues-ipv6-leak.md`, `ROADMAP.md` |
+| Known defects, and the IPv6 behaviour still unverified on a device | `docs/known-issues-ipv6-leak.md`, `ROADMAP.md` |
 | Problems that belong in the shoes repo | `docs/shoes-upstream-issues.md` |
 
 ## License

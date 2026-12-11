@@ -10,7 +10,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private const val UUID = "b0e80a62-8a51-47f0-91f1-f0f7faf8d9d4"
+private const val UUID = "11111111-2222-4333-8444-555555555555"
 private const val ENCRYPTION = "mlkem768x25519plus.native.0rtt.AAAA"
 private const val SUDOKU = """{"tcp":[{"type":"sudoku","settings":{"password":"a&b=c#d+e%f"}}]}"""
 private val MLDSA65 = "A".repeat(2603)

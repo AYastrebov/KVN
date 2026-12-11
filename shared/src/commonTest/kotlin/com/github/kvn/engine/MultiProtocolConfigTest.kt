@@ -71,6 +71,7 @@ class MultiProtocolConfigTest {
                 camouflageSecret = "0123abcd",
                 allowPap = true,
             ),
+            OpenConnectConfig("user", "pass", "h"),
             WireGuardConfig(
                 privateKey = "priv",
                 peerPublicKey = "pub",
@@ -103,6 +104,7 @@ class MultiProtocolConfigTest {
                 "NaiveProxyConfig",
                 "Hysteria2Config",
                 "SstpConfig",
+                "OpenConnectConfig",
                 "WireGuardConfig",
                 "AmneziaWgConfig",
             ),

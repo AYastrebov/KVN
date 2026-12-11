@@ -21,8 +21,7 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   run on the main thread, with `onStartCommand`, so a post can't race the
   foreground exit; its tests drive it over the real controller and a fake
   `TunnelEngine` (`SessionHostTest`, `SessionHostNotificationTest`). The
-  connect pipeline is the shared `TunnelController` (since 2026-10-25, phase
-  3b of the shared-core refactor): parse, judge the resolver, resolve the
+  connect pipeline is the shared `TunnelController`: parse, judge the resolver, resolve the
   proxy, generate, order the engine's start and stop — the same state
   machine the desktop runs, with its tests.
 - Android starts the service without the app too: the always-on VPN (at
@@ -187,18 +186,17 @@ result with `apksigner verify --print-certs`: the certificate's SHA-256 is
 `47f8e30f1521c12f7d88273b964f3c314436ec7dbfbb6d2371c96a22c82379c7` on every
 build testers can upgrade.
 
-**One convenient source: 1Password.** The four variables are kept in the
-1Password Environment **KVN Android release signing**, which is also the
-keystore's backup — lose every copy and no later build can update an
-installed KVN. With the 1Password CLI 2.41 or later, signed in to the
-account:
+**One convenient source: 1Password.** The maintainer keeps the four variables
+in a 1Password Environment, which is also the keystore's backup — lose every
+copy and no later build can update an installed KVN. With the 1Password CLI
+2.41 or later, signed in to the account:
 
 ```bash
-op run --environment=e7zfbros46lya532eua3bdjns4 -- ./gradlew :androidApp:assembleRelease
+op run --environment=<environment-id> -- ./gradlew :androidApp:assembleRelease
 ```
 
-The ID names the Environment (Developer → View Environments → Manage
-environment → Copy environment ID); it does not open it. Without the CLI,
+The ID is under Developer → View Environments → Manage environment → Copy
+environment ID. Without the CLI,
 mount the Environment as a local `.env` at the repository root from the
 desktop app (macOS or Linux) and load it into the shell:
 
@@ -232,8 +230,9 @@ The first is `-keep class com.shoesproxy.** { *; }`. AGP's default rules keep
 interfaces (`SocketProtector.protect`, `TrafficListener.onTrafficUpdate`,
 `StoppedListener.onStopped`) from Rust by name, and no Kotlin code calls them,
 so without the rule R8 strips the methods from the interfaces and from the
-app's lambdas, and no session can connect. The AAR's own consumer rules say
-nothing is needed, which is wrong (`docs/shoes-upstream-issues.md`, §14).
+app's lambdas, and no session can connect. The AAR carries the
+rule itself since shoes 0.10.2 (`docs/shoes-upstream-issues.md`, §14); KVN keeps
+its copy, which `ReleaseKeepRulesTest` pins.
 
 The second is `-keep class * implements
 com.google.firebase.components.ComponentRegistrar { void <init>(); }`, for the

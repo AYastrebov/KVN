@@ -1,20 +1,16 @@
-# IPv6 bypasses the tunnel on Android
+# IPv6 and the tunnel
 
-**Found:** 2026-09-04, while scoping the macOS desktop engine.
-**Status:** **fixed in code 2026-10-06; the engine half rewritten 2026-10-23
-after the first fix blocked IPv4 too — see "What fix 1 broke" — and still not
-verified on a device.** Option 1 below was taken: the tunnel now carries an
-IPv6 address and a `::/0` route, so v6 is captured instead of ignored, and the
-generated shoes config drops it with a `::/0` block rule placed *after* the v4
-allow rule. Happy Eyeballs then falls back to v4 through the proxy. **The curl
-check at the bottom of this file has not been run on Android** — until it has,
-this is a fix by construction, not an observed one. On Linux desktop the
-rewritten config has carried traffic (2026-10-23); the v6 drop there is also
-the daemon's own reject routes, so that run does not prove the rule.
-**Affects:** Android. Any build before 2026-10-06, including beta1 (the first
-signed beta APK), still leaks. The fix first shipped in beta2
-(`versionCode` 2, `1.0.0-beta2`).
-**Severity:** privacy defect. It defeats the thing KVN exists to prevent.
+How IPv6 got around the tunnel on Android, what each fix broke in turn, and
+what is still unverified.
+
+**State:** no known leak in current builds. IPv6 is captured on Android and on
+desktop, and then either carried (a WireGuard or AmneziaWG peer with a v6
+side) or dropped (everything else). Two checks are still owed: the curl check
+at the bottom of this file on an Android device, and whether iOS captures v6
+at all.
+
+**Affected:** Android builds from before 2026-10-06 leak. Builds from then to
+2026-10-23 carry no traffic. Neither was released to the public.
 
 ## What happens
 
@@ -28,7 +24,7 @@ signed beta APK), still leaks. The fix first shipped in beta2
 Those constants are gone; the builder now reads both families out of
 `androidApp/src/main/kotlin/com/github/kvn/androidApp/vpn/TunInterface.kt`.
 The paragraphs below describe what the code did before that, which is what
-every build up to and including beta1 shipped.
+every build before 2026-10-06 shipped.
 
 Android's `VpnService` routes into the tunnel only what the route table it is
 given covers. With no IPv6 address and no IPv6 route, IPv6 traffic is not
@@ -48,7 +44,7 @@ leak discloses the same fact by a different route.
 ## The other platforms
 
 - **iOS:** `PacketTunnelProvider.makeNetworkSettings` sets `ipv4Settings` and
-  never `ipv6Settings` (`iosApp/KVNTunnel/PacketTunnelProvider.swift:55-59`).
+  never `ipv6Settings` (`iosApp/KVNTunnel/PacketTunnelProvider.swift`).
   The bridge does set `includeAllNetworks`, which is Apple's instruction to
   capture everything; whether that alone stops a v6 leak with no v6 settings
   present is **not verified** and should be, rather than assumed either way.
@@ -57,7 +53,8 @@ leak discloses the same fact by a different route.
   macOS): a ULA on the device, the two v6 halves routed via it, and the
   generated config proxying v6 like v4. Observed on Linux on 2026-10-24: a
   v6-only site answered with the proxy's v6 address through the tunnel.
-  Against an older daemon the halves are reject routes, v6 fails at once,
+  Since 2026-11-03 that is for a WireGuard or AmneziaWG peer with a v6
+  side; a proxy drops v6. Against an older daemon the halves are reject routes, v6 fails at once,
   and the config drops it — the shape Android had until the same day. The
   proxy's own address stays IPv4 on every daemon: `StartRequest.exclude`
   refuses v6 because the exclusion route goes through the IPv4 default
@@ -138,8 +135,7 @@ daemon's log was silent. Fixed by writing the allow rule as the two IPv4
 halves (`0.0.0.0/1`, `128.0.0.0/1` — /97 masks over the IPv4-mapped range, so
 a native v6 address cannot match them) and moving the `::/0` block last.
 `ShoesConfigGeneratorTest` now pins both the order and the absence of a `/0`
-allow mask. **beta2 shipped the broken order**; no build between those dates
-carried traffic.
+allow mask.
 
 Capturing v6 also changed what happens when the *proxy's own hostname* resolves to
 an IPv6 address. `resolveHost` pre-resolved with `InetAddress.getByName`,
@@ -148,7 +144,7 @@ which on a dual-stack device returns the AAAA address under RFC 6724, and
 `IpPrefix(proxyAddr, 32)`. That prefix length is right for v4 and legal but
 wrong for v6: it excluded a /32 of IPv6 space — on the order of 2^96
 addresses — from the tunnel, so a large swath of the internet bypassed the
-VPN in the clear. Shipped in beta2.
+VPN in the clear.
 
 **Fixed 2026-10-24**, both halves, in `ProxyAddress`: the host is resolved
 with `getAllByName` and the first A record wins, with AAAA used only when it
@@ -198,8 +194,3 @@ fail at once (since 2026-11-03), while dual-stack sites load over v4. If it
 returns the real address, the route is not being installed — check
 `establish()` did not throw. Through a WireGuard or AmneziaWG peer with a v6
 side it should show the **peer's** v6 address.
-
-## Related
-
-- `docs/superpowers/specs/2026-09-04-macos-daemon-engine-design.md`, section
-  "IPv6, and why it is a follow-up rather than a constraint".

@@ -44,8 +44,8 @@ fun env(name: String): String? = providers.environmentVariable(name).orNull?.tak
 
 // The same material from environment variables, for a machine without the
 // keystore file: KVN_RELEASE_KEYSTORE_BASE64 and the three secrets, from any
-// source -- a CI secret store, a shell export, or the "KVN Android release
-// signing" 1Password Environment (docs/architecture/android.md). Nothing here
+// source -- a CI secret store, a shell export, or a 1Password
+// Environment (docs/architecture/android.md). Nothing here
 // knows or needs 1Password. The keystore is decoded under
 // the root project's `.gradle/`, owner-only: gitignored, and kept by `clean`,
 // so a configuration-cache hit that skips this block still finds it.

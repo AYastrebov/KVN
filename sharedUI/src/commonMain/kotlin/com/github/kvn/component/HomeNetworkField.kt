@@ -30,8 +30,7 @@ import org.jetbrains.compose.resources.vectorResource
 
 /*
  * The home networks on the SSTP and OpenConnect forms: a switch and, while it
- * is on, one field per subnet, up to HomeNetwork.MAX. See HomeNetwork and
- * docs/superpowers/specs/2026-11-03-home-network-access-design.md.
+ * is on, one field per subnet, up to HomeNetwork.MAX. See HomeNetwork.
  */
 
 /**

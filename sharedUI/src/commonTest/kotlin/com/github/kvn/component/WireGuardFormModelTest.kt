@@ -23,10 +23,10 @@ class WireGuardFormModelTest {
         randomTrailers: Boolean = false,
     ) = WireGuardFormInput(
         name = "Peer 2",
-        serverAddress = "45.153.48.240",
-        port = "32949",
-        privateKey = "OzYg+3Fv4lZs/0IaJgb94FpDQb2g0dQq6Rsfu+rtues=",
-        peerPublicKey = "+coY5OJUFVal0OoQNw7ZR+XZMrBxl0MRAtoPr6KbKiA=",
+        serverAddress = "203.0.113.48",
+        port = "51820",
+        privateKey = "a3ZuLXRlc3Qtb25seS1wcml2YXRlLWtleS0wMDAwMDI=",
+        peerPublicKey = "a3ZuLXRlc3Qtb25seS1wZWVyLXB1YmxpYy1rZXktMDI=",
         tunnelAddress = "10.13.14.3",
         allowedIps = "0.0.0.0/0",
         mtu = "1280",
@@ -142,7 +142,7 @@ class WireGuardFormModelTest {
         val parsed = assertIs<WireGuardConfig>(parseShareLink(input().toConfText()))
 
         assertEquals(listOf("10.13.14.3"), parsed.localAddresses)
-        assertEquals(32949, parsed.port)
+        assertEquals(51820, parsed.port)
     }
 
     @Test
@@ -172,7 +172,7 @@ class WireGuardFormModelTest {
             """
             [Interface]
             Address = 10.13.14.3
-            PrivateKey = OzYg+3Fv4lZs/0IaJgb94FpDQb2g0dQq6Rsfu+rtues=
+            PrivateKey = a3ZuLXRlc3Qtb25seS1wcml2YXRlLWtleS0wMDAwMDI=
             Jc = 6
             Jmin = 76
             Jmax = 236
@@ -189,16 +189,16 @@ class WireGuardFormModelTest {
             I1 = <b 0xc3><b 0x08><r 8>
             I2 = 
             I3 = 
-            HeaderProtectionKey = wBOw8TsjgJrfoWZHTzUDPpvKZx9gzcn/NSmYLetgR64=
+            HeaderProtectionKey = a3ZuLXRlc3Qtb25seS1oZWFkZXItcHJvdGVjdC1rZXk=
             ContentPaddingAddition = 30-114
             RekeyAfterTime = 107-121
             KeepaliveTimeout = 9-14
             MaxHandshakeAttempts = 14-20
 
             [Peer]
-            PublicKey = +coY5OJUFVal0OoQNw7ZR+XZMrBxl0MRAtoPr6KbKiA=
-            PresharedKey = bscDIZExrI7+VJK0Ay8Wc1023bckBJ28bMhOfOBQXUo=
-            Endpoint = 45.153.48.240:32949
+            PublicKey = a3ZuLXRlc3Qtb25seS1wZWVyLXB1YmxpYy1rZXktMDI=
+            PresharedKey = a3ZuLXRlc3Qtb25seS1wcmVzaGFyZWQta2V5LTAwMDI=
+            Endpoint = 203.0.113.48:51820
             AllowedIPs = 0.0.0.0/0
             """.trimIndent()
     }

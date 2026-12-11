@@ -32,8 +32,7 @@ Prefer layouts that tolerate wrapping over ones that assume one line.
 
 - **Adaptive layout by window size class** — `rememberLayoutMode()` in
   `sharedUI/.../layout/LayoutMode.kt` maps `currentWindowAdaptiveInfoV2()`
-  (`material3-adaptive`, common code, so iOS and a future desktop client get it
-  unchanged) to `WidthMode` (Wide at ≥ 600 dp) × `HeightMode` (Short below
+  (`material3-adaptive`, common code, the same on every platform) to `WidthMode` (Wide at ≥ 600 dp) × `HeightMode` (Short below
   480 dp). `MainScreen` composes the node bar plus a modal sheet at compact
   width and a two-pane status | server-list `Row` at wide width, where the bar
   and sheet are not composed at all and the add button moves into the panel
@@ -72,7 +71,7 @@ Prefer layouts that tolerate wrapping over ones that assume one line.
 The latency value shown in the server-list bottom sheet is the **TCP
 connect RTT** to the server's `host:port`, not VLESS-tunnel RTT. The
 probe opens a socket and closes it — we don't speak VLESS, and we
-don't include the TLS handshake (Ktor's multiplatform TLS in 3.4.3
+don't include the TLS handshake (Ktor's multiplatform TLS
 doesn't expose a clean "handshake done" signal that survives the
 probe's narrow socket lifetime, and a bare TCP connect already
 differentiates working / unreachable / slow servers). This is what
