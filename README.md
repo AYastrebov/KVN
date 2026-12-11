@@ -189,6 +189,9 @@ together.
 
 - **No analytics and no crash reporting.** A log or a problem report goes
   somewhere only when you share it.
+- **An app inside the tunnel can still find your exit address** by asking any
+  website, as with every VPN. KVN has no split tunneling yet, so it cannot
+  leave chosen apps out.
 - **DNS goes through the tunnel**, to Cloudflare, Google, Quad9 or a resolver
   of your own. Inside the tunnel these are plain DNS queries, so your server
   can read them.

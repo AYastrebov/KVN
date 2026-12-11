@@ -59,6 +59,27 @@ timer reads an hour at once. Run it on macOS after a change to the main
 screen, the server list or the server form: the fonts are the host's. Never
 replace these with a capture of a real install, which shows real servers.
 
+## Landing page
+
+`site/` is the page at <https://ayastrebov.github.io/KVN/>: plain HTML and CSS
+with no build step. It takes the logo and the screenshots from `docs/images`,
+so redrawing those updates it too. To look at it locally:
+
+```bash
+rm -rf build/site && mkdir -p build/site
+cp -R site/. build/site && cp -R docs/images build/site/images
+python3 -m http.server 8000 --bind 127.0.0.1 --directory build/site
+```
+
+`.github/workflows/pages.yml` puts the two together the same way and deploys
+them when either changes on `master`. It skips itself while the repository is
+private. Pages has to be switched on once, with **GitHub Actions** as the
+source (Settings → Pages).
+
+The page loads nothing from another host, and its Content-Security-Policy
+enforces that: no scripts, no remote fonts, no counters. What it says about
+privacy has to match the README.
+
 ## Where the shoes artifacts come from
 
 - `build-logic/`'s `com.github.kvn.shoes-binary` plugin registers the fetch
