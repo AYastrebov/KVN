@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsControllerCompat
 import com.github.kvn.App
+import com.github.kvn.androidApp.tile.TileOffer
 import com.github.kvn.androidApp.vpn.AndroidDiagnosticsLog
 import com.github.kvn.androidApp.vpn.rememberAndroidVpnController
 import com.github.kvn.deeplink.DeepLinkHandler
@@ -22,6 +23,7 @@ class AppActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleDeepLink(intent)
+        TileOffer.watch(this)
         val configStore = KSafeConfigStore(KvnApplication.from(this).kSafe)
         val diagnosticsLog = AndroidDiagnosticsLog(applicationContext)
         setContent {
