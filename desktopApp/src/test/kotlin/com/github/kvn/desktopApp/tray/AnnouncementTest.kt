@@ -2,6 +2,7 @@ package com.github.kvn.desktopApp.tray
 
 import com.github.kvn.engine.OutdatedHelper
 import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.StartFailure
 import com.github.kvn.engine.VpnState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,6 +18,7 @@ private val strings =
         adoptedTitle = "Already connected",
         adoptedBody = { "was running via $it" },
         refusalBody = { "no v6 for ${it.resolver}" },
+        startFailureBody = { "cannot start: $it" },
         outdatedHelperBody = { "update ${it.engineVersion} to ${it.minimum}" },
     )
 
@@ -74,6 +76,13 @@ class AnnouncementTest {
         val outdated = OutdatedHelper("0.9.2", "0.9.3")
         val error = VpnState.Error(outdated.message(), outdatedHelper = outdated)
         assertEquals(Announcement("VPN error", "update 0.9.2 to 0.9.3"), announce(VpnState.Connecting, error))
+    }
+
+    @Test
+    fun aMissingHelperIsAnnouncedInTheBundlesWords() {
+        val failure = StartFailure.NO_HELPER
+        val error = VpnState.Error(failure.message(), startFailure = failure)
+        assertEquals(Announcement("VPN error", "cannot start: NO_HELPER"), announce(VpnState.Connecting, error))
     }
 
     @Test

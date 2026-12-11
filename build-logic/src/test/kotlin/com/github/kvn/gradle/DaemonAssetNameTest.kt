@@ -26,8 +26,7 @@ class DaemonAssetNameTest {
      * Published from shoes 0.5.2. Until then this asserted null, because
      * naming an asset no release carries puts a 404 in front of every
      * `:desktopApp:run` on Windows — `prepareAppResources` depends on the
-     * download. Named, Windows gets the real daemon instead of
-     * `SimulatedEngine`.
+     * download. Named, Windows gets the real daemon.
      */
     @Test
     fun windowsOnIntel() {

@@ -55,8 +55,15 @@ private fun nextBackoff(current: Long): Long = (current * BACKOFF_MULTIPLIER).co
  */
 internal const val PROTOCOL_VERSION = 1
 
-/** The first shoes that resets a SYN its rules block by address (`docs/shoes-upstream-issues.md` §13). */
-internal const val MIN_ENGINE_FOR_DROPPED_IPV6 = "0.9.3"
+/**
+ * The oldest shoes that reads every config `ShoesConfigGenerator` writes.
+ * shoes refuses a field it does not know, so this rises whenever the generator
+ * starts to write something newer (`docs/build.md`, "Bumping shoes").
+ */
+internal const val MIN_ENGINE = "0.10.4"
+
+/** What a `shoesd` built from a shoes checkout reports: no release, so nothing to compare. */
+private const val UNVERSIONED_ENGINE = "0.0.0"
 private val log = Logger.withTag("KVN/Desktop/Daemon")
 
 /**
@@ -140,7 +147,7 @@ class ShoesDaemonEngine(
         stopRequested = false
         sessionJob?.cancelAndJoin()
         val yaml = plan.yaml()
-        handshake(plan)
+        handshake()
         // A copy for diagnosis: the daemon takes the YAML in the Start
         // request, and this file is what a user can paste into a bug report —
         // the only thing that makes a rejected config readable after the
@@ -195,7 +202,7 @@ class ShoesDaemonEngine(
      * by a dead daemon reports a routing problem. This call is what makes it
      * sound; do not remove it without also removing that.
      */
-    private suspend fun handshake(plan: TunnelPlan) {
+    private suspend fun handshake() {
         val hello = client.hello()
         if (hello.protocol != PROTOCOL_VERSION) {
             throw DaemonFailure(
@@ -209,33 +216,26 @@ class ShoesDaemonEngine(
             "shoesd ${hello.daemonVersion} (shoes ${hello.engineVersion}), " +
                 "protocol ${hello.protocol}, capabilities ${hello.capabilitiesList}"
         }
-        refuseDroppedIpv6OnAnOldEngine(hello, plan)
+        refuseAnOldEngine(hello)
     }
 
     /**
-     * A daemon with the `ipv6` capability routes v6 into the tunnel for every
-     * session; nothing in `Start` turns that off. A session that drops v6
-     * (a proxy, SSTP, OpenConnect, a WireGuard peer with no v6 side) then
-     * relies on the engine to refuse a blocked connection at its SYN, so the
-     * app falls back to v4 at once. shoes before [MIN_ENGINE_FOR_DROPPED_IPV6]
-     * accepted the connection first and then closed it, which a browser reads
-     * as a reset to give up on, not a failure to fall back from: every
-     * dual-stack site fails (`docs/shoes-upstream-issues.md` §13). Such an
-     * engine stays installed when the update offer is declined, so the start
-     * is refused here, before any config reaches it, with the way out named.
+     * An older daemon stays installed when the update offer is declined or the
+     * update fails. It speaks the same protocol, but its shoes refuses this
+     * KVN's config with a parser's message about an unknown field (WireGuard,
+     * since 0.10), or accepts it and then breaks every dual-stack site
+     * (`docs/shoes-upstream-issues.md` §13, before 0.9.3). One floor for every
+     * session, checked before any config reaches the daemon, says what to do.
      *
-     * A version that does not parse is not refused: the check is a guard for
-     * a known-old engine, not a reason to strand an unknown one.
+     * A version that does not parse is not refused, nor is an unversioned
+     * local build: the check is a guard for a known-old engine, not a reason
+     * to strand an unknown one.
      */
-    private fun refuseDroppedIpv6OnAnOldEngine(
-        hello: HelloReply,
-        plan: TunnelPlan,
-    ) {
-        val routesIpv6In = CAPABILITY_IPV6 in hello.capabilitiesList
-        if (!routesIpv6In || plan.carryIpv6) return
-        if (isNewerVersion(MIN_ENGINE_FOR_DROPPED_IPV6, hello.engineVersion) != true) return
+    private fun refuseAnOldEngine(hello: HelloReply) {
+        if (hello.engineVersion == UNVERSIONED_ENGINE) return
+        if (isNewerVersion(MIN_ENGINE, hello.engineVersion) != true) return
         // Structured, so each surface words it in the user's language.
-        throw OutdatedHelperException(OutdatedHelper(hello.engineVersion, MIN_ENGINE_FOR_DROPPED_IPV6))
+        throw OutdatedHelperException(OutdatedHelper(hello.engineVersion, MIN_ENGINE))
     }
 
     override suspend fun stop() {

@@ -8,6 +8,7 @@ import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.helper_outdated
 import kvn.sharedui.generated.resources.resolver_refused_peer
 import kvn.sharedui.generated.resources.resolver_refused_platform
+import kvn.sharedui.generated.resources.start_failure_no_helper
 import kvn.sharedui.generated.resources.start_failure_no_server
 import kvn.sharedui.generated.resources.start_failure_no_vpn_consent
 import org.jetbrains.compose.resources.StringResource
@@ -26,6 +27,7 @@ fun StartFailure.resource(): StringResource =
     when (this) {
         StartFailure.NO_SERVER -> Res.string.start_failure_no_server
         StartFailure.NO_VPN_CONSENT -> Res.string.start_failure_no_vpn_consent
+        StartFailure.NO_HELPER -> Res.string.start_failure_no_helper
     }
 
 /** The error as the user should read it: a refusal or a start failure in their language, else the reason. */

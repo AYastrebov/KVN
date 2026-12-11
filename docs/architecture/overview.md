@@ -16,7 +16,7 @@ KVN/
 │   └── src/iosMain/      # iOS entry point (MainViewController), VPN bridge
 ├── androidApp/           # Android app (Activity + VpnService + shoes AAR)
 │   └── libs/             # shoes-release.aar (gitignored, fetched by downloadShoesAndroid)
-├── desktopApp/           # Desktop app (Compose for Desktop window; the shared `TunnelController` over `ShoesDaemonEngine` / `SimulatedEngine`)
+├── desktopApp/           # Desktop app (Compose for Desktop window; the shared `TunnelController` over `ShoesDaemonEngine`)
 │   └── …/tray/           # Status indicator: StatusNotifierItem + dbusmenu on Linux, Compose Tray elsewhere
 ├── iosApp/               # Native Xcode project
 │   ├── iosApp/           # Main app (SwiftUI wrapper for SharedUI via Swift Export)
@@ -60,7 +60,7 @@ KVN/
 | Android | In-process (JNI, `libshoes.so`) | androidApp/libs/shoes-release.aar | androidApp |
 | iOS | Separate process (Network Extension) | `ShoesTunnel` Swift package (SwiftPM binary target → Shoes.xcframework) | Network Extension only (device Release: 14.3 MB file, 7.5 MB mapped `__TEXT`+`__DATA`); the app links `ShoesTunnelHost`, which has no engine |
 | Desktop (macOS, Linux) | Separate process (`shoesd`, a privileged system daemon) over gRPC on a Unix socket | `shoesd-<os>-<arch>.tar.gz`, fetched by `downloadShoesDaemon` and bundled in the app | desktopApp |
-| Desktop (Windows) | `shoesd` as a `LocalSystem` Windows service, same gRPC over an AF_UNIX socket; `SimulatedEngine` only until one is installed | `shoesd-windows-<arch>.tar.gz`, published from shoes 0.5.2, plus `wintun.dll` beside it — shoes does not ship that, so `downloadWintun` fetches it with a pinned SHA-256 | desktopApp |
+| Desktop (Windows) | `shoesd` as a `LocalSystem` Windows service, same gRPC over an AF_UNIX socket | `shoesd-windows-<arch>.tar.gz`, published from shoes 0.5.2, plus `wintun.dll` beside it — shoes does not ship that, so `downloadWintun` fetches it with a pinned SHA-256 | desktopApp |
 
 **iOS key constraint:** SharedUI.framework is too heavy (Compose + Kotlin runtime) for the Network Extension's 15-50 MB memory limit. shoes statically links into the extension: the device Release executable is 14.3 MB on disk with 7.5 MB of loadable segments (measured with shoes 0.2.16), leaving ample headroom. Main app communicates via NEVPNManager + App Group IPC.
 

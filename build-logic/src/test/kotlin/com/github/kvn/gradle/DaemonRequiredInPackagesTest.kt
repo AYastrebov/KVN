@@ -7,8 +7,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * A packaged KVN with no `shoesd` inside runs `SimulatedEngine` — it reports
- * Connected and tunnels nothing — so on every platform that has a daemon to
+ * A packaged KVN with no `shoesd` inside can never connect, so on every platform that has a daemon to
  * bundle, a missing one must fail the build rather than warn. That is now all
  * three desktop platforms; an OS with no daemon at all is the other half of
  * this rule, since asserting there would fail a perfectly good build.
@@ -30,8 +29,8 @@ class DaemonRequiredInPackagesTest {
     }
 
     /**
-     * The app drives a daemon on Windows, so an MSI without one is the same
-     * fake VPN as a daemon-less `.deb`. Satisfiable since shoes 0.5.2, which
+     * The app drives a daemon on Windows, so an MSI without one is as
+     * useless as a daemon-less `.deb`. Satisfiable since shoes 0.5.2, which
      * published the asset; before that it failed every MSI build, which was
      * the intended outcome rather than an oversight.
      */

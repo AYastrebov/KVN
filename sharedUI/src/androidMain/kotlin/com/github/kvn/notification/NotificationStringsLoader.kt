@@ -58,6 +58,7 @@ data class NotificationStrings(
         when (failure) {
             StartFailure.NO_SERVER -> noServer
             StartFailure.NO_VPN_CONSENT -> noVpnConsent
+            StartFailure.NO_HELPER -> null // the desktop's
         }
 }
 

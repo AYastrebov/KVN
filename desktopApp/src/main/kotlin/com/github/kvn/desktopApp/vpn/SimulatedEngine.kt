@@ -17,7 +17,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A scripted engine for UI work: [EngineEvent.Running] after [connectDelay],
+ * A scripted engine for UI work, chosen only by `KVN_SIMULATED_ENGINE=true`
+ * (`simulationRequested`) because it reports a connection and carries
+ * nothing: [EngineEvent.Running] after [connectDelay],
  * then [EngineEvent.Traffic] every [tick] with counters advanced by a
  * jittered rate. Never dies; nothing forces it to.
  *
