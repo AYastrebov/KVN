@@ -2,9 +2,9 @@
 
 <img src="docs/images/kvn-logo.svg" alt="KVN" width="340" />
 
-### A VPN client with no open proxy on localhost
+### One VPN app for the server you run
 
-VLESS, Hysteria2, AmneziaWG, WireGuard and more, on Android, iOS, macOS, Linux and Windows.
+VLESS, Hysteria2, AmneziaWG, WireGuard and four more protocols, on Android, iOS, macOS, Linux and Windows.
 
 [![Platforms](https://img.shields.io/badge/platforms-Android%20·%20iOS%20·%20macOS%20·%20Linux%20·%20Windows-4c7cf3?style=flat-square)](#platforms)
 [![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/multiplatform.html)
@@ -27,7 +27,11 @@ password. Any other app on the same device can connect to it and find out
 where your traffic exits, including your VPN server's address.
 
 **KVN never opens one.** Traffic goes into the system's VPN interface and from
-there straight to the engine, so another app has nothing to connect to.
+there straight to the engine, so another app has no proxy to connect to.
+
+This closes one leak, not all of them: an app inside the tunnel can still ask
+a website for its address. See
+[what KVN does and does not hide](#what-kvn-does-and-does-not-hide).
 
 ## Features
 
@@ -76,8 +80,9 @@ there straight to the engine, so another app has nothing to connect to.
   router, can open up to four private subnets through the tunnel.
 - **At home on the desktop.** A tray icon, notifications, and a VPN that stays
   up when the window closes.
-- **Problem reports you can post.** The newest log lines with your servers,
-  addresses and keys replaced by placeholders.
+- **Masked problem reports.** The newest log lines, with
+  placeholders for your servers, addresses and keys. Read one before you post
+  it: [some values can slip through](docs/problem-report.md).
 - **Light and dark**, phones, tablets and windows, in English, German, Dutch
   and Russian.
 
@@ -156,6 +161,13 @@ cd KVN
 open iosApp/iosApp.xcodeproj          # iOS, in Xcode
 ```
 
+- **Desktop:** KVN asks to install a small helper that runs the tunnel. Accept
+  it: without the helper the app still says Connected, but your traffic
+  doesn't go through the VPN.
+- **iOS:** the simulator runs the app but not the VPN. An iPhone needs your own
+  signing team and a few changes
+  ([docs/build.md](docs/build.md#ios-on-a-device)).
+
 [docs/build.md](docs/build.md) covers packages, signing and building the
 engine yourself.
 
@@ -195,17 +207,20 @@ together.
 - **DNS goes through the tunnel**, to Cloudflare, Google, Quad9 or a resolver
   of your own. Inside the tunnel these are plain DNS queries, so your server
   can read them.
-- **Your server's name may be looked up in the clear.** On Android and the
-  desktop the system resolves it before the tunnel is up. Use an IP address if
-  that matters to you.
+- **Your server's name may be looked up in the clear.** Android and the
+  desktop ask the system's resolver for it before the tunnel is up, and the
+  latency check asks it for saved servers' names on every platform, iOS
+  included. Save the server by its IP address to avoid both.
 - **KVN makes a few requests of its own.** While connected it asks `ipwho.is`
   for your exit address and sends `1.1.1.1` a DNS query to time the round
   trip, both through the tunnel. While
   disconnected it opens a short connection to each saved server to measure
   latency; a setting turns that off.
 - **IPv6** is carried to a WireGuard or AmneziaWG server that supports it and
-  blocked otherwise. Two checks on real phones are still
-  [owed](ROADMAP.md#1-prove-the-privacy-claims).
+  meant to be blocked otherwise. Nobody has
+  [confirmed that](ROADMAP.md#1-prove-the-privacy-claims) on an iPhone or an
+  Android phone yet. If it fails there, sites you reach over IPv6 see your
+  real address.
 - **Saved servers are encrypted**, with the key in the Android Keystore, the
   Apple Keychain, DPAPI on Windows or the Secret Service on Linux where there
   is one. On iOS and the desktop the last connection's engine config, which
