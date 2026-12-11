@@ -25,6 +25,7 @@
   --term-ink: #dcecf7;
   --good: #6ee7a0;
   --bad: #ff9a90;
+  --focus: #09447e;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 }
 
@@ -41,6 +42,7 @@
     --orbit: #1f6fa6;
     --orbit-edge: #0f4674;
     --term: #13293f;
+    --focus: #f2675b;
   }
 }
 
@@ -56,10 +58,11 @@ body {
 }
 
 h1, h2, h3, p, ul, dl, dd, figure, pre { margin: 0; }
+p, dd { text-wrap: pretty; }
 img { display: block; max-width: 100%; height: auto; }
 a { color: var(--link); text-underline-offset: .18em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
-:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
 code, pre { font-family: var(--mono); font-size: .9em; }
 
 h1, h2 { font-weight: 800; line-height: 1.06; letter-spacing: -.022em; text-wrap: balance; }
@@ -191,6 +194,11 @@ footer p:last-child { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
   .rows > div { grid-template-columns: minmax(0, 1fr); }
   .platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   pre code { font-size: .84rem; }
+}
+
+@media (max-width: 22rem) {
+  .brand img { width: 3.8rem; }
+  nav { gap: 0 .8rem; font-size: .95rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

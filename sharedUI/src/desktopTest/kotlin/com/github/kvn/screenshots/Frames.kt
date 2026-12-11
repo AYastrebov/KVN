@@ -177,7 +177,7 @@ internal fun SocialPreview(
             Image(painter, contentDescription = null, Modifier.height(230.dp))
             Spacer(Modifier.height(28.dp))
             BasicText(
-                text = "A VPN client with\nno open proxy on localhost",
+                text = "One VPN app for\nthe server you run",
                 style = TextStyle(Color.White, 40.sp, FontWeight.Bold, lineHeight = 48.sp),
             )
             Spacer(Modifier.height(16.dp))
