@@ -23,8 +23,8 @@ import javax.inject.Inject
  * task action that then invokes jpackage — there is no Gradle-level
  * `doFirst`/`doLast` seam between the two to correct it mid-flight. A root
  * daemon shipped at `644` cannot be exec'd by `pkexec`, or by anyone (`shoesd
- * install` never even starts), so it is fixed on each packaging task's own
- * *finished* output instead, the last point still reachable from the build.
+ * install` never even starts), so it is fixed in the *finished* image instead,
+ * the first point reachable from the build.
  *
  * A real task type, not a `doLast {}` closure glued onto Compose's task: a
  * `doLast` lambda written directly in a build script captures the script's own
@@ -38,38 +38,17 @@ import javax.inject.Inject
  * inputs/outputs and `@Inject`ed services, which is exactly what the
  * configuration cache knows how to serialize.
  *
- * `createDistributable`/`createReleaseDistributable` produce a directory that
- * survives after the task runs, so a plain chmod on it is enough. They are
- * fixed for their own sake (`runDistributable` and anyone shipping the raw
- * app-image), but — verified with `--dry-run` — neither `packageRpm` nor
- * `packageDeb` depends on or consumes this output; each invokes jpackage itself
- * from `createRuntimeImage` + `prepareAppResources` directly, doing its own
- * private copy of the same broken shape. Fixing the distributable tasks alone
- * does not fix the installers, hence [FixDaemonExecuteBitInLinuxPackage].
- *
- * macOS is the exception, and the reason it needs no package-level twin:
- * `packageDmg` *does* consume `createDistributable`'s app image, so this task
- * is the whole fix there — provided it has run first, which is what
- * `DesktopPackagingPlugin`'s `wireAppImageConsumers` makes certain. The same
- * wiring covers `runDistributable`, on every platform: it launches the app
- * image, and `shoesd install` is what execs the daemon inside it.
+ * The image is a directory, so a plain chmod on it is enough, and everything is
+ * made from it: the `run*Distributable` tasks launch it, and since Compose 1.13
+ * the installers of all three platforms package it. `DesktopPackagingPlugin`'s
+ * `wireAppImageSteps` is what makes them wait for this.
  */
 abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
     /**
      * The finished app image, e.g. `build/compose/binaries/main/app/KVN`.
      *
-     * `@Internal`, not `@InputDirectory`. These tasks are finalizers, and a
-     * finalizer runs even when the task it finalizes *failed* — so on a
-     * `createDistributable` that died before writing its output directory, an
-     * `@InputDirectory` here fails validation first and replaces the real
-     * jpackage error with "specifies directory ... which doesn't exist".
-     * `@Optional` does not help: measured on Gradle 9.6.1, it only permits an
-     * *absent* property value, and a value set from
-     * `layout.buildDirectory.dir(...)` is always present — the directory behind
-     * it simply may not exist yet. `@Internal` plus an explicit existence check
-     * in the action is what actually keeps the underlying failure visible.
-     * Nothing is lost: a task that rewrites its own input in place and declares
-     * no outputs is never up to date anyway.
+     * `@Internal`: a task that rewrites its own input in place and declares no
+     * outputs is never up to date, so there is nothing to fingerprint.
      */
     @get:Internal
     abstract val appDir: DirectoryProperty
@@ -103,10 +82,9 @@ abstract class FixDaemonExecuteBitInAppImage : DefaultTask() {
 
     @TaskAction
     fun run() {
-        // A finalizer runs even when the task it finalizes failed, which can
-        // leave no app image at all. Returning keeps jpackage's own error the
-        // one the user reads.
-        val dir = appDir.orNull?.asFile?.takeIf { it.isDirectory } ?: return
+        val dir = appDir.get().asFile
+        // jpackage has succeeded by now, so this is the wrong path, not a missing image.
+        check(dir.isDirectory) { "No app image at $dir: is desktopPackaging.appName still the packageName?" }
         val daemon = dir.resolve(appImageDaemonPath(daemonBinaryName.get(), osName.get()))
         if (daemon.isFile) {
             check(daemon.setExecutable(true, false)) { "could not make ${daemon.absolutePath} executable" }

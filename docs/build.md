@@ -7,17 +7,17 @@
 
 # Fetch the privileged desktop daemon (macOS, Linux and Windows)
 ./gradlew downloadShoesDaemon                     # → desktopApp/daemon/linux|macos/shoesd
-./gradlew :desktopApp:packageRpm                  # Fedora/openSUSE installer
-./gradlew :desktopApp:packageDeb                  # Debian/Ubuntu installer
+./gradlew :desktopApp:packageReleaseRpm           # Fedora/openSUSE installer
+./gradlew :desktopApp:packageReleaseDeb           # Debian/Ubuntu installer
 ./gradlew downloadWintun                          # Windows: WireGuard's signed wintun.dll → desktopApp/daemon/windows-<arch>/
-./gradlew :desktopApp:packageMsi                  # Windows installer — refuses without a staged shoesd.exe + wintun.dll
+./gradlew :desktopApp:packageReleaseMsi           # Windows installer — refuses without a staged shoesd.exe + wintun.dll
 
 # App builds
 ./gradlew :androidApp:assembleDebug               # Android APK (debug-signed)
 ./gradlew :androidApp:assembleRelease             # signed, R8-shrunk release APK — docs/architecture/android.md
 ./gradlew :desktopApp:run                         # Run desktop app
 ./gradlew :desktopApp:hotRun                      # Compose Hot Reload
-./gradlew :desktopApp:packageDmg                  # macOS .dmg
+./gradlew :desktopApp:packageReleaseDmg           # macOS .dmg
 
 # Module builds
 ./gradlew :shared:allTests                        # Shared module tests
@@ -152,9 +152,12 @@ task, and the app-image fix-up runs the one inside the finished image. A
 mismatch fails the build. It exists because the 0.8.1 → 0.8.2 bump left the
 previous daemon inside `KVN.app` while the staging held the new one: Compose
 does not treat the staging as an input of its jpackage tasks, so the image
-stayed up to date (fixed in `AppResourcesInput.kt`, and now caught here if
-it ever comes back). The app's `BundledDaemon.VERSION` is generated from the
-same pin, so the app knows which release it carries.
+stayed up to date (fixed in `AppResourcesInput.kt`, and now caught here if it
+ever comes back). When bumping Compose, look at which task runs jpackage: 1.13
+moved it from `createDistributable` to `createDistributableImpl`, and the fix
+went on applying, without an error, to the task that no longer did. The app's
+`BundledDaemon.VERSION` is generated from the same pin, so the app knows which
+release it carries.
 
 ## Building shoes from source
 
@@ -274,16 +277,13 @@ a dev build of that very commit would see the release as the same package —
 platform can tell the two apart. A release commit of its own (notes, a
 changelog line) avoids it.
 
-A macOS release is the dmg from `./gradlew :desktopApp:packageDmg`, unsigned
+A macOS release is the dmg from `./gradlew :desktopApp:packageReleaseDmg`, unsigned
 and not notarized, so its release notes carry what `Read me first.txt` in the
 dmg says: the first launch is refused; either open System Settings → Privacy &
 Security and click "Open Anyway" next to the message about KVN, or run
 `xattr -dr com.apple.quarantine /Applications/KVN.app`. To remove KVN after
 trashing it, run `sudo sh /Volumes/KVN/uninstall.sh` with the dmg mounted
-(`docs/architecture/desktop.md`, "The macOS dmg"). Known issue: the
-`packageRelease*` tasks, `packageReleaseDmg` included, fail in
-`proguardReleaseJars` because `desktopApp` has no ProGuard configuration; that
-predates the dmg work and is not fixed.
+(`docs/architecture/desktop.md`, "The macOS dmg").
 
 **Moving from 1.0.0.** Desktop builds before this scheme were `1.0.0`, and
 `0.4.0` is lower whatever its build number, so an installed `1.0.0` is not

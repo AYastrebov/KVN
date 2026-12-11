@@ -12,22 +12,14 @@ import java.io.File
 import javax.inject.Inject
 
 /**
- * Refuses to start an installer build whose staged resources carry no daemon,
+ * Refuses to build an app image from staged resources that carry no daemon,
  * or a daemon that is not the pinned release ([daemonVersionProblem]).
  *
- * Runs ahead of every task that packages the staging ([appResourcesReaders]),
- * on every host: the version is worth checking before jpackage spends a
- * minute on the wrong binary, wherever the installer is built. The app image
- * is checked again after the fact ([FixDaemonExecuteBitInAppImage]), since a
- * stale image beside a correct staging is the failure that made this check
- * exist.
- *
- * The Linux installers are checked after the fact, inside the finished
- * `.deb`/`.rpm` ([FixDaemonExecuteBitInLinuxPackage]), because they had to be
- * unpacked anyway to repair the daemon's execute bit. An MSI has no execute
- * bit to repair and is a database rather than an archive, so there is nothing
- * to gain from opening it — and checking what jpackage is *about* to be given
- * fails before it spends a minute building the wrong thing.
+ * Runs ahead of jpackage ([APP_IMAGE_JPACKAGE_TASKS]) on every host, before it
+ * spends a minute on the wrong binary. The image is checked again afterwards
+ * ([FixDaemonExecuteBitInAppImage]), since a stale image beside a correct
+ * staging is the failure that made this check exist. For an MSI these two are
+ * all there is: it is a database rather than an archive, not worth opening.
  *
  * What is checked is `prepareAppResources`' output ([PREPARE_APP_RESOURCES]),
  * not `desktopApp/daemon/`: the staging copy is what jpackage reads, and a
@@ -40,8 +32,8 @@ import javax.inject.Inject
  */
 abstract class VerifyStagedDaemon : DefaultTask() {
     /**
-     * `prepareAppResources`' output directory, read off the task. `@Internal`
-     * for the reason given on [FixDaemonExecuteBitInAppImage.appDir].
+     * `prepareAppResources`' output directory, read off the task. `@Internal`,
+     * as the task is never up to date anyway.
      */
     @get:Internal
     abstract val stagedDir: DirectoryProperty

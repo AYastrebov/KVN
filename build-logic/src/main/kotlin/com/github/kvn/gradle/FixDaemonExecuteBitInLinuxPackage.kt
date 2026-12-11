@@ -19,13 +19,10 @@ import javax.inject.Inject
  * same trip adds the maintainer-script lines that install, update and remove
  * the daemon ([LinuxDaemonScriptlets]), to a package that carries one.
  *
- * `packageRpm` and `packageDeb` seal a finished archive in the same task action
- * that builds it, so by the time anything downstream runs, the wrong mode is
- * already inside the package — there is no leftover, inspectable app-image
- * directory for either (jpackage manages its own scratch directory and deletes
- * it), and fixing the distributable tasks does not reach them (see
- * [FixDaemonExecuteBitInAppImage] for the whole story of where the mode is
- * lost). The only remaining fix is to round-trip the *finished* artifact, which
+ * Since Compose 1.13 the packages are built from the app image, where the mode
+ * is already right ([FixDaemonExecuteBitInAppImage]); it is set here again as
+ * part of the same trip. The menu entry and the scripts exist only inside the
+ * finished package, so for those the round trip is the only way in, and it
  * needs a real external-process call — [ExecOperations], constructor-injected
  * by Gradle rather than reached via `project.exec` or `providers.exec`, for the
  * same configuration-cache reason as the task type itself.
@@ -35,7 +32,14 @@ abstract class FixDaemonExecuteBitInLinuxPackage
     constructor(
         private val execOperations: ExecOperations,
     ) : DefaultTask() {
-        /** `@Internal` for the same reason as [FixDaemonExecuteBitInAppImage.appDir]. */
+        /**
+         * `@Internal`, not `@InputDirectory`: this is a finalizer, and one runs
+         * even when the task it finalizes *failed*. On a `packageRpm` that died
+         * before writing its directory, an `@InputDirectory` fails validation
+         * first and replaces jpackage's own error. `@Optional` does not help,
+         * as it only permits an absent property value, and a value set from
+         * `layout.buildDirectory.dir(...)` is always present.
+         */
         @get:Internal
         abstract val packageDir: DirectoryProperty
 
