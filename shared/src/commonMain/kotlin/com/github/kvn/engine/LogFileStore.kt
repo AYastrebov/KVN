@@ -47,6 +47,7 @@ class LogFileStore(
      * few lines written between the rename and the caller's re-open land in
      * the previous segment instead of being lost.
      */
+    @IgnorableReturnValue
     fun rotateIfNeeded(): Boolean {
         if (sizeOf(currentPath()) <= segmentBytes) return false
         SystemFileSystem.delete(previousPath(), mustExist = false)

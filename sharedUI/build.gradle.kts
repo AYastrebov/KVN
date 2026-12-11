@@ -1,13 +1,15 @@
+@file:OptIn(ExperimentalKotlinGradlePluginApi::class)
+
+import org.gradle.kotlin.dsl.withType
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.export.SwiftExportVisibility
 import org.jetbrains.kotlin.gradle.swiftexport.ExperimentalSwiftExportDsl
-import org.gradle.kotlin.dsl.withType
-import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    // kotlinx.serialization MUST be declared before compose.compiler
-    // https://youtrack.jetbrains.com/issue/KT-85963
     alias(libs.plugins.kotlinx.serialization)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
@@ -54,6 +56,11 @@ val developerDir: Provider<String> =
 
 kotlin {
     jvmToolchain(17)
+
+    // Every function of this module must have its result used; see the
+    // same line in shared/build.gradle.kts.
+    returnValueCheckerMode = ReturnValueCheckerMode.Full
+    returnValueCheckerModeForTests = ReturnValueCheckerMode.Check
 
     android {
         namespace = "com.github.ayastrebov.kvn"
@@ -181,6 +188,9 @@ kotlin {
                 framework {
                     baseName = "SharedUI"
                     isStatic = true
+                    // Named, or the linker warns that it could not infer
+                    // one and falls back to the bare `SharedUI`.
+                    binaryOption("bundleId", "com.github.kvn.SharedUI")
                 }
             }
 

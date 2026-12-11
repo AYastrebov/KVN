@@ -41,7 +41,7 @@ class DaemonInstallerTest {
     fun itRunsTheElevatedCommand() =
         runTest {
             val recorded = mutableListOf<List<String>>()
-            installer(RunOutcome.Exited(0), recorded).install()
+            val _ = installer(RunOutcome.Exited(0), recorded).install()
 
             assertEquals(listOf(listOf("pkexec", absolute, "install")), recorded)
         }

@@ -1,7 +1,11 @@
+@file:OptIn(ExperimentalKotlinGradlePluginApi::class)
+
 import com.google.protobuf.gradle.id
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.reload.gradle.AbstractComposeHotRun
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode
 
 plugins {
     alias(libs.plugins.compose.compiler)
@@ -23,6 +27,11 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+
+    // Every function of this module must have its result used; see the
+    // same line in shared/build.gradle.kts.
+    returnValueCheckerMode = ReturnValueCheckerMode.Full
+    returnValueCheckerModeForTests = ReturnValueCheckerMode.Check
 }
 
 // The desktop app runs on, and ships, JetBrains Runtime rather than a stock

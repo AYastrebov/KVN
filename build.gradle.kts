@@ -18,7 +18,7 @@ subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     val buildDirPath = layout.buildDirectory.asFile.get().absolutePath + File.separator
     extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
-        version.set("1.5.0")
+        version.set("1.8.0")
         baseline.set(layout.projectDirectory.file("config/baselines/ktlint-baseline.xml"))
         filter {
             exclude { entry -> entry.file.absolutePath.startsWith(buildDirPath) }

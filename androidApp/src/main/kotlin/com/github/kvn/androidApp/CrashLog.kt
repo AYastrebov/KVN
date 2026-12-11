@@ -38,7 +38,7 @@ object CrashLog {
         record: (Thread, Throwable) -> Unit,
     ): Thread.UncaughtExceptionHandler =
         Thread.UncaughtExceptionHandler { thread, throwable ->
-            runCatching { record(thread, throwable) }
+            val _ = runCatching { record(thread, throwable) }
             previous?.uncaughtException(thread, throwable)
         }
 }

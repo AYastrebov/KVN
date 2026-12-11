@@ -231,7 +231,7 @@ class SniStatusIndicator(
         cancelRegistering()
         retries.shutdownNow()
         watcherSubscription.close()
-        runCatching { connection.releaseBusName(busName) }
+        val _ = runCatching { connection.releaseBusName(busName) }
     }
 
     override fun ContextMenu(

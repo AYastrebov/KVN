@@ -73,7 +73,7 @@ internal class SessionRegistry<S : SessionRegistry.Entry>(
                     !shutDown
                 }
             if (!registered) {
-                release()
+                val _ = release()
                 error("the engine has been shut down")
             }
             started()
@@ -113,7 +113,7 @@ internal class SessionRegistry<S : SessionRegistry.Entry>(
                     (session?.handle == handle).also { if (it) unregister() }
                 }
             if (!taken) return
-            release()
+            val _ = release()
             report()
         }
     }

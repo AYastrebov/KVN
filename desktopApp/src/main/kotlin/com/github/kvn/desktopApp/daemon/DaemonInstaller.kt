@@ -106,11 +106,12 @@ internal fun runProcess(command: List<String>): RunOutcome {
     val collected = StringBuilder()
     val reader =
         Thread {
-            runCatching {
-                process.inputStream.bufferedReader().forEachLine {
-                    synchronized(collected) { collected.appendLine(it) }
+            val _ =
+                runCatching {
+                    process.inputStream.bufferedReader().forEachLine {
+                        synchronized(collected) { collected.appendLine(it) }
+                    }
                 }
-            }
         }.apply {
             isDaemon = true
             name = "shoesd-install-output"

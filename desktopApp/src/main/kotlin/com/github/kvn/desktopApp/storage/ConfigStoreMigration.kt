@@ -149,7 +149,7 @@ class ConfigStoreMigration(
     ): MigrationResult {
         // The delete is tried even when the copied marker could not be set:
         // once the key is gone, nothing can be merged twice.
-        attempt("set the copied marker") { copied.set() }
+        val _ = attempt("set the copied marker") { copied.set() }
         // A failed delete leaves the completion marker unset: the next launch
         // finds the copied marker and only retries the delete.
         val deleted = attempt("delete the legacy key") { source.delete() }
@@ -172,7 +172,10 @@ class ConfigStoreMigration(
                 }.getOrDefault(false)
         if (!copied) {
             log.w { "migration: the copy did not read back equal; the legacy servers stay put until next launch" }
-            attempt("restore the current store") { if (before == null) current.delete() else current.write(before) }
+            val _ =
+                attempt("restore the current store") {
+                    if (before == null) current.delete() else current.write(before)
+                }
         }
         return copied
     }

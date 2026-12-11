@@ -10,7 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,7 +31,7 @@ class FormFieldTest {
         val node = onNode(hasSetTextAction()).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
         val getLayout = requireNotNull(node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action)
-        getLayout(layouts)
+        val _ = getLayout(layouts)
         val drawn = layouts.first().layoutInput
         return drawn.text.text
     }
