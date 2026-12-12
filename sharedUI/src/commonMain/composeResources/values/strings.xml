@@ -228,6 +228,7 @@
     <string name="helper_outdated">The VPN helper runs shoes %1$s, which is too old for this version of KVN. Update the helper to shoes %2$s or later: restart KVN and accept its offer to update the helper, or reinstall KVN.</string>
     <string name="start_failure_no_server">There is no server to connect to. Open KVN and add one.</string>
     <string name="start_failure_no_vpn_consent">KVN is no longer allowed to set up a VPN. Open KVN and connect once to allow it again.</string>
+    <string name="start_failure_vpn_consent_denied">VPN permission denied.</string>
     <string name="start_failure_no_helper">KVN's system helper is not running, and KVN cannot connect without it. Restart KVN and accept its offer to install the helper, or reinstall KVN.</string>
     <string name="quit_body_uncertain">KVN could not confirm that the VPN is down. The tunnel is run by the system helper and may still be up if KVN quits — with no icon left to show it.</string>
     <string name="quit_disconnect_and_quit">Disconnect and quit</string>

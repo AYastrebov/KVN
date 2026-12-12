@@ -1,13 +1,10 @@
 package com.github.kvn.engine
 
 /**
- * Why a start could not begin a session, where the reason is KVN's own state
- * and not the server or the engine: a start Android made without the app
- * (always-on VPN, or a restart after the process died), or a desktop with no
- * helper to run the tunnel.
- * Structured rather than a sentence for the reason [ResolverRefusal] is:
- * each surface that shows it says it in the user's language. [message] is
- * the English form for logs and for a surface without a string bundle.
+ * A missing prerequisite for a session, such as VPN consent on Android or
+ * the system helper on desktop. Each surface translates the failure when
+ * it displays it. [message] is the English fallback for logs and surfaces
+ * without a string bundle.
  */
 enum class StartFailure {
     /** The saved list has no server to connect to. */
@@ -18,12 +15,16 @@ enum class StartFailure {
 
     /** Desktop: no system helper is listening, so nothing here can carry a tunnel. */
     NO_HELPER,
+
+    /** The user declined Android's VPN connection request in the app. */
+    VPN_CONSENT_DENIED,
     ;
 
     fun message(): String =
         when (this) {
             NO_SERVER -> "There is no server to connect to. Open KVN and add one."
             NO_VPN_CONSENT -> "KVN is no longer allowed to set up a VPN. Open KVN and connect once to allow it again."
+            VPN_CONSENT_DENIED -> "VPN permission denied."
             NO_HELPER ->
                 "KVN's system helper is not running, and KVN cannot connect without it. Restart KVN and accept " +
                     "its offer to install the helper, or reinstall KVN."

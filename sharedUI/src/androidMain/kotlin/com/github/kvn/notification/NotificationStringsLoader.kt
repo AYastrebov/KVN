@@ -58,7 +58,8 @@ data class NotificationStrings(
         when (failure) {
             StartFailure.NO_SERVER -> noServer
             StartFailure.NO_VPN_CONSENT -> noVpnConsent
-            StartFailure.NO_HELPER -> null // the desktop's
+            // Neither reaches the Android service
+            StartFailure.VPN_CONSENT_DENIED, StartFailure.NO_HELPER -> null
         }
 }
 
