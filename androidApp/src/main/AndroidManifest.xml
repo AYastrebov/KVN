@@ -14,10 +14,11 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/full_backup_content"
         android:icon="@mipmap/ic_launcher"
-        android:label="KVN"
+        android:label="${kvnLabel}"
         android:localeConfig="@xml/locales_config"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
+        <!-- Only src/release/AndroidManifest.xml registers this activity for server links. -->
         <activity
             android:name="com.github.kvn.androidApp.AppActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
@@ -33,28 +34,6 @@
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <!-- Every scheme parseShareLink reads, plus the removed vmess,
-                     trojan and mieru: tapping one opens the import prompt's error, which
-                     says why it is not supported. -->
-                <data android:scheme="vless" />
-                <data android:scheme="ss" />
-                <data android:scheme="hy2" />
-                <data android:scheme="hysteria2" />
-                <data android:scheme="naive+https" />
-                <!-- A Phobos panel's client links. -->
-                <data android:scheme="phobos" />
-                <!-- Amnezia's vpn:// server keys. -->
-                <data android:scheme="vpn" />
-                <data android:scheme="vmess" />
-                <data android:scheme="trojan" />
-                <data android:scheme="mierus" />
-                <data android:scheme="mieru" />
             </intent-filter>
         </activity>
 
@@ -76,7 +55,7 @@
             android:name=".tile.VpnTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_off"
-            android:label="KVN"
+            android:label="${kvnLabel}"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
