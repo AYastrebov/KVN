@@ -118,7 +118,11 @@ val installGitHooks = tasks.register("installGitHooks") {
     description = "Copies .githooks/pre-commit into .git/hooks/ so the hook is active locally."
 
     val hookSource = layout.projectDirectory.file(".githooks/pre-commit")
+    val gitDir = layout.projectDirectory.dir(".git").asFile
     val hookTarget = layout.projectDirectory.file(".git/hooks/pre-commit")
+
+    // Linked worktrees share the main checkout's hooks. A source archive has no hooks.
+    onlyIf("install hooks in the main Git checkout") { gitDir.isDirectory }
 
     inputs.file(hookSource)
     outputs.file(hookTarget)
