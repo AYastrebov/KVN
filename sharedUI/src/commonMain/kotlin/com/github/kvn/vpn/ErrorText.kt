@@ -11,6 +11,7 @@ import kvn.sharedui.generated.resources.resolver_refused_platform
 import kvn.sharedui.generated.resources.start_failure_no_helper
 import kvn.sharedui.generated.resources.start_failure_no_server
 import kvn.sharedui.generated.resources.start_failure_no_vpn_consent
+import kvn.sharedui.generated.resources.start_failure_vpn_consent_denied
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -27,6 +28,7 @@ fun StartFailure.resource(): StringResource =
     when (this) {
         StartFailure.NO_SERVER -> Res.string.start_failure_no_server
         StartFailure.NO_VPN_CONSENT -> Res.string.start_failure_no_vpn_consent
+        StartFailure.VPN_CONSENT_DENIED -> Res.string.start_failure_vpn_consent_denied
         StartFailure.NO_HELPER -> Res.string.start_failure_no_helper
     }
 

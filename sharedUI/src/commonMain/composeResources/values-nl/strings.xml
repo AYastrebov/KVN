@@ -227,6 +227,7 @@
     <string name="helper_outdated">De VPN-helper draait shoes %1$s en is daarmee te oud voor deze versie van KVN. Werk de helper bij naar shoes %2$s of nieuwer: start KVN opnieuw en accepteer het aanbod om de helper bij te werken, of installeer KVN opnieuw.</string>
     <string name="start_failure_no_server">Er is geen server om mee te verbinden. Open KVN en voeg er een toe.</string>
     <string name="start_failure_no_vpn_consent">KVN mag geen VPN meer instellen. Open KVN en maak één keer verbinding om het weer toe te staan.</string>
+    <string name="start_failure_vpn_consent_denied">Toestemming voor de VPN-verbinding geweigerd.</string>
     <string name="start_failure_no_helper">De systeemhelper van KVN draait niet, en zonder die helper kan KVN geen verbinding maken. Start KVN opnieuw en accepteer het aanbod om de helper te installeren, of installeer KVN opnieuw.</string>
     <string name="quit_body_uncertain">KVN kon niet bevestigen dat de VPN verbroken is. De tunnel draait in de systeemhelper en blijft mogelijk bestaan als KVN afsluit — zonder pictogram dat het nog laat zien.</string>
     <string name="quit_disconnect_and_quit">Verbreken en afsluiten</string>

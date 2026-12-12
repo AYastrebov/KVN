@@ -227,6 +227,7 @@
     <string name="helper_outdated">Помощник VPN работает на shoes %1$s — это слишком старая версия для этого KVN. Обновите помощник до shoes %2$s или новее: перезапустите KVN и согласитесь обновить помощник или переустановите KVN.</string>
     <string name="start_failure_no_server">Нет сервера для подключения. Откройте KVN и добавьте сервер.</string>
     <string name="start_failure_no_vpn_consent">KVN больше не может настраивать VPN. Откройте KVN и подключитесь один раз, чтобы снова разрешить это.</string>
+    <string name="start_failure_vpn_consent_denied">Разрешение на подключение к VPN не предоставлено.</string>
     <string name="start_failure_no_helper">Системный помощник KVN не запущен, а без него KVN не может подключиться. Перезапустите KVN и согласитесь установить помощник или переустановите KVN.</string>
     <string name="quit_body_uncertain">KVN не смог подтвердить, что VPN отключён. Туннель держит системный помощник, и он может остаться, если выйти из KVN — а значка, который бы это показывал, больше не будет.</string>
     <string name="quit_disconnect_and_quit">Отключить и выйти</string>

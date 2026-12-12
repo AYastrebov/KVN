@@ -10,13 +10,13 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.VpnState
+import com.github.kvn.session.StartTarget
 import com.github.kvn.vpn.VpnController
 import com.github.kvn.vpn.VpnWarning
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -47,10 +47,10 @@ private fun DnsChoice.logLabel(): String =
  *    consent for this app. Otherwise it returns an Intent we have to launch
  *    via an Activity-result contract; on `RESULT_OK` we proceed, on anything
  *    else we publish [VpnState.Error]. The launcher itself is created in the
- *    Compose scope by [rememberAndroidVpnController].
- *  - `POST_NOTIFICATIONS` (API 33+) is asked once on the first start so the
- *    foreground-service notification is visible. Denial is non-fatal but
- *    surfaces a [warnings] message so the UI can show a Snackbar.
+ *    Compose scope by [rememberAndroidVpnController]. [VpnConsent] keeps
+ *    the pending request across configuration changes while the dialog is open.
+ *  - On API 33+, each start requests `POST_NOTIFICATIONS` if missing.
+ *    Denial emits a [warnings] message and the VPN can still connect.
  *
  * The controller does not own a coroutine scope — state is exposed directly
  * from [VpnStateHolder], which is a process-wide singleton.
@@ -107,7 +107,7 @@ class AndroidVpnController internal constructor(
  * factory rather than a plain constructor.
  */
 @Composable
-fun rememberAndroidVpnController(): VpnController {
+internal fun rememberAndroidVpnController(consent: VpnConsent): VpnController {
     val applicationContext = LocalContext.current.applicationContext
 
     // Lifted out of the controller so both the permission launcher and the
@@ -127,24 +127,16 @@ fun rememberAndroidVpnController(): VpnController {
         }
     }
 
-    // Holds the URL and DNS provider the user pressed Start with, while we
-    // wait for the system consent dialog. Cleared on result.
-    val pendingUrl = remember { mutableStateOf<String?>(null) }
-    val pendingDns = remember { mutableStateOf<DnsChoice>(DnsChoice.Default) }
-
-    val prepareLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val url = pendingUrl.value
-        val dns = pendingDns.value
-        pendingUrl.value = null
-        if (url == null) return@rememberLauncherForActivityResult
-        if (result.resultCode == Activity.RESULT_OK) {
-            AndroidVpnController.startService(applicationContext, url, dns)
-        } else {
-            VpnStateHolder.update(VpnState.Error("VPN permission denied"))
+    val prepareLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            when (val target = consent.resolve(result.resultCode == Activity.RESULT_OK)) {
+                is StartTarget.Session ->
+                    AndroidVpnController.startService(applicationContext, target.shareLink, target.dns)
+                is StartTarget.Refused ->
+                    VpnStateHolder.update(VpnState.Error(target.failure.message(), startFailure = target.failure))
+                null -> Unit
+            }
         }
-    }
 
     return remember(applicationContext, notificationLauncher, prepareLauncher) {
         AndroidVpnController(
@@ -152,9 +144,11 @@ fun rememberAndroidVpnController(): VpnController {
             warningsEmitter = warningsEmitter,
             ensureNotificationPermission = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val granted = ContextCompat.checkSelfPermission(
-                        applicationContext, Manifest.permission.POST_NOTIFICATIONS,
-                    ) == PackageManager.PERMISSION_GRANTED
+                    val granted =
+                        ContextCompat.checkSelfPermission(
+                            applicationContext,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) == PackageManager.PERMISSION_GRANTED
                     if (!granted) {
                         log.i { "Requesting POST_NOTIFICATIONS" }
                         notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -162,8 +156,7 @@ fun rememberAndroidVpnController(): VpnController {
                 }
             },
             requestConsent = { url, dns, prepareIntent ->
-                pendingUrl.value = url
-                pendingDns.value = dns
+                consent.request(StartTarget.Session(url, dns))
                 prepareLauncher.launch(prepareIntent)
             },
         )
