@@ -16,6 +16,11 @@ object DeepLinkHandler {
         _pending.value = url
     }
 
+    // A newer intent can arrive before Compose replaces the old dialog
+    internal fun consumeIfCurrent(url: String) {
+        val _ = _pending.compareAndSet(url, null)
+    }
+
     fun consume() {
         _pending.value = null
     }

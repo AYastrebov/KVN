@@ -75,4 +75,13 @@ class DeepLinkHandlerTest {
         assertEquals("xtls-rprx-vision", parsed.flow)
         assertEquals("chrome", parsed.fingerprint)
     }
+
+    @Test
+    fun dismissingAnOldPromptKeepsTheNewLink() {
+        DeepLinkHandler.submit("vless://a@h:1#a")
+        val displayed = DeepLinkHandler.pending.value!!
+        DeepLinkHandler.submit("vless://b@h:2#b")
+        DeepLinkHandler.consumeIfCurrent(displayed)
+        assertEquals("vless://b@h:2#b", DeepLinkHandler.pending.value)
+    }
 }
