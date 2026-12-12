@@ -1,5 +1,6 @@
 @file:OptIn(ExperimentalKotlinGradlePluginApi::class)
 
+import com.android.build.api.artifact.SingleArtifact
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
@@ -108,6 +109,7 @@ android {
         targetSdk = 36
 
         applicationId = "com.github.kvn.androidApp"
+        manifestPlaceholders["kvnLabel"] = "KVN"
 
         // The shoes AAR carries arm64-v8a, armeabi-v7a and x86_64 -- there is
         // no 32-bit x86 slice. Other dependencies do ship one, so without this
@@ -141,6 +143,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["kvnLabel"] = "KVN Debug"
+        }
         release {
             // Null when the keystore is absent, which leaves an unsigned APK
             // rather than a build failure -- see `releaseKeystore` above.
@@ -181,6 +187,22 @@ dependencies {
     // with no `Test` annotation and the test sources stop compiling.
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// InstallIdentityTest compares the two merged manifests. Only their contents
+// matter to the test cache, so pass the absolute paths when starting the JVM.
+class ManifestArgument(
+    @get:Input val variant: String,
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) val manifest: Provider<RegularFile>,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf("-Dkvn.$variant.manifest=${manifest.get().asFile}")
+}
+
+androidComponents.onVariants { variant ->
+    val argument = ManifestArgument(variant.name, variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+    tasks.withType<Test>().configureEach {
+        jvmArgumentProviders.add(argument)
+    }
 }
 
 // BackupRulesTest reads the manifest and the backup rules as source,
