@@ -24,6 +24,11 @@ The engine runs in-process: `KVNVpnService` drives shoes over JNI
   connect pipeline is the shared `TunnelController`: parse, judge the resolver, resolve the
   proxy, generate, order the engine's start and stop — the same state
   machine the desktop runs, with its tests.
+- When the user taps Connect, Android may ask for VPN consent. The
+  activity's `VpnConsent` view model keeps the link and DNS choice in memory
+  across a language change while the dialog is open. Declining the request
+  reports `VPN_CONSENT_DENIED` in the app. A system start without consent
+  reports `NO_VPN_CONSENT` instead.
 - Android starts the service without the app too: the always-on VPN (at
   boot, and whenever the system decides to) arrives with the action
   `android.net.VpnService`, and the restart of the sticky service after its
