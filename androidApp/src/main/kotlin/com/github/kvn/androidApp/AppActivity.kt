@@ -22,7 +22,8 @@ class AppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleDeepLink(intent)
+        // Android reuses the launch intent on recreation. Unanswered links stay in DeepLinkHandler
+        if (savedInstanceState == null) handleDeepLink(intent)
         TileOffer.watch(this)
         val configStore = KSafeConfigStore(KvnApplication.from(this).kSafe)
         val diagnosticsLog = AndroidDiagnosticsLog(applicationContext)
