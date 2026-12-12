@@ -112,9 +112,9 @@ purpose; a saved link for one of them says why it won't connect.
 
 - Paste a share link: `vless://`, `hysteria2://` or `hy2://`, `ss://`,
   `naive+https://`, `phobos://`.
-- Scan a QR code on Android and iOS.
-- Tap a link in a browser or messenger on Android and iOS, and KVN offers to
-  import it.
+- Scan a QR code on Android (requires Google Play services) and iOS.
+- On iOS and in the Android release build, tap a link in a browser or
+  messenger to import it. In **KVN Debug**, paste the link instead.
 - Open or paste a WireGuard or AmneziaWG config, or the JSON the Amnezia app
   exports.
 - Paste an Amnezia `vpn://` key for an AmneziaWG or WireGuard server.
@@ -153,8 +153,10 @@ Desktop packages aren't code-signed yet.
 
 ## Build from source
 
-You need JDK 17, plus the Android SDK for Android and Xcode for iOS. The build
-downloads the engine, so you don't need a Rust toolchain.
+You need JDK 17 and, for iOS, Xcode. For Android, install Android SDK
+Platform 37.1. Point `ANDROID_HOME` at the SDK or set `sdk.dir` in
+`local.properties` at the repository root. The build downloads the engine,
+so you don't need a Rust toolchain.
 
 ```bash
 git clone https://github.com/AYastrebov/KVN.git
@@ -174,6 +176,26 @@ open iosApp/iosApp.xcodeproj          # iOS, in Xcode
 
 [docs/build.md](docs/build.md) covers packages, signing and building the
 engine yourself.
+
+### First connection on Android
+
+1. With one phone or emulator connected over adb, run
+   `./gradlew :androidApp:installDebug`.
+2. Open **KVN Debug**, tap **+** and add your server. Paste a share link,
+   scan a QR code, import a file or enter the details by hand.
+3. Tap the power button and approve Android's VPN connection request.
+   On Android 13 and later, you can decline notifications and still connect.
+   On these versions KVN offers a Quick Settings tile on the first connection.
+
+**KVN Debug** installs alongside **KVN**. Each has its own Quick Settings tile,
+settings and saved servers. A fresh debug install starts empty. Only one VPN
+can run at a time. Connecting from the other app stops the current VPN and
+Android may ask for permission again.
+
+Older debug builds used the release app ID. Their servers stay in the old
+installation. If the signing keys differ, Android requires you to uninstall
+that build before installing the release. Save your links or configs first.
+Uninstalling deletes the saved servers.
 
 ## How it works
 
