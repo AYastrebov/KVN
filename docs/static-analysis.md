@@ -1,8 +1,8 @@
 # Static analysis
 
-A pre-commit hook runs the gate on every commit. The hook is installed
-automatically by `./gradlew build` / `check` / `assemble` / `test`
-(idempotent — a no-op if already up to date).
+A pre-commit hook runs the gate on every commit. Run `./gradlew build`,
+`./gradlew check`, `./gradlew assemble` or `./gradlew test` in the main Git
+checkout to install it automatically. Linked worktrees share that hook.
 
 It is **two** invocations, not one:
 
