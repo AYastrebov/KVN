@@ -8,7 +8,9 @@ package com.github.kvn.engine
  * proxy hostname from leaking over plaintext UDP:53 to the local ISP.
  *
  * App DNS queries (from other apps on the device) are unaffected — they travel
- * through the TUN as UDP:53 and get routed through the proxy chain.
+ * through the TUN as UDP:53 and get routed through the proxy chain. The
+ * exception is [System] on an SSTP or OpenConnect server, which answers with
+ * the server's own DNS ([usesServerDns]).
  */
 enum class DnsProvider(
     /** Display name for UI. */
@@ -38,6 +40,7 @@ enum class DnsProvider(
         ip = "9.9.9.9",
         secondaryIp = "149.112.112.112",
     ),
+
     /** Use the system resolver (no encrypted DNS for shoes' own resolution). */
     System(
         label = "System",

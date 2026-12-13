@@ -184,7 +184,7 @@
     <string name="server_actions">Weitere Aktionen</string>
     <string name="settings">Einstellungen</string>
     <string name="settings_open">Einstellungen öffnen</string>
-    <string name="settings_dns_supporting">Verschlüsselter Resolver für die Namensauflösung des Tunnels.</string>
+    <string name="settings_dns_supporting">Verschlüsselter Resolver für die Namensauflösung des Tunnels. Bei System antwortet ein SSTP- oder OpenConnect-Server mit seinem eigenen DNS. Mit „System“ antwortet ein SSTP- oder OpenConnect-Server mit seinem eigenen DNS.</string>
     <string name="settings_logs_supporting">Engine-Protokoll zur Diagnose einer Verbindung.</string>
     <string name="delete_config_title">Server löschen?</string>
     <string name="delete_config_message">%1$s wird von diesem Gerät entfernt.</string>

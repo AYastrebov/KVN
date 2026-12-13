@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
-    <file name="src/commonMain/kotlin/com/github/kvn/engine/DnsProvider.kt">
-        <error line="41" column="5" source="standard:spacing-between-declarations-with-comments" />
-    </file>
     <file name="src/commonMain/kotlin/com/github/kvn/engine/VlessConfig.kt">
         <error line="18" column="30" source="standard:parameter-list-spacing" />
         <error line="18" column="31" source="standard:no-multi-spaces" />
