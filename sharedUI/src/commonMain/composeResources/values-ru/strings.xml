@@ -170,7 +170,7 @@
     <string name="hide_secret">Скрыть: %1$s</string>
     <string name="settings">Настройки</string>
     <string name="settings_open">Открыть настройки</string>
-    <string name="settings_dns_supporting">Шифрованный резолвер для собственных запросов туннеля.</string>
+    <string name="settings_dns_supporting">Шифрованный резолвер для собственных запросов туннеля. При System сервер SSTP или OpenConnect отвечает своим DNS. При «System» сервер SSTP или OpenConnect отвечает своим DNS.</string>
     <string name="settings_logs_supporting">Лог движка для диагностики подключения.</string>
     <string name="logs">Логи</string>
     <string name="logs_open">Открыть логи</string>

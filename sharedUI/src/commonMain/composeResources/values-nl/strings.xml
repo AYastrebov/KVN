@@ -184,7 +184,7 @@
     <string name="server_actions">Meer acties</string>
     <string name="settings">Instellingen</string>
     <string name="settings_open">Instellingen openen</string>
-    <string name="settings_dns_supporting">Versleutelde resolver voor de naamsopvragingen van de tunnel.</string>
+    <string name="settings_dns_supporting">Versleutelde resolver voor de naamsopvragingen van de tunnel. Bij System antwoordt een SSTP- of OpenConnect-server met zijn eigen DNS. Met ‘System’ antwoordt een SSTP- of OpenConnect-server met zijn eigen DNS.</string>
     <string name="settings_logs_supporting">Engine-logboek om een verbinding te diagnosticeren.</string>
     <string name="delete_config_title">Server verwijderen?</string>
     <string name="delete_config_message">%1$s wordt van dit apparaat verwijderd.</string>

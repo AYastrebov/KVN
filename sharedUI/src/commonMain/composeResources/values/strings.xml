@@ -174,7 +174,7 @@
     <string name="hide_secret">Hide %1$s</string>
     <string name="settings">Settings</string>
     <string name="settings_open">Open settings</string>
-    <string name="settings_dns_supporting">Encrypted resolver used for the tunnel’s own lookups.</string>
+    <string name="settings_dns_supporting">Encrypted resolver used for the tunnel’s own lookups. With System, an SSTP or OpenConnect server answers with its own DNS. With System, an SSTP or OpenConnect server answers with its own DNS.</string>
     <string name="settings_logs_supporting">Engine log for diagnosing a connection.</string>
     <string name="logs">Logs</string>
     <string name="logs_open">Open logs</string>

@@ -3,6 +3,7 @@ package com.github.kvn.session
 import com.github.kvn.engine.CustomDnsType
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.DnsProvider
+import com.github.kvn.engine.OpenConnectConfig
 import com.github.kvn.engine.ResolverRefusal
 import com.github.kvn.engine.VlessConfig
 import kotlinx.coroutines.test.runTest
@@ -82,6 +83,19 @@ class TunnelPlanTest {
         val custom = DnsChoice.Custom(type = CustomDnsType.PLAIN, ip = "2606:4700:4700::1111")
         val plan = TunnelPlan.of(TunnelPlan.parse(BY_NAME), custom, platformCarriesIpv6 = true)
         assertEquals(listOf("2606:4700:4700::1111"), plan.dnsServers)
+    }
+
+    @Test
+    fun `a router whose own DNS answers is advertised as the stand-in and an override as itself`() {
+        val router = OpenConnectConfig("u", "p", "203.0.113.9")
+        val own = TunnelPlan.of(router, DnsChoice.Default, platformCarriesIpv6 = false)
+        assertEquals(listOf("10.0.0.1"), own.dnsServers)
+        assertEquals(
+            listOf("1.1.1.1", "1.0.0.1"),
+            TunnelPlan.of(router, cloudflare, platformCarriesIpv6 = false).dnsServers,
+        )
+        val named = TunnelPlan.of(router.copy(host = "router.example"), DnsChoice.Default, platformCarriesIpv6 = false)
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), named.dnsServers)
     }
 
     @Test

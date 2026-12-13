@@ -85,7 +85,10 @@ object ShoesConfigGenerator {
             appendLine("  mtu: 9000")
             appendLine("  tcp_enabled: true")
             appendLine("  udp_enabled: true")
-            if (dns !is DnsChoice.Preset || dns.provider != DnsProvider.System) {
+            val serverDns = config.usesServerDns(dns)
+            if (serverDns) {
+                appendServerDnsConfig(config)
+            } else if (dns !is DnsChoice.Preset || dns.provider != DnsProvider.System) {
                 appendDnsConfig(dns)
             }
             appendLine("  rules:")
@@ -112,7 +115,7 @@ object ShoesConfigGenerator {
             // neither shape ever contains a /0.
             appendMaskRule(if (carryIpv6) IPV4_HALVES + IPV6_HALVES else IPV4_HALVES, action = "allow")
             appendLine("      client_chain:")
-            appendHop(config, indent = "        ")
+            appendHop(config, indent = "        ", serverDns)
 
             // Dropping v6: everything else — which, after the two v4 halves,
             // is every IPv6 destination — is blocked. Rules are tried in order
@@ -144,10 +147,11 @@ object ShoesConfigGenerator {
     private fun StringBuilder.appendHop(
         config: ServerConfig,
         indent: String,
+        serverDns: Boolean = false,
     ) {
         appendLine("${indent}address: ${yamlString("${config.host}:${config.port}")}")
         appendLine("${indent}protocol:")
-        appendClientChain(config, "$indent  ")
+        appendClientChain(config, "$indent  ", serverDns)
         // QUIC-native protocols own their transport, so their TLS options sit
         // beside `protocol:` rather than in a wrapping layer, and shoes rejects
         // `transport:` / `tcp_settings:` for them. This is the only place
@@ -192,6 +196,7 @@ object ShoesConfigGenerator {
     private fun StringBuilder.appendClientChain(
         config: ServerConfig,
         indent: String,
+        serverDns: Boolean,
     ) {
         when (config) {
             is VlessConfig -> appendVlessChain(config, indent)
@@ -200,8 +205,8 @@ object ShoesConfigGenerator {
             is WireGuardConfig -> appendWireGuardChain(config, indent)
             is AmneziaWgConfig -> appendAmneziaWgChain(config, indent)
             is Hysteria2Config -> appendHysteria2Chain(config, indent)
-            is SstpConfig -> appendSstpChain(config, indent)
-            is OpenConnectConfig -> appendOpenConnectChain(config, indent)
+            is SstpConfig -> appendSstpChain(config, indent, serverDns)
+            is OpenConnectConfig -> appendOpenConnectChain(config, indent, serverDns)
         }
     }
 
@@ -252,6 +257,7 @@ object ShoesConfigGenerator {
     private fun StringBuilder.appendSstpChain(
         config: SstpConfig,
         indent: String,
+        serverDns: Boolean,
     ) {
         appendLine("${indent}type: sstp")
         appendLine("${indent}username: ${yamlString(config.username)}")
@@ -259,6 +265,7 @@ object ShoesConfigGenerator {
         // A list in shoes, never a scalar; MS-CHAPv2 alone is its default.
         if (config.allowPap) appendLine("${indent}auth: [\"mschapv2\", \"pap\"]")
         config.camouflageSecret?.let { appendLine("${indent}camouflage_secret: ${yamlString(it)}") }
+        if (serverDns) appendLine("${indent}session_dns_alias: ${yamlString(SERVER_DNS_ALIAS)}")
         appendOwnTlsBlock(config.sni, config.certificatePins, indent)
     }
 
@@ -273,6 +280,7 @@ object ShoesConfigGenerator {
     private fun StringBuilder.appendOpenConnectChain(
         config: OpenConnectConfig,
         indent: String,
+        serverDns: Boolean,
     ) {
         appendLine("${indent}type: openconnect")
         appendLine("${indent}username: ${yamlString(config.username)}")
@@ -280,6 +288,7 @@ object ShoesConfigGenerator {
         config.group?.let { appendLine("${indent}group: ${yamlString(it)}") }
         if (config.path != OpenConnectConfig.DEFAULT_PATH) appendLine("${indent}path: ${yamlString(config.path)}")
         config.camouflageSecret?.let { appendLine("${indent}camouflage_secret: ${yamlString(it)}") }
+        if (serverDns) appendLine("${indent}session_dns_alias: ${yamlString(SERVER_DNS_ALIAS)}")
         appendOwnTlsBlock(config.sni, config.certificatePins, indent)
     }
 
@@ -461,6 +470,29 @@ object ShoesConfigGenerator {
     }
 
     // --- DNS ---
+
+    /**
+     * The server's own DNS ([usesServerDns]): every port-53 query, to any
+     * address, is answered by shoes (`dns_hijack`), which asks the DNS server
+     * the session was given, at [SERVER_DNS_ALIAS] through the same hop as
+     * the allow rule. The same hop is the same session: shoes keeps one per
+     * first-hop configuration, and the server may allow only one login.
+     *
+     * `tcp://`, since shoes refuses a chained UDP DNS server. No second
+     * server: shoes pools DNS servers that share a chain and asks whichever
+     * answers fastest, which would route some lookups around the router.
+     * Queries never reach the rules, so the private-range block is unchanged.
+     */
+    private fun StringBuilder.appendServerDnsConfig(config: ServerConfig) {
+        appendLine("  dns_hijack: true")
+        appendLine("  dns:")
+        appendLine("    servers:")
+        appendLine("      - url: ${yamlString("tcp://$SERVER_DNS_ALIAS:53")}")
+        appendLine("        client_chain:")
+        appendHop(config, indent = "          ", serverDns = true)
+        appendLine("        ip_strategy: ipv4_then_ipv6")
+        appendLine("        timeout_secs: 5")
+    }
 
     private fun StringBuilder.appendDnsConfig(dns: DnsChoice) {
         val url =
