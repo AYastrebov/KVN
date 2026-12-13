@@ -219,8 +219,8 @@ YAML *accepted*:
   so `resolveProxyHost` tries every address of a TCP proxy at once and keeps
   the first that accepts a connection; before that, about every other start
   dialled the dead one and failed with `no answer within 10 s`.
-- **The server's own DNS on SSTP and OpenConnect** needs shoes with
-  `session_dns_alias` (AYastrebov/shoes#157). With the DNS setting at System
+- **The server's own DNS on SSTP and OpenConnect** needs shoes 0.10.5,
+  for `session_dns_alias` (AYastrebov/shoes#157). With the DNS setting at System
   and the server at a literal (`usesServerDns`), the generator writes
   `session_dns_alias: "192.0.2.53"` on the hop, `dns_hijack: true` on the
   TUN, and one DNS server, `tcp://192.0.2.53:53`, whose `client_chain` is the

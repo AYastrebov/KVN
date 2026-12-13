@@ -60,7 +60,7 @@ internal const val PROTOCOL_VERSION = 1
  * shoes refuses a field it does not know, so this rises whenever the generator
  * starts to write something newer (`docs/build.md`, "Bumping shoes").
  */
-internal const val MIN_ENGINE = "0.10.4"
+internal const val MIN_ENGINE = "0.10.5"
 
 /** What a `shoesd` built from a shoes checkout reports: no release, so nothing to compare. */
 private const val UNVERSIONED_ENGINE = "0.0.0"
