@@ -2,6 +2,7 @@ package com.github.kvn.session
 
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.SERVER_DNS_ADVERTISED
 import com.github.kvn.engine.ServerConfig
 import com.github.kvn.engine.ShoesConfigGenerator
 import com.github.kvn.engine.advertisedIps
@@ -13,6 +14,7 @@ import com.github.kvn.engine.parseShareLink
 import com.github.kvn.engine.requirePortHoppingHasLiteralIp
 import com.github.kvn.engine.resolveProxyHost
 import com.github.kvn.engine.supportsIpv6
+import com.github.kvn.engine.usesServerDns
 import com.github.kvn.engine.withOuterConfig
 import com.github.kvn.engine.withResolvedHost
 
@@ -51,8 +53,13 @@ class TunnelPlan private constructor(
      */
     val excludeAddress: String get() = config.entry.host
 
-    /** The resolver IPs the platform advertises into the tunnel. */
-    val dnsServers: List<String> get() = dns.advertisedIps()
+    /**
+     * The resolver IPs the platform advertises into the tunnel: the stand-in
+     * for the server's own DNS where that answers ([usesServerDns]), else the
+     * chosen resolver's.
+     */
+    val dnsServers: List<String>
+        get() = if (config.usesServerDns(dns)) listOf(SERVER_DNS_ADVERTISED) else dns.advertisedIps()
 
     /** The engine config. [tunFd] is the descriptor where the platform hands one over; 0 is the daemon's stand-in. */
     fun yaml(tunFd: Int = 0): String = ShoesConfigGenerator.generate(config, tunFd, dns, carryIpv6)

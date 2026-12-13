@@ -219,6 +219,28 @@ YAML *accepted*:
   so `resolveProxyHost` tries every address of a TCP proxy at once and keeps
   the first that accepts a connection; before that, about every other start
   dialled the dead one and failed with `no answer within 10 s`.
+- **The server's own DNS on SSTP and OpenConnect** needs shoes with
+  `session_dns_alias` (AYastrebov/shoes#157). With the DNS setting at System
+  and the server at a literal (`usesServerDns`), the generator writes
+  `session_dns_alias: "192.0.2.53"` on the hop, `dns_hijack: true` on the
+  TUN, and one DNS server, `tcp://192.0.2.53:53`, whose `client_chain` is the
+  allow rule's hop again. A connection through the session to the alias on
+  port 53 goes to the DNS server the router gave, so a router's routing by
+  domain applies to the client; the same hop text is the same session, as
+  shoes keeps one per first-hop configuration. Apps are told `10.0.0.1`: port
+  53 to any address is answered by shoes before the rules, and DoT or DoH to
+  it hits the private-range block at once, so Android's automatic Private DNS
+  and Chrome fall back to port 53. The rules do not change.
+  - `tcp://`, as shoes refuses a chained UDP DNS server.
+  - No second DNS server. shoes pools DNS servers that share a chain and asks the
+    fastest, which would route some lookups around the router. A server that gives no
+    DNS therefore resolves nothing; the DNS setting is the override.
+  - Not on iOS for a named server: the extension's shoes would resolve the server's
+    name with the same DNS, through the session it is opening.
+  - Checked live against a Keenetic over OpenConnect (2026-12-12): the router gave
+    `192.168.2.1`, lookups at the alias got its answers, which differ from public DNS,
+    and one session carried both. `src/kvn/config_tests.rs` in shoes checks the exact
+    shape.
 - shoes 0.9.3 also resets a SYN the rules block by address
   (`docs/shoes-upstream-issues.md` §13) and bounds a daemon stop at 2 s for open
   streams (§12). No FFI or daemon proto change, and no existing config struct
