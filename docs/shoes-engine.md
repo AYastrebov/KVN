@@ -241,6 +241,11 @@ YAML *accepted*:
     `192.168.2.1`, lookups at the alias got its answers, which differ from public DNS,
     and one session carried both. `src/kvn/config_tests.rs` in shoes checks the exact
     shape.
+  - On desktop the daemon routes only the half-defaults through the tunnel, so on a
+    home network that is itself `10.0.0.0/24` the LAN route would win for `10.0.0.1`
+    and lookups would leave in plain text to the local gateway. shoes 0.10.6
+    (AYastrebov/shoes#160) has `shoesd` add a host route through the tunnel for
+    each DNS address it advertises, so no LAN route can be more specific.
 - shoes 0.9.3 also resets a SYN the rules block by address
   (`docs/shoes-upstream-issues.md` §13) and bounds a daemon stop at 2 s for open
   streams (§12). No FFI or daemon proto change, and no existing config struct
