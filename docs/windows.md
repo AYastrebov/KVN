@@ -14,7 +14,8 @@ Installing, using, updating and removing KVN on Windows.
 
 ## Install
 
-1. Run `KVN-<version>.msi`.
+1. Download `kvn-<version>-x64.msi` from the
+   [latest release](https://github.com/AYastrebov/KVN/releases/latest) and run it.
 2. **"Windows protected your PC"** appears because KVN is not signed
    yet. Click **More info**, then **Run anyway**.
 3. Click through the setup: **Next**, **Install**, then **Yes** at the
