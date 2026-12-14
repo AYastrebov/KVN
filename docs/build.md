@@ -51,12 +51,16 @@ To build shoes from source instead of waiting for a release, see
 
 ## iOS on a device
 
-The project is tied to the maintainer's Apple team and identifiers, so a build
-for an iPhone under another team needs changes. The team has to be in the paid
-Apple Developer Program: a free personal team cannot use the Network Extensions
-capability.
+The repository names no Apple team, and the project is tied to the
+maintainer's identifiers, so a build for an iPhone needs changes. The team has
+to be in the paid Apple Developer Program: a free personal team cannot use the
+Network Extensions capability.
 
-- the **team** of every target, under Signing & Capabilities;
+- the **team**: copy `iosApp/Configuration/Signing.local.xcconfig.example` to
+  `Signing.local.xcconfig` beside it (gitignored) and set your team ID there.
+  Every target reads it through `Signing.xcconfig`. Leave the team under
+  Signing & Capabilities empty: Xcode writes that choice into the committed
+  `project.pbxproj`;
 - the **bundle identifiers** `com.github.kvn` and `com.github.kvn.KVNTunnel`,
   and the second one again in `VPNManagerBridge.swift`;
 - the **app group** `group.com.github.kvn`, in both `.entitlements` files,
