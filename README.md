@@ -11,7 +11,7 @@ VLESS, Hysteria2, AmneziaWG, WireGuard and four more protocols, on Android, iOS,
 [![Engine: shoes](https://img.shields.io/badge/engine-shoes-orange?style=flat-square&logo=rust&logoColor=white)](https://github.com/AYastrebov/shoes)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
-[Why KVN](#why-kvn) · [Features](#features) · [Platforms](#platforms) · [Build](#build-from-source) · [How it works](#how-it-works) · [Privacy](#what-kvn-does-and-does-not-hide) · [Roadmap](ROADMAP.md)
+[Download](https://github.com/AYastrebov/KVN/releases/latest) · [Why KVN](#why-kvn) · [Features](#features) · [Platforms](#platforms) · [Build](#build-from-source) · [How it works](#how-it-works) · [Privacy](#what-kvn-does-and-does-not-hide) · [Roadmap](ROADMAP.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/hero-dark.png" />
@@ -126,17 +126,19 @@ purpose; a saved link for one of them says why it won't connect.
 
 ## Platforms
 
-| Platform | Requirements | Package |
+| Platform | Requirements | Download |
 |---|---|---|
 | Android | 8.0 or later · arm64, armv7, x86_64 | APK |
-| iOS | 18.6 or later | Build with Xcode |
+| iOS | 18.6 or later | Not yet: build it with Xcode |
 | macOS | Apple silicon | DMG |
 | Linux | x86_64 with systemd | DEB, RPM |
 | Windows | 10 (1803) or later · x64 · administrator account | MSI ([guide](docs/windows.md)) |
 
+Every package is on the [latest release](https://github.com/AYastrebov/KVN/releases/latest), with a `SHA256SUMS` file to
+check it against.
+
 > [!IMPORTANT]
-> KVN is in alpha and has no public release yet, so for now you build it
-> yourself. KVN is a client: bring your own server. The
+> KVN is in alpha. KVN is a client: bring your own server. The
 > [roadmap](ROADMAP.md#where-each-platform-stands) says what has been seen
 > working on each platform and what has not.
 

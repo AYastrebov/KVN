@@ -283,6 +283,22 @@ a dev build of that very commit would see the release as the same package —
 platform can tell the two apart. A release commit of its own (notes, a
 changelog line) avoids it.
 
+Publish the packages as the tag's GitHub release, one of each, under these
+names, with a `SHA256SUMS` over all of them:
+
+| File | Task |
+|---|---|
+| `kvn-android-<kvn>-<build>.apk` | `:androidApp:assembleRelease` |
+| `kvn-<kvn>-<build>-arm64.dmg` | `:desktopApp:packageReleaseDmg` |
+| `kvn-<kvn>-<build>-x64.msi` | `:desktopApp:packageReleaseMsi` |
+| `kvn_<kvn>-<build>_amd64.deb` | `:desktopApp:packageReleaseDeb` |
+| `kvn-<kvn>-<build>.x86_64.rpm` | `:desktopApp:packageReleaseRpm` |
+
+The landing page links the latest release's files by their ending
+(`site/assemble.sh`), so a release needs exactly one file ending in each of
+`.apk`, `.dmg`, `.msi`, `.deb` and `.rpm`; where one is missing, that button
+opens the release page. Publishing a release redeploys the page.
+
 A macOS release is the dmg from `./gradlew :desktopApp:packageReleaseDmg`, unsigned
 and not notarized, so its release notes carry what `Read me first.txt` in the
 dmg says: the first launch is refused; either open System Settings → Privacy &
