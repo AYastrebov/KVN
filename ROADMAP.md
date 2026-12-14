@@ -33,8 +33,9 @@ the [README](README.md); how it works is in
 ## 2. Releases
 
 - [ ] Continuous integration: the gate, the tests and the packages, on every
-      push. All of it runs on one machine today.
-- [ ] GitHub Releases for Android and the desktop.
+      push. All of it runs on one machine today, and so do the packages on
+      each GitHub release.
+- [ ] A build for iOS outside Xcode, such as TestFlight.
 - [ ] Code signing: Developer ID and notarization on macOS, a certificate on
       Windows.
 - [ ] Google Play and the App Store.
