@@ -7,6 +7,9 @@ on:
       - site/**
       - docs/images/**
       - .github/workflows/pages.yml
+  # The download links point at the latest release's files; see site/assemble.sh.
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -38,6 +41,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webp
       - name: Put the page and its pictures together
         run: site/assemble.sh build/site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
