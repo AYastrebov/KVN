@@ -38,3 +38,6 @@ desktopApp/daemon/
 
 # Written by ./gradlew syncIosVersion (docs/build.md, "Versions")
 iosApp/Configuration/Version.generated.xcconfig
+
+# Your Apple team ID (iosApp/Configuration/Signing.xcconfig)
+iosApp/Configuration/Signing.local.xcconfig

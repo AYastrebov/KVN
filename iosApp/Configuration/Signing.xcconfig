@@ -1,0 +1,9 @@
+// The Apple team that signs every target, empty in the repository so that no
+// one's team ID is committed. Builds for the simulator need none. For an
+// iPhone, copy Signing.local.xcconfig.example to Signing.local.xcconfig
+// (gitignored) and put your team ID there: docs/build.md, "iOS on a device".
+//
+// Set the team there rather than under Signing & Capabilities: Xcode writes
+// that choice into project.pbxproj, which is committed.
+DEVELOPMENT_TEAM =
+#include? "Signing.local.xcconfig"
