@@ -33,6 +33,7 @@
       <a class="brand" href="./"><img src="images/kvn-logo.svg" alt="KVN" width="1980" height="1380"></a>
       <nav aria-label="Main">
         <a href="#screens">The app</a>
+        <a href="#download">Download</a>
         <a href="#protocols">Protocols</a>
         <a href="#limits">Limits</a>
         <a href="https://github.com/AYastrebov/KVN">GitHub</a>
@@ -47,10 +48,10 @@
         <h1>One VPN app for the server you run</h1>
         <p class="lead">VLESS, Hysteria2, AmneziaWG, WireGuard and four more protocols, on Android, iOS, macOS, Linux and Windows. Unlike many clients for these protocols, KVN doesn't run a local proxy that other apps could use.</p>
         <p class="actions">
-          <a class="button" href="#build">Build it from source</a>
+          <a class="button" href="#download">Download</a>
           <a class="plain" href="https://github.com/AYastrebov/KVN">Read the code</a>
         </p>
-        <p class="note">Alpha. There is no packaged release yet, and you need a server of your own.</p>
+        <p class="note">Alpha, for Android, macOS, Windows and Linux. You need a server of your own.</p>
       </div>
       <div class="stage">
         <svg class="orbit" viewBox="0 0 1200 760" aria-hidden="true">
@@ -192,10 +193,49 @@
     </dl>
   </section>
 
+  <section class="wrap" id="download" aria-labelledby="download-h">
+    <h2 id="download-h">Download</h2>
+    <p class="sub">Every file comes from the <a href="https://github.com/AYastrebov/KVN/releases/latest">latest release</a> on GitHub, beside its checksum. The desktop installers aren't signed yet, so the system warns you once before the first launch.</p>
+    <!-- Each link opens the latest release. site/assemble.sh points the ones with data-asset at that
+         release's file, whose name changes with every version. -->
+    <ul class="downloads">
+      <li>
+        <h3>Android</h3>
+        <p class="needs">8.0 or later</p>
+        <p class="get"><a href="https://github.com/AYastrebov/KVN/releases/latest" data-asset="android-apk">Download the APK</a></p>
+        <p>Let your browser install apps when Android asks. Later versions update it in place.</p>
+      </li>
+      <li>
+        <h3>macOS</h3>
+        <p class="needs">Apple silicon</p>
+        <p class="get"><a href="https://github.com/AYastrebov/KVN/releases/latest" data-asset="macos-dmg">Download the dmg</a></p>
+        <p>At the first launch open System Settings → Privacy &amp; Security and choose Open Anyway. KVN then asks for your password once, to install its helper.</p>
+      </li>
+      <li>
+        <h3>Windows</h3>
+        <p class="needs">10 (1803) or later, x64, administrator account</p>
+        <p class="get"><a href="https://github.com/AYastrebov/KVN/releases/latest" data-asset="windows-msi">Download the MSI</a></p>
+        <p>If SmartScreen stops it, choose More info, then Run anyway. The installer sets up KVN's helper.</p>
+      </li>
+      <li>
+        <h3>Linux</h3>
+        <p class="needs">x86_64 with systemd</p>
+        <p class="get"><a href="https://github.com/AYastrebov/KVN/releases/latest" data-asset="linux-deb">Download the .deb</a> <a href="https://github.com/AYastrebov/KVN/releases/latest" data-asset="linux-rpm">Download the .rpm</a></p>
+        <p>The .deb is for Debian and Ubuntu, the .rpm for Fedora. Either installs KVN's helper and removes it with the app.</p>
+      </li>
+      <li class="soon">
+        <h3>iOS</h3>
+        <p class="needs">18.6 or later</p>
+        <p class="get">Coming soon</p>
+        <p>Until then you can <a href="#build">build it yourself</a> for an iPhone, with your own Apple Developer account.</p>
+      </li>
+    </ul>
+  </section>
+
   <section class="build" id="build" aria-labelledby="build-h">
     <div class="wrap split">
       <div>
-        <h2 id="build-h">Build it</h2>
+        <h2 id="build-h">Build it yourself</h2>
         <p>You need JDK 17, plus the Android SDK for Android or Xcode for iOS. The build downloads the engine, so there is no Rust toolchain to set up.</p>
         <p><strong>On the desktop,</strong> KVN asks to install a small helper that runs the tunnel. Accept it: KVN cannot connect without the helper.</p>
         <p><strong>On iOS,</strong> the VPN needs a real iPhone and your own paid Apple Developer account, and no current build has been seen carrying traffic.</p>
@@ -212,15 +252,6 @@ cd KVN
 
 <span class="c"># iOS, in Xcode</span>
 open iosApp/iosApp.xcodeproj</code></pre>
-    </div>
-    <div class="wrap">
-      <dl class="platforms">
-        <div><dt>Android</dt><dd>8.0 or later</dd></div>
-        <div><dt>iOS</dt><dd>18.6 or later</dd></div>
-        <div><dt>macOS</dt><dd>Apple silicon</dd></div>
-        <div><dt>Linux</dt><dd>x86_64 with systemd</dd></div>
-        <div><dt>Windows</dt><dd>10 (1803) or later, x64, administrator account</dd></div>
-      </dl>
     </div>
   </section>
 
