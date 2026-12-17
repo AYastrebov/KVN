@@ -339,6 +339,14 @@ YAML *accepted*:
   It should load below Android API 26, and ships its own R8 rule
   (`docs/shoes-upstream-issues.md` §10 and §14).
   `daemon.proto` is unchanged.
+- shoes 0.10.8 rebases the `kvn` branch on upstream through cfal/shoes#311: less UDP
+  lost in bursts, WireGuard flows kept across an automatic reload, WireGuard TCP
+  timeouts reported and their slots reused. A Phobos client that has had no handshake
+  answer for 12 s opens a new socket, so a filter blocking one UDP flow no longer keeps
+  the tunnel down. The one config change is an optional `path_permissions` on Unix
+  listeners, which KVN never writes. No FFI or daemon proto change: `javap` on the AAR
+  is identical to 0.10.7's, and `daemon.proto` matches the tag. Its macOS `shoesd` was
+  built locally from the tag, as CI got no macOS runner; every other file is CI's.
 - shoes 0.2.14 reports runtime counters as JSON via `shoes_get_stats()` /
   `ShoesNative.getStats()`, freed with `shoes_free_string`. The one figure the traffic
   callback does not already deliver is a live connection count; the per-outbound entries

@@ -1,7 +1,7 @@
 # Engine issues found from KVN
 
 What KVN's debugging found in [shoes](https://github.com/AYastrebov/shoes)
-rather than in KVN, newest first. KVN pins shoes 0.10.7. The numbers are
+rather than in KVN, newest first. KVN pins shoes 0.10.8. The numbers are
 permanent: code comments and other docs point at them. A fixed entry stays
 for the reason behind a workaround KVN still carries.
 
