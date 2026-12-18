@@ -97,10 +97,9 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory build/site
 ```
 
 `.github/workflows/pages.yml` runs the same script and deploys the result
-when either changes on `master`. It skips itself while the repository is
-private. Pages has to be switched on once, with **GitHub Actions** as the
-source (Settings → Pages). Neither that nor making the repository public
-starts a deployment, so run the workflow by hand once afterwards:
+when either changes on `master`, and on each release, as the download links
+name the latest release's files. It skips itself in a private repository. To
+deploy without a change, run it by hand:
 
 ```bash
 gh workflow run pages.yml
