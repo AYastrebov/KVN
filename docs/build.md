@@ -234,17 +234,20 @@ which commit it is.
   numbers only, because Apple's `CFBundleShortVersionString`, the MSI and the
   RPM all refuse a suffix. `0.x` is how alpha is said. Raise it for a release,
   not for every build.
-- **The build number** is the commit count, `git rev-list --count HEAD`. Every
+- **The build number** is the commit count, `git rev-list --count HEAD`, plus
+  19: the commits that rewriting the history on 2026-12-14 dropped, after
+  0.4.0 had shipped as build 467 (`DROPPED_COMMITS` in `KvnVersion.kt`). Every
   platform needs one number that rises with each build, and this is the same
   one everywhere: Android `versionCode`, Apple `CFBundleVersion` (iOS and the
   macOS app), the `.rpm` release and `.deb` revision, the MSI's third field.
   Build anything handed to a tester from master: a branch counts its own
   commits and can number past a later master build. A CI checkout needs full
-  history (`fetch-depth: 0`) or the count comes out low.
+  history (`fetch-depth: 0`) or the count comes out low. The tag `v0.4.0`
+  predates the 19, so a build from it is numbered 448, not 467.
 - **Release or dev.** A build whose HEAD carries the tag `v<kvn>` is a
   release; anything else is a dev build, and its name says which commit it is.
 
-What each place carries, with `kvn = "0.4.0"` at commit 385:
+What each place carries, with `kvn = "0.4.0"` at build 385:
 
 | Where | Release | Dev |
 |---|---|---|

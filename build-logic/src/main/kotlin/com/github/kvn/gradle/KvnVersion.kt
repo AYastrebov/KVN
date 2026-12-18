@@ -7,9 +7,10 @@ package com.github.kvn.gradle
  *   entry: what every store and package field carries, since Apple's
  *   `CFBundleShortVersionString`, the MSI and the RPM all refuse a suffix.
  *   `0.x` is how alpha is said. The macOS app is the exception, [macVersion].
- * - [build] is the commit count: the one number every platform needs to rise
- *   with each build — Android `versionCode`, Apple `CFBundleVersion`, the
- *   `.rpm` release and `.deb` revision, the MSI's third field.
+ * - [build] is the commit count, plus [DROPPED_COMMITS]: the one number every
+ *   platform needs to rise with each build — Android `versionCode`, Apple
+ *   `CFBundleVersion`, the `.rpm` release and `.deb` revision, the MSI's third
+ *   field.
  * - [release] says HEAD carries the tag `v<version>`. Anything else is a dev
  *   build, and its name says which commit it is.
  */
@@ -64,6 +65,13 @@ data class KvnVersion(
     }
 }
 
+/**
+ * The commits that rewriting the history on 2026-12-14 dropped, all of them
+ * before v0.4.0. That release had gone out as build 467, and without them its
+ * commit counts 448, so the next builds would be refused as downgrades.
+ */
+private const val DROPPED_COMMITS = 19
+
 private const val MSI_MAX_BUILD = 65535
 private const val MSI_MAX_PART = 255
 private val NUMERIC_VERSION = Regex("""(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)""")
@@ -95,10 +103,16 @@ internal fun kvnVersionOf(
 ): KvnVersion =
     KvnVersion(
         version = version,
-        build = count.trim().toIntOrNull()?.takeIf { it > 0 } ?: 1,
+        build = buildNumberOf(count),
         commit = commit.trim().ifEmpty { "unknown" },
         release = tags.lines().any { it.trim() == KvnVersion.tagOf(version) },
     )
+
+/** [KvnVersion.build] from the commit [count] git printed: 1 when there is none. */
+private fun buildNumberOf(count: String): Int {
+    val commits = count.trim().toIntOrNull() ?: 0
+    return if (commits > 0) commits + DROPPED_COMMITS else 1
+}
 
 /** The generated iOS xcconfig: both Apple version keys, for every target of the Xcode project. */
 internal fun iosVersionXcconfig(v: KvnVersion): String =
