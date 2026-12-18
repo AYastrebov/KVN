@@ -29,8 +29,8 @@ grpcKotlin = "1.5.0"
 # `haze-blur` (HazeBlurStyle / HazeColorEffect / hazeBlur), while HazeState and
 # HazeInput stay in `haze`. `haze-materials` was discontinued at 1.7.3 and is
 # replaced by `haze-blur-materials` — we use no presets, so it is simply gone.
-haze = "2.2.0"
-kermit = "2.2.0"
+haze = "2.3.0"
+kermit = "2.2.1"
 # dbus-java: the status indicator's StatusNotifierItem and notifications on
 # Linux. 5.x needs Java 17, which is the project's target. slf4j-nop silences
 # its transitive slf4j-api; the project logs through Kermit.
@@ -44,9 +44,9 @@ kotlinx-io = "0.9.3"
 kotlinx-serialization = "1.13.0"
 ksafe = "3.3.2"
 ktlintGradle = "14.2.0"
-ktor = "3.6.2"
+ktor = "3.6.3"
 netty = "4.2.22.Final"
-protobuf = "4.36.2"
+protobuf = "4.37.0"
 # grpc-gradle-plugin's own catalog names this "protobufPlugin".
 protobufPlugin = "0.10.1"
 # Versioned separately from compose-multiplatform, but NOT independent: material3
@@ -71,7 +71,6 @@ compose-nav3 = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", v
 compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
-compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose-multiplatform" }
 compose-ui-tooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "compose-multiplatform" }
 compose-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "compose-multiplatform" }
@@ -94,20 +93,15 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
-kotlinx-io-bytestring = { group = "org.jetbrains.kotlinx", name = "kotlinx-io-bytestring", version.ref = "kotlinx-io" }
 kotlinx-io-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-io-core", version.ref = "kotlinx-io" }
 kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version.ref = "kotlinx-serialization" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 ksafe = { module = "eu.anifantakis:ksafe", version.ref = "ksafe" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
-ktor-client-curl = { module = "io.ktor:ktor-client-curl", version.ref = "ktor" }
 ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
-ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
-ktor-client-logging = { module = "io.ktor:ktor-client-logging", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-serialization = { module = "io.ktor:ktor-client-serialization", version.ref = "ktor" }
-ktor-client-winhttp = { module = "io.ktor:ktor-client-winhttp", version.ref = "ktor" }
 ktor-network = { module = "io.ktor:ktor-network", version.ref = "ktor" }
 ktor-serialization-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 materialKolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
