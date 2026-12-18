@@ -45,7 +45,7 @@ kotlinx-serialization = "1.13.0"
 ksafe = "3.3.2"
 ktlintGradle = "14.2.0"
 ktor = "3.6.2"
-netty = "4.2.21.Final"
+netty = "4.2.22.Final"
 protobuf = "4.36.2"
 # grpc-gradle-plugin's own catalog names this "protobufPlugin".
 protobufPlugin = "0.10.1"
