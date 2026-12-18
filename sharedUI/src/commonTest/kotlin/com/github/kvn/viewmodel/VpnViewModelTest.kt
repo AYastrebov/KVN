@@ -63,7 +63,7 @@ class VpnViewModelTest {
                     probeLatency = false,
                 )
             val store = SlowConfigStore(stored)
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
 
             // Before load(): the tap lands, but nothing may reach the store.
             vm.setThemeMode(ThemeMode.Dark)
@@ -97,7 +97,7 @@ class VpnViewModelTest {
                         configs = listOf(saved(UNPARSEABLE_LINK)),
                     ),
                 )
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
 
             assertTrue(vm.probeLatency.value)
@@ -115,7 +115,7 @@ class VpnViewModelTest {
     fun turningProbingOffClearsWhatWasAlreadyMeasured() =
         runTest {
             val store = FakeConfigStore(ConfigSnapshot(configs = listOf(saved(UNPARSEABLE_LINK))))
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
             assertTrue(vm.latencyByConfigId.value.isNotEmpty(), "precondition: a round ran")
 
@@ -133,7 +133,7 @@ class VpnViewModelTest {
                         probeLatency = false,
                     ),
                 )
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
 
             assertFalse(vm.probeLatency.value)
@@ -151,7 +151,7 @@ class VpnViewModelTest {
                         probeLatency = false,
                     ),
                 )
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
 
             vm.refreshLatency()
@@ -162,7 +162,7 @@ class VpnViewModelTest {
     fun preferencesPersistAndReload() =
         runTest {
             val store = FakeConfigStore()
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
 
             vm.setThemeMode(ThemeMode.Dark)
@@ -172,7 +172,7 @@ class VpnViewModelTest {
             assertEquals("Dark", saved?.themeMode)
             assertEquals(false, saved?.probeLatency)
 
-            val reloaded = VpnViewModel(FakeConfigStore(saved!!), FakeVpnController())
+            val reloaded = offlineViewModel(FakeConfigStore(saved!!), FakeVpnController())
             reloaded.isLoaded.first { it }
             assertEquals(ThemeMode.Dark, reloaded.themeMode.value)
             assertFalse(reloaded.probeLatency.value)
@@ -182,7 +182,7 @@ class VpnViewModelTest {
     @Test
     fun anOlderSnapshotFollowsTheSystemAndKeepsProbing() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(ConfigSnapshot()), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(ConfigSnapshot()), FakeVpnController())
             vm.isLoaded.first { it }
 
             assertEquals(ThemeMode.System, vm.themeMode.value)
@@ -193,7 +193,7 @@ class VpnViewModelTest {
     @Test
     fun anUnknownThemeNameFallsBackToSystem() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(ConfigSnapshot(themeMode = "Solarized")), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(ConfigSnapshot(themeMode = "Solarized")), FakeVpnController())
             vm.isLoaded.first { it }
 
             assertEquals(ThemeMode.System, vm.themeMode.value)
@@ -202,7 +202,7 @@ class VpnViewModelTest {
     @Test
     fun addConfigAppendsAndAutoSelectsFirst() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val cfg = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")
@@ -214,7 +214,7 @@ class VpnViewModelTest {
     @Test
     fun addConfigRejectsSameServerEvenWithDifferentLabelAndId() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val first = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
@@ -232,7 +232,7 @@ class VpnViewModelTest {
     @Test
     fun addConfigAcceptsDistinctServer() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val a = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@host-a.com:443#a")
@@ -247,7 +247,7 @@ class VpnViewModelTest {
     @Test
     fun findSameServerReturnsExistingMatch() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val existing = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
@@ -264,7 +264,7 @@ class VpnViewModelTest {
     @Test
     fun findSameServerReturnsNullWhenNoMatch() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
             assertTrue(vm.addConfig(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")))
 
@@ -276,7 +276,7 @@ class VpnViewModelTest {
     fun rejectedDuplicateIsNotPersisted() =
         runTest {
             val store = FakeConfigStore()
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
 
             val first = saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
@@ -297,7 +297,7 @@ class VpnViewModelTest {
     @Test
     fun importShareLinkAddsFreshConfigAndReturnsAdded() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val url = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443?security=tls#ExampleNode"
@@ -311,7 +311,7 @@ class VpnViewModelTest {
     @Test
     fun importShareLinkReturnsDuplicateForSameServer() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             assertEquals(
@@ -329,7 +329,7 @@ class VpnViewModelTest {
     @Test
     fun importShareLinkReturnsInvalidForUnparseableInput() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             assertIs<VpnViewModel.ImportResult.InvalidUrl>(vm.importShareLink("not-a-vless-url"))
@@ -344,7 +344,7 @@ class VpnViewModelTest {
     @Test
     fun importShareLinkCarriesTheParserReason() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val missingKey =
@@ -368,7 +368,7 @@ class VpnViewModelTest {
     @Test
     fun importShareLinkNamesAnUntaggedConfigAfterItsFile() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val conf =
@@ -394,7 +394,7 @@ class VpnViewModelTest {
     @Test
     fun importShareLinkPrefersTheLinksOwnName() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
 
             val _ =
@@ -413,7 +413,7 @@ class VpnViewModelTest {
     @Test
     fun importShareLinkTrimsWhitespaceBeforeParseAndDedupe() =
         runTest {
-            val vm = VpnViewModel(FakeConfigStore(), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(), FakeVpnController())
             vm.isLoaded.first { it }
             val _ = vm.importShareLink("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#first")
 
@@ -431,7 +431,7 @@ class VpnViewModelTest {
                 FakeConfigStore(
                     ConfigSnapshot(configs = listOf(existing), selectedId = existing.id),
                 )
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
 
             assertEquals(listOf(existing), vm.configs.value)
@@ -451,7 +451,7 @@ class VpnViewModelTest {
     fun `refreshLatency is no-op while connected`() =
         runTest {
             val controller = FakeVpnController()
-            val vm = VpnViewModel(FakeConfigStore(), controller)
+            val vm = offlineViewModel(FakeConfigStore(), controller)
             vm.isLoaded.first { it }
             assertTrue(vm.addConfig(saved("vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@example.com:443#a")))
 
@@ -471,7 +471,7 @@ class VpnViewModelTest {
     fun `toggleSortByLatency flips and persists`() =
         runTest {
             val store = FakeConfigStore()
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
 
             assertFalse(vm.sortByLatency.value)
@@ -484,7 +484,7 @@ class VpnViewModelTest {
     fun `loadedSnapshot restores sortByLatency true`() =
         runTest {
             val store = FakeConfigStore(ConfigSnapshot(sortByLatency = true))
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             vm.isLoaded.first { it }
 
             assertTrue(vm.sortByLatency.value)
@@ -495,7 +495,7 @@ class VpnViewModelTest {
         runTest {
             val custom = DnsChoice.Custom(CustomDnsType.DOT, "9.9.9.9", tlsName = "dns.quad9.net")
             val store = FakeConfigStore()
-            val vm = VpnViewModel(store, FakeVpnController())
+            val vm = offlineViewModel(store, FakeVpnController())
             advanceUntilIdle()
 
             vm.setDnsChoice(custom)
@@ -506,7 +506,7 @@ class VpnViewModelTest {
             assertEquals(custom.encodeToJson(), saved.customDns)
 
             // A fresh view model loading that snapshot restores the same choice.
-            val vm2 = VpnViewModel(FakeConfigStore(initial = saved), FakeVpnController())
+            val vm2 = offlineViewModel(FakeConfigStore(initial = saved), FakeVpnController())
             advanceUntilIdle()
             assertEquals(custom, vm2.dnsChoice.value)
         }
@@ -515,7 +515,7 @@ class VpnViewModelTest {
     fun customNameWithMissingBlobFallsBackToSystem() =
         runTest {
             val snapshot = ConfigSnapshot(dnsProvider = "Custom", customDns = null)
-            val vm = VpnViewModel(FakeConfigStore(initial = snapshot), FakeVpnController())
+            val vm = offlineViewModel(FakeConfigStore(initial = snapshot), FakeVpnController())
             advanceUntilIdle()
             assertEquals(DnsChoice.Default, vm.dnsChoice.value)
         }
@@ -525,6 +525,16 @@ class VpnViewModelTest {
         id: String = url,
     ) = SavedConfig(id = id, displayName = "label", shareLink = url)
 }
+
+/**
+ * A view model whose probe answers at once. The default one opens a real
+ * connection, which can end after its test has reset the main dispatcher;
+ * whichever test starts next then fails with `UncaughtExceptionsBeforeTest`.
+ */
+private fun offlineViewModel(
+    store: ConfigStore,
+    controller: VpnController,
+) = VpnViewModel(store, controller, probeServer = { _, _, _ -> LatencyResult.Healthy(1) })
 
 /** Parses to nothing, so a probe round for it never reaches the network. */
 private const val UNPARSEABLE_LINK = "not-a-share-link"
