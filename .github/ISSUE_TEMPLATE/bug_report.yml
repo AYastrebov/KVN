@@ -20,6 +20,29 @@ body:
       options: [Android, iOS, macOS, Linux, Windows]
     validations:
       required: true
+  - type: input
+    id: version
+    attributes:
+      label: KVN version
+      description: In KVN, Settings → App version. If KVN doesn't start, the name of the file you installed.
+      placeholder: 0.4.0 (467)
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol
+      description: Of the server you were connecting to, if a server is involved.
+      options:
+        - VLESS
+        - Hysteria2
+        - AmneziaWG
+        - WireGuard
+        - WireGuard with Phobos
+        - Shadowsocks 2022
+        - NaiveProxy
+        - SSTP
+        - OpenConnect
   - type: textarea
     id: report
     attributes:
