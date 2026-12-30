@@ -60,8 +60,7 @@ the [README](README.md); how it works is in
       emulator with one subnet. Several subnets, iOS, the desktop and a phone
       on the home Wi-Fi itself are unproven.
 - [ ] **Desktop:** a session picked up after a restart of the app shows frozen
-      traffic counters, and a stop by another client leaves the app on
-      "Connected".
+      traffic counters.
 - [ ] **Windows:** an account that is not an administrator cannot connect, and
       IPv6 is dropped by a blackhole, so an IPv6-only connect waits for its
       own timeout instead of failing at once.

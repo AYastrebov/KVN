@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -33,6 +34,9 @@ private const val EVENT_BUFFER = 16
 private const val REQUESTED = "requested"
 private const val BACKOFF_MULTIPLIER = 2
 private const val MAX_BACKOFF_MS = 15_000L
+
+/** How long a running session may go without an answer from the daemon before it is no longer shown as connected. */
+private const val CONTACT_LOST_MS = 10_000L
 
 /**
  * Doubling, capped. The one place the growth rule lives.
@@ -69,25 +73,14 @@ private val log = Logger.withTag("KVN/Desktop/Daemon")
 /**
  * The [TunnelEngine] over the `shoesd` privileged daemon.
  *
- * The daemon reports four states and this seam has three events, so two of
- * them map to nothing: `STARTING` and `STOPPING` are intervals the
- * controller is already showing as Connecting and Disconnecting, and
- * re-announcing them would be noise. `STOPPED` splits on its reason — a
- * requested stop is not a death, and only the other kind becomes
- * [EngineEvent.Died].
+ * Two of the daemon's four states map to no event: `STARTING` and `STOPPING`
+ * are intervals the controller is already showing as Connecting and
+ * Disconnecting, and re-announcing them would be noise. For the other two see
+ * [handleStatus].
  *
- * The status watch is persistent, not scoped to a session: it starts in
- * [init] and outlives every [start]/[stop] pair, per the design's "Error
- * handling" section. Two reasons. First, `WatchStatus` is a gRPC stream over
- * a channel that can drop for reasons that have nothing to do with the
- * tunnel — a daemon restart, a transient local socket hiccup — so treating a
- * dropped stream itself as [EngineEvent.Died] would report a connection
- * failure as a tunnel failure; [watchStatusForever] instead backs off and
- * asks [DaemonClient.status] before deciding. Second, the daemon's
- * `WatchStatus` sends the current state first on subscribe, so watching from
- * construction — before any [start] call — is what lets a relaunched app
- * discover a session it did not start, rather than only [currentState]
- * finding out on request.
+ * The status watch starts with the engine, so that the end of a session found
+ * running at launch is reported too. A [stop] ends it, and the next [start]
+ * begins a new one (see [statusJob]).
  */
 @Suppress("TooManyFunctions") // the seam's methods plus the status watch; splitting the watch out is its own change
 class ShoesDaemonEngine(
@@ -111,40 +104,32 @@ class ShoesDaemonEngine(
      */
     override val resolvesProxy: Boolean = true
 
-    /**
-     * Set when a live status turns [EngineEvent.Running], cleared once any
-     * `STOPPED` — live or discovered after a reconnect — has been handled.
-     * Read only from [watchStatusForever]'s own coroutine and its callees;
-     * `@Volatile` because [currentState] runs on a caller thread and the
-     * class as a whole makes no single-thread claim about [scope].
-     */
-    @Volatile
     private var sawRunning = false
 
-    /** Set at the top of [stop], before [DaemonClient.stop]; cleared at the top of [start]. */
-    @Volatile
-    private var stopRequested = false
+    /**
+     * The status watch, a new one for each session, because no status says
+     * which session it is about. The daemon reports every change before it
+     * replies, so a stream opened after `Start` never tells of an earlier one.
+     */
+    private var statusJob: Job
 
     /**
      * The current session's stats collector — see [emitDied]'s KDoc for why
      * it does not outlive the session it was started for.
      *
-     * Touched only from [start], [stop] and [emitDied]. [start]/[stop] are
-     * serialised against each other by `TunnelEngine`'s contract (the
-     * controller never calls one while the other is in flight); a death
-     * detected in [emitDied] racing a brand new [start] is not covered by
-     * that contract. This class accepted the same gap already for its
-     * previous single job field, and closing it needs more than a plain
-     * `var` — out of scope here.
+     * Touched only from [start], [stop] and [emitDied], which never overlap:
+     * [start]/[stop] are serialised against each other by `TunnelEngine`'s
+     * contract, and both end the watch, and with it [emitDied], first.
      */
     private var sessionJob: Job? = null
 
     init {
-        scope.launch { watchStatusForever() }
+        statusJob = scope.launch { watchStatusForever() }
     }
 
     override suspend fun start(plan: TunnelPlan) {
-        stopRequested = false
+        statusJob.cancelAndJoin()
+        sawRunning = false
         sessionJob?.cancelAndJoin()
         val yaml = plan.yaml()
         handshake()
@@ -165,6 +150,7 @@ class ShoesDaemonEngine(
             dns = plan.dnsServers,
         )
         sessionJob = scope.launch { watchStats() }
+        statusJob = scope.launch { watchStatusForever() }
     }
 
     private fun writeAtomically(
@@ -239,13 +225,7 @@ class ShoesDaemonEngine(
     }
 
     override suspend fun stop() {
-        stopRequested = true
-        // A requested stop must never later be read back as a death. With the
-        // stream down, the STOPPED("requested") that would clear this flag
-        // never arrives — and a reconnect poll landing between the next
-        // start()'s flag reset and the daemon leaving STOPPED would otherwise
-        // see stale sawRunning and report a session we ended ourselves.
-        sawRunning = false
+        statusJob.cancelAndJoin()
         sessionJob?.cancelAndJoin()
         sessionJob = null
         // TIMED_OUT is a successful stop: the daemon put routes and DNS back
@@ -320,13 +300,14 @@ class ShoesDaemonEngine(
     }
 
     /**
-     * Runs for the engine's whole lifetime. A `WatchStatus` stream that ends
+     * Runs until a [stop] or the next [start]. A `WatchStatus` stream that ends
      * — by error or by graceful completion, both read the same way here — is
      * a connection failure per the design's "Error handling" section, not a
      * tunnel failure: this backs off and asks [DaemonClient.status] rather
      * than assuming the tunnel died. Only a `GetStatus` reply that says the
-     * session is gone can turn into [EngineEvent.Died]; an unreachable
-     * daemon just means the next round tries again, forever.
+     * session is gone can turn into [EngineEvent.Died]. An unreachable daemon
+     * means the next round tries again, forever; a session that was running
+     * becomes [EngineEvent.ContactLost] on the way, see [reconnect].
      *
      * The backoff is reset by a subscription that *delivered* a status, not
      * by one that was merely established. Those differ, and the difference is
@@ -337,8 +318,7 @@ class ShoesDaemonEngine(
      * resubscribe every [initialBackoffMs] forever, with a warning logged
      * each time, on a laptop. Carrying the backoff across consecutive fruitless
      * cycles turns it into one every [MAX_BACKOFF_MS] instead, without
-     * changing the contract: this loop still never gives up and still never
-     * reports [EngineEvent.Died] for unreachability alone.
+     * changing the contract: this loop still never gives up.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun watchStatusForever() {
@@ -348,7 +328,7 @@ class ShoesDaemonEngine(
             try {
                 client.watchStatus().collect { status ->
                     delivered = true
-                    handleLiveStatus(status)
+                    handleStatus(status)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -367,106 +347,63 @@ class ShoesDaemonEngine(
     }
 
     /**
-     * In-stream mapping: unconditional, exactly what a live status says right
-     * now.
+     * A `STOPPED` seen here is a death, since our own [stop] ends the watch
+     * first. The one exception is "requested" without a session seen running:
+     * that is how an idle daemon reads.
      *
-     * `STOPPED` splits on one question only — did *this* client ask for it?
-     * "requested" says yes and is not a death; anything else, including a
-     * blank reason, is. A blank reason is a daemon that stopped without
-     * saying why, not a daemon that did not stop: swallowing it left the UI
-     * showing Connected over a tunnel carrying nothing, with no event ever
-     * arriving to correct it. [handleGoneStatus] has always read a blank
-     * reason this way — as `Died(null)`, the generic "stopped unexpectedly" —
-     * and the two paths describe the same daemon.
-     *
-     * `Died(null)` rather than `Died("")`: the reason is the sentence a user
-     * is shown, and an empty one would replace the controller's fallback
-     * wording with nothing at all.
+     * The reason is the sentence a user is shown, so a blank one or
+     * "requested" becomes null, for the controller's fallback wording.
      */
-    private suspend fun handleLiveStatus(status: Status) {
+    private suspend fun handleStatus(status: Status) {
         when (status.state) {
             StatusState.RUNNING -> {
                 sawRunning = true
                 _events.emit(EngineEvent.Running)
             }
-            StatusState.STOPPED -> {
-                if (status.reason == REQUESTED) {
-                    sawRunning = false
-                } else {
-                    emitDied(status.reason.ifBlank { null })
+            StatusState.STOPPED ->
+                if (sawRunning || status.reason != REQUESTED) {
+                    emitDied(status.reason.takeUnless { it.isBlank() || it == REQUESTED })
                 }
-            }
             else -> Unit
         }
     }
 
     /**
-     * Polls [DaemonClient.status] with exponential backoff (doubling from
-     * [initialBackoff], capped at [MAX_BACKOFF_MS]) until it can resubscribe,
-     * and returns the delay it settled on so the caller can carry it. The
-     * reset lives in [watchStatusForever] instead, where the one fact that
-     * justifies it is known: whether the last subscription actually delivered
-     * a status. Returning [initialBackoffMs] unconditionally from here — as
-     * this did — meant a stream that failed instantly, round after round,
-     * never escalated at all.
-     *
-     * A `GetStatus` that keeps failing only makes this loop wait longer
-     * between tries; it never gives up and never reports [EngineEvent.Died]
-     * on unreachability alone, which would turn a dead network into a false
-     * tunnel failure.
+     * Polls until the daemon answers, so that [watchStatusForever] can
+     * resubscribe, and returns the delay the polling settled on so the caller
+     * can carry it. A running session is given [CONTACT_LOST_MS] for that
+     * answer: a daemon behind a local socket that stays silent for longer has
+     * usually died, and its tunnel with it. The polling goes on after the loss.
      */
-    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun reconnect(initialBackoff: Long): Long {
         var backoff = initialBackoff
-        while (true) {
-            delay(backoff)
-            val status =
+
+        suspend fun answer(): Status {
+            while (true) {
+                delay(backoff)
                 try {
-                    client.status()
+                    return client.status()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    // Deliberately broad and deliberately swallowed: per this
-                    // function's contract, a status() failure of any shape
-                    // only means "keep backing off", never "give up" or
-                    // "report Died" — there is nothing this catch could do
-                    // with the exception besides exactly what it already
-                    // does below.
-                    backoff = nextBackoff(backoff)
-                    continue
+                    log.d(e) { "GetStatus failed; asking again" }
                 }
-            if (status.state == StatusState.STOPPED) {
-                handleGoneStatus(status)
+                backoff = nextBackoff(backoff)
             }
-            return backoff
         }
-    }
 
-    /**
-     * A `GetStatus` reply reached after a stream drop, saying the session we
-     * were watching is gone.
-     *
-     * The in-stream table's "requested → nothing" rule ([handleLiveStatus])
-     * only holds while the stream is live: there, "requested" can only
-     * describe *this* session ending because *this* client asked it to.
-     * Across a reconnect gap the same string can just as easily belong to a
-     * different session — the daemon restarted, and its fresh idle state
-     * also reports `STOPPED` with an empty or "requested"-shaped reason,
-     * with nobody around to have asked for it. Per the design's
-     * error-handling section, `GetStatus` saying the session is gone wins:
-     * if this client saw the session running and never asked it to stop,
-     * its being gone now is a death — reported as `null` (the generic
-     * "stopped unexpectedly") when the reason string looks like a request
-     * nobody here actually made, rather than repeating a claim that is not
-     * ours to make.
-     */
-    private suspend fun handleGoneStatus(status: Status) {
-        if (!stopRequested && sawRunning) {
-            val reason = status.reason
-            emitDied(if (reason == REQUESTED || reason.isBlank()) null else reason)
-        } else {
-            sawRunning = false
-        }
+        val status =
+            withTimeoutOrNull(CONTACT_LOST_MS) { answer() } ?: run {
+                if (sawRunning) {
+                    sawRunning = false
+                    log.w { "No answer from the daemon since the status stream dropped" }
+                    _events.emit(EngineEvent.ContactLost)
+                }
+                answer()
+            }
+        handleStatus(status)
+        return backoff
     }
 
     /**

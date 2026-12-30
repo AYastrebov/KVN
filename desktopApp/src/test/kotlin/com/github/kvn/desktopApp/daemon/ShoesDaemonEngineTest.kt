@@ -23,11 +23,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -57,21 +55,17 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import io.grpc.Status as GrpcStatus
 import java.nio.file.Paths as NioPaths
 
-/**
- * Real wall-clock budget for [ShoesDaemonEngineTest.awaitCondition] —
- * generous because it is only ever exercised on CI/dev hardware, never on
- * the fast path.
- */
-private const val REAL_WAIT_TIMEOUT_MS = 5000L
+/** Virtual time [ShoesDaemonEngineTest.awaitCondition] allows before it fails the test. */
+private const val WAIT_LIMIT_MS = 5000
 
 /**
- * Backoff short enough that the reconnect-loop tests do not need to wait
- * out the production default (500 ms doubling to 15 s) under a real-time
- * escape; passed to [ShoesDaemonEngine]'s `initialBackoffMs` constructor
- * parameter instead of a sleep.
+ * Backoff short enough that the reconnect-loop tests do not need to step
+ * through the production default (500 ms doubling to 15 s); passed to
+ * [ShoesDaemonEngine]'s `initialBackoffMs` constructor parameter.
  */
 private const val SHORT_BACKOFF_MS = 5L
 
@@ -84,18 +78,12 @@ private const val SHORT_BACKOFF_MS = 5L
 private const val FRUITLESS_ROUNDS_TO_OBSERVE = 6
 
 /**
- * A dispatcher genuinely backed by a real thread, for waits that must
- * survive `runTest`'s virtual time — see [ShoesDaemonEngineTest.awaitCondition]'s
- * KDoc for why plain `Dispatchers.Default` is not enough on its own.
- *
- * `InjectDispatcher` normally exists so production code takes its dispatcher
- * as a parameter rather than hardcoding one, but that guidance is about
- * *production* code; this is test-only code whose entire purpose is to name
- * a specific real dispatcher to escape `runTest`'s virtual one, per
- * kotlinx-coroutines-test's own advice on the subject.
+ * Where the fake daemon's handlers run: inline, not on `Dispatchers.Default`
+ * as the generated server would. The engine limits how long it waits for an
+ * answer, and virtual time runs past a reply that a real thread still holds.
  */
 @Suppress("InjectDispatcher")
-private val realWaitDispatcher = Dispatchers.Default.limitedParallelism(1)
+private val inlineDispatcher = Dispatchers.Unconfined
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShoesDaemonEngineTest {
@@ -103,7 +91,7 @@ class ShoesDaemonEngineTest {
 
     /**
      * One entry per `WatchStatus` subscription, in order — the engine's
-     * status watch is persistent (see [ShoesDaemonEngine]'s KDoc) and
+     * status watch (see [ShoesDaemonEngine]'s KDoc) begins anew with each start and
      * resubscribes after every drop, so a test that exercises a drop needs a
      * *second*, independently controllable stream, not just the first one's
      * replacement content. [Channel.close] with a cause is how a test drops
@@ -134,6 +122,15 @@ class ShoesDaemonEngineTest {
             .setDaemonVersion("0.2.20")
             .setEngineVersion(MIN_ENGINE)
             .build()
+    }
+
+    /** The daemon changes state, and the newest status stream says so. */
+    @Suppress("RedundantSuspendModifier") // false positive: Channel.send suspends
+    private suspend fun TestScope.report(status: Status) {
+        runCurrent()
+        statusReply = status
+        watchStatusChannels.last().send(status)
+        runCurrent()
     }
 
     /** Counts `Hello` calls, so a test can prove `Start` was never reached. */
@@ -168,7 +165,7 @@ class ShoesDaemonEngineTest {
             .forName(name)
             .directExecutor()
             .addService(
-                object : DaemonGrpcKt.DaemonCoroutineImplBase() {
+                object : DaemonGrpcKt.DaemonCoroutineImplBase(inlineDispatcher) {
                     override suspend fun hello(request: HelloRequest): HelloReply {
                         helloCalls.incrementAndGet()
                         return helloReply()
@@ -203,58 +200,20 @@ class ShoesDaemonEngineTest {
     private val channel = InProcessChannelBuilder.forName(name).directExecutor().build()
     private val paths = DesktopPaths(Path(SystemTemporaryDirectory, "kvn-eng-${Random.nextInt()}")).ensureExists()
 
-    /** A plan for a literal-addressed server: 203.0.113.7 to exclude, Cloudflare's pair to advertise. */
-    private fun session() =
-        TunnelPlan.of(
-            TunnelPlan.parse("vless://00000000-0000-0000-0000-000000000000@203.0.113.7:443?security=none"),
-            DnsChoice.Preset(DnsProvider.Cloudflare),
-            platformCarriesIpv6 = false,
-        )
-
     /**
-     * Waits for [condition] to hold, escaping `runTest`'s virtual dispatcher
-     * to do it.
-     *
-     * The in-process gRPC stack (even built with `directExecutor()` on both
-     * ends) does real work — subscribing a stream, delivering an item,
-     * tearing one down — from its own internal thread hop, not from a
-     * continuation queued on this test's virtual dispatcher. No number of
-     * `runCurrent()`/`advanceUntilIdle()` calls on their own can be trusted
-     * to observe that: confirmed by instrumenting the server's
-     * `watchStatus()` override, which fires within `runCurrent()`/
-     * `advanceUntilIdle()`, while a subscription count observed right after
-     * either call still read 0, becoming 1 only once actually awaited from
-     * real time. [ShoesDaemonEngine]'s own reconnect backoff (`delay(...)`)
-     * adds a second, ordinary reason a bare `runCurrent()` is not enough:
-     * that delay is virtual and needs the scheduler advanced, which
-     * `runCurrent()` alone does not do unless the deadline has already
-     * passed — this loop's `runCurrent()` call handles the ordinary
-     * virtual-time case and the real-time escape below handles the rest.
-     *
-     * Bounded, not a sleep: either [condition] becomes true promptly and this
-     * returns immediately, or the real timeout fails the test loudly rather
-     * than racing silently. The loop body must itself suspend (`yield()`) —
-     * `runCurrent()` is not a suspending call, so a loop of `runCurrent()`
-     * alone has no suspension point for `withTimeout` to act on and would
-     * spin forever on a condition that never becomes true, rather than
-     * actually timing out.
-     *
-     * `RedundantSuspendModifier` is a false positive here: the body's only
-     * statement is a call to `withContext`, which is itself `suspend` — the
-     * rule does not use full type resolution and does not credit calls
-     * reached only through a trailing-lambda argument.
+     * Waits for [condition], one virtual millisecond at a time, all on the
+     * test's own thread. The fake daemon runs inline ([inlineDispatcher]), so
+     * a call completes within the `runCurrent` that makes it. Suspending here
+     * instead would let `runTest` advance the clock past the engine's limits
+     * while a call is being answered.
      */
-    @Suppress("RedundantSuspendModifier")
-    private suspend fun TestScope.awaitCondition(condition: () -> Boolean) {
-        if (condition()) return
-        withContext(realWaitDispatcher) {
-            withTimeout(REAL_WAIT_TIMEOUT_MS) {
-                while (!condition()) {
-                    runCurrent()
-                    yield()
-                }
-            }
+    private fun TestScope.awaitCondition(condition: () -> Boolean) {
+        repeat(WAIT_LIMIT_MS) {
+            runCurrent()
+            if (condition()) return
+            advanceTimeBy(1)
         }
+        fail("the condition did not hold within $WAIT_LIMIT_MS ms of virtual time")
     }
 
     @AfterTest
@@ -305,7 +264,7 @@ class ShoesDaemonEngineTest {
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
             engine.start(session())
-            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
+            report(running())
             awaitCondition { seen.contains(EngineEvent.Running) }
 
             assertTrue(seen.contains(EngineEvent.Running), "$seen")
@@ -320,22 +279,16 @@ class ShoesDaemonEngineTest {
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
             engine.start(session())
-            watchStatusChannels[0].send(
-                Status
-                    .newBuilder()
-                    .setState(StatusState.STOPPED)
-                    .setReason("requested")
-                    .build(),
-            )
-            // No positive signal to await here — a requested stop produces
-            // no event at all, by design (see ShoesDaemonEngine.handleLiveStatus's
+            report(stopped())
+            // No positive signal to await here — a requested stop of a session
+            // never seen running produces no event at all, by design (see ShoesDaemonEngine.handleStatus's
             // KDoc). Follow it with a second, ordinary status the engine
             // does turn into an event, and wait for that instead: once it
             // has arrived, the STOPPED/requested status (sent first, on the
             // same ordered stream) has already been processed one way or
             // the other, so its absence from `seen` is settled, not merely
             // not-yet-observed.
-            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
+            report(running())
             awaitCondition { seen.contains(EngineEvent.Running) }
 
             assertTrue(seen.none { it is EngineEvent.Died }, "$seen")
@@ -350,13 +303,7 @@ class ShoesDaemonEngineTest {
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
             engine.start(session())
-            watchStatusChannels[0].send(
-                Status
-                    .newBuilder()
-                    .setState(StatusState.STOPPED)
-                    .setReason("handshake failed")
-                    .build(),
-            )
+            report(stopped("handshake failed"))
             awaitCondition { seen.isNotEmpty() }
 
             assertEquals(EngineEvent.Died("handshake failed"), seen.last())
@@ -393,7 +340,7 @@ class ShoesDaemonEngineTest {
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
-            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
+            report(running())
             awaitCondition { seen.contains(EngineEvent.Running) }
 
             watchStatusChannels[0].close(RuntimeException("stream dropped"))
@@ -404,13 +351,7 @@ class ShoesDaemonEngineTest {
             )
 
             // The resubscribed stream now reports the tunnel itself failed.
-            watchStatusChannels[1].send(
-                Status
-                    .newBuilder()
-                    .setState(StatusState.STOPPED)
-                    .setReason("handshake failed")
-                    .build(),
-            )
+            report(stopped("handshake failed"))
             awaitCondition { seen.any { it is EngineEvent.Died } }
 
             assertEquals(EngineEvent.Died("handshake failed"), seen.last())
@@ -425,7 +366,7 @@ class ShoesDaemonEngineTest {
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
-            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
+            report(running())
             awaitCondition { seen.contains(EngineEvent.Running) }
 
             statusReply =
@@ -443,8 +384,8 @@ class ShoesDaemonEngineTest {
     @Test
     fun streamDropThenStoppedRequestedWithoutOurStopIsADeath() =
         runTest {
-            // Nobody here ever calls engine.stop() — stopRequested stays
-            // false — yet GetStatus reports the "requested" shape of
+            // Nobody here ever calls engine.stop(), yet GetStatus reports the
+            // "requested" shape of
             // STOPPED. That combination is what a daemon restart looks
             // like from this client's side: a fresh idle session, gone
             // without anyone here having asked for it.
@@ -454,7 +395,7 @@ class ShoesDaemonEngineTest {
             backgroundScope.launch { engine.events.toList(seen) }
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
-            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
+            report(running())
             awaitCondition { seen.contains(EngineEvent.Running) }
 
             statusReply =
@@ -482,10 +423,10 @@ class ShoesDaemonEngineTest {
             awaitCondition { watchStatusChannels.isNotEmpty() }
 
             engine.start(session())
-            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.RUNNING).build())
+            report(running())
             awaitCondition { seen.contains(EngineEvent.Running) }
 
-            watchStatusChannels[0].send(Status.newBuilder().setState(StatusState.STOPPED).build())
+            report(Status.newBuilder().setState(StatusState.STOPPED).build())
             awaitCondition { seen.any { it is EngineEvent.Died } }
 
             assertEquals(EngineEvent.Died(null), seen.last())

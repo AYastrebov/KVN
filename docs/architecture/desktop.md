@@ -46,14 +46,14 @@ credentials: no token, no TLS, never TCP.
   UAC dialog, connect, revert of routes, NRPT and adapter DNS, crash recovery
   and adoption.
   Windows drops IPv6 by routing it to loopback, which blackholes a v6 connect
-  until the client's own timeout rather than refusing it. Two gaps are
-  recorded rather than fixed, both
-  single-client posture: an adopted session (the app relaunched over a tunnel
+  until the client's own timeout rather than refusing it. One gap is
+  recorded rather than fixed: an adopted session (the app relaunched over a tunnel
   that was already running) shows frozen counters, because the status watch
   sees the session but `WatchStats` only starts from this client's own
-  `start()`; and the state mapping trusts an in-stream `STOPPED("requested")`
-  as this client's own stop, so a second client (the daemon's own CLI)
-  stopping the session leaves this UI reporting Connected. The vendored
+  `start()`. A stop this client did not ask for, by another client or by the
+  daemon's own shutdown, is shown as "stopped unexpectedly". When the status
+  stream drops and the daemon does not answer within 10 seconds, the UI says
+  that KVN lost contact with its helper (`StartFailure.HELPER_LOST`). The vendored
   `daemon.proto` sets no `option java_multiple_files`, so protoc nests every
   message under a `DaemonOuterClass` wrapper; `DaemonTypes.kt` aliases the
   nested types back to short names and deletes wholesale if a
