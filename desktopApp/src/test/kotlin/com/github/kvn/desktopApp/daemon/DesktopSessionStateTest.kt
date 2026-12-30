@@ -145,6 +145,27 @@ class DesktopSessionStateTest {
     fun afterLostContactConnectWorksWhenTheOldSessionIsGone() = reconnectsAfterLosing(Reach.REFUSES) { daemon.die() }
 
     @Test
+    fun connectGivesUpOnAHelperThatNeverConfirmsTheStop() =
+        test {
+            val controller = connected()
+            daemon.reach = Reach.HANGS
+            daemon.dropStream()
+            advanceTimeBy(11.seconds)
+            controller.assertLostContact()
+
+            controller.connect()
+            advanceTimeBy(30.seconds)
+            assertEquals(VpnState.Connecting, controller.state.value)
+            advanceTimeBy(1.seconds)
+            assertIs<VpnState.Error>(controller.state.value)
+
+            daemon.reach = Reach.ANSWERS
+            controller.connect()
+            await { controller.state.value is VpnState.Connected }
+            assertEquals(2, daemon.starts)
+        }
+
+    @Test
     fun anUnreachableHelperIsNoErrorWithoutASession() =
         test {
             val controller = controller()

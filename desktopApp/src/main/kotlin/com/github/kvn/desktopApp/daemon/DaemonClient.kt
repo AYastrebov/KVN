@@ -24,6 +24,9 @@ private const val CLIENT_NAME = "KVN"
 private const val CONNECT_LIMIT_MS = 500L
 private const val CONNECT_CHECK_MS = 10L
 
+/** A working daemon needs up to 20 s, to stop the engine and to put routes and DNS back. */
+private const val STOP_LIMIT_MS = 30_000L
+
 /**
  * Tries the socket again at once when the last attempt to connect failed.
  *
@@ -113,7 +116,10 @@ class DaemonClient(
         }
     }
 
-    suspend fun stop(): StopReplyOutcome = call { stub.stop(StopRequest.getDefaultInstance()).outcome }
+    /** Limited, since every later start and stop waits for this one. */
+    suspend fun stop(): StopReplyOutcome =
+        withTimeoutOrNull(STOP_LIMIT_MS) { call { stub.stop(StopRequest.getDefaultInstance()).outcome } }
+            ?: throw DaemonFailure(DaemonFailure.Kind.UNAVAILABLE, "The VPN daemon did not answer.")
 
     suspend fun status(): Status = call { stub.getStatus(StatusRequest.getDefaultInstance()) }
 
