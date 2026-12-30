@@ -58,8 +58,8 @@ data class NotificationStrings(
         when (failure) {
             StartFailure.NO_SERVER -> noServer
             StartFailure.NO_VPN_CONSENT -> noVpnConsent
-            // Neither reaches the Android service
-            StartFailure.VPN_CONSENT_DENIED, StartFailure.NO_HELPER -> null
+            // None of these reaches the Android service
+            StartFailure.VPN_CONSENT_DENIED, StartFailure.NO_HELPER, StartFailure.HELPER_LOST -> null
         }
 }
 

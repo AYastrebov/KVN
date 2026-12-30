@@ -229,6 +229,7 @@
     <string name="start_failure_no_vpn_consent">KVN darf kein VPN mehr einrichten. Öffnen Sie KVN und verbinden Sie sich einmal, um es wieder zu erlauben.</string>
     <string name="start_failure_vpn_consent_denied">VPN-Berechtigung verweigert.</string>
     <string name="start_failure_no_helper">Der Systemhelfer von KVN läuft nicht, und ohne ihn kann KVN keine Verbindung herstellen. Starten Sie KVN neu und nehmen Sie das Angebot zur Installation des Helfers an, oder installieren Sie KVN neu.</string>
+    <string name="start_failure_helper_lost">KVN hat den Kontakt zu seinem Systemhelfer verloren, daher ist das VPN möglicherweise getrennt. Verbinden Sie sich erneut.</string>
     <string name="quit_body_uncertain">KVN konnte nicht bestätigen, dass das VPN getrennt ist. Den Tunnel betreibt der Systemhelfer; er bleibt womöglich bestehen, wenn KVN beendet wird — und kein Symbol zeigt ihn mehr an.</string>
     <string name="quit_disconnect_and_quit">Trennen und beenden</string>
     <string name="quit_keep_tunnel">Beenden, Tunnel behalten</string>

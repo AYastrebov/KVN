@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.github.kvn.engine.DnsChoice
 import com.github.kvn.engine.OutdatedHelperException
 import com.github.kvn.engine.ResolverRefusal
+import com.github.kvn.engine.StartFailure
 import com.github.kvn.engine.StartFailureException
 import com.github.kvn.engine.VpnState
 import com.github.kvn.vpn.VpnController
@@ -577,7 +578,12 @@ class TunnelController(
                         it
                     }
                 }
-            is EngineEvent.Died -> onDied(event.reason)
+            is EngineEvent.Died ->
+                onEnded(VpnState.Error(event.reason ?: "The engine stopped unexpectedly"), sessionGone = true)
+            EngineEvent.ContactLost -> {
+                val lost = StartFailure.HELPER_LOST
+                onEnded(VpnState.Error(lost.message(), startFailure = lost), sessionGone = false)
+            }
             EngineEvent.NetworkChanged -> restart()
         }
     }
@@ -593,16 +599,23 @@ class TunnelController(
      * and the write are one compare-and-set: a stop completing, or a newer
      * start publishing Connecting, between a separate check and the write
      * would have put this old session's Error over their state.
+     *
+     * [sessionGone] is false when the engine only lost sight of the session,
+     * which may still be up. [engineUp] then stays set, so that the next start
+     * stops that session first: the engine would refuse a second beside it.
      */
-    private fun onDied(reason: String?) {
-        val message = reason ?: "The engine stopped unexpectedly"
+    private fun onEnded(
+        error: VpnState.Error,
+        sessionGone: Boolean,
+    ) {
         var published = false
         current.update {
             val early = it.state == VpnState.Connecting && handedToEngine != it.generation
             published = !it.state.isStopping() && it.state !is VpnState.Error && !early
-            if (published) it.copy(state = VpnState.Error(message)) else it
+            if (published) it.copy(state = error) else it
         }
-        if (published) sessionLog.append("engine died: $message")
+        if (published) sessionLog.append("${if (sessionGone) "engine died" else "engine lost"}: ${error.reason}")
+        if (!sessionGone) return
         // The session is down, and with it goes the request it came from
         // and its credentials — unless a newer request has taken over
         // meanwhile, whose session this is not.

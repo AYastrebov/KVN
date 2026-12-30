@@ -8,6 +8,7 @@ import kvn.sharedui.generated.resources.Res
 import kvn.sharedui.generated.resources.helper_outdated
 import kvn.sharedui.generated.resources.resolver_refused_peer
 import kvn.sharedui.generated.resources.resolver_refused_platform
+import kvn.sharedui.generated.resources.start_failure_helper_lost
 import kvn.sharedui.generated.resources.start_failure_no_helper
 import kvn.sharedui.generated.resources.start_failure_no_server
 import kvn.sharedui.generated.resources.start_failure_no_vpn_consent
@@ -30,6 +31,7 @@ fun StartFailure.resource(): StringResource =
         StartFailure.NO_VPN_CONSENT -> Res.string.start_failure_no_vpn_consent
         StartFailure.VPN_CONSENT_DENIED -> Res.string.start_failure_vpn_consent_denied
         StartFailure.NO_HELPER -> Res.string.start_failure_no_helper
+        StartFailure.HELPER_LOST -> Res.string.start_failure_helper_lost
     }
 
 /** The error as the user should read it: a refusal or a start failure in their language, else the reason. */

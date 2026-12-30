@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.emptyFlow
  *
  * A privileged daemon reports readiness over a status stream and death by
  * a stop reason; a Network Extension by `NEVPNStatus` and an error file; an
- * in-process JNI engine by its callbacks. All reduce to the three
+ * in-process JNI engine by its callbacks. All reduce to a few
  * [EngineEvent]s, so this is the seam each platform's integration lands
  * behind, and the one state machine drives all of them.
  *
@@ -101,6 +101,13 @@ sealed interface EngineEvent {
     data class Died(
         val reason: String?,
     ) : EngineEvent
+
+    /**
+     * The engine can no longer be asked about the running session, which may
+     * be up or gone. An error like [Died], but the controller still stops the
+     * session before it starts another.
+     */
+    data object ContactLost : EngineEvent
 
     /**
      * The host moved to another network and the session cannot follow it
