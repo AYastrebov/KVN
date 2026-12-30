@@ -14,6 +14,7 @@ import io.netty.channel.kqueue.KQueueServerDomainSocketChannel
 import io.netty.channel.nio.NioIoHandler
 import io.netty.channel.socket.nio.NioServerDomainSocketChannel
 import io.netty.channel.unix.DomainSocketAddress
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeFalse
 import shoes.daemon.v1.DaemonGrpcKt
@@ -26,11 +27,15 @@ import kotlin.io.path.deleteIfExists
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** What the assertion says when no native transport loaded on a host that should have one. */
 private const val NO_TRANSPORT = "neither epoll nor kqueue loaded — the classifier for this platform is missing"
+
+/** Past gRPC's second attempt to connect, at about 1 s, and well before its third, at about 2.6 s. */
+private const val OUTAGE_MS = 1400L
 
 /**
  * The transport cannot be faked, so this is the one test that binds a real
@@ -119,6 +124,39 @@ class DaemonChannelTest {
             ServerTransport.EPOLL, ServerTransport.KQUEUE -> DomainSocketAddress(socketPath.toFile())
         }
 
+    private fun serve(): Server {
+        val transport = ServerTransport.current()
+        val group = serverGroup ?: newServerGroup(transport).also { serverGroup = it }
+        return NettyServerBuilder
+            .forAddress(serverAddress(transport))
+            .channelType(serverChannelType(transport))
+            .bossEventLoopGroup(group)
+            .workerEventLoopGroup(group)
+            .addService(HelloOnly())
+            .build()
+            .start()
+    }
+
+    /**
+     * gRPC spaces its connection attempts out while nothing listens, and fails
+     * every call in between. The helper is back between two attempts here, and
+     * the next call must reach it rather than wait for the later one.
+     */
+    @Test
+    fun aDaemonThatCameBackIsReachedByTheNextCall() {
+        val owned = DaemonChannel.openOwned(socketPath)
+        owned.use {
+            val client = DaemonClient(it.channel)
+            runBlocking {
+                val _ = assertFailsWith<DaemonFailure> { client.hello() }
+                delay(OUTAGE_MS)
+                server = serve()
+
+                assertEquals(1, client.hello().protocol)
+            }
+        }
+    }
+
     /**
      * The NIO fallback would carry a Linux or macOS host whose native
      * classifier is missing, so a dropped classifier would pass every other
@@ -133,17 +171,7 @@ class DaemonChannelTest {
 
     @Test
     fun connectsToAUnixSocketAndCompletesAnRpc() {
-        val transport = ServerTransport.current()
-        val group = newServerGroup(transport).also { serverGroup = it }
-        server =
-            NettyServerBuilder
-                .forAddress(serverAddress(transport))
-                .channelType(serverChannelType(transport))
-                .bossEventLoopGroup(group)
-                .workerEventLoopGroup(group)
-                .addService(HelloOnly())
-                .build()
-                .start()
+        server = serve()
 
         val channel = DaemonChannel.open(socketPath)
         try {
