@@ -1,9 +1,12 @@
 package com.github.kvn.desktopApp.daemon
 
+import io.grpc.ConnectivityState
 import io.grpc.ManagedChannel
 import io.grpc.StatusException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.withTimeoutOrNull
 import shoes.daemon.v1.DaemonGrpcKt
 import shoes.daemon.v1.HelloReply
 import shoes.daemon.v1.HelloRequest
@@ -17,6 +20,29 @@ import shoes.daemon.v1.StopRequest
 import io.grpc.Status as GrpcStatus
 
 private const val CLIENT_NAME = "KVN"
+
+private const val CONNECT_LIMIT_MS = 500L
+private const val CONNECT_CHECK_MS = 10L
+
+/** A working daemon needs up to 20 s, to stop the engine and to put routes and DNS back. */
+private const val STOP_LIMIT_MS = 30_000L
+
+/**
+ * Tries the socket again at once when the last attempt to connect failed.
+ *
+ * gRPC spaces its attempts out while nothing listens, up to about two
+ * minutes, and fails every call in between without trying, which would keep a
+ * daemon that is back unreachable for as long.
+ */
+@Suppress("RedundantSuspendModifier") // false positive: withTimeoutOrNull suspends
+private suspend fun ManagedChannel.connectNow() {
+    if (getState(false) != ConnectivityState.TRANSIENT_FAILURE) return
+    resetConnectBackoff()
+    val _ =
+        withTimeoutOrNull(CONNECT_LIMIT_MS) {
+            while (getState(false) == ConnectivityState.TRANSIENT_FAILURE) delay(CONNECT_CHECK_MS)
+        }
+}
 
 /**
  * Six of the daemon's seven RPCs as suspend functions and flows, with every
@@ -90,7 +116,10 @@ class DaemonClient(
         }
     }
 
-    suspend fun stop(): StopReplyOutcome = call { stub.stop(StopRequest.getDefaultInstance()).outcome }
+    /** Limited, since every later start and stop waits for this one. */
+    suspend fun stop(): StopReplyOutcome =
+        withTimeoutOrNull(STOP_LIMIT_MS) { call { stub.stop(StopRequest.getDefaultInstance()).outcome } }
+            ?: throw DaemonFailure(DaemonFailure.Kind.UNAVAILABLE, "The VPN daemon did not answer.")
 
     suspend fun status(): Status = call { stub.getStatus(StatusRequest.getDefaultInstance()) }
 
@@ -116,6 +145,7 @@ class DaemonClient(
 
     private suspend fun <T> call(body: suspend () -> T): T =
         try {
+            channel.connectNow()
             body()
         } catch (e: StatusException) {
             throw DaemonFailure.from(e)
